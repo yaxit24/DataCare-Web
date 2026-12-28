@@ -1,6 +1,7 @@
 import { sumRounded } from '@datacare/core';
 import { withTxBudget, type TxBudgetPrisma } from '../shared/txBudget.js';
-import { escapeHtml, everyPage } from './render.js';
+import { crystalPage, fieldsOf, headingOf } from './crystalPage.js';
+import { LIST_FORMS } from './listForms.js';
 import { counterNameRows } from './tagStockSql.js';
 
 /**
@@ -23,9 +24,8 @@ import { counterNameRows } from './tagStockSql.js';
  *   - Section11, the counter footer, prints the four sums with no label, and Section14 the report "TOTAL :".
  *
  * The web builds the page from the report rows and the counter names, so nothing is staged in the shared
- * TAG_STOCK_PRINT table (the desktop deletes and refills it for every run, :8525). The Crystal positions and fonts
- * are not reproduced (D8: same content, a clean web layout); like the other Tag Stock prints it names the company
- * and the title, not the address line of Section2.
+ * TAG_STOCK_PRINT table (the desktop deletes and refills it for every run, :8525). The page is drawn from the files
+ * (U429), as the desktop printed it on C7-tag3-counter-yes-viewer-desk.png.
  */
 export const COUNTER_PRINT_TITLE = 'Counter Wise Tag Stock As on Date ';
 
@@ -173,75 +173,57 @@ export async function counterNameMap(
   });
 }
 
-const weight = (n: number): string =>
-  Number(n).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-const td = (text: string, num = false): string =>
-  `<td${num ? ' class="num"' : ''}>${escapeHtml(text)}</td>`;
-const sums = (s: CounterSums, tagPcs = true): string =>
-  td(tagPcs ? String(s.tagPcs) : '', true) +
-  td(String(s.itemPcs), true) +
-  td(weight(s.grossWt), true) +
-  td(weight(s.netWt), true);
-
 export function counterPrintHtml(input: {
   company: string;
+  address: string;
   title: string;
   template: string;
   summary: boolean;
   model: CounterPrintModel;
 }): string {
+  const page = crystalPage(LIST_FORMS[input.template]!, undefined, true);
+  const line = (band: string, kind: string, values: Record<string, unknown>) =>
+    page.line(band, fieldsOf(values), { kind });
+  const sums = (s: CounterSums) => ({
+    tags: s.tagPcs,
+    pcs: s.itemPcs,
+    gross: s.grossWt,
+    net: s.netWt,
+  });
   const lines: string[] = [];
   for (const counter of input.model.counters) {
-    lines.push(`<tr data-row="counter"><th colspan="8">${escapeHtml(counter.name)}</th></tr>`);
+    lines.push(line('counter', 'counter', { name: counter.name }));
     for (const product of counter.products) {
-      if (input.summary) {
-        // CntrTagSumRpt Section4: the product line carries its own sums; Section13 is suppressed.
-        lines.push(
-          `<tr data-row="product"><td colspan="4">${escapeHtml(product.prName)}</td>${sums(product.totals)}</tr>`,
-        );
-      } else {
-        lines.push(
-          `<tr data-row="product"><th colspan="8" class="sub">${escapeHtml(product.prName)}</th></tr>`,
-        );
-      }
-      for (const item of product.items) {
-        // Section8, the tag lines, is suppressed in the summary.
-        if (!input.summary)
-          for (const t of item.tags)
-            lines.push(
-              `<tr data-row="tag">${td(t.tagNo)}${td(t.design ?? '')}${td(t.size ?? '')}${td(item.itName)}${td('1', true)}${td(String(t.pcs), true)}${td(weight(t.grossWt), true)}${td(weight(t.netWt), true)}</tr>`,
-            );
-        // Section10, the item sums, is hidden in both prints: Area9 EnableHideForDrillDown (CntrTagStkRpt.xml:736, G204).
-      }
-      if (!input.summary)
-        lines.push(
-          `<tr data-row="product-total" class="total"><td colspan="4">${escapeHtml(product.prName)} TOTAL :</td>${sums(product.totals)}</tr>`,
-        );
+      // The product line of CntrTagSumRpt carries its own sums; that of CntrTagStkRpt has no fields for them.
+      lines.push(line('product', 'product', { name: product.prName, ...sums(product.totals) }));
+      // Section10, the item sums, is hidden in both prints: Area9 EnableHideForDrillDown (CntrTagStkRpt.xml:736, G204).
+      if (input.summary) continue;
+      for (const item of product.items)
+        for (const t of item.tags)
+          lines.push(
+            line('line', 'tag', {
+              tagNo: t.tagNo,
+              design: t.design,
+              size: t.size,
+              name: item.itName,
+              tags: 1,
+              pcs: Number(t.pcs || 0),
+              gross: Number(t.grossWt || 0),
+              net: Number(t.netWt || 0),
+            }),
+          );
+      lines.push(
+        line('productTotal', 'product-total', { name: product.prName, ...sums(product.totals) }),
+      );
     }
     // Section11: the counter sums, unlabelled.
-    lines.push(
-      `<tr data-row="counter-total" class="total"><td colspan="4"></td>${sums(counter.totals)}</tr>`,
-    );
+    lines.push(line('counterTotal', 'counter-total', sums(counter.totals)));
   }
-  lines.push(
-    `<tr data-row="grand-total" class="total"><td colspan="4">TOTAL :</td>${sums(input.model.totals)}</tr>`,
-  );
-  const head = ['TagNo', 'Design', 'Size', 'Item Name', 'Tag Pcs', 'Item Pcs', 'Gross Wt', 'Net Wt']
-    .map((h, i) => `<th${i >= 4 ? ' class="num"' : ''}>${escapeHtml(h)}</th>`)
-    .join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(input.title)}</title><style>
-body{font:12px Arial,Helvetica,sans-serif;color:#111;margin:16px}
-h1{font-size:15px;margin:0}h2{font-size:17px;margin:2px 0 10px}
-table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:3px 5px;white-space:nowrap}
-thead th{background:#eee;text-align:left}td.num,th.num{text-align:right}
-tr[data-row="counter"] th{background:#dde6f0;text-align:left}tr[data-row="product"] th.sub{background:#f2f2f2;text-align:left}
-tr.total td{font-weight:bold;background:#f5f5f5}
-@media print{body{margin:0}}
-</style></head><body data-template="${escapeHtml(input.template)}">
-${everyPage(
-  `<h1 data-testid="print-company">${escapeHtml(input.company)}</h1>
-<h2 data-testid="print-title">${escapeHtml(input.title)}</h2>`,
-  `<table data-testid="print-table"><thead><tr>${head}</tr></thead><tbody>${lines.join('')}</tbody></table>`,
-)}
-</body></html>`;
+  lines.push(line('grand', 'grand-total', sums(input.model.totals)));
+  return page.html({
+    title: input.title,
+    heading: headingOf({ name: input.company, address: input.address }, input.title),
+    body: lines.join(''),
+    template: input.template,
+  });
 }

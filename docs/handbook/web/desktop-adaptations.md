@@ -1850,8 +1850,7 @@ The Receive Item grid has the desktop's columns, arithmetic and stones (core `sa
   is suppressed in the summary (`:675`); the item footer (Section10, Item Pcs, Gross, Net, no label) prints in neither, its
   Area9 being "Hide (Drill-Down OK)" (`:736`, `:794`, G204); the
   product footer (Section13) is suppressed in the summary, whose product line carries the four sums instead
-  (Section4); the counter footer (Section11) has no label. Left out: the company
-  address line (Section2) and the Crystal positions and fonts. Offered for Tag Wise, like Summ.
+  (Section4); the counter footer (Section11) has no label. Drawn from the files since U429. Offered for Tag Wise, like Summ.
 - _Print right._ The desktop tests `UserPrint` in the Excel button only (`RP_TAG.cs:3257`); its Print (`:8578`), Summ
   (`:8755`) and Counter (`:3267`) buttons test nothing. The web checks the right on the server for every print route
   (engineering-standards section 8), so Print, Summ and Counter all need it, as Print and Summ have since WP-15: a user
@@ -2290,7 +2289,13 @@ for the same content in a web layout. What the web does and where it differs:
   prints every party, as the desktop does when the box is empty (`:10527`); the drill-down always sends an account. The
   printed page follows the Crystal layouts (`ledgerInOutPrint.ts`: LedrInOut landscape with the Jma and Udr halves,
   AcSaleWhRpt / AcPurcWhRpt party and voucher groups, AcPurcRpt party / In-Out / voucher groups) and is rendered with the
-  CSS page size so LedrInOut prints landscape; `format=html` on the export returns the page for the tests.
+  CSS page size so LedrInOut prints landscape; `format=html` on the export returns the page for the tests. Every party of
+  Ac Sale and Ac Purc starts a page (U432). A return in Ac Purc prints its own figures without a minus sign on its lines, its
+  voucher and its In / Out total; only the party and the report total take it off, as in the file. LedrInOut prints no weight
+  in the Jma Wt and Udr Wt columns, because the file sets the fine of a line to 0 (U433). One line differs from the file on
+  purpose: when a voucher holds the same item twice at one touch, the file prints the labour, the other charge and the
+  amount of the first record beside the weights of both, so the paper lacks money that its own total has; the web adds
+  them up.
 - _U32 Hallmark Sale totals walk (WP-S3)._ Kasar goes on to Employee, Bank Name and Narration, then Save, as the desktop
   does (`TR_SALE_HM.cs:13594-13600`, tEmpCode :12913, tBankName :14018, tVchDesc :12950); Bank Name is its own box, not part of the
   Cheque row. The Order Amt and Old Gold / Silver rows are read-only totals here (their amounts come from the order and
@@ -2361,6 +2366,8 @@ for the same content in a web layout. What the web does and where it differs:
   prints `AcWithWtSumm` ("Vch Summ" ticked) or `AcWithWtGold` over the account's `AC_DATA` rows; its title never carries
   "Branch - " because `MsLcBoxShow` is true only for the Enterprise head location (`MS_OPNCOMP.cs:1417-1426`). The main
   report's own Detail section of the Hz layouts (a second amount line under the sub-reports) is not drawn.
+  On the desktop the two halves are separate reports whose lines run down independently; the web puts a line of each side in
+  one row, so that a page can end between two rows (`ledgerHalvesPage.ts`, U433).
 - **WhatsApp share button (X03, owner decision D6).** The desktop sends the bill itself: the Print button
   (`TR_SALE_HM.cs:11842-11846`) calls `WappReport` (`:12006-12033`), which sends `"Dear : " + party + " Bill No = " + vchNo +
 " Total :" + total + " " + SmsDetail` (`:11612`; the Os Amt prefix only when `MsOsBillSms = Y`) to `MsCountryId + party
@@ -2557,13 +2564,16 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   lines and tags of every year of the company and location. The desktop's last UPDATE joins BAR_DETL on company, tag and
   VCH_SRNO only, so it could mark a tag of the same number and serial in another location that its own reset never
   clears; the web joins the location too.
-- **List prints (U397, U399b-U403, U406).** Outside the four RP_ALL reports these pages are drawn from their Crystal files too, every
+- **List prints (U397, U399b-U403, U406, U429-U433).** Outside the four RP_ALL reports these pages are drawn from their Crystal files too, every
   text, figure, line and box at its place, size, colour and number format, with the company, address and title on every page:
-  AcSummLdr, AcLedger (Ledger and Cash Bank), TagHuIdRpt, TagStkRpt, TagItmSumm, the five Stock Report files, GSTR_3 and AprBill
+  AcSummLdr, AcLedger (Ledger and Cash Bank), TagHuIdRpt, TagStkRpt, TagItmSumm, the five Stock Report files, GSTR_3, AprBill,
+  the Tag Stock Summ and Counter prints, ItemLedger, AcWithWtSumm / AcWithWtGold, AcSaleWhRpt / AcPurcWhRpt / AcPurcRpt, LedrInOut
+  and the four JmUdFine files of Gold and Silver
   (`docs/tools/rpt_print_forms.py` writes `web/apps/api/src/modules/reports/listForms.ts`; `crystalPage.ts` draws it). The
-  approval voucher prints no stone rows, because the file suppresses that section. Not drawn from a file, but with the same
-  heading on every page: the Gold / Silver ledger prints, In Out, ItemLedger, and the Tag Stock Summ and Counter prints. On
-  every print a total stands once, under the last line (U428).
+  approval voucher prints no stone rows, because the file suppresses that section. The files' own
+  number formats are kept where they look odd: the item line of Tag Stock Summ has its gross in two decimals under totals in
+  three (`C7-rt-tag-summ-yes-viewer-desk.png`), and so have ItemLedger's Balance Gross and the Isu Gross of its opening and
+  closing lines. On every print a total stands once, under the last line (U428).
   A right-hand heading too wide for its box prints in letters of the same height, 0.82 as wide, for the desktop's Arial
   Narrow (U409).
 - **Data Backup Print right before the path (U162).** `BtnBkp_Click` reads the form's UserPrint before the path
@@ -2575,7 +2585,7 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   (`RP_LEDR.cs:6353-6365`, `RP_STOCK.cs:5943-5973`); the web builds the same rows from the screen's own query and stages
   nothing. The pages follow `extraction_output/rpt_xml` AcSummLdr, AcLedger, ItemLedger, TagStkRpt and TagItmSumm
   (`ledgerAcPrints.ts`, `web/apps/api/src/modules/reports/stockReport/itemLedgerPrint.ts`, `tagStockPrint.ts`): sections, groups, captions, suppress rules,
-  totals and number formats, and since U397 the Crystal positions and fonts for all but ItemLedger; the page number is a CSS page-margin box. The AcLedger
+  totals and number formats, and since U397 the Crystal positions and fonts (ItemLedger: U430); the page number is a CSS page-margin box. The AcLedger
   title is the Crystal-control path's "Ledr Report As On <To>" (`:6337-6343`), the one the Lite desktop printed
   (`C7-ledger-print-after-no-desk.png`); the summary print's title takes the To box (`:6175`) while its figures, like the
   grid's, run through today. ItemLedger's first column is the book's short name: the year's stock relation

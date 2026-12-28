@@ -107,6 +107,8 @@ for name in SECTIONS:
 # The list prints outside RP_ALL (listForms.ts). `FIELD@x` tells two copies of one field in a band apart by their place.
 STOCK = {'Section4': 'main', 'Section5': 'group', 'Section8': 'line', 'Section17': 'linePiece', 'Section9': 'groupTotal',
          'Section11': 'mainTotal', 'Section18': 'mainTotalPiece', 'Section12': 'end'}
+WH_PARTY = {'Section6': 'party', 'Section7': 'voucher', 'Section8': 'line', 'Section9': 'voucherTotal',
+            'Section10': 'partyTotal', 'Section11': 'grand'}
 LISTS = {
     'AcSummLdr': {'Section4': 'group', 'Section6': 'line', 'Section8': 'groupTotal', 'Section9': 'grand'},
     'AcLedger': {'Section5': 'account', 'Section4': 'opening', 'Section6': 'line', 'Section8': 'desc', 'Section7': 'total',
@@ -124,8 +126,48 @@ LISTS = {
     'SafeStkSumm': {'Section11': 'mainTotal', 'Section12': 'end'},
     'Gstr_3': {'Section9': 'set', 'Section4': 'line', 'Section11': 'setTotal', 'Section15': 'payable', 'Section3': 'balance',
                'Section7': 'declaration', 'Section18': 'sign'},
+    # The tag lines of these are hidden or suppressed; Section10 is the one line of an item.
+    'TagStkSummRpt': {'Section4': 'product', 'Section5': 'group', 'Section10': 'item', 'Section11': 'groupTotal',
+                      'Section13': 'productTotal', 'Section14': 'grand'},
+    'TagStkItemSumRpt': {'Section4': 'type', 'Section10': 'item', 'Section13': 'typeTotal', 'Section14': 'grand'},
+    'CntrTagStkRpt': {'Section5': 'counter', 'Section4': 'product', 'Section8': 'line', 'Section13': 'productTotal',
+                      'Section11': 'counterTotal', 'Section14': 'grand'},
+    'CntrTagSumRpt': {'Section5': 'counter', 'Section4': 'product', 'Section11': 'counterTotal', 'Section14': 'grand'},
+    'ItemLedger': {'Section5': 'item', 'Section4': 'opening', 'Section6': 'line', 'Section7': 'closing'},
+    # Section19, the voucher line of AcWithWtGold, is hidden for drill-down; AcWithWtSumm suppresses Section6 instead.
+    'AcWithWtGold': {'Section5': 'account', 'Section12': 'address', 'Section13': 'contact', 'Section4': 'opening',
+                     'Section6': 'line', 'Section7': 'closing'},
+    'AcWithWtSumm': {'Section5': 'account', 'Section12': 'address', 'Section13': 'contact', 'Section4': 'opening',
+                     'Section19': 'voucher', 'Section7': 'closing'},
+    'AcSaleWhRpt': WH_PARTY, 'AcPurcWhRpt': WH_PARTY,
     'AprBill': {'Section9': 'line', 'Section7': 'total', 'Section8': 'desc', 'Section2': 'sign'},
 }
+# The ledgers of two halves: 1.rpt (Jma) and 2.rpt (Udr) stand side by side in Section7 of the page, each with its own lines.
+# `pair` holds the rules down that run past them.
+HALF = {'Section3': 'Item', 'Section2': 'Line'}
+PAIRS = {name: {'Section13': 'closing'} for name in ('JmUdFineHzSummVch', 'JmUdFineHzSumm', 'JmUdFineSlHz', 'LedrInOut')}
+LISTS.update(PAIRS)
+LISTS['JmUdFineSlSum'] = {'Section6': 'opening', 'Section10': 'voucher', 'Section13': 'closing', 'Section15': 'foot'}
+FINE_FIELDS = {
+    '@co_name': '@company', '@Co_Add1': '@address', '@RptTitel': '@title', 'AC_CODE': 'acCode', '@AcName': 'name', 'AC_NAME': 'name',
+    'VCH_TYPE': 'type', 'VCH_NO': 'vchNo', 'VCH_DATE': 'date', '@ItDesc': 'name', '@GrWt': 'gross', '@NetWt': 'net',
+    '@CrFine': 'fine', '@DrFine': 'fine', '#RTotal1': 'fine', '#RTotal0': 'amount', 'ITM_TOUCH': 'touch', 'ITM_WEST': 'west',
+    '@CrAmt': 'amount', '@DrAmt': 'amount', '@NetAmt': 'amount', '@TotCr': 'amount', '@TotDr': 'amount',
+    '@Rate_OthAmt': 'rate', 'LBR_AMT': 'lbr', 'OTH_AMT': 'oth',
+    '@OpBal@6732': 'opFineJma', '@OpBal@14860': 'opFineUdr', '@OpAmtBal@7452': 'opAmtJma', '@OpAmtBal@7480': 'opAmtJma',
+    '@OpAmtBal@15672': 'opAmtUdr', '@OpBal@5824': 'opFineJma', '@OpBal@9710': 'opFineUdr', '@OpAmtBal@6640': 'opAmtJma',
+    '@OpAmtBal@10527': 'opAmtUdr', '@FilneCrTot': 'fineJma', '@FineDrTot': 'fineUdr', '@AmtCrTot': 'amtJma',
+    '@AmtDrTot': 'amtUdr', '@ClBal': 'clFine', '@BalCrDr': 'clFineSide', '@ClAmtBal': 'clAmt', '@BalAmtCrDr': 'clAmtSide',
+}
+# The one table of JmUdFineSlSum has both sides in a line.
+SL_SUM = {'@RecGrWt': 'recGross', '@RecNwt': 'recNet', '@CrOthAmt': 'recOth', '@CrFine': 'crFine', '@CrAmt': 'crAmt',
+          '@IsuGrWt': 'isuGross', '@IsuNwt': 'isuNet', '@Rate_OthAmt': 'isuOth', '@DrFine': 'drFine', '@DrAmt': 'drAmt',
+          '@CutRate': 'cut'}
+# rpt_formats.json has no field of the halves and none of the JmUd files. These are the formats of the desktop's prints
+# (V-G111-silver-hz-desk.png, V9-G111-gold-hz-desk.png, V9-G111-gold-yes-desk.png), by the end of the name.
+TEXTS = {'acCode', 'name', 'type', 'vchNo', 'date', 'clFineSide', 'clAmtSide'}
+SEEN_FORMATS = (('Total', {'gross': '3b', 'net': '3b', 'fine': '3b', 'amount': '0b'}),
+                ('', {'rate': '2b', 'lbr': '2b', 'oth': '2b', 'touch': '2', 'west': '3', 'amount': '2', 'cut': '2'}))
 # The heading of Gstr_3 is its report header: the whole return is one page.
 HEAD_SECTION = {'Gstr_3': 'Section1'}
 # The fill of a box, which the extracted files leave out (AprBill: C4-ai-view-desk.png).
@@ -150,6 +192,19 @@ LIST_FIELDS = {
     'ITM_PCS': 'pcs', 'ITM_GWT': 'gross', 'ITM_NWT': 'net', 'ITM_RATE': 'rate', 'ITM_AMT': 'amount', 'OTH_AMT': 'other',
     'NET_AMT': 'total', 'VCH_DESC': 'desc', '@for': 'for',
     **{f'#RTotal{i}': k for i, k in enumerate(('pcs', 'gross', 'net', 'amount', 'other', 'total'), 1)},
+    '@DrGold': 'drGold', '@CrGold': 'crGold', '@DrSilver': 'drSilver', '@CrSilver': 'crSilver', '@AcAdd': 'add',
+    '@AcMo': 'contact', 'BILL_NO': 'billNo', '@BalAmt': 'balance', '@BalGold': 'balGold', '@GoldBalance': 'balGold',
+    '@BalSilver': 'balSilver', '@SilverBalance': 'balSilver', '@GoldCrDr': 'sideGold', '@LdrAmtDr': 'dr',
+    '@LdrAmtCr': 'cr', '@AcClBalRs': 'balance', '@AcClCrDdr': 'side', '@AcClBalGold': 'balGold',
+    '@GoldClCrDr': 'sideGold', '@AcClBalSilver': 'balSilver', '@SilverClBalDr': 'sideSilver',
+    '@AcOpAmt@6128': 'dr', '@AcOpAmt@7312': 'cr', '@AcOpGold@9584': 'drGold', '@AcOpGold@9720': 'drGold',
+    '@AcOpGold@10640': 'crGold', '@AcOpSilver@12720': 'drSilver', '@AcOpSilver@12870': 'drSilver',
+    '@AcOpSilver@13792': 'crSilver', '@AcOpSilver@13927': 'crSilver',
+    '@IsuGrWt': 'isuGross', '@RecGrwt': 'recGross', '@AcBalanceGwt': 'balGross', '@ResetGrWt': 'balGross',
+    '@ItOpCr': 'dr', '@ItOpIsuGwt': 'isuGross', '@ItemClosing': 'balance',
+    '@co_add1': '@address', 'BOOK_NAME': 'bookName', '@LbrOthAmt': 'other', '@OtherTot': 'other', 'ITM_FINE': 'fine',
+    '@Finewt': 'fine', 'ITM_WEST': 'west', 'ITM_TOUCH': 'touch', '@Pcs': 'pcs', '@Grwt': 'gross', '@NetWt': 'net',
+    '@NetAmt': 'total',
     '@OutGWt': 'gwtOut', **{f'@Pcs{p}Amt': f'amt{p}' for p in ('Op', 'In', 'Out', 'Cl')},
 }
 FORMATS = {(f['report'], f['section'], f['source'], f['left']): f.get('number')
@@ -163,6 +218,12 @@ def column(name, band, source, x=0):
     if not m:
         raise SystemExit(f'{name} {band}: no field in {source!r}')
     field = m.group(1)
+    if name.startswith('JmUd') or name in PAIRS:
+        given = {**FINE_FIELDS, **(SL_SUM if name == 'JmUdFineSlSum' else {})}
+        content = given.get(f'{field}@{x}') or given.get(field)
+        if not content:
+            raise SystemExit(f'{name} {band}: no value for {source!r} at {x}')
+        return content
     if name in LISTS:
         content = LIST_FIELDS.get(f'{field}@{x}') or LIST_FIELDS.get(field)
         if not content:
@@ -195,7 +256,19 @@ def number_format(name, s, source, x):
     return f":{n['decimalPlaces']}{zero}{',' if comma else ''}"
 
 
-def section(name, band, s, top=0):
+def seen_format(name, band, content):
+    """The format of a field that rpt_formats.json does not have."""
+    if content in TEXTS or content.startswith('@'):
+        return ''
+    for end, formats in SEEN_FORMATS:
+        if band.endswith(end) and content in formats:
+            return ':' + formats[content]
+    if content in ('amtJma', 'amtUdr'):
+        return ':0' if name.startswith('JmUdFineHz') else ':2'
+    return ':2' if content.endswith(('Amt', 'Oth')) or content.startswith('opAmt') else ':3'
+
+
+def section(name, band, s, top=0, left=0):
     """`T` text and `F` field: x y width size bold align colour content; `L` rule: x y width colour; `V` rule down: x y
     height (0 = to the end of the band) colour; `B` box: x y width height fill. The align of a number carries its format (number_format)."""
     rows = []
@@ -205,7 +278,8 @@ def section(name, band, s, top=0):
         fmt = e.find('ObjectFormat')
         if fmt is not None and fmt.get('EnableSuppress') == 'True':
             continue
-        x, y, w = int(e.get('Left')), int(e.get('Top')) + top, int(e.get('Width'))
+        at = int(e.get('Left'))
+        x, y, w = at + left, int(e.get('Top')) + top, int(e.get('Width'))
         if e.tag == 'BoxObject':
             rows.append((y, x, f"B|{x}|{y}|{w}|{int(e.get('Height'))}|{FILL.get((name, s.get('Name')), '')}"))
             continue
@@ -220,13 +294,15 @@ def section(name, band, s, top=0):
         if source.startswith('GroupName') and name not in LISTS:
             continue  # it repeats the day the lines print
         page = 'CurPag' in source or source == 'PageNumber'
-        content = '@page' if page else column(name, band, source, x) if e.tag == 'FieldObject' else (e.findtext('Text') or '').strip().split('\n')[0]
+        content = '@page' if page else column(name, band, source, at) if e.tag == 'FieldObject' else (e.findtext('Text') or '').strip().split('\n')[0]
         if not content:
             continue
         font = e.find('Font')
         align = ALIGN.get(fmt.get('HorizontalAlignment') if fmt is not None else '', 'd')
         if e.tag == 'FieldObject' and not page:
-            align += number_format(name, s, source, x)
+            stored = (name, s.get('Name'), source, at) in FORMATS and band[:3] not in ('jma', 'udr')
+            seen = name.startswith('JmUd') or name in PAIRS
+            align += number_format(name, s, source, at) if stored or not seen else seen_format(name, band, content)
         rows.append((y, x, '|'.join(map(str, (
             'F' if e.tag == 'FieldObject' else 'T', x, y, w, f"{float(font.get('SizeinPoints')):g}",
             'b' if font.get('Bold') == 'True' else '', align, colour(e), content)))))
@@ -238,8 +314,9 @@ def section(name, band, s, top=0):
 
 
 def form(name):
-    root = ET.parse(XML / f'{name}.xml').getroot()
-    options = root.find('.//PrintOptions')
+    report = ET.parse(XML / f'{name}.xml').getroot()
+    options = report.find('PrintOptions')
+    root = report.find('ReportDefinition')
     bands, top, head, pages, depth = {}, 0, [], [], -1
     known = SECTIONS.get(name) or LISTS[name]
     heads = set()
@@ -270,6 +347,15 @@ def form(name):
                 height = int(e.get('Bottom')) if k == last else 0
                 if names[k] in known and (k < last or height):
                     bands[known[names[k]]][1].append(f"V|{e.get('Left')}|0|{height}|{colour(e, 'LineColor')}")
+    if name in PAIRS:
+        bands['pair'] = (0, [f"V|{i.split('|')[1]}|0|0|" for i in head if i[0] == 'V'])
+        lefts = [int(o.get('Left')) for o in sorted(root.iter('SubreportObject'), key=lambda o: o.get('SubreportName'))]
+        for half, sub, left in zip(('jma', 'udr'), report.find('SubReports'), lefts):
+            foot = {'jma': 'Section5', 'udr': 'Section14'}[half]
+            for s in sub.iter('Section'):
+                band = 'Total' if s.get('Name') == foot else HALF.get(s.get('Name'))
+                if band:
+                    bands[half + band] = (int(s.get('Height')), section(name, half + band, s, 0, left))
     missing = set(known.values()) - set(bands) - {'rof'}
     if missing:
         raise SystemExit(f'{name}: no section for {missing}')

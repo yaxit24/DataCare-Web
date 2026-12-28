@@ -3,7 +3,7 @@ import { USERS } from '../fixtures/catalogue.mjs';
 import * as data from './stockReportData.mjs';
 import { C, dropRights, onData } from './stockReportCases.mjs';
 import { M, button, drill, gridOf, movementsOf, openScreen, run } from './stockReportScreen.mjs';
-import { printRowsOf } from '../printRows.mjs';
+import { printHeads, printRows, printRowsOf } from '../printRows.mjs';
 
 /**
  * Voucher zoom (RP_STOCK.cs:5218-5600): a double click on a movement row opens the entry screen of the row's book
@@ -462,9 +462,7 @@ export const inOutCases = [
         const html = await (await page.request.get(`${url}&format=html`)).text();
         assert.match(html, /data-template="ItemLedger"/);
         assert.match(html, /size:A4 landscape/);
-        const heads = [...html.matchAll(/<th(?: [^>]*)?>(.*?)<\/th>/g)]
-          .map((m) => m[1])
-          .filter(Boolean);
+        const heads = printHeads(html);
         assert.deepEqual(heads, [
           'Item Name',
           'Isu Gross',
@@ -474,9 +472,7 @@ export const inOutCases = [
           'Balance Gross',
           'Balance Net',
         ]);
-        const printed = [...html.matchAll(/<tr data-row="([a-z]+)"[^>]*>(.*?)<\/tr>/gs)].map(
-          (m) => [m[1], ...[...m[2].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((c) => c[1])],
-        );
+        const printed = printRows(html);
         const it = json.items[0];
         const lines = printed.filter((r) => r[0] === 'line');
         assert.equal(lines.length, it.rows.length, 'one line per movement from From');

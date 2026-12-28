@@ -4,6 +4,7 @@ import {
   summPrintHtml,
   type SummPrintRow,
 } from '../src/modules/reports/tagStockSummPrint.js';
+import { printHeads, printRowsOf as rowsOf } from './printRows.js';
 
 /**
  * The Summ print of Report -> Tag Stock (desktop RP_TAG `BtnSumm_Click` :8755-8850, G206). `Stk_Insert()` copies the
@@ -56,15 +57,12 @@ const tag = (
   vchDate,
 });
 
-const rowsOf = (html: string, kind: string): string[] =>
-  [...html.matchAll(new RegExp(`<tr data-row="${kind}"[^>]*>(.*?)</tr>`, 'gs'))].map((m) => m[1]!);
-const cellsOf = (row: string): string[] =>
-  [...row.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/gs)].map((m) => m[1]!);
 const kindsOf = (html: string): string[] =>
   [...html.matchAll(/<tr data-row="([a-z-]+)"/g)].map((m) => m[1]!);
 const page = (rows: SummPrintRow[], layout: 'product' | 'item', toDate?: string) =>
   summPrintHtml({
     company: 'DATACARE SOFTECH',
+    address: 'AHMEDABAD Ph-',
     title: 'Tag Wise Stock Summary As on Date 01/04/2023 To 31/03/2024',
     template: layout === 'product' ? 'TagStkSummRpt' : 'TagStkItemSumRpt',
     model: buildSummPrint(rows, layout, toDate),
@@ -106,7 +104,7 @@ const desktop = (): SummPrintRow[] => {
 };
 
 describe('Tag Stock Summ print, Yes: TagStkSummRpt (product > group > item)', () => {
-  it('reproduces the desktop preview: 11 tags of one item, 11 / 11 / 51.250 / 50.500 at every level', () => {
+  it('reproduces the desktop preview: 11 tags of one item, 11 / 11 / 51.250 / 50.500 at every level (51.25 on the item line)', () => {
     const html = page(desktop(), 'product');
     expect(html).toContain('data-template="TagStkSummRpt"');
     expect(html).toContain('Tag Wise Stock Summary As on Date 01/04/2023 To 31/03/2024');
@@ -117,10 +115,10 @@ describe('Tag Stock Summ print, Yes: TagStkSummRpt (product > group > item)', ()
       'Item Name',
       'Tag Pcs',
       'Item Pcs',
-      'Gross Wt',
-      'Net Wt',
+      'Gross  Wt',
+      'Net  Wt',
     ])
-      expect(html).toContain(`>${head}</th>`);
+      expect(printHeads(html)).toContain(head);
     // Section4, Section5, Section10, Section11, Section13, Section14, in the order the desktop prints them.
     expect(kindsOf(html)).toEqual([
       'product',
@@ -130,21 +128,17 @@ describe('Tag Stock Summ print, Yes: TagStkSummRpt (product > group > item)', ()
       'product-total',
       'grand-total',
     ]);
-    expect(rowsOf(html, 'product').map(cellsOf)).toEqual([['ORNAMENTS']]);
-    expect(rowsOf(html, 'group').map(cellsOf)).toEqual([['GOLD ORNAMENTS']]);
-    // The item line: IT_CODE under TagNo, IT_NAME, Tag Pcs 11 = Item Pcs 11, gross 10 x 5 + 1.25, net 10 x 4.95 + 1.
-    expect(rowsOf(html, 'item').map(cellsOf)).toEqual([
-      ['ORG', 'GOLD ORNAMETNS', '11', '11', '51.250', '50.500'],
+    expect(rowsOf(html, 'product')).toEqual([['ORNAMENTS']]);
+    expect(rowsOf(html, 'group')).toEqual([['GOLD ORNAMENTS']]);
+    // The item line has its gross in two decimals, the totals in three (C7-rt-tag-summ-yes-viewer-desk.png). IT_CODE under TagNo, IT_NAME, Tag Pcs 11 = Item Pcs 11, gross 10 x 5 + 1.25, net 10 x 4.95 + 1.
+    expect(rowsOf(html, 'item')).toEqual([
+      ['ORG', 'GOLD ORNAMETNS', '11', '11', '51.25', '50.500'],
     ]);
-    expect(rowsOf(html, 'group-total').map(cellsOf)).toEqual([
-      ['', '11', '11', '51.250', '50.500'],
+    expect(rowsOf(html, 'group-total')).toEqual([['11', '11', '51.250', '50.500']]);
+    expect(rowsOf(html, 'product-total')).toEqual([
+      ['ORNAMENTS', 'TOTAL :', '11', '11', '51.250', '50.500'],
     ]);
-    expect(rowsOf(html, 'product-total').map(cellsOf)).toEqual([
-      ['ORNAMENTS TOTAL :', '11', '11', '51.250', '50.500'],
-    ]);
-    expect(rowsOf(html, 'grand-total').map(cellsOf)).toEqual([
-      ['TOTAL :', '11', '11', '51.250', '50.500'],
-    ]);
+    expect(rowsOf(html, 'grand-total')).toEqual([['TOTAL :', '11', '11', '51.250', '50.500']]);
     // Area7 is hidden for drill-down: no tag is listed.
     expect(html).not.toContain('>ORG1<');
     expect(html).not.toContain('data-row="tag"');
@@ -178,31 +172,25 @@ describe('Tag Stock Summ print, Yes: TagStkSummRpt (product > group > item)', ()
       'product-total',
       'grand-total',
     ]);
-    expect(rowsOf(html, 'product').map(cellsOf)).toEqual([['JEWELLERY'], ['UTENSIL']]);
-    expect(rowsOf(html, 'group').map(cellsOf)).toEqual([
-      ['GOLD ORNAMENTS'],
-      ['GOLD COINS'],
-      ['SILVER WARE'],
-    ]);
+    expect(rowsOf(html, 'product')).toEqual([['JEWELLERY'], ['UTENSIL']]);
+    expect(rowsOf(html, 'group')).toEqual([['GOLD ORNAMENTS'], ['GOLD COINS'], ['SILVER WARE']]);
     // Chain: 1 tag, 1 pc. Ring: 3 tags, 2 + 1 + 1 pcs, 5 + 3 + 2 gross, 4.8 + 2.9 + 1.9 net.
-    expect(rowsOf(html, 'item').map(cellsOf)).toEqual([
-      ['GC', 'Gold Chain', '1', '1', '6.000', '5.800'],
-      ['GR', 'Gold Ring', '3', '4', '10.000', '9.600'],
-      ['CN', 'Gold Coin', '1', '1', '10.000', '9.990'],
-      ['SB', 'Silver Bowl', '2', '4', '40.000', '38.500'],
+    expect(rowsOf(html, 'item')).toEqual([
+      ['GC', 'Gold Chain', '1', '1', '6.00', '5.800'],
+      ['GR', 'Gold Ring', '3', '4', '10.00', '9.600'],
+      ['CN', 'Gold Coin', '1', '1', '10.00', '9.990'],
+      ['SB', 'Silver Bowl', '2', '4', '40.00', '38.500'],
     ]);
-    expect(rowsOf(html, 'group-total').map(cellsOf)).toEqual([
-      ['', '4', '5', '16.000', '15.400'],
-      ['', '1', '1', '10.000', '9.990'],
-      ['', '2', '4', '40.000', '38.500'],
+    expect(rowsOf(html, 'group-total')).toEqual([
+      ['4', '5', '16.000', '15.400'],
+      ['1', '1', '10.000', '9.990'],
+      ['2', '4', '40.000', '38.500'],
     ]);
-    expect(rowsOf(html, 'product-total').map(cellsOf)).toEqual([
-      ['JEWELLERY TOTAL :', '5', '6', '26.000', '25.390'],
-      ['UTENSIL TOTAL :', '2', '4', '40.000', '38.500'],
+    expect(rowsOf(html, 'product-total')).toEqual([
+      ['JEWELLERY', 'TOTAL :', '5', '6', '26.000', '25.390'],
+      ['UTENSIL', 'TOTAL :', '2', '4', '40.000', '38.500'],
     ]);
-    expect(rowsOf(html, 'grand-total').map(cellsOf)).toEqual([
-      ['TOTAL :', '7', '10', '66.000', '63.890'],
-    ]);
+    expect(rowsOf(html, 'grand-total')).toEqual([['TOTAL :', '7', '10', '66.000', '63.890']]);
   });
 
   it('applies the template record selection: a blank TagNo and a voucher after To are not printed (:8836-8840)', () => {
@@ -251,12 +239,8 @@ describe('Tag Stock Summ print, Yes: TagStkSummRpt (product > group > item)', ()
       ),
     ];
     const html = page(rows, 'product', '2024-03-31');
-    expect(rowsOf(html, 'item').map(cellsOf)).toEqual([
-      ['GR', 'Gold Ring', '1', '1', '5.000', '4.800'],
-    ]);
-    expect(rowsOf(html, 'grand-total').map(cellsOf)).toEqual([
-      ['TOTAL :', '1', '1', '5.000', '4.800'],
-    ]);
+    expect(rowsOf(html, 'item')).toEqual([['GR', 'Gold Ring', '1', '1', '5.00', '4.800']]);
+    expect(rowsOf(html, 'grand-total')).toEqual([['TOTAL :', '1', '1', '5.000', '4.800']]);
   });
 
   it('adds the weights in exact decimal and rounds each total once (1.0002 + 0.0353 is 1.036)', () => {
@@ -265,9 +249,7 @@ describe('Tag Stock Summ print, Yes: TagStkSummRpt (product > group > item)', ()
       tag('GR', 'Gold Ring', 'G', 'P1', 'JEWELLERY', 'G1', 'GOLD ORNAMENTS', 1, 0.0353, 1.0002),
     ];
     const html = page(rows, 'product');
-    expect(rowsOf(html, 'grand-total').map(cellsOf)).toEqual([
-      ['TOTAL :', '2', '2', '1.036', '1.036'],
-    ]);
+    expect(rowsOf(html, 'grand-total')).toEqual([['TOTAL :', '2', '2', '1.036', '1.036']]);
   });
 
   it('escapes stored text in names and codes', () => {
@@ -276,7 +258,7 @@ describe('Tag Stock Summ print, Yes: TagStkSummRpt (product > group > item)', ()
       'product',
     );
     expect(html).not.toContain('<script>');
-    expect(html).not.toContain('<b>');
+    expect(html).not.toContain('<b>x');
     expect(html).toContain('&lt;script&gt;');
     expect(html).toContain('A&amp;B');
   });
@@ -287,16 +269,14 @@ describe('Tag Stock Summ print, No: TagStkItemSumRpt (item type > item)', () => 
     const html = page(desktop(), 'item');
     expect(html).toContain('data-template="TagStkItemSumRpt"');
     expect(kindsOf(html)).toEqual(['item-type', 'item', 'item-type-total', 'grand-total']);
-    expect(rowsOf(html, 'item-type').map(cellsOf)).toEqual([['Gold']]);
-    expect(rowsOf(html, 'item').map(cellsOf)).toEqual([
-      ['ORG', 'GOLD ORNAMETNS', '11', '11', '51.250', '50.500'],
+    expect(rowsOf(html, 'item-type')).toEqual([['Gold']]);
+    expect(rowsOf(html, 'item')).toEqual([
+      ['ORG', 'GOLD ORNAMETNS', '11', '11', '51.25', '50.500'],
     ]);
-    expect(rowsOf(html, 'item-type-total').map(cellsOf)).toEqual([
-      ['Gold TOTAL :', '11', '11', '51.250', '50.500'],
+    expect(rowsOf(html, 'item-type-total')).toEqual([
+      ['Gold', 'TOTAL :', '11', '11', '51.250', '50.500'],
     ]);
-    expect(rowsOf(html, 'grand-total').map(cellsOf)).toEqual([
-      ['TOTAL :', '11', '11', '51.250', '50.500'],
-    ]);
+    expect(rowsOf(html, 'grand-total')).toEqual([['TOTAL :', '11', '11', '51.250', '50.500']]);
     expect(html).not.toContain('data-row="product"');
     expect(html).not.toContain('data-row="group"');
   });
@@ -327,21 +307,19 @@ describe('Tag Stock Summ print, No: TagStkItemSumRpt (item type > item)', () => 
       'item-type-total',
       'grand-total',
     ]);
-    expect(rowsOf(html, 'item-type').map(cellsOf)).toEqual([['D'], ['Gold'], ['Silver']]);
-    expect(rowsOf(html, 'item').map(cellsOf)).toEqual([
-      ['DR', 'Diamond Ring', '1', '1', '2.000', '1.800'],
-      ['GC', 'Gold Chain', '1', '1', '6.000', '5.800'],
-      ['CN', 'Gold Coin', '1', '1', '10.000', '9.990'],
-      ['GR', 'Gold Ring', '2', '3', '8.000', '7.700'],
-      ['SB', 'Silver Bowl', '2', '4', '40.000', '38.500'],
+    expect(rowsOf(html, 'item-type')).toEqual([['D'], ['Gold'], ['Silver']]);
+    expect(rowsOf(html, 'item')).toEqual([
+      ['DR', 'Diamond Ring', '1', '1', '2.00', '1.800'],
+      ['GC', 'Gold Chain', '1', '1', '6.00', '5.800'],
+      ['CN', 'Gold Coin', '1', '1', '10.00', '9.990'],
+      ['GR', 'Gold Ring', '2', '3', '8.00', '7.700'],
+      ['SB', 'Silver Bowl', '2', '4', '40.00', '38.500'],
     ]);
-    expect(rowsOf(html, 'item-type-total').map(cellsOf)).toEqual([
-      ['D TOTAL :', '1', '1', '2.000', '1.800'],
-      ['Gold TOTAL :', '4', '5', '24.000', '23.490'],
-      ['Silver TOTAL :', '2', '4', '40.000', '38.500'],
+    expect(rowsOf(html, 'item-type-total')).toEqual([
+      ['D', 'TOTAL :', '1', '1', '2.000', '1.800'],
+      ['Gold', 'TOTAL :', '4', '5', '24.000', '23.490'],
+      ['Silver', 'TOTAL :', '2', '4', '40.000', '38.500'],
     ]);
-    expect(rowsOf(html, 'grand-total').map(cellsOf)).toEqual([
-      ['TOTAL :', '7', '10', '66.000', '63.790'],
-    ]);
+    expect(rowsOf(html, 'grand-total')).toEqual([['TOTAL :', '7', '10', '66.000', '63.790']]);
   });
 });

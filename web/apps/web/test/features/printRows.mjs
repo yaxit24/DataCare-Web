@@ -20,6 +20,10 @@ export const printRowsOf = (html, kind) =>
     .filter((r) => r[0] === kind)
     .map((r) => r.slice(1));
 
+/** The first field of that name on the page, undefined when it has none. */
+export const printField = (html, col) =>
+  html.match(new RegExp(`<b [^>]*data-col="${col}"[^>]*>(.*?)</b>`))?.[1];
+
 /** The column headings of a page drawn from a layout. */
 export const printHeads = (html) => {
   const head = /<thead>(.*?)<\/thead>/s.exec(html);

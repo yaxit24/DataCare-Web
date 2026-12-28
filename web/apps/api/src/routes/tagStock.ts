@@ -338,6 +338,7 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
         return reply.type('text/html; charset=utf-8').send(
           counterPrintHtml({
             company: await companyName(req),
+            address: await coAdd(s.tenantId, s.coCode),
             // U290: the CRYSTAL_RPT 'O' title, the text and the To date (NextDm RP_TAG.cs:3279-3286), as the Tag Stock prints.
             title: `${COUNTER_PRINT_TITLE}${dated(toDate)}`,
             template: counterPrintTemplate(summary),
@@ -378,6 +379,7 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
         return reply.type('text/html; charset=utf-8').send(
           summPrintHtml({
             company: await companyName(req),
+            address: await coAdd(s.tenantId, s.coCode),
             title,
             template,
             model: buildSummPrint(rows, kind === 'summ-product' ? 'product' : 'item', dates.toDate),

@@ -5,6 +5,7 @@ import {
   counterPrintHtml,
   counterPrintTemplate,
 } from '../src/modules/reports/tagStockCounterPrint.js';
+import { printHeads, printRowsOf as rowsOf } from './printRows.js';
 
 /**
  * The Counter print of Report -> Tag Stock (desktop RP_TAG BtnDelete_Click :3254-3330): after "'Yes' Then Counter Wise
@@ -122,20 +123,13 @@ describe('Counter print model (CntrTagStkRpt / CntrTagSumRpt)', () => {
 
 describe('Counter print document', () => {
   const model = buildCounterPrint(rows, names);
-  const input = { company: 'ACME JEWELLERS', title: 'T', model };
+  const input = { company: 'ACME JEWELLERS', address: 'SURAT Ph-', title: 'T', model };
 
   it('the title and template follow the answer to the Yes/No question (:3268-3297)', () => {
     expect(COUNTER_PRINT_TITLE).toBe('Counter Wise Tag Stock As on Date ');
     expect(counterPrintTemplate(true)).toBe('CntrTagSumRpt');
     expect(counterPrintTemplate(false)).toBe('CntrTagStkRpt');
   });
-
-  const rowsOf = (html: string, kind: string): string[] =>
-    [...html.matchAll(new RegExp(`<tr data-row="${kind}"[^>]*>(.*?)</tr>`, 'gs'))].map(
-      (m) => m[1]!,
-    );
-  const cellsOf = (row: string): string[] =>
-    [...row.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/gs)].map((m) => m[1]!);
 
   it('the detail print lists every tag in TagNo order, then the product, counter and report totals, with no item line (CntrTagStkRpt Section10 is hidden)', () => {
     const html = counterPrintHtml({ ...input, summary: false, template: 'CntrTagStkRpt' });
@@ -147,34 +141,29 @@ describe('Counter print document', () => {
       'Item Name',
       'Tag Pcs',
       'Item Pcs',
-      'Gross Wt',
-      'Net Wt',
+      'Gross  Wt',
+      'Net  Wt',
     ])
-      expect(html).toContain(`>${head}</th>`);
+      expect(printHeads(html)).toContain(head);
     // COUNTER ONE holds GC (T3) then GR (T1, T2), COUNTER TWO holds SB (T4).
-    expect(rowsOf(html, 'tag').map((r) => cellsOf(r)[0])).toEqual(['T3', 'T1', 'T2', 'T4']);
-    expect(rowsOf(html, 'counter').map((r) => cellsOf(r)[0])).toEqual([
-      'COUNTER ONE',
-      'COUNTER TWO',
-    ]);
+    expect(rowsOf(html, 'tag').map((r) => r[0])).toEqual(['T3', 'T1', 'T2', 'T4']);
+    expect(rowsOf(html, 'counter').map((r) => r[0])).toEqual(['COUNTER ONE', 'COUNTER TWO']);
     // Section10, the unlabelled item sums, is hidden (Area9 EnableHideForDrillDown): no line follows an item's tags
     // (G204; the desktop's No print of two tags of one item reads tag, tag, "ORNAMENTS TOTAL :", counter sums, "TOTAL :").
     expect(rowsOf(html, 'item-total')).toEqual([]);
     expect(html).not.toContain('data-row="item-total"');
     // Section13: "<product> TOTAL :" with Tag Pcs, Item Pcs, Gross, Net.
-    expect(rowsOf(html, 'product-total').map(cellsOf)).toEqual([
-      ['JEWELLERY TOTAL :', '3', '4', '10.000', '9.000'],
-      ['UTENSIL TOTAL :', '1', '1', '10.000', '9.000'],
+    expect(rowsOf(html, 'product-total')).toEqual([
+      ['JEWELLERY', 'TOTAL :', '3', '4', '10.000', '9.000'],
+      ['UTENSIL', 'TOTAL :', '1', '1', '10.000', '9.000'],
     ]);
     // Section11: the counter sums carry no label.
-    expect(rowsOf(html, 'counter-total').map(cellsOf)).toEqual([
-      ['', '3', '4', '10.000', '9.000'],
-      ['', '1', '1', '10.000', '9.000'],
+    expect(rowsOf(html, 'counter-total')).toEqual([
+      ['3', '4', '10.000', '9.000'],
+      ['1', '1', '10.000', '9.000'],
     ]);
     // Section14: report TOTAL : 4 tags, 5 pcs, 20.000 gross, 18.000 net.
-    expect(rowsOf(html, 'grand-total').map(cellsOf)).toEqual([
-      ['TOTAL :', '4', '5', '20.000', '18.000'],
-    ]);
+    expect(rowsOf(html, 'grand-total')).toEqual([['TOTAL :', '4', '5', '20.000', '18.000']]);
   });
 
   it('in the detail print the line after the last tag of an item is the next item, the product total or the counter total, never an unlabelled item sum', () => {
@@ -204,7 +193,7 @@ describe('Counter print document', () => {
     expect(rowsOf(html, 'tag')).toEqual([]);
     expect(html).not.toContain('>T1<');
     // Section4: the product line holds its name and Tag Pcs, Item Pcs, Gross, Net.
-    expect(rowsOf(html, 'product').map((r) => [cellsOf(r)[0], ...cellsOf(r).slice(1)])).toEqual([
+    expect(rowsOf(html, 'product')).toEqual([
       ['JEWELLERY', '3', '4', '10.000', '9.000'],
       ['UTENSIL', '1', '1', '10.000', '9.000'],
     ]);
@@ -213,12 +202,10 @@ describe('Counter print document', () => {
     expect(rowsOf(html, 'item-total')).toEqual([]);
     // Section13 is suppressed: its sums moved to the product line.
     expect(rowsOf(html, 'product-total')).toEqual([]);
-    expect(rowsOf(html, 'counter-total').map(cellsOf)).toEqual([
-      ['', '3', '4', '10.000', '9.000'],
-      ['', '1', '1', '10.000', '9.000'],
+    expect(rowsOf(html, 'counter-total')).toEqual([
+      ['3', '4', '10.000', '9.000'],
+      ['1', '1', '10.000', '9.000'],
     ]);
-    expect(rowsOf(html, 'grand-total').map(cellsOf)).toEqual([
-      ['TOTAL :', '4', '5', '20.000', '18.000'],
-    ]);
+    expect(rowsOf(html, 'grand-total')).toEqual([['TOTAL :', '4', '5', '20.000', '18.000']]);
   });
 });

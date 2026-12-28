@@ -204,19 +204,19 @@ const TAGS: Array<[string, string, number, number, number, string]> = [
     expect(rowsOf(html, 'group')).toEqual([['GOLD ORNAMENTS'], ['GOLD COINS'], ['SILVER WARE']]);
     // Ring: T1 (2 pcs, 5.000, 4.800) + T2 (1, 3.000, 2.900) + T3 (1, 2.000, 1.900); Bowl: T6 (3, 30, 29) + T7 (1, 10, 9.5).
     expect(rowsOf(html, 'item')).toEqual([
-      ['GC', 'Gold Chain', '1', '1', '6.000', '5.800'],
-      ['GR', 'Gold Ring', '3', '4', '10.000', '9.600'],
-      ['CN', 'Gold Coin', '1', '1', '10.000', '9.990'],
-      ['SB', 'Silver Bowl', '2', '4', '40.000', '38.500'],
+      ['GC', 'Gold Chain', '1', '1', '6.00', '5.800'],
+      ['GR', 'Gold Ring', '3', '4', '10.00', '9.600'],
+      ['CN', 'Gold Coin', '1', '1', '10.00', '9.990'],
+      ['SB', 'Silver Bowl', '2', '4', '40.00', '38.500'],
     ]);
     expect(rowsOf(html, 'group-total')).toEqual([
-      ['', '4', '5', '16.000', '15.400'],
-      ['', '1', '1', '10.000', '9.990'],
-      ['', '2', '4', '40.000', '38.500'],
+      ['4', '5', '16.000', '15.400'],
+      ['1', '1', '10.000', '9.990'],
+      ['2', '4', '40.000', '38.500'],
     ]);
     expect(rowsOf(html, 'product-total')).toEqual([
-      ['JEWELLERY TOTAL :', '5', '6', '26.000', '25.390'],
-      ['UTENSIL TOTAL :', '2', '4', '40.000', '38.500'],
+      ['JEWELLERY', 'TOTAL :', '5', '6', '26.000', '25.390'],
+      ['UTENSIL', 'TOTAL :', '2', '4', '40.000', '38.500'],
     ]);
     expect(rowsOf(html, 'grand-total')).toEqual([['TOTAL :', '7', '10', '66.000', '63.890']]);
   });
@@ -257,14 +257,14 @@ const TAGS: Array<[string, string, number, number, number, string]> = [
     expect(rowsOf(html, 'item-type')).toEqual([['Gold'], ['Silver']]);
     // Inside Gold the items run by name: Gold Chain, Gold Coin, Gold Ring.
     expect(rowsOf(html, 'item')).toEqual([
-      ['GC', 'Gold Chain', '1', '1', '6.000', '5.800'],
-      ['CN', 'Gold Coin', '1', '1', '10.000', '9.990'],
-      ['GR', 'Gold Ring', '3', '4', '10.000', '9.600'],
-      ['SB', 'Silver Bowl', '2', '4', '40.000', '38.500'],
+      ['GC', 'Gold Chain', '1', '1', '6.00', '5.800'],
+      ['CN', 'Gold Coin', '1', '1', '10.00', '9.990'],
+      ['GR', 'Gold Ring', '3', '4', '10.00', '9.600'],
+      ['SB', 'Silver Bowl', '2', '4', '40.00', '38.500'],
     ]);
     expect(rowsOf(html, 'item-type-total')).toEqual([
-      ['Gold TOTAL :', '5', '6', '26.000', '25.390'],
-      ['Silver TOTAL :', '2', '4', '40.000', '38.500'],
+      ['Gold', 'TOTAL :', '5', '6', '26.000', '25.390'],
+      ['Silver', 'TOTAL :', '2', '4', '40.000', '38.500'],
     ]);
   });
 
@@ -278,8 +278,8 @@ const TAGS: Array<[string, string, number, number, number, string]> = [
       )
     ).body;
     expect(rowsOf(html, 'item')).toEqual([
-      ['GR', 'Gold Ring', '1', '1', '2.000', '1.900'],
-      ['SB', 'Silver Bowl', '1', '1', '10.000', '9.500'],
+      ['GR', 'Gold Ring', '1', '1', '2.00', '1.900'],
+      ['SB', 'Silver Bowl', '1', '1', '10.00', '9.500'],
     ]);
     expect(rowsOf(html, 'grand-total')).toEqual([['TOTAL :', '2', '2', '12.000', '11.400']]);
     // Stock as on 30/04: T3 and T7 are not in yet.
@@ -290,10 +290,10 @@ const TAGS: Array<[string, string, number, number, number, string]> = [
       )
     ).body;
     expect(rowsOf(april, 'item')).toEqual([
-      ['GC', 'Gold Chain', '1', '1', '6.000', '5.800'],
-      ['CN', 'Gold Coin', '1', '1', '10.000', '9.990'],
-      ['GR', 'Gold Ring', '2', '3', '8.000', '7.700'],
-      ['SB', 'Silver Bowl', '1', '3', '30.000', '29.000'],
+      ['GC', 'Gold Chain', '1', '1', '6.00', '5.800'],
+      ['CN', 'Gold Coin', '1', '1', '10.00', '9.990'],
+      ['GR', 'Gold Ring', '2', '3', '8.00', '7.700'],
+      ['SB', 'Silver Bowl', '1', '3', '30.00', '29.000'],
     ]);
   });
 

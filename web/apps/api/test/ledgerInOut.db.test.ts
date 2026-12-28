@@ -7,6 +7,7 @@ import { hashPassword } from '../src/modules/auth/password.js';
 import { ledgerInOut } from '../src/modules/reports/ledgerInOut.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+import { halfRowsOf, printField, printRowsOf } from './printRows.js';
 
 /**
  * WP-R1I Ledger Report In Out / Ac Sale / Ac Purc prints over HTTP (RP_LEDR.cs BtnJmaUdhar_Click :9068-9276,
@@ -425,13 +426,22 @@ const TO = '2024-06-30';
     expect(html).toContain('Udr Amt');
     expect(text(html)).toContain('Opening Balance');
     // opening 100.00 is a credit balance: it prints in the Jma half
-    expect(html).toMatch(/data-row="opening"[^>]*>(?:(?!<\/tr>).)*100\.00/s);
+    expect([printField(html, 'opAmtJma'), printField(html, 'opAmtUdr')]).toEqual(['100.00', '']);
     // closing 145.00 Jama, Net Fine Balance 0.000 Udhar
-    expect(text(html)).toContain('Closing Balance 145.00 Jama');
-    expect(text(html)).toContain('Net Fine Balance 0.000 Udhar');
-    // half totals: Jma 25+15+500+888 = 1428.00 plus the opening 100.00; Udr 40+11+300+777 = 1128.00
-    expect(html).toMatch(/data-row="half-total"(?:(?!<\/tr>).)*1528\.00/s);
-    expect(html).toMatch(/data-row="half-total"(?:(?!<\/tr>).)*1128\.00/s);
+    expect(['clAmt', 'clAmtSide', 'clFine', 'clFineSide'].map((c) => printField(html, c))).toEqual([
+      '145.00',
+      'Jama',
+      '0.000',
+      'Udhar',
+    ]);
+    // under the lines: Jma 25 + 15 + 500 + 888 = 1428, Udr 40 + 11 + 300 + 777 = 1128, without the opening ({#RTotal0})
+    expect(halfRowsOf(html, 'Jma', 'half-total')[0]!.at(-1)).toBe('1428');
+    expect(halfRowsOf(html, 'Udr', 'half-total')[0]!.at(-1)).toBe('1128');
+    // each half's closing line has the opening too ({@AmtCrTot}, {@AmtDrTot}); a stock row carries its NET_AMT there (:9157)
+    expect([printField(html, 'amtJma'), printField(html, 'amtUdr')]).toEqual(['1528', '1128']);
+    // U433: the date, voucher and account group headers are suppressed or drill-down only (LedrInOut.xml, Areas 6, 8, 10)
+    for (const kind of ['group-date', 'group-vch', 'group-ld'])
+      expect(html).not.toContain(`data-row="${kind}"`);
     // the item group header prints for the stock rows, the ledger line for the cash-less legs
     expect(html).toContain('data-row="item"');
     expect(html).toContain('data-row="ledger"');
@@ -457,14 +467,17 @@ const TO = '2024-06-30';
     const t = text(html);
     expect(t).toContain('Purchase / Recept');
     expect(t).toContain('Purchase Return / Issue');
-    // the voucher footer carries PR_DATA.TOT_AMT: 200.00 for the In voucher, -50.00 for the Out voucher
-    expect(html).toMatch(/data-row="voucher-total"(?:(?!<\/tr>).)*200\.00/s);
-    expect(html).toMatch(/data-row="voucher-total"(?:(?!<\/tr>).)*-50\.00/s);
-    expect(html).toMatch(
-      /data-row="in-out-total"(?:(?!<\/tr>).)*Purchase Return \/ Issue Total :(?:(?!<\/tr>).)*-50\.00/s,
-    );
-    expect(html).toMatch(
-      /data-row="party-total"(?:(?!<\/tr>).)*Party Total :(?:(?!<\/tr>).)*150\.00/s,
-    );
+    // U432: the voucher footer and the In / Out total print a return's own figures (PR_DATA.TOT_AMT, Sum of
+    // PR_DETL.NET_AMT); only the party and the report total take it off
+    const last = (kind: string) => printRowsOf(html, kind).map((x) => x.at(-1));
+    expect(last('voucher-total')).toContain('200.00');
+    expect(last('voucher-total')).toContain('50.00');
+    expect(html).not.toMatch(/>-[\d.]+<\/b>/);
+    expect(printRowsOf(html, 'in-out-total').map((x) => [x[0], x[1], x.at(-1)])).toContainEqual([
+      'Purchase Return / Issue',
+      'Total :',
+      '50.00',
+    ]);
+    expect(last('party-total')).toContain('150.00');
   });
 });

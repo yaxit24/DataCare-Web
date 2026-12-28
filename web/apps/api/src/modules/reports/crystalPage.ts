@@ -97,6 +97,14 @@ export const headingOf = (company: { name: string; address: string }, title: str
   '@title': title,
 });
 
+/** One line of a half: its band, its values, and the names a reader finds it by. */
+export interface HalfLine {
+  band: string;
+  value: Value;
+  half: string;
+  kind: string;
+}
+
 export interface CrystalPage {
   /**
    * One band as a line of the page, '' when the layout has no such band; `kind` names the line for a reader, `height` (twips)
@@ -107,6 +115,11 @@ export interface CrystalPage {
     value: Value,
     options?: { kind?: string; newPage?: boolean; attrs?: string; height?: number },
   ): string;
+  /**
+   * A line of a page of two halves: a band of the left one beside a band of the right one, or only room of `height` twips.
+   * The band `pair` of the layout has the rules down that pass them.
+   */
+  pair(left?: HalfLine, right?: HalfLine, height?: number): string;
   /** The height of a band, in twips. */
   heightOf(name: string): number;
   /** The whole document; without a heading the caller draws the band `head` itself on each page. */
@@ -151,21 +164,21 @@ export function crystalPage(
     band.items.forEach((item, i) => {
       if (item.kind === 'L') {
         css.push(
-          `.${name} .i${i}{left:${pt(item.x)};top:${pt(item.y)};width:${pt(item.width)};` +
+          `.${name}>.i${i}{left:${pt(item.x)};top:${pt(item.y)};width:${pt(item.width)};` +
             `border-top:.6pt solid #${item.colour || '000000'}}`,
         );
         return;
       }
       if (item.kind === 'V') {
         css.push(
-          `.${name} .i${i}{left:${pt(item.x)};top:${pt(item.y)};${item.height ? `height:${pt(item.height)}` : 'bottom:-1pt'};` +
+          `.${name}>.i${i}{left:${pt(item.x)};top:${pt(item.y)};${item.height ? `height:${pt(item.height)}` : 'bottom:-1pt'};` +
             `border-left:.6pt solid #${item.colour || '000000'}}`,
         );
         return;
       }
       if (item.kind === 'B') {
         css.push(
-          `.${name} .i${i}{left:${pt(item.x)};top:${pt(item.y)};width:${pt(item.width)};height:${pt(item.height)};` +
+          `.${name}>.i${i}{left:${pt(item.x)};top:${pt(item.y)};width:${pt(item.width)};height:${pt(item.height)};` +
             `border:.6pt solid #000;box-sizing:border-box${item.colour ? `;background:#${item.colour}` : ''}}`,
         );
         return;
@@ -177,7 +190,7 @@ export function crystalPage(
           ? `left:${pt(item.x + item.width)};transform:translateX(-100%)`
           : `left:${pt(item.x)};width:${pt(item.width)};text-align:${ALIGN[align]}`;
       css.push(
-        `.${name} .i${i}{top:${pt(item.y)};${place};font-size:${(item.size * scale).toFixed(1)}pt` +
+        `.${name}>.i${i}{top:${pt(item.y)};${place};font-size:${(item.size * scale).toFixed(1)}pt` +
           `${columns && item.kind === 'T' ? ';overflow:visible' : ''}${item.bold ? ';font-weight:bold' : ''}${item.colour ? `;color:#${item.colour}` : ''}}`,
       );
     });
@@ -255,6 +268,18 @@ export function crystalPage(
       begun = true;
       return `<tr${cls}${kind ? ` data-row="${kind}"` : ''}${attrs}><td>${drawn}</td></tr>`;
     },
+    pair(left, right, height) {
+      const halves = [left, right].filter((h) => h !== undefined);
+      const high = height ?? Math.max(...halves.map((h) => bands.get(h.band)?.height ?? 0));
+      const lines = halves.map((h) =>
+        draw(h.band, h.value).replace(
+          '<div ',
+          `<div data-half="${escapeHtml(h.half)}" data-row="${escapeHtml(h.kind)}" `,
+        ),
+      );
+      const rules = draw('pair', () => undefined, high).replace(/<\/div>$/, '');
+      return `<tr><td>${rules}${lines.join('')}</div></td></tr>`;
+    },
     html({ title, heading, body, template }) {
       return (
         `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>` +
@@ -263,6 +288,7 @@ export function crystalPage(
         `body{margin:0;font-family:Arial,sans-serif;color:#000}table{border-collapse:collapse;width:100%}` +
         `td{padding:0}tr{break-inside:avoid}thead{display:table-header-group}` +
         `.np{break-before:page}td>div{position:relative${columns ? '' : ';overflow:hidden'}}` +
+        `.pair>div{position:absolute;left:0;top:0;width:100%}` +
         `td b,td i{position:absolute;font-weight:normal;white-space:pre;overflow:hidden}` +
         `${css.join('')}</style></head><body${template ? ` data-template="${escapeHtml(template)}"` : ''}>` +
         `<table${template ? ' data-testid="print-table"' : ''}>${
