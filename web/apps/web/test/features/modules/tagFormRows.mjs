@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { stoneItemName } from './gridRows.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
 import {
   DAY,
@@ -125,6 +126,7 @@ export const issueRowCases = (C) => [
         await page.waitForFunction(
           () => document.querySelector('[aria-label="ItCode row 1"]')?.value === 'DIAE1',
         );
+        await stoneItemName(ctx, page, 'DIAE1');
         return {
           observation: 'E20PARTY listed, E15LOAN not; ZZQ opened the item help and DIAE1 came back',
           expected: { heads, stone: 'DIAE1' },
@@ -282,6 +284,7 @@ export const tagCancelRowCases = ({ C, open, pickTag, seedTag }) => [
         assert.deepEqual(heads, DESIGN_FIRST);
         await pickTag(page, 1, t.tag);
         const stone = label(page, 'ItCode row 1');
+        await stoneItemName(ctx, page, await stone.inputValue());
         await stone.fill('ZZQ');
         await stone.press('Enter');
         const help = await readHelp(page);

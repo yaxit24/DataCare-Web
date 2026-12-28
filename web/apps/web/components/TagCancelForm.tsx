@@ -1337,6 +1337,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
             parentLabel={`line ${activeIndex + 1}${current?.tagNo ? ` — ${current.tagNo}` : ''}`}
             disabled={!current?.fromTag}
             testId={id('stone')}
+            nameFromMaster
             keysOnly={mode !== 'transfer'} // Tag Transfer is outside Lite
           />
         </div>

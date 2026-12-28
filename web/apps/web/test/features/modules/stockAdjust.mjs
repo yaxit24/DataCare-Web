@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { stoneNameHeading } from './gridRows.mjs';
 import { stockAdjustC5Cases } from './tagScreensC5.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, USERS } from '../fixtures/catalogue.mjs';
@@ -434,6 +435,7 @@ export const stockAdjust = {
         // C10: the desktop's stone grid has no buttons; Enter adds a row and Ctrl+D removes one (TR_TAG_CAN.cs:2014).
         await page.locator('.desk-subgrid').first().waitFor();
         assert.equal(await page.locator('.desk-subgrid button').count(), 0);
+        await stoneNameHeading(page);
         await ctx.shot(page, 'entry');
         return {
           observation: `book ${books}; columns ${headers.join(' ')}`,

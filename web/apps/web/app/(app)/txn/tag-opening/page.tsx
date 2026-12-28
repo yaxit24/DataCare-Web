@@ -74,10 +74,11 @@ import { companyFlag, useCompanySettings } from '../../../../lib/companySettings
 import { labelPrinterRequest, readLabelPrinter } from '../../../../lib/labelPrinter';
 
 /** The stone grid's shown columns in the desktop's order (MSG_IDTL, TR_TAG_OPBL.cs:3995-4145; outside MsSoftType 'E'
- *  Lite hides ItName, DmCode to DmSfNo, MotiPs / MotiWt and ConWt / KrConWt, :4000, :4026-4058, :4146-4149). COL_MAST TAG_IDTL rows with YES_NO 'N' hide
+ *  Lite hides DmCode to DmSfNo, MotiPs / MotiWt and ConWt / KrConWt, :4020-4058, :4146-4149). COL_MAST TAG_IDTL rows with YES_NO 'N' hide
  *  more (:4161-4179). */
 const TAG_STONE_COLUMNS: ReadonlyArray<readonly [SubDetailField, string]> = [
   ['itCode', 'ItCode'],
+  ['itName', 'ItName'],
   ['pcs', 'Pcs'],
   ['pcsWt', 'PcsWt'],
   ['karigarActWt', 'KrAWt'],
@@ -1346,6 +1347,7 @@ export default function TagOpeningPage() {
                 updateStones(imageRow, stoneIndex, stones);
               }}
               columns={stoneFields}
+              nameFromMaster
               keysOnly
               parentLabel={`tag row ${imageRow + 1}${lines[imageRow]?.tagNo ? ` — ${lines[imageRow]!.tagNo}` : ''}`}
               testId="tag-opening-stone"

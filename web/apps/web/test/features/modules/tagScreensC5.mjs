@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { stoneItemName } from './gridRows.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import { addDays, dmy, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { TENANT } from '../harness.mjs';
@@ -133,6 +134,7 @@ export function tagOpeningC5Cases(h) {
               ) === 450,
           );
           assert.equal(Number(await cell('Con%').inputValue()), 20);
+          await stoneItemName(ctx, page, 'C5DIA');
           return {
             observation: 'Con% 20 and Rate 450 came with C5DIA',
             expected: { con: 20, rate: 450 },

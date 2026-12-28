@@ -1,4 +1,4 @@
-import { removeRow } from './gridRows.mjs';
+import { removeRow, stoneNameHeading } from './gridRows.mjs';
 import { returnRowCases } from './tagFormRows.mjs';
 import { approvalReturnC5Cases } from './tagScreensC5.mjs';
 import assert from 'node:assert/strict';
@@ -395,6 +395,7 @@ export const approvalReturn = {
       async (ctx) => {
         const issue = await issueFor(ctx, 'ARL');
         const page = await prepareReturn(ctx, issue);
+        await stoneNameHeading(page);
         assert.equal(await label(page, 'TagNo line 1').inputValue(), issue.tag);
         assert.equal(Number(await label(page, 'NetWt line 1').inputValue()), 10);
         return { observation: `loaded ${issue.tag}`, expected: 'one open source line' };
