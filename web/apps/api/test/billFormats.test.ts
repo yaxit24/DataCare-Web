@@ -44,6 +44,7 @@ const memo = {
   ...{ foot: 'SL_DATA.NET_AMT DISC_AMT TAX_AMT TOT_AMT CARD_AMT KASAR_AMT BILL_OS' },
   ...{ opAmt: '@OpAmt', clAmt: '@ClAmt' },
 };
+const order = { labour: 'LBR_RATE OTH_AMT', opAmt: '@OpAmt', clAmt: '@ClAmt' };
 const cash = { opAmt: '@OpAmt', recAmt: 'REC_AMT', clAmt: '@ClAmt' };
 const { oth: _noOthOnVr, ...memoVr } = memo;
 
@@ -71,6 +72,9 @@ const FILES: Array<[string, BillLayout, Record<string, string>]> = [
   ['SalesBillVr', 'SalesBillVr', memoVr],
   ['PurcBillA4', 'plainPurchase', plain],
   ['PrRtnBill', 'plainPurchase', plain],
+  ['OrderBill', 'OrderBill', order],
+  ['OrdVchImg', 'OrderBill', order],
+  ['OrderVch', 'OrderVch', { opAmt: '@OpAmt', clAmt: '@ClAmt' }],
   ['CashBankBill', 'CashBankBill', cash],
   ['CashBankBillAc', 'CashBankBill', cash],
   [

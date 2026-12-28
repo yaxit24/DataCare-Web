@@ -110,7 +110,7 @@ it.each([
   ['{#RTotal0}', '3.3', '3.300'],
   ['{SL_ORD_IDTL.IT_GWT}', '0.101', '0.10'],
   ['{SL_ORD_DETL.NET_AMT}', '7700', '7700.00'],
-  ['{SL_ORD_DETL.OTH_AMT}', '123456.5', '1,23,456.50'],
+  ['{SL_ORD_DETL.OTH_AMT}', '123456.5', '123,456.50'],
   ['{SL_ORD_DATA.CASH_AMT}', '0', '0.00'],
   ['{SL_ORD_DETL.ITM_PCS}', '1', '1'],
   ['{SL_ORD_DETL.NET_AMT}', '', ''],
@@ -124,3 +124,15 @@ it.each(['TourOrdVch', 'TourOrdImg'])(
     expect(orderNumberText(report, '{SL_ORD_IDTL.IT_GWT}', '0.123')).toBe('0.123');
   },
 );
+
+/** U450: OrderVch.rpt has both balances NotNegative with the separator; OrderBill and OrdVchImg without it. */
+it.each([
+  ['OrderVch', '{@OpAmt}', '-500', '500.00'],
+  ['OrderVch', '{@ClAmt}', '1200', '1,200.00'],
+  ['OrderVch', '{@ClAmt}', '0', '0.00'],
+  ['OrderVch', '{SL_ORD_DATA.ADV_AMT}', '1200', '1200.00'],
+  ['OrderBill', '{@OpAmt}', '-1500', '1500.00'],
+  ['OrdVchImg', '{@ClAmt}', '0', ''],
+])('%s prints %s %s as "%s"', (report, field, value, shown) => {
+  expect(orderNumberText(report, field, value)).toBe(shown);
+});
