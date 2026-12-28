@@ -396,6 +396,8 @@ export const approvalReturn = {
         const issue = await issueFor(ctx, 'ARL');
         const page = await prepareReturn(ctx, issue);
         await stoneNameHeading(page);
+        const first = await page.locator('.desk-items.tall thead th').allInnerTexts();
+        assert.deepEqual(first.slice(0, 2), ['Sr', 'Orig Sr'], 'U485');
         assert.equal(await label(page, 'TagNo line 1').inputValue(), issue.tag);
         assert.equal(Number(await label(page, 'NetWt line 1').inputValue()), 10);
         return { observation: `loaded ${issue.tag}`, expected: 'one open source line' };

@@ -513,6 +513,7 @@ export function purchaseProofCases(C, s) {
         const lines = page.getByTestId('purchase-line-grid');
         await lines.getByRole('columnheader', { name: 'Counter', exact: true }).waitFor();
         const before = await heads();
+        assert.equal(before[0], 'Sr', 'U485: the row number stands first');
         assert(before.includes('Oth Wt') && before.includes('Rate'), before.join());
         const mine = `tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='PURC_AC'`;
         const [{ n: had }] = await ctx.rows(`SELECT count(*)::int n FROM "COL_MAST" WHERE ${mine}`);

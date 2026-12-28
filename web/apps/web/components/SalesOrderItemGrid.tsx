@@ -83,6 +83,7 @@ export function SalesOrderItemGrid({
       <table className="grid" onKeyDown={onKeyDown}>
         <thead>
           <tr>
+            <th className="sr">Sr</th>
             {head('TagNo', false)}
             {head('ItCode', false)}
             {head('Design', false)}
@@ -147,6 +148,7 @@ export function SalesOrderItemGrid({
               );
             return (
               <tr key={r.clientKey} onFocus={() => onRowFocus(i)}>
+                <td className="sr muted">{i + 1}</td>
                 {shown('TagNo') && (
                   <td>
                     {/* U248: the TagNo cell comes first (TR_SALE_ORD.cs:7490-7690). A number not in stock opens the help
@@ -276,6 +278,7 @@ export function SalesOrderItemGrid({
         </tbody>
         <tfoot>
           <tr>
+            <td />
             <td colSpan={lead} style={{ textAlign: 'right', fontWeight: 600 }}>
               Total :
             </td>

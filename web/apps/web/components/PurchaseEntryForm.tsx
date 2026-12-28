@@ -522,6 +522,7 @@ export function PurchaseLineGrid({
         >
           <thead>
             <tr>
+              <th className="sr">Sr</th>
               <th>Item</th>
               <th>{caption('ITNAME', 'Name')}</th>
               {heads(CELLS_BEFORE_STOCK)}
@@ -540,6 +541,7 @@ export function PurchaseLineGrid({
           <tbody>
             {lines.map((l, i) => (
               <tr key={i}>
+                <td className="sr muted">{i + 1}</td>
                 <td>
                   <span onBlur={() => void takeItem(i, l.itCode)}>
                     <LookupPicker
@@ -633,7 +635,7 @@ export function PurchaseLineGrid({
           {/* MSG_PR_TOT (TR_PURC.cs:7501-7553). */}
           <tfoot>
             <tr data-testid="purchase-line-totals">
-              <th colSpan={2}>Total</th>
+              <th colSpan={3}>Total</th>
               {totalsOf(CELLS_BEFORE_STOCK)}
               <td />
               {totalsOf(CELLS_TO_FINE)}

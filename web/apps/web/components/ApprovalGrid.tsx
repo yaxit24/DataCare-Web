@@ -918,6 +918,7 @@ export function ApprovalGrid({
         <table className="grid tight" onKeyDown={keyboard}>
           <thead>
             <tr>
+              <th className="sr">Sr</th>
               {kind === 'return' && <th>Orig Sr</th>}
               {columns.map((column) => (
                 <th key={column.field} className={column.numeric ? 'num' : undefined}>
@@ -936,6 +937,7 @@ export function ApprovalGrid({
                   if (line.netAsImported) change(row, withNetAmount);
                 }}
               >
+                <td className="sr muted">{row + 1}</td>
                 {kind === 'return' && (
                   <td>
                     {/* U285: a shown column the cursor never enters; Party goes straight to TagNo (TR_APR_ISU.cs:7441-7445). */}
@@ -959,6 +961,7 @@ export function ApprovalGrid({
           {/* MSG_TOT (:3359-3396): the total line under the rows. */}
           <tfoot>
             <tr>
+              <td />
               {kind === 'return' && <td />}
               {columns.map((column) => (
                 <td

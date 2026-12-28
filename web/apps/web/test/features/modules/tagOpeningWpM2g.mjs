@@ -280,6 +280,7 @@ export function tagOpeningWpM2gCases(h) {
         await openScreen(page);
         const plain = await mainHeaders(page);
         assert.deepEqual(plain, [
+          'Sr',
           'Item',
           'Tag No',
           'Ctr',
@@ -343,6 +344,7 @@ export function tagOpeningWpM2gCases(h) {
             .catch(() => {});
           const configured = await mainHeaders(page);
           assert.deepEqual(configured, [
+            'Sr',
             'Item',
             'Tag No',
             'Ctr',

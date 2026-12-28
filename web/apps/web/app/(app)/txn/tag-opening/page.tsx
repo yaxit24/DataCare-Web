@@ -1237,6 +1237,7 @@ export default function TagOpeningPage() {
           <table className="grid tight">
             <thead>
               <tr>
+                <th className="sr">Sr</th>
                 {columns.map((column) => (
                   <th key={column.key} className={column.numeric ? 'num' : undefined}>
                     {column.caption}
@@ -1247,6 +1248,7 @@ export default function TagOpeningPage() {
             <tbody data-testid="tag-opening-grid" onKeyDown={onGridKeyDown}>
               {lines.map((line, i) => (
                 <tr key={`${line.vchSrno ?? 'new'}-${i}`}>
+                  <td className="sr muted">{i + 1}</td>
                   <TagRowCells
                     columns={columns}
                     line={line}
@@ -1284,6 +1286,7 @@ export default function TagOpeningPage() {
             {/* TOP-052: MSG_TOT, the total line under the grid (:5406-5448). */}
             <tfoot data-testid="tag-opening-totals">
               <tr>
+                <td />
                 {columns.map((column) => (
                   <td key={column.key} className={column.numeric ? 'num' : undefined}>
                     {column.key === 'itCode' ? 'Total :' : columnTotal(lines, column.key)}

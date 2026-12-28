@@ -3281,7 +3281,7 @@ export const salesOrder = {
           rate: await page.getByLabel('Rate item 1', { exact: true }).inputValue(),
         };
         await ctx.shot(page, 'sales-order-tag-first');
-        assert.deepEqual(headers.slice(0, 3), ['TagNo', 'ItCode', 'Design']);
+        assert.deepEqual(headers.slice(0, 4), ['Sr', 'TagNo', 'ItCode', 'Design']);
         assert.deepEqual(cells, {
           item: ITEMS.gold.code,
           design: 'D248',
@@ -3301,7 +3301,7 @@ export const salesOrder = {
         );
         assert.deepEqual(row, { tag, srno: serial, design: 'D248', gwt: 10.5 });
         return {
-          observation: `columns ${headers.slice(0, 3).join(' > ')}; tag ${tag} filled ${JSON.stringify(cells)}; saved ${vchNo} ${JSON.stringify(row)}`,
+          observation: `columns ${headers.slice(0, 4).join(' > ')}; tag ${tag} filled ${JSON.stringify(cells)}; saved ${vchNo} ${JSON.stringify(row)}`,
           expected: { firstColumn: 'TagNo', tag, vchSrno: serial },
           database: { row },
           downstream: { saved: vchNo },
