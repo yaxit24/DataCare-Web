@@ -237,7 +237,7 @@ async function loadReturn(page, vchNo) {
 /** A purchase through the Purchase screen, to return against. */
 async function purchaseOne(page, line = LINE_W) {
   await page.goto('/txn/purchase');
-  await page.getByRole('heading', { name: 'Purchase Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Purchase', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && (await book.inputValue()) !== PURCHASE_BOOK; i++)
     await page.waitForTimeout(100);

@@ -944,7 +944,7 @@ export function purchaseProofCases(C, s) {
         await page.getByRole('button', { name: 'Exit', exact: true }).click();
         await page.waitForURL(/\/dashboard/);
         await page
-          .getByRole('heading', { name: 'Purchase Invoice', exact: true })
+          .getByRole('heading', { name: 'Purchase', exact: true })
           .waitFor({ state: 'detached' });
         return {
           observation:

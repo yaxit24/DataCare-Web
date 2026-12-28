@@ -68,7 +68,7 @@ export async function open(ctx, credentials) {
   const session = await ctx.session(credentials);
   const { page } = session;
   await page.goto('/txn/wholesale-sale');
-  await page.getByRole('heading', { name: 'Wholesale Sale', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Wh Sales', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++) await page.waitForTimeout(100);
   assert.equal(await book.inputValue(), BOOK, 'the provisioned WH SALES book is selected');

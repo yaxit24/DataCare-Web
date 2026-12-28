@@ -134,7 +134,7 @@ async function open(page, { noRights = false } = {}) {
       new URL(item.url()).pathname === '/api/context/companies',
   );
   await page.goto('/masters/companies');
-  await page.getByRole('heading', { name: 'Company', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Company Master', exact: true }).waitFor();
   assert.equal((await response).status(), 200);
   if (noRights) {
     await page.getByRole('status').filter({ hasText: 'You Have No Rights.....' }).waitFor();

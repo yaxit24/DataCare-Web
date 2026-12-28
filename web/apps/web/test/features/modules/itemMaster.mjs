@@ -1831,7 +1831,7 @@ export const itemMaster = {
              VALUES ($1,'01','01','2024-2025','OPN','00001','2024-04-01','IMIMG','+',100,100,'N')`,
           );
           await page.goto('/txn/sales');
-          await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+          await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
           const party = page.getByPlaceholder('search accounts… (F1)').first();
           await party.fill(PARTIES.local.code);
           await party

@@ -812,7 +812,7 @@ function PlainPurchasePage() {
       >
         <form onSubmit={submit}>
           <VoucherChrome
-            title="Purchase Invoice"
+            title="Purchase"
             // PUR-005: one number box, Voucher No below (tVchNo, TR_PURC.cs:4178-4185).
             hideVchNo
             date={vchDate}

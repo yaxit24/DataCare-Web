@@ -71,9 +71,7 @@ const deleteButton = (page) => page.locator('button.danger').filter({ hasText: /
 
 async function openScreen(page, { tagGen = false } = {}) {
   await page.goto(tagGen ? '/txn/tag-opening?mode=TAG%20GEN' : '/txn/tag-opening');
-  await page
-    .getByRole('heading', { name: tagGen ? /^Only Tag Entry/ : /^Tag Opening Balance/ })
-    .waitFor();
+  await page.getByRole('heading', { name: tagGen ? /^Only Tag Entry/ : /^Tag Opening/ }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   const want = tagGen ? TAG_GEN_BOOK : OPEN_BOOK;
   for (let i = 0; i < 60 && (await book.inputValue()) !== want; i++) await page.waitForTimeout(100);
@@ -1085,7 +1083,7 @@ export const tagOpening = {
         const saved = await enter(admin, [{ gross: '10.5', net: '10', touch: '91.6' }]);
         await ctx.owner.$executeRawUnsafe(
           `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
-           VALUES ($1,'01','01',$2,'Inventory','Tag Opening Balance','Y','N','N','N')`,
+           VALUES ($1,'01','01',$2,'Inventory','Tag Opening','Y','N','N','N')`,
           TENANT,
           USERS.clerk.user,
         );
@@ -1114,7 +1112,7 @@ export const tagOpening = {
           };
         } finally {
           await ctx.owner.$executeRawUnsafe(
-            `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Tag Opening Balance'`,
+            `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Tag Opening'`,
             TENANT,
             USERS.clerk.user,
           );
@@ -1439,7 +1437,7 @@ export const tagOpening = {
         const saved = await enter(page, [{ gross: '10.5', net: '10', touch: '91.6' }]);
         const tagNo = saved.tagNos[0];
         await page.goto('/txn/sales');
-        await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
         const party = page.getByPlaceholder('search accounts… (F1)').first();
         await party.fill(PARTIES.local.code);
         await party
@@ -1483,7 +1481,7 @@ export const tagOpening = {
         assert.equal(still.length, 1);
         // Delete the sale through Sales Invoice; the tag is back in stock and the opening can go.
         await page.goto('/txn/sales');
-        await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
         // The Load button does nothing until the configured sales book has been read.
         const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
         for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);

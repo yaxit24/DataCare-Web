@@ -22,7 +22,7 @@ async function openCompany(page) {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/dashboard');
   await page.goto('/masters/companies');
-  await page.getByRole('heading', { name: 'Company', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Company Master', exact: true }).waitFor();
   // U273: the form opens on a blank new company with the next code (MS_COMPANY.cs:5627-5628, CLEAR_DATA).
   await page.waitForFunction(() =>
     /^\d+$/.test(document.querySelector('#company-code')?.value ?? ''),

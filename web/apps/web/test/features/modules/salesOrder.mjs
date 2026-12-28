@@ -2544,7 +2544,7 @@ export const salesOrder = {
         const party0 = await balance(ctx, PARTIES.local.code);
         const order = await createOrder(ctx, page, { advance: ADVANCE });
         await page.goto('/txn/sales');
-        await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
         const book = page.getByRole('combobox', { name: 'Configured book', exact: true }).first();
         for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
         const customer = page.getByPlaceholder('search accounts… (F1)').first();
@@ -2662,7 +2662,7 @@ export const salesOrder = {
           order,
         );
         await page.goto('/txn/sales');
-        await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
         const book = page.getByRole('combobox', { name: 'Configured book', exact: true }).first();
         for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
         const customer = page.getByPlaceholder('search accounts… (F1)').first();

@@ -14,7 +14,7 @@ const { isApi, pad5, apLabel, pickApproval, waitBook, chromeDate } = data;
 /** Open Purchase Invoice on a saved voucher (Voucher No + Load). */
 export async function openPurchase(page, vchNo) {
   await page.goto('/txn/purchase');
-  await page.getByRole('heading', { name: 'Purchase Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Purchase', exact: true }).waitFor();
   await waitBook(page, 'PR');
   const save = page.getByRole('button', { name: 'Save', exact: true });
   for (let i = 0; i < 50 && (await save.isDisabled()); i += 1) await page.waitForTimeout(100);
@@ -50,7 +50,7 @@ export async function editPurchase(page, vchNo, { date, pcs, gross, net }) {
 /** Delete a saved sale from Sales Invoice (Voucher No + Load, then Delete). */
 export async function deleteSale(page, vchNo) {
   await page.goto('/txn/sales');
-  await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
   await waitBook(page, 'SL');
   await fillVoucherNo(page, vchNo);
   await page.getByRole('button', { name: 'Load', exact: true }).click();

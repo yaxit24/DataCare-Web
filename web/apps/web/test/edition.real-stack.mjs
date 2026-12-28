@@ -198,7 +198,7 @@ try {
   // The configuration reads every edition needs pass the gate (MS_OPNCOMP.cs:657-684 loads CO_SET in every edition).
   assert.equal((await apiStatus(page, 'GET', '/settings')).status, 200);
   await page.goto('/txn/sales');
-  await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
   assert.equal(
     await page.getByTestId('edition-unavailable').count(),
     0,

@@ -391,7 +391,7 @@ export default function ContraPage() {
   }
 
   return (
-    <div>
+    <div className="desk-form desk-money">
       {/* lblBook_DoubleClick shows tHdVchNo, the hidden identity (TR_CONTRA.cs:3414). */}
       <h1 onDoubleClick={() => setShowHidden(true)}>
         Contra Entry
@@ -405,7 +405,7 @@ export default function ContraPage() {
         <div className="panel">
           <div className="row">
             <div className="field">
-              <label>Voucher No</label>
+              <label>Vch No</label>
               <input
                 ref={vchNoRef}
                 aria-label="Voucher No"
@@ -422,14 +422,10 @@ export default function ContraPage() {
               <VoucherNumberNote note={numberKeys.note} />
             </div>
             <div className="field">
-              <label>Book</label>
-              <BookSelect value={coBook} onChange={setCoBook} mainBooks={CONTRA_MAIN_BOOKS} />
-            </div>
-            <div className="field">
               {/* mVchDate_KeyDown (TR_CONTRA.cs:3247-3281; U212): Enter completes the date (SetDate) and then enters grid
                   row 1, column 1, the Cr/Dr cell. Day, Time and Employee are not on the way (Esc goes to Employee). A
                   date the box cannot read keeps the cursor here (DC_Main.SetDate sets RongDate, :3267-3269). */}
-              <label htmlFor="contra-vch-date">Date</label>
+              <label htmlFor="contra-vch-date">Vch Date</label>
               <DesktopDateInput
                 bare
                 id="contra-vch-date"
@@ -445,40 +441,14 @@ export default function ContraPage() {
               />
             </div>
             <ContraClockBoxes time={time} date={dayDate} />
-            <div className="field" style={{ flex: 2 }}>
-              <label>Employee</label>
-              <LookupPicker
-                entity="employees"
-                value={empCode}
-                onChange={(code) => {
-                  setTouched(true);
-                  setEmpCode(code);
-                  setEmpName('');
-                }}
-                onPick={(picked) => setEmpName(String(picked.name || ''))}
-                ariaLabel="Employee"
-                placeholder="search employees…"
-                resolveTypedCode
-                required
-              />
-              {empName && (
-                <span className="muted" style={{ fontSize: 12 }}>
-                  {empName}
-                </span>
-              )}
+            <div className="field">
+              <label>Book</label>
+              <BookSelect value={coBook} onChange={setCoBook} mainBooks={CONTRA_MAIN_BOOKS} />
             </div>
           </div>
         </div>
         <div className="panel" style={{ overflow: 'auto' }}>
-          <div style={{ marginBottom: 6 }}>
-            <AcBalanceLabel
-              acCode={rows[activeRow]?.acCode ?? ''}
-              date={vchDate}
-              time={loadedVch ? time : ''}
-              unit="amount"
-            />
-          </div>
-          <table className="grid">
+          <table className="grid desk-box">
             <thead>
               <tr>
                 <th>Sr</th>
@@ -613,6 +583,38 @@ export default function ContraPage() {
               </tr>
             </tfoot>
           </table>
+          <div className="row" style={{ marginTop: 6 }}>
+            <div className="field">
+              <label>Employee</label>
+              <LookupPicker
+                entity="employees"
+                value={empCode}
+                onChange={(code) => {
+                  setTouched(true);
+                  setEmpCode(code);
+                  setEmpName('');
+                }}
+                onPick={(picked) => setEmpName(String(picked.name || ''))}
+                ariaLabel="Employee"
+                placeholder="search employees…"
+                resolveTypedCode
+                required
+              />
+              {empName && (
+                <span className="muted" style={{ fontSize: 12 }}>
+                  {empName}
+                </span>
+              )}
+            </div>
+            <div style={{ marginLeft: 'auto' }}>
+              <AcBalanceLabel
+                acCode={rows[activeRow]?.acCode ?? ''}
+                date={vchDate}
+                time={loadedVch ? time : ''}
+                unit="amount"
+              />
+            </div>
+          </div>
           <ActionBar
             lead={<ContraStepButtons numberBox={vchNoRef} disabled={busy} />}
             busy={busy}

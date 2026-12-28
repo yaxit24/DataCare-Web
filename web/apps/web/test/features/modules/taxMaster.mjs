@@ -1494,7 +1494,7 @@ export const taxMaster = {
           await saved(page);
           // Sales Invoice at 2%: one line of the catalogue's gold item for the local party.
           await page.goto('/txn/sales');
-          await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+          await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
           const party = page.getByPlaceholder('search accounts… (F1)').first();
           await party.fill(PARTIES.local.code);
           await party

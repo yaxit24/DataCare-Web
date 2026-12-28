@@ -50,7 +50,7 @@ export interface WholesaleWorkflowConfig {
 
 export const WHOLESALE_WORKFLOWS: Record<WholesaleWorkflow, WholesaleWorkflowConfig> = {
   'wholesale-sale': {
-    title: 'Wholesale Sale',
+    title: 'Wh Sales',
     endpoint: '/wholesale-sales',
     mainBook: 'WH SALES',
     desktop: 'Wh Sales (F6)',

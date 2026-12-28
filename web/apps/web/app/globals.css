@@ -1074,3 +1074,125 @@ button.danger {
   flex: none;
   padding: 3px 6px;
 }
+
+/* The Cash, Bank and Contra vouchers as the desktop lays them out (TR_CASH.cs, TR_CONTRA.cs InitializeComponent): one line of
+   boxes, a tall grid box with its totals at the foot, then It Desc, the bank boxes and Employee, captions before the boxes. */
+.desk-money > form.panel,
+.desk-money > form > .panel {
+  padding: 8px 12px;
+}
+.desk-money table.desk-box > tfoot::before {
+  content: '';
+  display: table-row;
+  height: max(60px, calc(100vh - 540px));
+}
+.desk-money table.desk-box th:first-child,
+.desk-money table.desk-box td.c {
+  width: 36px;
+  text-align: center;
+}
+.desk-money .row > .field > label {
+  min-width: 62px;
+}
+.desk-money form.panel > .row:first-child > .field > label,
+.desk-money form > .panel:first-child > .row > .field > label {
+  min-width: 0;
+}
+/* Company Master (MS_COMPANY.cs:4128-4500): one caption column, boxes 391 px wide, and the pairs State, City and Pin Code,
+   phones, mobiles, types on one line. The three tabs stand under the boxes. */
+.company-form {
+  display: flex;
+  flex-direction: column;
+}
+.company-form > [role='tablist'] {
+  order: 1;
+  margin-top: 6px;
+}
+.company-form > fieldset {
+  margin: 0;
+  border: 0;
+  padding: 2px 6px;
+}
+.company-form > fieldset[hidden] {
+  display: none;
+}
+.company-form > fieldset:has(> legend) {
+  order: 2;
+}
+.company-code-line,
+.company-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 0;
+  width: 504px;
+}
+.company-code-line {
+  margin-bottom: 6px;
+}
+.company-code-line > label,
+.company-boxes > .field > label {
+  flex: none;
+  width: 103px;
+}
+.company-code-line > label:nth-of-type(2) {
+  width: auto;
+  margin: 0 8px 0 73px;
+}
+.company-code-line > #company-code {
+  width: 65px;
+}
+.company-boxes > .field {
+  gap: 0;
+}
+.desk-form .company-form .company-boxes > .field input:not([type='checkbox']),
+.desk-form .company-form .company-boxes > .field select {
+  width: 391px;
+}
+.desk-form .company-form .company-boxes > .field[data-box='CO_STATE_CODE'] input {
+  width: 65px;
+}
+.desk-form .company-form .company-boxes > .field[data-box='CO_STATE'] input {
+  width: 320px;
+  margin-left: 6px;
+}
+.company-boxes > [data-box='CO_STATE'] > label {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.desk-form .company-form .company-boxes > .field[data-box='CO_CITY'] input {
+  width: 216px;
+}
+.desk-form .company-form .company-boxes > .field[data-box='CO_PIN'] input {
+  width: 102px;
+}
+.company-boxes > [data-box='CO_PIN'] > label {
+  width: 63px;
+  margin-left: 10px;
+}
+/* The left box of a pair is 148 px wide, the right one 138 after a caption of its own. */
+.desk-form .company-form .company-boxes > .field[data-box='CO_PHONE'] input,
+.desk-form .company-form .company-boxes > .field[data-box='CO_MOBILE'] input,
+.desk-form .company-form .company-boxes > .field[data-box='WORK_TYPE'] select,
+.desk-form .company-form .company-boxes > .field[data-box='REP_ADD_TYPE'] select {
+  width: 148px;
+}
+.desk-form .company-form .company-boxes > .field[data-box='CO_PHONE2'] input,
+.desk-form .company-form .company-boxes > .field[data-box='CO_MOBILE2'] input,
+.desk-form .company-form .company-boxes > .field[data-box='METAL_TYPE'] select {
+  width: 138px;
+}
+.desk-form .company-form .company-boxes > .field[data-box='CO_TYPE'] input {
+  width: 65px;
+}
+.company-boxes > [data-box='CO_PHONE2'] > label,
+.company-boxes > [data-box='CO_MOBILE2'] > label,
+.company-boxes > [data-box='METAL_TYPE'] > label,
+.company-boxes > [data-box='CO_TYPE'] > label {
+  width: 81px;
+  margin-left: 24px;
+}
+/* Bank Name and Chq Ac Name stand under each other (TR_CASH.cs). */
+.desk-money [data-testid='cash-grid-row-details'] > .field {
+  flex: 0 0 100%;
+}

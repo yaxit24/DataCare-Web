@@ -436,7 +436,7 @@ export function tagOpeningDesktopCases(h) {
           await sql(
             ctx,
             `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
-             VALUES ($1,'01','01',$2,'Inventory','Tag Opening Balance','Y','N','N','N')`,
+             VALUES ($1,'01','01',$2,'Inventory','Tag Opening','Y','N','N','N')`,
             USERS.clerk.user,
           );
           try {
@@ -445,7 +445,7 @@ export function tagOpeningDesktopCases(h) {
           } finally {
             await sql(
               ctx,
-              `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Tag Opening Balance'`,
+              `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Tag Opening'`,
               USERS.clerk.user,
             );
           }

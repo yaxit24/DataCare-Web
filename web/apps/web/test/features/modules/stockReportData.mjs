@@ -298,7 +298,7 @@ const toCell = (page, field, row) =>
  */
 export async function saveTagOpening(page, date, tags) {
   await page.goto('/txn/tag-opening');
-  await page.getByRole('heading', { name: /^Tag Opening Balance/ }).waitFor();
+  await page.getByRole('heading', { name: /^Tag Opening/ }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 60 && (await book.inputValue()) !== 'TOP'; i += 1)
     await page.waitForTimeout(100);
@@ -408,7 +408,7 @@ const fillLine = async (page, row, l) => {
 /** Purchase of loose stock (Purchase Invoice, book PR). */
 export async function savePurchase(page, { date, supplier = SUP.code, line }) {
   await page.goto('/txn/purchase');
-  await page.getByRole('heading', { name: 'Purchase Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Purchase', exact: true }).waitFor();
   await waitBook(page, 'PR');
   const save = page.getByRole('button', { name: 'Save', exact: true });
   for (let i = 0; i < 50 && (await save.isDisabled()); i += 1) await page.waitForTimeout(100);
@@ -431,7 +431,7 @@ export async function savePurchase(page, { date, supplier = SUP.code, line }) {
 /** Sale of a tag (Sales Invoice, book SL): the tag fills item and weights, the touch is the sale touch. */
 export async function saveSale(page, { date, party = CUS.code, tag, touch }) {
   await page.goto('/txn/sales');
-  await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
   await waitBook(page, 'SL');
   await pickAccount(page, party);
   await chromeDate(page).fill(date);

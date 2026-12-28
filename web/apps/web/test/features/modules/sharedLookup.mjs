@@ -275,7 +275,7 @@ export const sharedLookup = {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
         await page.goto('/txn/sales');
-        await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
         const name = page
           .locator('.field')
           .filter({ has: page.locator('label', { hasText: /^Customer Name$/ }) })

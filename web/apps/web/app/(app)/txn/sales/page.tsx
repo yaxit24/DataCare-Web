@@ -994,7 +994,7 @@ export default function SalesEntryPage() {
       </div>
       <form onSubmit={submit} className="desk-order">
         <VoucherChrome
-          title="Sales Invoice"
+          title="Sales"
           vchNo={loadedVchNo ? Number(loadedVchNo) : nextNo || (result?.vchNo ?? null)}
           date={vchDate}
           onDateChange={setVchDate}

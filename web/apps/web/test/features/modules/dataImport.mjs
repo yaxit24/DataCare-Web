@@ -64,7 +64,7 @@ const notApplicable = (name, group, source, reason) => ({
 const QUESTION = 'Are You Sure To Import Old Software Data In Next Software ?';
 const COMPLETE = 'Process Are Complete....';
 const HAS_DATA =
-  'This company already has vouchers, openings or tags. Old Software Import is only for a new company; nothing was imported.';
+  'This company already has vouchers, openings or tags. Data Import is only for a new company; nothing was imported.';
 
 function fixtureOn() {
   process.env.DATACARE_IMPORT_FIXTURE_READER = '1';
@@ -131,7 +131,7 @@ async function openScreen(page, throughMenu = true) {
     await page.keyboard.press('Control+o');
     await page.getByRole('link', { name: 'Data Import', exact: true }).click();
   } else await page.goto('/utilities/data-import');
-  await page.getByRole('heading', { name: 'Old Software Import', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Data Import', exact: true }).waitFor();
 }
 
 /** Lite Soft → the desktop's question (UT_IMPORT.cs:8422) → Yes → the file chooser → the preview the screen shows. */
@@ -266,8 +266,8 @@ export const dataImport = {
         assert.equal(await page.getByLabel('Process').innerText(), 'Data Import');
         return {
           observation:
-            'Other → Data Import opens "Old Software Import" with Lite Soft focused and no other importer',
-          expected: { heading: 'Old Software Import', buttons: ['Lite Soft'] },
+            'Other → Data Import opens "Data Import" with Lite Soft focused and no other importer',
+          expected: { heading: 'Data Import', buttons: ['Lite Soft'] },
         };
       },
     ),
@@ -288,7 +288,7 @@ export const dataImport = {
         await page.keyboard.press('Control+o');
         await link.waitFor();
         await link.click();
-        await page.getByRole('heading', { name: 'Old Software Import', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Data Import', exact: true }).waitFor();
         assert.equal(await link.count(), 1, 'still listed on its own screen');
         // Another screen: hidden again.
         await page.locator('nav.sidebar').getByRole('link').first().click();
@@ -981,7 +981,7 @@ export const dataImport = {
         const chooser = await opened;
         assert.equal(chooser.isMultiple(), false);
         const esc = await escLeavesWithNoFocus(page, {
-          heading: 'Old Software Import',
+          heading: 'Data Import',
           path: '/utilities/data-import',
         });
         return {

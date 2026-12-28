@@ -29,7 +29,7 @@ export const today = () => ({ iso: businessToday() });
 // ───────────── Tag Opening (TR_TAG_OPBL) ─────────────
 async function openOpeningScreen(page, book = 'TOP') {
   await page.goto('/txn/tag-opening');
-  await page.getByRole('heading', { name: /^Tag Opening Balance/ }).waitFor();
+  await page.getByRole('heading', { name: /^Tag Opening/ }).waitFor();
   const box = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 60 && (await box.inputValue()) !== book; i++) await page.waitForTimeout(100);
   assert.equal(await box.inputValue(), book, `the provisioned ${book} book is selected`);
@@ -100,7 +100,7 @@ export async function deleteOpening(page, vchNo) {
 // ───────────── Sales Invoice (TR_SALE) ─────────────
 async function openSales(page) {
   await page.goto('/txn/sales');
-  await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
 }
@@ -338,7 +338,7 @@ export async function withPurchaseHmTax(ctx, value, run) {
 }
 async function openTagPurchase(page) {
   await page.goto('/txn/purchase');
-  await page.getByRole('heading', { name: 'Purchase Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Purchase', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
   const saveButton = page.getByRole('button', { name: 'Save', exact: true });

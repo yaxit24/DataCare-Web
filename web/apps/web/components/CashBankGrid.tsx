@@ -126,9 +126,10 @@ export function CashBankGrid({
   const activeIndex = Math.min(activeRow, lines.length - 1);
   return (
     <div style={{ overflow: 'auto', marginTop: 8 }}>
-      <table className="grid" onKeyDown={onKeyDown}>
+      <table className="grid desk-box" onKeyDown={onKeyDown}>
         <thead>
           <tr>
+            <th>Sr</th>
             <th>AcCode</th>
             <th>Ac Name</th>
             {bank && <th>Chq No</th>}
@@ -142,6 +143,7 @@ export function CashBankGrid({
         <tbody>
           {lines.map((l, i) => (
             <tr key={i} onFocusCapture={() => onActiveRow(i)}>
+              <td className="c">{i + 1}</td>
               <td
                 onKeyDown={(e) => {
                   const box = e.target as HTMLInputElement;
@@ -271,7 +273,7 @@ export function CashBankGrid({
         </tbody>
         <tfoot>
           <tr>
-            <td></td>
+            <td colSpan={2}></td>
             <td style={{ fontWeight: 600 }}>Total :</td>
             {bank && <td colSpan={2}></td>}
             <td className="num" aria-label="Total amount">
@@ -292,7 +294,7 @@ export function CashBankGrid({
       {active && (
         <div className="row" style={{ marginTop: 6 }}>
           <div className="field">
-            <label>Line {activeIndex + 1} · It Desc</label>
+            <label>It Desc</label>
             <textarea
               aria-label={IT_DESC}
               value={active.itDesc}
@@ -314,7 +316,7 @@ export function CashBankGrid({
         <div className="row" style={{ marginTop: 6 }} data-testid="cash-grid-row-details">
           {/* tbankName_KeyDown and tChqPrintName_KeyDown (TR_CASH.cs:3699-3755): It Desc, Bank Name, Chq Ac Name, then the row's Chq No. */}
           <div className="field">
-            <label>Line {activeIndex + 1} · Bank Name</label>
+            <label>Bank Name</label>
             <input
               aria-label="Row bank name"
               value={active.bankName}

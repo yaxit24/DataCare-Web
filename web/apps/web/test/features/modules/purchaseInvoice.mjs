@@ -162,7 +162,7 @@ async function fineShown(page, row, text) {
 }
 async function openPurchase(page) {
   await page.goto('/txn/purchase');
-  await page.getByRole('heading', { name: 'Purchase Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Purchase', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++) await page.waitForTimeout(100);
   assert.equal(await book.inputValue(), BOOK, 'the provisioned PURCHASE book is selected');
@@ -2041,7 +2041,7 @@ export const purchaseInvoice = {
         const viewer = await ctx.session(as(USERS.printViewer.user));
         // Not openPurchase: the print-less user's Save stays disabled, which this case does not need.
         await viewer.page.goto('/txn/purchase');
-        await viewer.page.getByRole('heading', { name: 'Purchase Invoice', exact: true }).waitFor();
+        await viewer.page.getByRole('heading', { name: 'Purchase', exact: true }).waitFor();
         let popups = 0;
         viewer.page.context().on('page', () => popups++);
         await viewer.page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();

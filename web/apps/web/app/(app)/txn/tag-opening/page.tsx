@@ -911,7 +911,7 @@ export default function TagOpeningPage() {
   return (
     <div>
       <FormKeyHints actions={formKeys} />
-      <h1>{tagGen ? 'Only Tag Entry' : 'Tag Opening Balance'}</h1>
+      <h1>{tagGen ? 'Only Tag Entry' : 'Tag Opening'}</h1>
       {notice && (
         <div className="msg ok" role="status">
           {notice}

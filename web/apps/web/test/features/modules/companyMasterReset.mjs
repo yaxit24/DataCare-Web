@@ -106,7 +106,7 @@ async function withThrowaway(ctx, run) {
 
 async function openCompany(page, code) {
   await page.goto('/masters/companies');
-  await page.getByRole('heading', { name: 'Company', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Company Master', exact: true }).waitFor();
   // U273: the form opens on a blank new company with the next code (MS_COMPANY.cs:5627-5628, CLEAR_DATA); the company to
   // reset is opened from the list.
   await page.waitForFunction(() =>
@@ -284,7 +284,7 @@ export const companyResetCases = [
   C('reset.non-admin-sees-note-only', 'T05', 'refusal', SOURCE, async (ctx) => {
     const { page } = await ctx.session(as(USERS.clerk.user, 'company-master-reset-clerk'));
     await page.goto('/masters/companies');
-    await page.getByRole('heading', { name: 'Company', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Company Master', exact: true }).waitFor();
     await page.keyboard.press('Control+r');
     const panel = page.getByRole('dialog', { name: 'Reset Company' });
     await panel.getByText('Only an administrator can reset a company.').waitFor();

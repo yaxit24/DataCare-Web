@@ -123,7 +123,7 @@ const field = (page, label) =>
 
 async function openSales(page) {
   await page.goto('/txn/sales');
-  await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++) await page.waitForTimeout(100);
   assert.equal(await book.inputValue(), BOOK, 'the provisioned SALES book is selected');
@@ -617,7 +617,7 @@ export const salesInvoice = {
         });
         try {
           await page.goto('/txn/sales');
-          await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+          await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
           const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
           await book.locator(`option[value="${BAD}"]`).waitFor({ state: 'attached' });
           // Two SALES books and no SAL: BookSelect picks none, so no list has answered yet.

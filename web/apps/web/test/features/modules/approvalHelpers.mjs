@@ -477,7 +477,7 @@ export const APPROVAL_IMPORT_PROMPT = 'All Approval Tag In This Voucher Import?'
  */
 export async function billApprovalInSales(page, issue, { rate = '6123.45' } = {}) {
   await page.goto('/txn/sales');
-  await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && (await book.inputValue()) !== SALE_BOOK; i++)
     await page.waitForTimeout(100);
