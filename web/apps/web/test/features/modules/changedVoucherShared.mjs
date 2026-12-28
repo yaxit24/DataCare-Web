@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { changesOfScreen } from './changedBoxes.mjs';
+import { changesOfScreen, SECOND_ITEMS } from './changedBoxes.mjs';
 import { closePrintMenu } from './printMenu.mjs';
 
 /**
@@ -117,8 +117,8 @@ const alertOf = async (page) =>
  * `later`: a second line, added when the voucher is opened again; the fresh one has it from the start.
  * `kept`: { 'TABLE.COLUMN': reason } where the desktop itself keeps the first value.
  * `keeps`: { 'box': desktop lines } where a change of a saved voucher works out otherwise on the desktop too; that the two
- * differ is then expected.
- * `without`: a pattern of changes the screen has no use for (another item where the test shop has only one).
+ * differ is then expected. `{ why, only }` expects it in the columns of the pattern `only` and nowhere else.
+ * `without`: a pattern of changes the screen does not offer (an item of the other metal where the help shows one metal).
  * With `auto` an empty box is also filled in the first save and emptied in the second: the voucher then equals one that
  * never had it. All boxes of a screen take minutes, so CI runs those named in `ci`, and E9_FULL=1 runs every one.
  */
@@ -244,8 +244,11 @@ export async function changedEqualsFresh(
       // Filled and emptied before the first save, a box can leave figures worked out from it; that is no fault either.
       if (first && wrong.length)
         wrong = differences(changed.rows, await newOne(first, change), volatile);
-      if (keeps[name] && wrong.length) asOnDesktop.push(name);
-      else if (keeps[name]) found[name] = `the desktop keeps figures here (${keeps[name]})`;
+      const { why = keeps[name], only: columns } = Object(keeps[name]);
+      const elsewhere = columns ? wrong.filter(({ at }) => !columns.test(at)) : [];
+      if (elsewhere.length) found[name] = elsewhere;
+      else if (keeps[name] && wrong.length) asOnDesktop.push(name);
+      else if (keeps[name]) found[name] = `the desktop keeps figures here (${why})`;
       else if (wrong.length) found[name] = wrong;
     } catch (error) {
       found[name] = `did not run: ${String(error?.message ?? error).slice(0, 600)}`;
@@ -283,10 +286,22 @@ export async function withInstallerSettings(ctx, run) {
       ctx.tenantId,
       ...names.map((n) => values[n]),
     );
+  const items = [ctx.tenantId, SECOND_ITEMS.map((item) => item.code)];
   await write(INSTALLER);
+  for (const item of SECOND_ITEMS)
+    await ctx.owner.$executeRawUnsafe(
+      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","UNIT_NAME","IT_TOUCH","IT_WEST","IT_LBR_RATE","HSN_CODE")
+       VALUES ($1,'01',$2,$3,$4,$5,'GMS',$6::numeric,$7::numeric,$8::numeric,$9)`,
+      ...[ctx.tenantId, item.code, item.name, item.type, item.group],
+      ...[item.touch, item.wastage, item.labour, item.hsn],
+    );
   try {
     return await run();
   } finally {
+    await ctx.owner.$executeRawUnsafe(
+      `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE" = ANY($2::text[])`,
+      ...items,
+    );
     await write(was);
   }
 }

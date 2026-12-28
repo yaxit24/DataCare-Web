@@ -55,6 +55,7 @@ export const changedPurchaseCases = (C) => [
         'L Rate row 1 emptied',
         'L Type row 1',
         'Item Name row 1 emptied',
+        'search items… (F1) another',
         'Credit Days filled, then emptied',
       ],
     }),

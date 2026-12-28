@@ -1,6 +1,6 @@
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { seedApprovalTag } from './approvalHelpers.mjs';
-import { boxesOf, dayBefore, setBox } from './changedBoxes.mjs';
+import { boxesOf, dayBefore, SECOND_ITEMS, setBox, takeCode } from './changedBoxes.mjs';
 import { changedEqualsFresh, saveScreen, withInstallerSettings } from './changedVoucherShared.mjs';
 import { deleteSale } from './inventoryFlows.mjs';
 import { salesScreen } from './salesInvoice.mjs';
@@ -40,9 +40,16 @@ const voucher = (type) => ({
   },
 });
 
+/** The item cell has no name of its own, so changedBoxes.mjs does not know it for one. */
+const item = (row, code) => (page) => takeCode(page, cell(page, row, 0), code);
 const lineChanges = (row, tagged = false) => ({
-  // A tag's line has its pieces locked (TR_SALE.cs:9244-9246).
-  ...(tagged ? {} : { pieces: at(row, 2, '3') }),
+  // A tag's line has its pieces and its item locked (TR_SALE.cs:9244-9246, :9196-9198).
+  ...(tagged
+    ? {}
+    : {
+        pieces: at(row, 2, '3'),
+        ...Object.fromEntries(SECOND_ITEMS.map(({ code }) => [`item ${code}`, item(row, code)])),
+      }),
   gross: at(row, 3, '11.5'),
   net: at(row, 4, '9.5'),
   touch: at(row, 5, '92'),
@@ -245,7 +252,11 @@ export const changedSaleCases = (C) => [
     sale(
       loose,
       {},
-      { auto: OWN, kept: ROW_EMPLOYEE, ci: ['Employee emptied', 'CR Days filled, then emptied'] },
+      {
+        auto: OWN,
+        kept: ROW_EMPLOYEE,
+        ci: ['Employee emptied', 'CR Days filled, then emptied'],
+      },
     ),
   ),
   C('sale.loose-line', sale(loose, { ...lineChanges(0), ...billChanges })),

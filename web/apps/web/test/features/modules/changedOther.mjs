@@ -254,14 +254,19 @@ const KARIGAR = 'TR_TAG_OPBL.cs:10305-10312, :10794-10822';
 const TAG = {
   keeps: {
     Date: 'TR_TAG_OPBL.cs:10741-10749',
+    // Only a new row (flag A) takes labour, touch and wastage from its item; the fine and the amount follow them.
+    'Item code row 1 another': {
+      why: 'TR_TAG_OPBL.cs:8074-8127',
+      only: /\.(LBR_RATE|LBR_AMT|(KR|ITM)_(WEST|WEST_PRC|FINE))$/,
+    },
     ...Object.fromEntries(
       ['netWt', 'touch'].flatMap((cell) =>
         ['', ' emptied'].map((how) => [`Tag opening ${cell} row 1${how}`, KARIGAR]),
       ),
     ),
   },
-  // The test shop has one gold item.
-  without: /^Item code row 1 another$/,
+  // The help offers one type (TR_TAG_OPBL.cs:7997), and a saved tag stays in its group (:8036-8044).
+  without: /another type$/,
 };
 
 /** The empty row below the line is not there when a voucher is opened again. */
@@ -297,8 +302,13 @@ export const changedOtherCases = (C) => [
     'sales-return.every-box',
     everyBox(salesReturn, {
       // The serial of the number the first save gave.
-      keeps: { 'Tag row 1': 'TR_SALE_RTN.cs:10337, :14069, :14388' },
-      ci: ['Tag row 1', 'Vch Date'],
+      keeps: {
+        'Tag row 1': 'TR_SALE_RTN.cs:10337, :14069, :14388',
+        // An item of the same product keeps the row's number (:4172-4179), and the test shop's items have no product. A new
+        // row has no number before its save on the web (SRT-061).
+        'Item row 1 another type': { why: 'TR_SALE_RTN.cs:4172-4179', only: /\.TAG_NO$/ },
+      },
+      ci: ['Tag row 1', 'Vch Date', 'Item row 1 another'],
     }),
   ),
   C('order-cancel.every-box', (ctx) =>
@@ -329,7 +339,10 @@ export const changedOtherCases = (C) => [
   ),
   C(
     'tag-opening.every-box',
-    everyBox(tagOpening, { ...TAG, ci: ['Date', 'Date emptied', 'Tag opening touch row 1'] }),
+    everyBox(tagOpening, {
+      ...TAG,
+      ci: ['Date', 'Date emptied', 'Item code row 1 another', 'Tag opening touch row 1'],
+    }),
   ),
   C(
     'only-tag-entry.every-box',
@@ -337,7 +350,7 @@ export const changedOtherCases = (C) => [
   ),
   C(
     'item-opening.every-box',
-    everyBox(itemOpening, { without: /^ItCode row \d another$/, ci: ['GrWt row 1'] }),
+    everyBox(itemOpening, { without: /another type$/, ci: ['GrWt row 1', 'ItCode row 1 another'] }),
   ),
   // The party is what the opening is found by.
   C(

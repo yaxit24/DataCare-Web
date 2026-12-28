@@ -108,9 +108,13 @@ const WH_KEEPS = {
   'LbrRate Issue line 1 filled, then emptied': 'TR_WH_SALE.cs:9742, :12498-12499',
 };
 
-/** A saved voucher left without an amount is removed; a new one is refused. */
+/**
+ * A saved voucher left without an amount is removed; a new one is refused. A saved row's hidden Clearing Dt is loaded and
+ * written back, so it stays on the first date when the voucher's date is changed (B367); every other date follows.
+ */
 const CASH = {
   keeps: { 'Line 1 amount emptied': 'TR_CASH.cs:2988-2990' },
+  kept: { 'CASH_DATA.CLR_DATE': 'TR_CASH.cs:2821, :3022-3029, :3495-3498' },
   ci: ['Line 1 amount', 'Line 1 amount emptied', 'Line 1 remark filled, then emptied'],
 };
 
@@ -119,8 +123,11 @@ export const changedScreenCases = (C) => [
     'wholesale.every-box',
     everyBox(wholesale, {
       keeps: WH_KEEPS,
+      // The help offers the items of the voucher's own type (TR_WH_SALE.cs:11063).
+      without: /another type$/,
       ci: [
         'Bill No filled, then emptied',
+        'ItCode Issue line 1 another',
         'Employee emptied',
         'Received Kasar Amt filled, then emptied',
         'HmFine Issue line 1 filled, then emptied',
