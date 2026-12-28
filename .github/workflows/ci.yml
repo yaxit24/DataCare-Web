@@ -35,7 +35,7 @@ env:
 
 jobs:
   # Pipeline layout (orchestration/CI.md): the long suites run as parallel shards — API tests in 3, the feature E2E
-  # matrices in 5 (apps/web/test/features/shards.json), journeys plus the surface crawl in 1 — so a pull request
+  # matrices in 6 (apps/web/test/features/shards.json), journeys plus the surface crawl in 1 — so a pull request
   # finishes in about 12 minutes instead of about 42. Every test and gate that ran before still runs.
   #
   # A pull request that changes only Markdown outside web/ (plans, briefs, handbooks) skips the heavy jobs: the
@@ -419,7 +419,7 @@ jobs:
       fail-fast: false
       matrix:
         # The suites run as the Lite edition; beyond-lite holds the cases about screens Lite does not have.
-        shard: [f1, f2, f3, f4, f5, beyond-lite]
+        shard: [f1, f2, f3, f4, f5, f6, beyond-lite]
     env:
       PARITY_TEST_PORT: '55433'
       PARITY_API_PORT: '4410'
