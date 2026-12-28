@@ -267,6 +267,8 @@ export function gstBillBody(
     hideLineOther?: boolean;
     /** SalesRtnA4Gst suppresses the Other Charg total too (`@LbrPrint` = 'N'), which SalesBillA4Gst prints. */
     hideOtherTotal?: boolean;
+    /** SalesRtnA4Gst prints IGST, CGST and SGST at 0 too; the other bills hide each at 0. */
+    allTaxHeads?: boolean;
   } = {},
 ): string {
   if (opts.sale)
@@ -276,6 +278,7 @@ export function gstBillBody(
       opts.hideLineOther === true,
       opts.hideOtherTotal === true,
       opts.a4Labour === true,
+      opts.allTaxHeads === true,
     );
   const h = header;
   let sPcs = 0,
@@ -327,6 +330,7 @@ export function gstBillBody(
 function billLowerHtml(
   h: any,
   hsn: Record<string, { taxable: number; cgst: number; sgst: number; igst: number }>,
+  allTaxHeads = false,
 ): string {
   const inter = num(h.IGST_TAX) > 0;
   allocateHeaderDiscountToHsn(hsn, h);
@@ -350,11 +354,16 @@ function billLowerHtml(
   const t: string[] = [`<tr><td>Net Amount :</td><td class="r">${money(h.NET_AMT)}</td></tr>`];
   if (num(h.DISC_AMT) > 0)
     t.push(`<tr><td>Discount</td><td class="r">-${money(h.DISC_AMT)}</td></tr>`);
-  if (inter) t.push(`<tr class="sub"><td>IGST</td><td class="r">${money(h.IGST_TAX)}</td></tr>`);
-  else {
-    t.push(`<tr class="sub"><td>CGST</td><td class="r">${money(h.CGST_TAX)}</td></tr>`);
-    t.push(`<tr><td>SGST</td><td class="r">${money(h.SGST_TAX)}</td></tr>`);
-  }
+  // Each head is a section of its own, hidden by its own figure at 0 (SalesBillA4Gst.xml:2194, 2236, 2278;
+  // PurcBillA4Gst.xml:2021, 2063, 2105); SalesRtnA4Gst places them without a condition (U447, U449).
+  const heads = (['IGST', 'CGST', 'SGST'] as const).filter(
+    (head) => allTaxHeads || num(h[`${head}_TAX`]) !== 0,
+  );
+  heads.forEach((head, i) =>
+    t.push(
+      `<tr${i ? '' : ' class="sub"'}><td>${head}</td><td class="r">${money(h[`${head}_TAX`])}</td></tr>`,
+    ),
+  );
   if (num(h.HM_TAX_AMT) > 0)
     t.push(
       `<tr><td>Hallmark Tax${num(h.HM_TAX_PRC) ? ` (${num(h.HM_TAX_PRC)}%)` : ''}</td><td class="r">${money(h.HM_TAX_AMT)}</td></tr>`,
@@ -381,6 +390,7 @@ function saleBillBody(
   hideLineOther = false,
   hideOtherTotal = false,
   a4Labour = false,
+  allTaxHeads = false,
 ): string {
   /** SalesBillA4 `@LbrAmt`: the per cent, else the rate, else the amount; suppressed for a silver item. */
   const labour = (l: any): string => {
@@ -448,7 +458,7 @@ function saleBillBody(
       <th>SNo</th><th style="width:30%">Product</th><th>HSN Code</th><th>Pcs</th><th>Gr Wt.</th><th>Net Wt</th><th>Rate</th><th>${a4Labour ? 'Labour' : 'Amount'}</th><th>Other Charg</th><th>Taxable Value</th>
     </tr></thead><tbody>${rows || '<tr><td colspan="10" class="c">No line items</td></tr>'}</tbody>
     <tfoot><tr><td class="c" colspan="3">Total</td><td class="r">${sPcs || ''}</td><td class="r">${wt(sGwt)}</td><td class="r">${wt(sNwt)}</td><td></td><td class="r">${money(sAmt)}</td><td class="r">${hideOtherTotal ? '' : money(sOther)}</td><td class="r">${money(sTaxable)}</td></tr></tfoot></table>`;
-  return itemsTable + billLowerHtml(h, hsn);
+  return itemsTable + billLowerHtml(h, hsn, allTaxHeads);
 }
 
 /**

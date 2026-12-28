@@ -176,7 +176,7 @@ export function prRtnBillHtml(
     `<div><b>Rupees :</b> ${total !== 0 ? esc(rupeesInWords(total).replace(/ Rupees$/, '')) : ''}</div>` +
     `<div><b>Vch Desc :</b> ${esc(h.VCH_DESC ?? '')}</div></div>` +
     `<div class="tot"><table>` +
-    tot(`Tax : ${num(h.TAX_PRC)}%`, money(h.TAX_AMT)) +
+    (num(h.TAX_AMT) !== 0 ? tot(`Tax : ${num(h.TAX_PRC)}%`, money(h.TAX_AMT)) : '') + // PrRtnBill.xml:1210 (U448)
     tot('Total Amount :', money(total)) +
     tot('Receive Amt :', money(received)) +
     tot('Kasar Amt :', money(h.KASAR_AMT)) +

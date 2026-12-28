@@ -219,4 +219,24 @@ describe('G10: Sales Return print variants', () => {
       '<td>7113</td><td>12,900.00</td><td>193.50</td><td>193.50</td><td>387.00</td>',
     );
   });
+
+  it('always prints the IGST, CGST and SGST rows, at 0 too (U449, SalesRtnA4Gst.xml Sections 23, 13, 14)', () => {
+    const d = data('T');
+    const taxRows = (taxes: Record<string, number>) =>
+      [
+        ...saleReturnPrintHtml({ ...d, header: { ...d.header, ...taxes } }).matchAll(
+          /<td>([CSI]GST)<\/td><td class="r">([^<]*)<\/td>/g,
+        ),
+      ].map((m) => [m[1], m[2]]);
+    expect(taxRows({ IGST_TAX: 0, CGST_TAX: 0, SGST_TAX: 0 })).toEqual([
+      ['IGST', '0.00'],
+      ['CGST', '0.00'],
+      ['SGST', '0.00'],
+    ]);
+    expect(taxRows({ IGST_TAX: 387, CGST_TAX: 0, SGST_TAX: 0 })).toEqual([
+      ['IGST', '387.00'],
+      ['CGST', '0.00'],
+      ['SGST', '0.00'],
+    ]);
+  });
 });

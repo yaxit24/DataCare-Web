@@ -92,6 +92,21 @@ describe('faithful A4 documents', () => {
     expect(cn).not.toContain('Tax Invoice');
   });
 
+  // U447: Sections 23, 13 and 14 of SalesBillA4Gst.xml (:2194, :2236, :2278) are hidden each by its own head at 0.
+  it.each([
+    ['no tax', {}, []],
+    ['CGST and SGST', { CGST_TAX: 1.5, SGST_TAX: 1.5 }, ['CGST', 'SGST']],
+    ['IGST', { IGST_TAX: 3 }, ['IGST']],
+    ['all three', { IGST_TAX: 3, CGST_TAX: 1.5, SGST_TAX: 1.5 }, ['IGST', 'CGST', 'SGST']],
+  ])('a bill with %s prints the tax rows whose figure is not 0', (_name, taxes, expected) => {
+    const html = invoiceHtml(
+      { VCH_NO: '1', CO_BOOK: 'SAL', NET_AMT: 100, TOT_AMT: 100, ...taxes },
+      [{ IT_CODE: 'X', ITM_AMT: 100, HSN_CODE: '7108' }],
+      { company: {} },
+    );
+    expect([...html.matchAll(/<td>([CSI]GST)<\/td>/g)].map((m) => m[1])).toEqual(expected);
+  });
+
   // G95 (found in the N34 visual check and again in the 2026-10-26 E2E): purchase rows carry no per-line tax, so
   // the HSN summary printed 0.00 tax while the totals showed IGST 5,580. PrRtnBillGst.RPT prints header tax.
   it('purchase bill without line tax: the HSN summary carries the header IGST, split by taxable', () => {

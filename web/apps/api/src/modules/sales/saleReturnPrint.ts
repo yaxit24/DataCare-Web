@@ -188,8 +188,12 @@ export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string }
     ],
     // Other Charg is a column without figures: `@LbrPrint` is the constant 'N', which hides them (U331).
     body:
-      gstBillBody(h, d.returned, { sale: true, hideLineOther: true, hideOtherTotal: true }) +
-      settle,
+      gstBillBody(h, d.returned, {
+        sale: true,
+        hideLineOther: true,
+        hideOtherTotal: true,
+        allTaxHeads: true,
+      }) + settle,
     footer: saleBillFooter(d.company),
   });
 }
