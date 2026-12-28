@@ -2296,6 +2296,11 @@ for the same content in a web layout. What the web does and where it differs:
   (as for Tag Stock), so it is left off. Ac Purc has no print-right test on the desktop (`:10481`), so its exports
   need the view right only; In Out refuses with "You Have No Print Rights....." (`:9073`). `LedrInOutWh` and
   `AcPurcSummRpt` are not named by any RP_LEDR button, so no print reaches them.
+  **Charges once (U476).** A Wh Sales, Rate Cut or Wh Sales Return voucher posts its labour and other charges to accounts of
+  their own. The selection of the ledger lines leaves out only the groups 25 and 30 (`:9151`), and the stock row brings the
+  same money in its `NET_AMT` (`Ac_Stock.cs:144`), so the desktop's half adds a charge of 200 as 400, against the ledger and
+  against the closing balance it prints itself. The web prints it once, on its ledger line, when that line has exactly the
+  sum of the voucher's item lines (`chargesOnce`, `ledgerInOut.ts`).
   The selections of these prints do not filter `CO_YEAR` (the desktop formulas do, `:9187`, `:10494`, `:10520`, one
   database per year): the web keeps every year in one database and every ledger print reads across years, bounded by the
   dates (WP-23), with the same carried-opening and party rules as the Ledger. An Ac Purc request with a blank account

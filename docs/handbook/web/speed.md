@@ -50,12 +50,17 @@ Chromium's print of one long table grows much faster than its length: 5,000 rows
 widths (`web/apps/api/src/modules/reports/longTables.ts`). Where two meet, the heading is printed once more. A document over
 2 MB is made one at a time, within two minutes; a report over 60,000 rows is refused and Excel is the export.
 
+Measured by the weekly long test on 28 December 2026 (run 52315491784). GitHub's machines differ by up to 40 per cent.
+
 | Whole year as PDF | Pages | Time |
 | --- | --- | --- |
-| Sales Report | 742 | 20 s |
-| GST print, Gstr 1 | 558 | 7 s |
-| HuId Report | 427 | 6 s |
-| Order Report | 181 | 4 s |
-| Purchase Report | 94 | 2 s |
+| Sales Report | 681 | 13 s |
+| GST print, Gstr 1 | 608 | 14 s |
+| HuId Report | 411 | 8 s |
+| Order Report | 232 | 3 s |
+| Purchase Report | 69 | 2 s |
+
+A page drawn from a Crystal file has no clipped, transformed or absolutely placed text: each would be a layer of its own, and
+Chromium walks every layer for every sheet (the Sales Report took 115 s with them, `crystalPage.ts`).
 
 Tag Stock prints from the browser.

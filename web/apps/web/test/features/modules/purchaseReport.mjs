@@ -792,7 +792,10 @@ export const purchaseReport = {
           await field(page, 'city').fill('HISTORY CITY');
           await runMode(page, 'party');
           const row = await reportRowFor(page, vchNo);
-          assert.match(row, new RegExp(liveName));
+          // The party has its own line above its vouchers; the voucher's line has the book's name alone (U477).
+          const party = reportGrid(page).locator('tbody tr').filter({ hasText: liveName });
+          assert.equal(await party.count(), 1, await reportText(page));
+          assert.doesNotMatch(row, new RegExp(liveName));
           return {
             observation: `${vchNo} follows the live party master name/city`,
             expected: { vchNo, party: liveName, city: 'HISTORY CITY' },
