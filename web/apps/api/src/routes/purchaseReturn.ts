@@ -10,7 +10,7 @@ import {
   getPurchaseReturn,
 } from '../modules/purchase/purchaseReturnLifecycle.js';
 import { joinDocumentCopies, requestedCopies } from '../modules/documents/documentCopies.js';
-import { purchaseBillData, purchaseBillHtml } from '../modules/purchase/purchaseBill.js';
+import { purchaseGstBillHtml, purchasePrintData } from '../modules/purchase/purchasePrint.js';
 import { resolvePrintScope, sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 import { prRtnBillData, prRtnBillHtml } from '../modules/documents/purchaseReturnBill.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
@@ -118,21 +118,10 @@ export function registerPurchaseReturnRoutes(
         joinDocumentCopies(copies.map((copy) => prRtnBillHtml(rtn, { copy }))),
         { format: q.format, filename: `purchase-return-${scope.vchNo}` },
       );
-    const data = await purchaseBillData(prisma, scope);
+    // B357: a T book prints PrRtnBillGst, which places the objects of PurcBillA4Gst (TR_KR_ISU.cs:5446-5454).
+    const data = await purchasePrintData(prisma, scope);
     if (!data) return reply.code(404).send({ error: 'purchase-return-not-found' });
-    const html = joinDocumentCopies(
-      copies.map((copy) =>
-        purchaseBillHtml(data.header, data.lines, {
-          company: data.company,
-          party: data.party,
-          copy,
-          title: 'Purchase Return',
-          partyCaption: 'Supplier',
-          footerText: 'Purchase return — goods and value returned to supplier.',
-          returned: true,
-        }),
-      ),
-    );
+    const html = joinDocumentCopies(copies.map((copy) => purchaseGstBillHtml(data, { copy })));
     return sendVoucherDocument(reply, html, {
       format: q.format,
       filename: `purchase-return-${scope.vchNo}`,

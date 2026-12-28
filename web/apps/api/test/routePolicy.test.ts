@@ -275,8 +275,9 @@ describe('route policy registry', () => {
     // Every bill of a Sales Report bill button in one print (RP_ALL.cs:9049-9064; RSL-056): 982 + 1 = 983.
     // The two old party photo routes, which no screen used, are gone (F-11): 983 - 2 = 981.
     // The Approval Rpt print in the desktop's layout, before the shared /reports/:report/export.pdf (G340): 981 + 1 = 982.
-    expect(routes).toHaveLength(982);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(982);
+    // The list of new and old tag numbers as TagReNumberVch.rpt draws it (U358): 982 + 1 = 983.
+    expect(routes).toHaveLength(983);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(983);
 
     const policies = routes.map((route) => ({
       ...route,

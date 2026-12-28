@@ -125,6 +125,7 @@ describe('explicit image order report contract', () => {
     (name) => {
       const data = prepare(name);
       const html = renderReportLayout(data.spec, data);
+      const cents = name === 'OrdVchImg' ? '\\.00' : ''; // U357: only the Sales Order file was measured
       expect(html.match(/<img /g)).toHaveLength(2);
       expect(
         html.match(
@@ -134,8 +135,12 @@ describe('explicit image order report contract', () => {
       expect(html).toContain(`src="data:image/jpeg;base64,${landscape.toString('base64')}"`);
       expect(html).toContain('>Parent 1 Dsgn : DESIGN-1</div>');
       expect(html).not.toContain('TAG-1 - Parent 1'); // Both image variants use the design-only source formula.
-      expect(html.match(/data-field="\{SL_ORD_DETL.NET_AMT\}"[^>]*>100<\/div>/g)).toHaveLength(1);
-      expect(html.match(/data-field="\{SL_ORD_DETL.NET_AMT\}"[^>]*>200<\/div>/g)).toHaveLength(1);
+      for (const amount of ['100', '200'])
+        expect(
+          html.match(
+            new RegExp(`data-field="\\{SL_ORD_DETL.NET_AMT\\}"[^>]*>${amount}${cents}</div>`, 'g'),
+          ),
+        ).toHaveLength(1);
       expect(html.indexOf('Diamond component')).toBeLessThan(
         html.indexOf('class="order-object order-image"'),
       );

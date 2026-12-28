@@ -12,6 +12,7 @@ import {
 } from '../documents/docChrome.js';
 import {
   documentCompanyTx,
+  documentHeadTx,
   documentPartyTx,
   requireVoucherDocumentScope,
   voucherKeyParams,
@@ -119,7 +120,8 @@ export async function financeVoucherData(
             NET_AMT: num(r.REC_AMT),
             KASAR_AMT: num(r.KASAR_AMT),
           }));
-    const company = await documentCompanyTx(tx, s);
+    // CashBankBill heads the slip with the location when the company says so (B358).
+    const company = await (fromCashData ? documentHeadTx : documentCompanyTx)(tx, s);
     const party = await documentPartyTx(tx, s, header.AC_CODE);
     if (!fromCashData) return { header, lines, company, party };
     const [book]: any[] = await tx.$queryRawUnsafe(

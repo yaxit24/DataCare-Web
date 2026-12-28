@@ -66,6 +66,7 @@ import { deleteRefusal } from '../../../../lib/cashBankEntry';
 import { tagStoneColumns, vbVal } from '@datacare/core';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { TagRenumber } from './TagRenumber';
+import { openDocument } from '../../../../lib/openDocument';
 import { ActionBar } from '../../../../components/ActionBar';
 import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu';
 import { useFormRights } from '../../../../lib/formRights';
@@ -1383,6 +1384,11 @@ export default function TagOpeningPage() {
                       coYear,
                       lcCode,
                     })
+                  }
+                  print={() =>
+                    openDocument(
+                      `/api/stock/tag-opening/${encodeURIComponent(loadedVchNo)}/renumber/print?${new URLSearchParams({ coBook, coYear, lcCode, format: 'html' })}`,
+                    )
                   }
                   changed={() =>
                     headerText([

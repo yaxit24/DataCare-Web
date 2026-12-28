@@ -536,6 +536,7 @@ route('Inventory/Tag Opening', [
   'POST /stock/tag-opening/:vchNo/print',
   'POST /stock/tag-opening/default-file',
   'POST /stock/tag-opening/:vchNo/renumber', // TR_TAG_OPBL.cs:13085-13148
+  'GET /stock/tag-opening/:vchNo/renumber/print', // TR_TAG_OPBL.cs:13208-13217
   'POST /stock/tag-opening/excel', // TR_TAG_OPBL.cs:12633-12981
 ]);
 route('Masters/Design Book', [
@@ -1270,6 +1271,7 @@ const PRINT_ROUTES = new Set<string>([
   'GET /stock/stock-adjust/:vchNo/print',
   'POST /stock/tag-opening/:vchNo/print', // The label print and Exel (TR_TAG_OPBL.cs:11477-11479, :12647).
   'POST /stock/tag-opening/excel',
+  'GET /stock/tag-opening/:vchNo/renumber/print',
   ...APPROVAL_PRINT_ROUTES,
 ]);
 

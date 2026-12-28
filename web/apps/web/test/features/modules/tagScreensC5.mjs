@@ -233,6 +233,23 @@ export function tagOpeningC5Cases(h) {
           for (const [at, row] of rows.entries())
             assert.ok(shown[at].includes(row.tag) && shown[at].includes(row.old), shown[at]);
           await ctx.shot(page, 'new-and-old-numbers');
+          // U358: Print opens the list as TagReNumberVch.rpt draws it, with the names and the totals of the voucher.
+          const [printed] = await Promise.all([
+            page.waitForEvent('popup'),
+            list.getByRole('button', { name: 'Print', exact: true }).click(),
+          ]);
+          await printed.getByText('Tag ReNumbrig Report With Old TagNo').first().waitFor();
+          const cells = (row) => row.locator('td').allInnerTexts();
+          const paper = printed.locator('table.items');
+          assert.deepEqual(await cells(paper.locator('tbody tr').first()), [
+            ...['GLD22 GOLD 22K ORNAMENT', rows[0].tag, 'C5OLD1', '1', '5.000', '5.000'],
+            ...['0.00', '0.00'],
+          ]);
+          assert.deepEqual(await cells(paper.locator('tfoot tr')), [
+            ...['', '2', '11.000', '11.000', '0.00', '0.00'],
+          ]);
+          await ctx.shot(printed, 'the-printed-list');
+          await printed.close();
           await list.getByRole('button', { name: 'Close', exact: true }).click();
           assert.equal(await stored(rows[1].tag), bytes, 'the photograph is on the new number');
           assert.equal(await stored('C5OLD2'), undefined);

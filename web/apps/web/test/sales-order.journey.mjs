@@ -223,8 +223,9 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
     assert(printHtml.includes(voucherNo));
     assert(printHtml.includes('Real browser tour customer'));
     // OrderBill Section5 prints item name, pieces and weight, not DM_NAME.
-    assert(printHtml.includes('0.123'));
-    assert(printHtml.includes('0.345'));
+    // U357: OrderBill prints IT_GWT with two decimals (extraction_output/rpt_formats.json): 0.123 and 0.345.
+    for (const weight of ['0.12', '0.35'])
+      assert.match(printHtml, new RegExp(`data-field="\\{SL_ORD_IDTL.IT_GWT\\}"[^>]*>${weight}<`));
     assert.equal((printHtml.match(/data-section="Section5"/g) ?? []).length, 2);
     await checkpoint?.('sales-order-loaded-components', page);
     await chooseBook('S42');

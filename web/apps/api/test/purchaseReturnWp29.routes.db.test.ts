@@ -109,7 +109,7 @@ const LINE = {
       lines: view.lines,
       ...overrides,
     });
-    const hsnTable = async (vchNo: string, user = FULL) => {
+    const gstBill = async (vchNo: string, user = FULL): Promise<string> => {
       // B133: the HSN summary is PrRtnBillGst's, the layout of a T book (TR_KR_ISU.cs:5466-5474); book 348 prints
       // as a T book for these cases.
       await exec(
@@ -128,10 +128,11 @@ const LINE = {
         BOOK,
       );
       expect(printed.statusCode, printed.body).toBe(200);
-      return printed.body.slice(
-        printed.body.indexOf('class="hsn"'),
-        printed.body.indexOf('class="tot"'),
-      );
+      return printed.body;
+    };
+    const hsnTable = async (vchNo: string, user = FULL) => {
+      const body = await gstBill(vchNo, user);
+      return body.slice(body.indexOf('class="hsn"'), body.indexOf('class="tot"'));
     };
     const footprint = async (): Promise<Record<string, number>> =>
       (
@@ -242,6 +243,23 @@ const LINE = {
       expect(hsn).not.toContain('<td>0.00</td>');
     });
 
+    it('B357: a T book prints the head and foot of PrRtnBillGst (TR_KR_ISU.cs:5446-5454)', async () => {
+      const html = await gstBill(await create());
+      for (const text of [
+        '<title>Purchase Return 348</title>',
+        'ORIGINAL FOR RECIPIENT',
+        'Invoice No :',
+        'Invoice Date :',
+        'Details of Receiver (Billed to) :',
+        'Party signatory',
+        'Authorised signatory',
+        '<b>Vch Desc :</b>',
+      ])
+        expect(html, text).toContain(text);
+      for (const absent of ['>Supplier</div>', 'Bill No', 'goods and value returned'])
+        expect(html, absent).not.toContain(absent);
+    });
+
     it('print.hsn-tax-inter: the whole header tax is IGST 186.00', async () => {
       const hsn = await hsnTable(
         await create({ interState: true, acCode: 'SUPP02', acName: 'Other State Supplier' }),
@@ -285,9 +303,9 @@ const LINE = {
         'Closing Bal :',
         'Opning Gold :',
         'Closing Gold :',
-        'Silver Bal :',
       ])
         expect(html, text).toContain(text);
+      expect(html).not.toContain('Silver Bal'); // U360: suppressed in the file
       expect(html).not.toContain('class="hsn"');
     });
 

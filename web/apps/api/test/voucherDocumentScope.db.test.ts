@@ -5,6 +5,8 @@ import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { invoiceData } from '../src/modules/sales/invoice.js';
+import { purchasePrintData } from '../src/modules/purchase/purchasePrint.js';
+import { salesBillData } from '../src/modules/sales/salesBill.js';
 import { purchaseBillData } from '../src/modules/purchase/purchaseBill.js';
 import { financeVoucherData } from '../src/modules/finance/financeVoucher.js';
 import { dhrnIssueData } from '../src/modules/dhrn/dhrnReceipt.js';
@@ -96,7 +98,7 @@ const families: Array<{
   ];
   const tables = [...new Set(families.flatMap((f) => [f.head, f.detl]))];
   const cleanup = async () => {
-    for (const table of [...tables, 'AC_MAST', 'CO_MAST'])
+    for (const table of [...tables, 'AC_MAST', 'CO_MAST', 'LOCT_MAST', 'BOOK_DATA'])
       await owner.$executeRawUnsafe(
         `DELETE FROM "${table}" WHERE tenant_id IN ($1,$2)`,
         TENANT,
@@ -181,6 +183,31 @@ const families: Array<{
       }
     });
   }
+
+  it('B358: Report Hader = Location heads the files that have it with the voucher location, PurcBillA4 with the company', async () => {
+    const run = (query: string) => owner.$executeRawUnsafe(query, TENANT);
+    const heads = async () => {
+      const cash = await financeVoucherData(runtime, 'receipt', base);
+      return {
+        sale: (await salesBillData(runtime, base))?.company.CO_NAME,
+        purchase: (await purchasePrintData(runtime, base))?.company.CO_NAME,
+        cash: cash?.company.CO_NAME,
+      };
+    };
+    await run(
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_TYPE") VALUES ($1,'01','01','D01','DOC','T')`,
+    );
+    await run(
+      `INSERT INTO "LOCT_MAST"(tenant_id,"CO_CODE","LC_CODE","LC_NAME") VALUES ($1,'01','01','BRANCH ONE'),($1,'01','02','BRANCH TWO')`,
+    );
+    const company = `Company ${TENANT}/01`;
+    expect(await heads()).toEqual({ sale: company, purchase: company, cash: company });
+    await run(`UPDATE "CO_MAST" SET "REP_ADD_TYPE"='L' WHERE tenant_id=$1 AND "CO_CODE"='01'`);
+    const branch = 'BRANCH ONE';
+    expect(await heads()).toEqual({ sale: branch, purchase: branch, cash: branch });
+    await run(`UPDATE "BOOK_DATA" SET "BOOK_TYPE"='' WHERE tenant_id=$1`);
+    expect((await heads()).purchase).toBe(company);
+  });
 });
 
 (enabled ? describe : describe.skip)(

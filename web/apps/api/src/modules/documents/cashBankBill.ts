@@ -72,7 +72,7 @@ export function cashBankBillHtml(rows: any[], ctx: CashBankBillCtx = {}): string
   const h = rows[0] ?? {};
   const footer =
     `<div class="foot"><div class="bank" style="align-self:flex-end">Party signature.</div>` +
-    `<div class="sign"><div class="for">For : ${esc(c.CO_NAME ?? 'Company')}</div><div>signature.</div></div></div>`;
+    `<div class="sign"><div class="for">For : ${esc(c.FOR_NAME ?? c.CO_NAME ?? 'Company')}</div><div>signature.</div></div></div>`;
   return docShell({
     title: ctx.bookName || 'Cash Bank',
     copy: ctx.copy || 'ORIGINAL',

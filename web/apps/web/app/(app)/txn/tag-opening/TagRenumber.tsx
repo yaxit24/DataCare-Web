@@ -16,6 +16,7 @@ export function TagRenumber({
   lines,
   canPrint,
   request,
+  print,
   changed,
   reopen,
   say,
@@ -26,6 +27,8 @@ export function TagRenumber({
   lines: Line[];
   canPrint: boolean;
   request: () => Promise<unknown>;
+  /** Opens the list as TagReNumberVch.rpt draws it (U358). */
+  print: () => void;
   changed: () => boolean;
   reopen: () => Promise<boolean>;
   say: (message: string) => void;
@@ -82,7 +85,6 @@ export function TagRenumber({
               role="dialog"
               aria-modal="true"
               aria-label="New and old tag numbers"
-              data-print-list
               onKeyDown={(event) => {
                 if (event.key !== 'Escape') return;
                 event.stopPropagation();
@@ -92,7 +94,7 @@ export function TagRenumber({
               <h2>
                 Tag Re Number · Vch No {vchNo} · {vchDate.split('-').reverse().join('/')}
               </h2>
-              <div data-print-body style={{ maxHeight: '60vh', overflow: 'auto' }}>
+              <div style={{ maxHeight: '60vh', overflow: 'auto' }}>
                 <table className="grid">
                   <thead>
                     <tr>
@@ -122,11 +124,11 @@ export function TagRenumber({
                   </tbody>
                 </table>
               </div>
-              <div className="row" data-print-hide style={{ gap: 8, marginTop: 8 }}>
+              <div className="row" style={{ gap: 8, marginTop: 8 }}>
                 <button
                   type="button"
                   onClick={() => {
-                    if (canPrint) return window.print();
+                    if (canPrint) return print();
                     setListed(false);
                     say('You Have No Print Rights.....');
                   }}

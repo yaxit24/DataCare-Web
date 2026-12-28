@@ -80,6 +80,37 @@ export async function documentCompanyTx(tx: any, s: VoucherDocumentScope): Promi
 }
 
 /**
+ * The head of a file with `@CoName`, `@CoAdd1`, `@CoAdd2` and `@CoCity`: with Report Hader = Location (CO_MAST.REP_ADD_TYPE
+ * 'L', MS_COMPANY.cs:5957) the voucher's LOCT_MAST row stands there; `@GstNo` and `@for` stay the company's (B358).
+ */
+export function locationHeader(company: any, location: any): any {
+  if (!location || String(company?.REP_ADD_TYPE ?? '').trim() !== 'L') return company;
+  return {
+    ...company,
+    FOR_NAME: company.CO_NAME,
+    CO_NAME: location.LC_NAME,
+    CO_ADD1: location.LC_ADD1,
+    CO_ADD2: location.LC_ADD2,
+    CO_ADD3: location.LC_ADD3,
+    CO_CITY: location.LC_CITY,
+    CO_PIN: '',
+    CO_MOBILE: location.LC_MOBILE,
+    CO_PHONE: location.LC_PHONE,
+  };
+}
+
+export async function documentHeadTx(tx: any, s: VoucherDocumentScope): Promise<any> {
+  const company = await documentCompanyTx(tx, s);
+  const [location]: any[] = await tx.$queryRawUnsafe(
+    `SELECT * FROM "LOCT_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 LIMIT 1`,
+    s.tenantId,
+    s.coCode,
+    s.lcCode,
+  );
+  return locationHeader(company, location);
+}
+
+/**
  * The party on the voucher. The desktop joins AC_MAST on company and account only (for example
  * TR_KR_ISU.cs:6850 `A.CO_CODE = C.CO_CODE And A.AC_CODE = C.AC_CODE`), so an account is company-wide.
  * Where a company carries the same code on several locations, the voucher's own location wins, and the

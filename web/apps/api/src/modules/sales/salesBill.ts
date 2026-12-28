@@ -16,7 +16,7 @@ import {
 } from '../documents/saleSettlement.js';
 import { attachSaleSubItemsTx } from '../documents/saleSubItems.js';
 import {
-  documentCompanyTx,
+  documentHeadTx,
   documentPartyTx,
   requireVoucherDocumentScope,
   voucherKeyParams,
@@ -56,7 +56,8 @@ export async function salesBillData(
     if (!h.length) return null;
     const header = h[0];
     const lines: any[] = await tx.$queryRawUnsafe(
-      `SELECT d.*, COALESCE(NULLIF(i."HSN_CODE",''), g."HSN_CODE") AS "HSN_CODE", i."IT_NAME"
+      `SELECT d.*, COALESCE(NULLIF(i."HSN_CODE",''), g."HSN_CODE") AS "HSN_CODE", i."IT_NAME",
+              i."IT_TYPE" AS "ITEM_TYPE"
          FROM "SL_DETL" d
          LEFT JOIN "ITEM_MAST" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE"
          LEFT JOIN "GROUP_MAST" g ON g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
@@ -70,7 +71,7 @@ export async function salesBillData(
          FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 ORDER BY row_id LIMIT 1`,
       ...[s.tenantId, s.coCode, s.lcCode, s.coBook],
     );
-    const company = await documentCompanyTx(tx, s);
+    const company = await documentHeadTx(tx, s);
     const party = await documentPartyTx(tx, s, header.AC_CODE);
     // WP-26: OpAmt/ClAmt of the party at the voucher time (TR_SALE.cs:16259-16261, :16505-16506).
     const at = header.VCH_TIME instanceof Date ? header.VCH_TIME : new Date(header.VCH_DATE);
@@ -101,6 +102,8 @@ export interface SalesBillCtx {
    * Outstanding and "Ref By :" print even at 0.00. On unless a caller turns it off.
    */
   a4gstFooter?: boolean;
+  /** The bill is SalesBillA4: its Labour column (B356). */
+  a4Labour?: boolean;
 }
 
 export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {}): string {
@@ -130,7 +133,7 @@ export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {})
     meta,
     // G106: the SalesBillA4Gst settlement rows below the totals.
     body:
-      gstBillBody(h, lines, { sale: true }) +
+      gstBillBody(h, lines, { sale: true, a4Labour: ctx.a4Labour }) +
       saleSettlementHtml(h, { a4gst: ctx.a4gstFooter !== false }),
     // B132: the SalesBillA4Gst page footer unless the caller names its own wording.
     footer: ctx.footerText

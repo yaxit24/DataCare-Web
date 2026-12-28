@@ -262,20 +262,20 @@ export function gstBillBody(
   lines: any[],
   opts: {
     sale?: boolean;
-    returned?: boolean;
+    /** SalesBillA4: Labour (`@LbrAmt`) in place of Amount, and Other Charg without the labour. */
+    a4Labour?: boolean;
     hideLineOther?: boolean;
     /** SalesRtnA4Gst suppresses the Other Charg total too (`@LbrPrint` = 'N'), which SalesBillA4Gst prints. */
     hideOtherTotal?: boolean;
   } = {},
 ): string {
-  if (opts.returned) return returnBillBody(header, lines);
   if (opts.sale)
     return saleBillBody(
       header,
       lines,
       opts.hideLineOther === true,
-      '',
       opts.hideOtherTotal === true,
+      opts.a4Labour === true,
     );
   const h = header;
   let sPcs = 0,
@@ -323,49 +323,10 @@ export function gstBillBody(
   return itemsTable + billLowerHtml(h, hsn);
 }
 
-/**
- * The purchase return's GST bill, PrRtnBillGst (web/apps/api/report-specs/PrRtnBillGst.spec.json): the sale bill's columns
- * with the item name alone as Product (`@ItemName`), Other Charg = LBR_AMT + OTH_AMT and Taxable Value = NET_AMT, then under
- * the total the amounts paid (`@Cashamt`, Card, Chq with `@DrownBank`, Kasar, each left out at 0), Bill Outstanding and
- * Vch Desc.
- */
-function returnBillBody(h: any, lines: any[]): string {
-  const paid: Array<[string, unknown, number]> = [
-    [
-      'Cash Amount',
-      h.AC_CODE === '00050' ? num(h.TOT_AMT) - num(h.KASAR_AMT) : h.CASH_AMT,
-      num(h.CASH_AMT),
-    ],
-    ['Card Amount', h.CARD_AMT, num(h.CARD_AMT)],
-    ['Chq Amount', h.CHQ_AMT, num(h.CHQ_AMT)],
-    ['Kasar Amount', h.KASAR_AMT, num(h.KASAR_AMT)],
-    ['Bill Outstanding', h.BILL_OS, 1],
-  ];
-  const chequeNo = String(h.CHQ_NO ?? '').trim();
-  const bank = String(h.BANK_NAME ?? '').trim() + (chequeNo ? ` Chq No : ${chequeNo}` : '');
-  return (
-    saleBillBody(
-      h,
-      lines.map((l) => ({ ...l, TAG_NO: '' })),
-      false,
-      paid
-        .filter(([, , shown]) => shown !== 0)
-        .map(
-          ([label, amount]) =>
-            `<tr><td>${esc(label)}</td><td class="r">${money(amount as any)}</td></tr>`,
-        )
-        .join(''),
-    ) +
-    (num(h.CHQ_AMT) !== 0 && bank.trim() ? `<div>${esc(bank.trim())}</div>` : '') +
-    `<div><b>Vch Desc :</b> ${esc(h.VCH_DESC ?? '')}</div>`
-  );
-}
-
 /** The HSN summary, the totals and the amount in words, shared by the purchase and sale bodies. */
 function billLowerHtml(
   h: any,
   hsn: Record<string, { taxable: number; cgst: number; sgst: number; igst: number }>,
-  afterTotal = '',
 ): string {
   const inter = num(h.IGST_TAX) > 0;
   allocateHeaderDiscountToHsn(hsn, h);
@@ -401,7 +362,6 @@ function billLowerHtml(
   if (num(h.TCS_AMT) > 0) t.push(`<tr><td>TCS</td><td class="r">${money(h.TCS_AMT)}</td></tr>`);
   if (num(h.ROF_AMT)) t.push(`<tr><td>Round Off</td><td class="r">${money(h.ROF_AMT)}</td></tr>`);
   t.push(`<tr class="grand"><td>Grand Total</td><td class="r">₹ ${money(h.TOT_AMT)}</td></tr>`);
-  if (afterTotal) t.push(afterTotal);
   return (
     `<div class="lower">${hsnTable}<div class="tot"><table>${t.join('')}</table></div></div>` +
     `<div class="words"><b>Amount in words:</b> ${esc(rupeesInWords(num(h.TOT_AMT)))} only.</div>`
@@ -419,9 +379,15 @@ function saleBillBody(
   h: any,
   lines: any[],
   hideLineOther = false,
-  afterTotal = '',
   hideOtherTotal = false,
+  a4Labour = false,
 ): string {
+  /** SalesBillA4 `@LbrAmt`: the per cent, else the rate, else the amount; suppressed for a silver item. */
+  const labour = (l: any): string => {
+    if (String(l.ITEM_TYPE ?? '').trim() === 'S') return '';
+    if (num(l.LBR_PRC)) return `${money(l.LBR_PRC)}%`;
+    return money(num(l.LBR_RATE) || l.LBR_AMT);
+  };
   /**
    * SalesBillA4Gst Section5 (Detail): one row per SL_IDTL record under its line, the stone's name under Product and its
    * Pcs, Gr Wt., Rate and Amount under the same columns; the other columns stay empty. The totals row adds the lines only.
@@ -444,7 +410,7 @@ function saleBillBody(
   const hsn: Record<string, { taxable: number; cgst: number; sgst: number; igst: number }> = {};
   const rows = lines
     .map((l, i) => {
-      const other = num(l.LBR_AMT) + num(l.OTH_AMT);
+      const other = (a4Labour ? 0 : num(l.LBR_AMT)) + num(l.OTH_AMT);
       const taxable =
         l.PRINT_TAXABLE != null
           ? num(l.PRINT_TAXABLE)
@@ -472,17 +438,17 @@ function saleBillBody(
       return (
         `<tr><td class="c">${num(l.SR_NO) || i + 1}</td><td>${desc}</td><td class="c">${esc(key)}</td>` +
         `<td class="r">${num(l.ITM_PCS) || ''}</td><td class="r">${wt(l.ITM_GWT)}</td><td class="r">${wt(l.ITM_NWT)}</td>` +
-        `<td class="r">${money(l.ITM_RATE)}</td><td class="r">${money(l.ITM_AMT)}</td><td class="r">${hideLineOther ? '' : money(other)}</td>` +
+        `<td class="r">${money(l.ITM_RATE)}</td><td class="r">${a4Labour ? labour(l) : money(l.ITM_AMT)}</td><td class="r">${hideLineOther ? '' : money(other)}</td>` +
         `<td class="r">${money(taxable)}</td></tr>` +
         saleSubItemRows(l.SUB_ITEMS)
       );
     })
     .join('');
   const itemsTable = `<table class="items"><thead><tr>
-      <th>SNo</th><th style="width:30%">Product</th><th>HSN Code</th><th>Pcs</th><th>Gr Wt.</th><th>Net Wt</th><th>Rate</th><th>Amount</th><th>Other Charg</th><th>Taxable Value</th>
+      <th>SNo</th><th style="width:30%">Product</th><th>HSN Code</th><th>Pcs</th><th>Gr Wt.</th><th>Net Wt</th><th>Rate</th><th>${a4Labour ? 'Labour' : 'Amount'}</th><th>Other Charg</th><th>Taxable Value</th>
     </tr></thead><tbody>${rows || '<tr><td colspan="10" class="c">No line items</td></tr>'}</tbody>
     <tfoot><tr><td class="c" colspan="3">Total</td><td class="r">${sPcs || ''}</td><td class="r">${wt(sGwt)}</td><td class="r">${wt(sNwt)}</td><td></td><td class="r">${money(sAmt)}</td><td class="r">${hideOtherTotal ? '' : money(sOther)}</td><td class="r">${money(sTaxable)}</td></tr></tfoot></table>`;
-  return itemsTable + billLowerHtml(h, hsn, afterTotal);
+  return itemsTable + billLowerHtml(h, hsn);
 }
 
 /**
@@ -494,7 +460,7 @@ export function saleBillFooter(company: any, fallbackName = 'Company'): string {
   const c = company ?? {};
   return (
     `<div class="foot"><div class="bank"><b>Terms &amp; conditions :</b><br/>Certified that the particulars given above are true and correct</div>` +
-    `<div class="sign"><div class="for">For : ${esc(c.CO_NAME ?? fallbackName)}</div></div></div>` +
+    `<div class="sign"><div class="for">For : ${esc(c.FOR_NAME ?? c.CO_NAME ?? fallbackName)}</div></div></div>` +
     `<div class="foot"><div>Party signatory</div><div class="sign">Authorised signatory</div></div>`
   );
 }

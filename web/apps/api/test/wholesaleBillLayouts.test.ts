@@ -98,11 +98,9 @@ describe('RateCutBill print', () => {
     expect(t).toContain('|Receive (Jama) Fine :|2.500|10 Gm Rate :|6,500.00|');
     expect(t).toContain('|Issue (Udhar) Fine :|10.000|10 Gm Rate :|6,500.00|');
     expect(t).toContain(
-      '|Total amount :|65,000.00|Cash Rec Amt :|50,000.00|Cheque Rec Amt :|10,000.00|Kasar Amt :|0.00|Os Amt :|5,000.00|',
+      '|Total amount :|65,000.00|Cash Rec Amt :|50,000.00|Cheque Rec Amt :|10,000.00|Os Amt :|5,000.00|',
     );
-    expect(t).toContain(
-      '|Total amount :|16,250.00|Cash Pay Amt :|16,250.00|Cheque Pay Amt :|0.00|Kasr Amt :|0.00|Os Amt :|0.00|',
-    );
+    expect(t).toContain('|Total amount :|16,250.00|Cash Pay Amt :|16,250.00|');
   });
   it('prints the party, the voucher, Vch Desc, balances and the copy word', () => {
     expect(t).toContain('Party Name :|Wholesale Customer|');

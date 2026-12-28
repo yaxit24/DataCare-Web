@@ -1,5 +1,5 @@
 import { formatDesktopDate } from '@datacare/core';
-import { billFooter, docShell } from '../documents/docChrome.js';
+import { docShell } from '../documents/docChrome.js';
 
 const esc = (value: unknown): string =>
   String(value ?? '').replace(
@@ -239,6 +239,5 @@ export function wholesaleSaleBillHtml(
       { k: 'Ref No', v: String(voucher.billNo ?? '') },
     ],
     body,
-    footer: billFooter(context.company, 'Company'),
   });
 }

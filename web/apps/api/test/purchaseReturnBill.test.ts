@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { prRtnBillHtml } from '../src/modules/documents/purchaseReturnBill.js';
-import { purchaseBillHtml } from '../src/modules/purchase/purchaseBill.js';
+import { purchaseGstBillHtml } from '../src/modules/purchase/purchasePrint.js';
 
 /**
  * B133 (WP-P1): PrRtnBill (web/apps/api/report-specs/PrRtnBill.spec.json). Values worked by hand: one line 10.000 g net,
@@ -61,9 +61,8 @@ describe('B133: a non-tax Purchase Return prints PrRtnBill', () => {
     expect(html).toContain('Opning Bal : 1,000.00 Cr');
     expect(html).toContain('Closing Bal : -57,995.00 Dr');
     expect(html).toContain('Closing Gold : 9.160 Cr');
-    // PRT-247: two decimals unless SILVER_THREE_DIGIT is Y (TR_KR_ISU.cs:5461-5462).
-    expect(html).toContain('Silver Bal : -1.50 Dr');
-    expect(prRtnBillHtml({ ...bill, silverThreeDigit: true })).toContain('Silver Bal : -1.500 Dr');
+    // PRT-247, U360: the form passes the silver balances (TR_KR_ISU.cs:5461-5462), the file suppresses both.
+    expect(html).not.toContain('Silver Bal');
     expect(html).toContain('Mo : 9800000001');
     expect(html).toContain('ORIGINAL');
   });
@@ -100,29 +99,35 @@ describe('PRT-249, 250, 252: a tax Purchase Return prints PrRtnBillGst', () => {
     VCH_DESC: 'BACK TO MAKER',
   };
   const print = (patch = {}) =>
-    purchaseBillHtml({ ...head, ...patch }, [line], { title: 'Purchase Return', returned: true });
+    purchaseGstBillHtml({
+      ...{ header: { ...head, ...patch }, lines: [line], company: {}, party: {} },
+      ...{ bookName: 'DEBIT NOTE', bookSrName: 'DN' },
+    } as any);
 
-  it('prints Amount, Other Charg and Taxable Value so the row adds up, with the name alone', () => {
+  it('prints Amount, Other Charg and Taxable Value with the name alone', () => {
     const html = print();
     expect(html).toContain('<th>Amount</th><th>Other Charg</th><th>Taxable Value</th>');
     expect(html).toContain('<tr><td>Net Amount :</td>'); // PrRtnBillGst's caption of NET_AMT
     expect(html).toContain('<td>GOLD CHAIN</td>');
+    expect(html).toContain('<td class="r">1,250.00</td><td class="r">56,250.00</td></tr></tfoot>');
     expect(html).toContain(
-      '<td class="r">55,000.00</td><td class="r">1,250.00</td><td class="r">56,250.00</td>',
+      // The line's Other Charg is suppressed (`@LbrPrint` = 'N'); its total prints (RTotal8).
+      '<td class="r">55,000.00</td><td class="r"></td><td class="r">56,250.00</td>',
     );
   });
   it('prints the payments that are not 0, the outstanding amount and the narration', () => {
     const html = print();
-    expect(html).toContain('<td>Cash Amount</td><td class="r">2,000.00</td>');
+    expect(html).toContain('<td>Cash Amount :</td><td class="r">2,000.00</td>');
     expect(html).not.toContain('Card Amount');
-    expect(html).toContain('<td>Chq Amount</td><td class="r">5,000.00</td>');
-    expect(html).toContain('CITY BANK Chq No : 123456');
-    expect(html).toContain('<td>Kasar Amount</td><td class="r">38.00</td>');
-    expect(html).toContain('<td>Bill Outstanding</td><td class="r">50,900.00</td>');
+    expect(html).toContain(
+      '<td>CITY BANK Chq No : 123456 Chq Amount :</td><td class="r">5,000.00</td>',
+    );
+    expect(html).toContain('<td>Kasar Amount :</td><td class="r">38.00</td>');
+    expect(html).toContain('<td>Bill Outstanding :</td><td class="r">50,900.00</td>');
     expect(html).toContain('<b>Vch Desc :</b> BACK TO MAKER');
     // @Cashamt: the walk-in's cash is the total less kasar.
     expect(print({ AC_CODE: '00050' })).toContain(
-      '<td>Cash Amount</td><td class="r">57,900.00</td>',
+      '<td>Cash Amount :</td><td class="r">57,900.00</td>',
     );
   });
 });

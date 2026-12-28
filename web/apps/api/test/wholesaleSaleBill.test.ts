@@ -100,6 +100,10 @@ describe('WhSalesBill print', () => {
     expect(flat).toContain('Rate Cut Rate :');
   });
 
+  it('U362: has no signature and no "Certified" line, as WhSalesBill and RateCutItmBill have none', () => {
+    for (const absent of ['Signatory', 'Certified', 'E.&O.E.'])
+      expect(html, absent).not.toContain(absent);
+  });
   it('prints the four-column band with the report formulas', () => {
     const flat = text(html);
     expect(flat).toContain('Purchase Fine|Sales Fine|Purchase Amt|Sales Amt');
