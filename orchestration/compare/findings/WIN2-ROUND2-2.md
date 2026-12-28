@@ -13,16 +13,9 @@ invented lab data, so voucher numbers and lab party names are shown). Asked, num
 | W3 | the number format of every field of the `unified/reports` files a Lite menu prints (U395), read with Crystal's own print engine from copies of the files | no web build; [PR #668](https://github.com/yaxit24/DataCare-Web/pull/668) (`docs/tools/rpt_formats.ps1`, `extraction_output/rpt_formats.json`), merged 28 Dec |
 | W4 | the 130 number fields W3 found with "use system defaults" set: which of them a desktop picture already shows, and how they print (Mac question on #480 after #668) | paper work only: `rpt_formats.json`, `rpt_xml`, `RP_ALL.cs` and the desktop pictures already taken; no app started |
 
-**The lab desktop is down since 27 Dec 20:20 (licence check, not worked around).** After E6's approved close and restart, NextDm stops at every
-login, for F1USER and abc alike, right after the year is accepted: a box titled `DataCareNext` says the program is a demo version and names the
-vendor's support number (`<vendor support number>`); its only button, OK, ends the program. The source says why: at login
-`MS_OPNCOMP.cs:613-627` counts the voucher numbers in `AC_DATA`; above 30 it needs `LOCT_MAST.TRY_DATE` (company 01, location 00) to be today or
-later. Next23 now holds 40 voucher numbers and TRY_DATE is empty. The copy that ran since 26 Dec had started before round 2 passed 30; E6's
-restart met the check. This is the demo limit of this laptop's install (LAB-SETUP, proven from the source), not desktop business behaviour. The
-Mac ruled on #480: **do not write TRY_DATE, change the clock or work around the box in any other way; only the owner decides about the licence.**
-Nothing was written. Until the owner has fixed it (a trial date or a licensed setup), W2, W2b and W3 are web-only or file-only, set beside the
-desktop pictures W1 had already taken, and E6's desktop half is read from the source and the NextMain rights rows (read-only). Pictures of the
-box are not published (they show the vendor's number).
+**The lab desktop does not start since 27 Dec (the vendor's demo limit); the owner decides.**
+Until then, W2, W2b and W3 are web-only or file-only, set beside the desktop pictures W1 had already taken, and E6's desktop half
+is read from the source and the NextMain rights rows (read-only).
 
 The results sheet (section 4 of `PRACTICAL-TEST.md`) gets an `R2 <commit>` result on the User Create line and on every report menu these lanes
 printed; earlier results stay. Nothing was written to SQL Server or Postgres by a query (read-only SELECTs only); no desktop setting, book,
@@ -35,15 +28,14 @@ only (place, order, zero, number format, colour, rules, page breaks), which the 
 
 | Lane | Result | Rows (Mac rulings on #480) |
 |---|---|---|
-| E6 (3c050095) | Web as F1USER: all 49 Lite pages open (48 in the side bar, Data Import after Ctrl+O, as for admin); only User Create is refused (`You Have No Rights.....`, decided P1-05); Party save, edit and delete PASS; an old-date Cash Received (01/04/2026) saves, edits, prints (View) and deletes with MAIN_USER F1USER. Desktop from the source: F1USER (type U) has a USER_SET row with all rights Y for every Lite caption, so nothing is hidden or refused; no old-date rule by user type (only LOCK_DATE and the open year); the User-type branches a Lite screen reaches are the User Create F1 password view and the Party short-name help (Admin only, the web already does the same), the login location help and two locks that are always off in Lite | **E6 accepted: PASS, no gap.** **U393** (Backup Data tells a User "Restore Data below", a section only administrators see): **fixed in #664**. Still there and known: the dashboard's trial-balance 403 for a User (C11). Desktop half BLOCKED by the demo licence check (above), owner decides |
+| E6 (3c050095) | Web as F1USER: all 49 Lite pages open (48 in the side bar, Data Import after Ctrl+O, as for admin); only User Create is refused (`You Have No Rights.....`, decided P1-05); Party save, edit and delete PASS; an old-date Cash Received (01/04/2026) saves, edits, prints (View) and deletes with MAIN_USER F1USER. Desktop from the source: F1USER (type U) has a USER_SET row with all rights Y for every Lite caption, so nothing is hidden or refused; no old-date rule by user type (only LOCK_DATE and the open year); the User-type branches a Lite screen reaches are the User Create F1 password view and the Party short-name help (Admin only, the web already does the same), the login location help and two locks that are always off in Lite | **E6 accepted: PASS, no gap.** **U393** (Backup Data tells a User "Restore Data below", a section only administrators see): **fixed in #664**. Still there and known: the dashboard's trial-balance 403 for a User (C11). Desktop half BLOCKED: the desktop did not start (see above), owner decides |
 | W2 (3e654f86) | **G340 PASS** (the bottom Print of Approval Rpt and Order Report opens the desktop-style print). Sales Report: title, both heading lines, book > bill > item > stone grouping, colours and page header SAME; Purchase Rpt: the web follows the repository's PurcReport layout; Order Report: headings, places, grouping, zeros and total SAME; Approval Rpt: the layout now matches (11 columns, grouping, zero cells), W1-04 settled | **U394** (apply the report files' "suppress if" rules: Tag No `N` blank and others), **U397** (page number at the right end of the title line, not the page corner), **U398b** (Order print: navy Pcs, single rule above `Total :`), **U399** (long names print smaller: written down in `desktop-adaptations.md`), **G341** (Approval print: a new page per party): **the Mac builds them**; **U395** (each field with its report-file number format): agreed, formats from W3; **U396, U398 closed**: the authority is `unified/reports/*.rpt` (the lab install has older SaleReport and PurcReport files), the `Lbr Amt` label and the Purchase layout stay; found by the Mac on the way: **U425** (Bill Wise Adjust listed the order's own advance) and **U426** (Sale With Order and Labour Work printed as plain tables) |
 | W2b (6f702a0c) | **U389 PASS** (zero prints `-` on Ledger list lines and totals, Stock lines, HuId tag weights and Approval voucher Rate / Item Amt; Stock totals `0` / `0.000` and Approval Oth / Net `0.00` stay, as on the desktop); **U390 PASS** (Code and Item Name last on the Stock print); the HuId print opens in its own window; Ledger list columns, order, grouping and zeros SAME; Stock and HuId mostly SAME; Tag Stock, Cash Bank and Gstr 3 content SAME | **U399b** (the Approval Isu voucher print shows a STONE row the desktop's AprBill suppresses), **U400** (company, address and title on every page of the prints outside RP_ALL), **U397 widened** (page number also on Cash Bank and Gstr 3, missing there now), **U401** (colours and rules of the Ledger list, Tag Stock, HuId and Stock prints), **U402** (Cash Bank print as AcLedger.rpt, ruled Gstr 3 header), **U403** (AprBill frame and footer), **U406** (Ledger list silver weights: 2 decimals on a line, 3 in totals): **the Mac takes them all, the low ones too** (the owner wants the prints as the desktop's); **U404 no web change** (the lab's TagStkRpt.rpt; `unified/reports` is the authority, as U398); **U392 closed** (the Cash Bank title is the sources'); **the Sales Return check (credit notes = No) closed**: only returns with given items are listed, as the desktop (`RP_ALL.cs:7541`) |
 | W3 (#668) | 112 report files, 3,832 field objects (2,343 number, 87 date, 1,397 string, 5 picture); the three-field check against W1's Sales Report picture explains Disc `0`, Tax blank at zero and stone weight `0.50` | **PR #668 merged**; the Mac checked it against another desktop picture (all 15 figures agree) and it proves U406. Route: Crystal's print engine `CRPE32.DLL` 8.5 from 32-bit PowerShell on copies of `unified/reports`; the .NET 13.0.31 engine fails (missing `ReportAppServer.CommLayer`), RAS and the COM `CrystalRuntime.Application` are absent: **only the Crystal 8.5 runtime is really installed on the lab laptop** (LAB-SETUP; it also explains A2's failing .NET master prints). Open for the Mac: 130 fields on system defaults (answered by W4), 434 with zero shown as `-` |
 | W4 (paper) | 14 of the 130 fields print on a desktop picture we have, 116 do not (77 can never print: section suppressed or object hidden; 39 could, but no picture shows them). On all 14 the print follows the field's **own** decimals (pcs `1`, not `1.00`), zero prints `0` / `0.00`, the comma groups by three (`2,811,383.00`), so the flag did not bring in the Windows format (2 decimals, 3,2 grouping) on the lab laptop. Not explained: Approval InOut / Pending Oth Amt prints `1200.00` without the comma its stored format asks for. No negative value seen | answer to the Mac's question; no new row. Recommendation: do not treat id 17 as "use system defaults" in the web specs without a print that shows it; to check when the desktop is back: an Approval InOut line with Oth Amt of 1,000 or more, a negative (return) value, one more value of 1,00,000 or more |
 
 **Rulings (Mac, #480):**
-- **E6:** accepted, PASS, no gap. U393 fixed in #664. The lab desktop: stopping was right; no TRY_DATE write, no clock change, no other way
-  round the box; it is a licence check and only the owner decides.
+- **E6:** accepted, PASS, no gap. U393 fixed in #664. The lab desktop did not start (see above); stopping was right.
 - **W2:** U394, U397, U398b, U399 and G341 agreed and built by the Mac (Rof Amt and the stone rows already follow their rule on Sales). U395
   agreed, waiting for W3's formats. U396 and U398 closed: `unified/reports/*.rpt` belongs to the March 2026 source and `rpt_xml` was made from
   it; the lab's `SaleReport.rpt` and `PurcReport.rpt` are older files. U425 and U426 found by the Mac. G340 PASS.
@@ -56,10 +48,10 @@ only (place, order, zero, number format, colour, rules, page breaks), which the 
 the links in the reports below go to those files. Pictures new in this part are web screens and web prints only, plus four desktop pictures of E6
 (the main window before the close, the close, and the login steps up to the year).
 
-**Known open after these lanes:** U394, U395, U397, U398b, U399, U399b, U400-U403, U406, G341, U425, U426 (Mac, in work); the desktop licence
-check (owner). Closed: E6 (PASS), U393 (#664), G340 (PASS), U389 and U390 (PASS), U392, U396, U398, U404 (no web change), the Sales Return check.
+**Known open after these lanes:** U394, U395, U397, U398b, U399, U399b, U400-U403, U406, G341, U425, U426 (Mac, in work); the desktop that does not
+start (owner). Closed: E6 (PASS), U393 (#664), G340 (PASS), U389 and U390 (PASS), U392, U396, U398, U404 (no web change), the Sales Return check.
 
-**Lab setup.** Desktop lab build July 2025; down since 27 Dec 20:20 on the demo licence check above. The SAP Crystal Reports runtime that W1 used
+**Lab setup.** Desktop lab build July 2025; it does not start since 27 Dec (see above). The SAP Crystal Reports runtime that W1 used
 for the desktop previews turns out to be the Crystal 8.5 runtime (CRPE32 + Crystl32.OCX), not SP31 (W3). Web dates are three years after the
 desktop's (the lab years); lab-history rows from other lanes and older builds make report figures differ between the apps, so W2 and W2b compare
 place, order, zero and number format, colour, rules, totals rows, page breaks and cut text, not figures. The web lab company 01 has no address
@@ -68,8 +60,8 @@ place, order, zero and number format, colour, rules, totals rows, page breaks an
 Redactions in this document: one realistic customer name typed on an old lab cash bill of 17/12 (web SL/00026, another lane's) is covered by a
 white box marked "(name hidden)" in [`W2-sr-print-web.png`](../evidence/round2/W2-sr-print-web.png); the PDF and text copies of that print and of the two Sales Report
 grids with credit notes = No are not published, because they hold that name. Every other picture was read by OCR and shows lab names only (lane-prefixed
-names such as `C1 RAMESH`, `W1 KAPADIA`); the mobile numbers shown are invented lab mobiles (`98000000..`). The two pictures of the demo box
-are not published (vendor's phone number); the box is described in words. E6's password and where the lab keeps it are left out. Web pictures are
+names such as `C1 RAMESH`, `W1 KAPADIA`); the mobile numbers shown are invented lab mobiles (`98000000..`). The two desktop pictures of E6's
+stop are not published. E6's password and where the lab keeps it are left out. Web pictures are
 the browser page only; desktop pictures show the DataCare window only, cropped above the taskbar.
 
 
@@ -77,22 +69,9 @@ the browser page only; desktop pictures show the DataCare window only, cropped a
 
 ## E6 — User login (type User) through the 49 Lite menus: desktop and web (Win(2), round 2, 27 Dec 2026)
 
-**BLOCKED (desktop), 27 Dec 2026 20:20-20:35 IST: after the approved close and restart, NextDm does not start for any
-login, F1USER or abc.** After the year (2023-2024) is accepted it shows a box titled `DataCareNext` with the text
-`This is Demo Virson Please Concat '<vendor support number>'` and one OK button; OK ends the program.
-Cause, from the source (NextDm `unified/src/csharp_nextdm/DataCareNext/MS_OPNCOMP.cs:613-627`): at login, if
-`SELECT VCH_NO FROM AC_DATA GROUP BY VCH_NO` returns **more than 30** rows and `LOCT_MAST.TRY_DATE` (company 01, location 00)
-is not today or later, the box is shown and `Application.Exit()` follows. Read now (read-only): `Next23.AC_DATA` has **40**
-distinct voucher numbers (00000-00040, no 00026) and `Next23.LOCT_MAST.TRY_DATE` for 01/00 is **NULL**. The running copy
-started on 26 Dec passed the check when it started; the lab's round-2 vouchers have since raised the highest voucher
-number past 30, so every new start now fails. The check does not depend on the user (the same box for abc and
-for F1USER; its pictures are not published, as they show the vendor's number). **LAB-SETUP (proven from the source): the demo
-or trial lock of this laptop's install, not desktop business behaviour.** The desktop writes `TRY_DATE = today + 10` on a
-Company save (`MS_COMPANY.cs:6042`) and on a Lite Soft import (`UT_IMPORT.cs:8437`), and neither can be used while the program
-does not start. Only the owner or lead can approve setting `Next23.LOCT_MAST.TRY_DATE` (CO_CODE 01, LC_CODE 00) to a date
-today or later. Nothing was written by this lane.
+**BLOCKED (desktop), 27 Dec 2026 20:20-20:35 IST.** The lab desktop does not start since 27 Dec (the vendor's demo limit); the owner decides. Nothing was written by this lane.
 
-**State left behind:** one NextDm process is still open with that box on screen (a `S_U` window behind it). The box was
+**State left behind:** one NextDm process is still open with its stop box on screen (a `S_U` window behind it). The box was
 left open, as the brief says to stop and report what the screen shows. Pressing OK ends the program, and the next start
 shows the same box. **The desktop is NOT back as abc on company 01 2023-24 main window.** The lock was held by E6 until
 this report and is released with it.
@@ -103,11 +82,11 @@ Sequence (all as approved for E6):
    That runs `MDI_FORM_FormClosed` -> `Application.Exit()` (`MDI_FORM.cs:12662-12670`) with no backup question. The ribbon Exit and Lite Soft were never touched.
 2. 20:18 started through Explorer, Login Form, F1USER and its password, then
    company 01 (`DATACARE SOFTECH`, [`E6-login2-desk.png`](../evidence/round2/E6-login2-desk.png)), location 00 (`H/O MAIN BRANCH`), year 2023-2024 ([`E6-login3-desk.png`](../evidence/round2/E6-login3-desk.png))
-   -> the demo box (picture not published). OK closed the program.
+   -> the program stopped (see above). OK closed the program.
 3. 20:24 restarted, abc: the program was gone before the year box answered (no box seen in the
    8 s wait). 20:27 restarted: the Login Form stayed for 33 s, then the window title changed to `S_U` with **no keys sent
    by this lane**, and the process ended. Not explained. No other lab script was running (process list checked). **Unexpected, recorded as a lab incident.**
-4. 20:31 restarted, waited 75 s (the Login Form stayed), abc, 01, 00, 2023-2024 -> the same box (picture not published). Left open.
+4. 20:31 restarted, waited 75 s (the Login Form stayed), abc, 01, 00, 2023-2024 -> the same stop. Left open.
 
 Because of this, the desktop half of the table below comes from the **source and the rights rows only** (NextMain
 `USER_SET` / `LOGIN_MAST`, read-only). It is marked `src:`. The web half was run on the screen as F1USER.
@@ -234,19 +213,18 @@ Recorded, not filed:
   The Restore Data section below is shown to administrators only ([`E6-w07-databackup-web.png`](../evidence/round2/E6-w07-databackup-web.png)). Proposed plan-row text if the lead wants it:
   "Backup Data note says 'Restore Data below' to a User login, who has no Restore section; say 'an administrator can restore it' without 'below' for a User."
 - **Desktop could not be run as User (LAB-SETUP above).** Proposed lab note for the plan / results sheet: "E6 desktop half
-  BLOCKED 27 Dec 20:20: NextDm demo check `MS_OPNCOMP.cs:613-627` (AC_DATA > 30 voucher numbers, LOCT_MAST.TRY_DATE NULL) ends every
-  new start; desktop User behaviour taken from the source: all 49 Lite menus open with USER_SET Y; user-type branches only in
+  BLOCKED 27 Dec 20:20: the desktop did not start (see above); desktop User behaviour taken from the source: all 49 Lite menus open with USER_SET Y; user-type branches only in
   MS_USER F1 (Old Password), MS_ACCT short-name help, login location help."
 
 ### How to repeat
-- Desktop (after the owner fixes TRY_DATE): close NextDm with the window X (`lanes/E6/closex.py`). Start it through Explorer, log in with `lanes/E6/login.py F1USER`,
+- Desktop (once the owner has decided and the desktop starts): close NextDm with the window X (`lanes/E6/closex.py`). Start it through Explorer, log in with `lanes/E6/login.py F1USER`,
   then `d.py nkeys "01{ENTER}"`, `{ENTER}`, `{ENTER}`. Open each side menu by its caption, then save, edit, delete and print a small
   `E6 ...` voucher dated 01/04/2023. Expected by source: no `You Have No Rights.....` on any of the 49 Lite menus. User Create F1 in Old
   Password shows nothing. Party F1 on Ac Short shows nothing.
 - Web: `node lanes/E6/walk.mjs` (49 pages, no button pressed). Run `STEP=party|cash|cashedit VCH=..|cashdel VCH=..|partydel node lanes/E6/fn.mjs`.
 
 ### Coverage
-- Desktop: login as F1USER reached company, location and year, then BLOCKED (demo lock). Menus, save, edit, delete, print and old date
+- Desktop: login as F1USER reached company, location and year, then BLOCKED (see above). Menus, save, edit, delete, print and old date
   come from the source only. Not done on screen: all 49 rows. Not attempted: Year Create, Balance TrFr, Data Refresh, Data Backup,
   Data Import, Company (lab rules).
 - Web as F1USER: 49 of 49 pages opened (pictures `E6-w01-...` to `E6-w49-...`). Side bar checked. Refusal text checked (User Create only).
@@ -412,7 +390,7 @@ Skipped: #664 is **not on main** (`origin/main` head still 3e654f86 after fetch 
 ## W2b — Round 2 part 2: web report prints on main 6f702a0c (#664) vs the W1 desktop print previews
 
 Lane W2b, 27-28 Dec 2026 (the clock passed midnight during the lane: Tag Stock title reads 28/12). **Web only**: the lab desktop is down
-(licence check); it was not started, TRY_DATE and the clock were not touched. One read-only query went to the desktop SQL Server
+(see E6); it was not started. One read-only query went to the desktop SQL Server
 (`APR_IDTL` of 018/00006-00007, for W2b-01). Desktop pictures are W1's (`evidence\round2\W1-*-desk.png`, July 2025 NextDm Lite, 26-27 Dec).
 Web http://127.0.0.1:4001 = main **6f702a0c** (contains #664 468f72ea0). Same filters as W1/W2, moved three years: Ledger Report list (Run,
 defaults 01/04-today), Stock Report Item (Gold, 01/04/2026-27/12/2026), HuId Stock Tag (Gold, from 01/04/2026), Tag Stock Stock Tag (Gold, from
@@ -685,7 +663,7 @@ current-build defect; no save of a new return was made here (web only, no data e
 
 ## W3: exact field number formats from the report files (Mac task, #480, U395)
 
-27 Dec 2026, Win(2) lane W3. The desktop app was not started; no licence, TRY_DATE or clock change. Nothing was downloaded or installed. Only copies of the report files were opened (scratch folder, deleted after each file).
+27 Dec 2026, Win(2) lane W3. The desktop app was not started. Nothing was downloaded or installed. Only copies of the report files were opened (scratch folder, deleted after each file).
 
 ### Which route loaded the files
 
@@ -735,7 +713,7 @@ PR #668 (branch `agent/win-rpt-formats`, commit a71e2ae67): CI all green (G5 har
 
 ## W4: the 130 "use system defaults" number fields on desktop pictures (Mac question #480, PR #668)
 
-28 Dec 2026, Win(2) lane W4. Paper work only: the desktop was not started (licence check, see E6). Sources: `extraction_output/rpt_formats.json` (PR #668, read from the W3 worktree), `extraction_output/rpt_xml/*.xml` (column labels, section suppression), `unified/src/csharp/DataCareNext/RP_ALL.cs` (which button opens which .rpt), and the desktop pictures of the lab (all folders; the ones published in the repository are linked). Nothing in the repo was changed.
+28 Dec 2026, Win(2) lane W4. Paper work only: the desktop was not started (it does not start, see E6). Sources: `extraction_output/rpt_formats.json` (PR #668, read from the W3 worktree), `extraction_output/rpt_xml/*.xml` (column labels, section suppression), `unified/src/csharp/DataCareNext/RP_ALL.cs` (which button opens which .rpt), and the desktop pictures of the lab (all folders; the ones published in the repository are linked). Nothing in the repo was changed.
 
 ### Short answer
 
