@@ -2567,18 +2567,36 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   lines and tags of every year of the company and location. The desktop's last UPDATE joins BAR_DETL on company, tag and
   VCH_SRNO only, so it could mark a tag of the same number and serial in another location that its own reset never
   clears; the web joins the location too.
-- **List prints (U397, U399b-U403, U406, U429-U433).** Outside the four RP_ALL reports these pages are drawn from their Crystal files too, every
+- **List prints (U397, U399b-U403, U406, U429-U433, G342).** Outside the four RP_ALL reports these pages are drawn from their Crystal files too, every
   text, figure, line and box at its place, size, colour and number format, with the company, address and title on every page:
   AcSummLdr, AcLedger (Ledger and Cash Bank), TagHuIdRpt, TagStkRpt, TagItmSumm, the five Stock Report files, GSTR_3, AprBill,
   the Tag Stock Summ and Counter prints, ItemLedger, AcWithWtSumm / AcWithWtGold, AcSaleWhRpt / AcPurcWhRpt / AcPurcRpt, LedrInOut
-  and the four JmUdFine files of Gold and Silver
+  and the prints of Gold, Silver and JmaUdr: the four JmUdFine files with Vch Summ ticked, JmUdFineHz / JmUdFine,
+  JmUdFineSlHz / JmUdFineSl and JmUdAmt without it
   (`docs/tools/rpt_print_forms.py` writes `web/apps/api/src/modules/reports/listForms.ts`; `crystalPage.ts` draws it). The
   approval voucher prints no stone rows, because the file suppresses that section. The files' own
   number formats are kept where they look odd: the item line of Tag Stock Summ has its gross in two decimals under totals in
   three (`C7-rt-tag-summ-yes-viewer-desk.png`), and so have ItemLedger's Balance Gross and the Isu Gross of its opening and
   closing lines. On every print a total stands once, under the last line (U428).
   A right-hand heading too wide for its box prints in letters of the same height, 0.82 as wide, for the desktop's Arial
-  Narrow (U409).
+  Narrow (U409). A figure as wide as its box, which would touch the one before it, prints in narrower letters too (U410), and
+  the short name of a book in a half of a ledger is cut at its box as on the desktop, `GLUR` for GLURD (U411,
+  `V-G111-silver-hz-desk.png`).
+- **Gold, Silver and JmaUdr with Vch Summ off (G342).** `ledgerFinePrintPage.ts` draws the five files. No figure is left out or
+  added twice for these four faults of the files, which are not copied:
+  - JmUdFine and JmUdFineSl print one line for a group of `{@ItemKey}` and add up its first record only
+    (`JmUdFine.xml`, `OnChangeOfGroup`). Two money legs of one voucher, such as cash and bank of a receipt, have the same key
+    (`RP_LEDR.cs:8274-8276`: SR_NO 10 or 11, ISR_NO 901 or 902), so the second leg is missing in the lines and in "Closing
+    Balance". The web prints a line for every leg.
+  - They join the stones of a bill (`SL_IDTL`) by the voucher, so a bill's stones repeat under each of its lines. The web prints
+    them once, under the first line.
+  - JmUdFine closes the Cr fine with the labour total (`{#RTotal5}` in `{@FilneCrTot}`) when the opening is not a Jama one;
+    JmUdFineSl has the right field, `{#RTotal15}`, and the web uses that in both.
+  - The two halves of JmUdAmt select from the From date on, also past the To date and of the other data type, while the totals
+    under them take the chosen dates and type only. The web lists the rows that the totals add up.
+
+  "Closing Balance" of JmUdAmt is the sum of the lines without the opening, as in the file. A zero in the lines of JmUdFine
+  prints nothing; the file's number formats could not be read and no desktop picture of the three pages exists yet.
 - **Data Backup Print right before the path (U162).** `BtnBkp_Click` reads the form's UserPrint before the path
   (`UT_BKP.cs:1203-1212`); the web screen asks the session's rights (`GET /me`) when Backup is pressed, then checks the
   destination, and the download route refuses again on its own.

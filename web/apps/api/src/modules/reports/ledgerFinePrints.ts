@@ -11,6 +11,7 @@ import {
   txt,
   type LedgerScope,
 } from './accountLedgerShared.js';
+import { accountCity, companyHeader } from './ledgerPrintHeader.js';
 import { GOLD_SOURCES, JAMA_UDHAR_SOURCES, SILVER_SOURCES } from './ledgerFineSources.js';
 
 /**
@@ -62,6 +63,15 @@ export interface FinePrintQuery {
 
 export interface FinePrintRow {
   section: number;
+  coYear: string | null;
+  lcCode: string | null;
+  vchType: string | null;
+  /** The name of the counter account (LD_CODE) and of the item. */
+  ldName: string | null;
+  itName: string | null;
+  /** LBR_AMT + OTH_AMT of an item line. */
+  othAmt: number;
+  dataType: string | null;
   coBook: string | null;
   vchNo: string | null;
   bookName: string | null;
@@ -91,13 +101,30 @@ export interface FinePrintResult {
   title: string;
   parameters: string[];
   period: { fromDate: string; toDate: string };
-  account: { acCode: string; acName: string | null };
+  account: { acCode: string; acName: string | null; city: string | null };
   opening: { amount: number; fine: number };
   closing: { amount: number; fine: number };
   rows: FinePrintRow[];
   /** Fine received (sign '+', Jama) and issued (sign '-', Udhar) are totalled apart, as the layouts print them. */
   totals: { rows: number; fineIn: number; fineOut: number; crAmt: number; drAmt: number };
+  company: { name: string; address: string };
+  dataType: string;
+  /** The stones of the vouchers (SL_IDTL), for the day by day layouts only. */
+  stones: FinePrintStone[];
 }
+
+export interface FinePrintStone {
+  /** Year, location, book and number of the voucher (voucherKey). */
+  voucher: string;
+  pcs: number;
+  gross: number;
+  net: number;
+  amount: number;
+}
+
+export const voucherKey = (
+  x: Pick<FinePrintRow, 'coYear' | 'lcCode' | 'coBook' | 'vchNo'>,
+): string => [x.coYear, x.lcCode, x.coBook, x.vchNo].map((v) => v ?? '').join('|');
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -209,13 +236,24 @@ async function printRows(
     where += ` AND f.data_type=$${params.length}`;
   }
   const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT f.* FROM (${SOURCES[kind].join('\n UNION ALL \n')}) f
+    `SELECT f.*, im.it_name, ldm.ld_name FROM (${SOURCES[kind].join('\n UNION ALL \n')}) f
+       LEFT JOIN LATERAL (SELECT i."IT_NAME" AS it_name FROM "ITEM_MAST" i
+          WHERE i."CO_CODE"=$1 AND i."IT_CODE"=f.it_code AND f.it_code<>'' LIMIT 1) im ON true
+       LEFT JOIN LATERAL (SELECT l."AC_NAME" AS ld_name FROM "AC_MAST" l
+          WHERE l."CO_CODE"=$1 AND l."AC_CODE"=f.ld_code AND f.ld_code<>'' ORDER BY l."LC_CODE" NULLS LAST LIMIT 1) ldm ON true
       WHERE ${where}
       ORDER BY f.vch_date, f.sec, f.co_book, f.vch_no, f.isr`,
     ...params,
   );
   return raw.map((r) => ({
     section: num(r.sec),
+    coYear: txt(r.co_year),
+    lcCode: txt(r.lc_code),
+    vchType: txt(r.vch_type),
+    ldName: txt(r.ld_name),
+    itName: txt(r.it_name),
+    othAmt: round(num(r.oth), 2),
+    dataType: txt(r.data_type),
     coBook: txt(r.co_book),
     vchNo: txt(r.vch_no),
     bookName: txt(r.book_name),
@@ -270,6 +308,32 @@ export async function loadAccountName(
   );
   if (!raw[0]) throw new AccountNotFoundError(acCode);
   return txt(raw[0].AC_NAME);
+}
+
+/** JmUdFine and JmUdFineSl join SL_IDTL to a line by its voucher (JmUdFine.xml, the last TableLink). */
+async function voucherStones(
+  tx: any,
+  s: LedgerScope,
+  rows: readonly FinePrintRow[],
+): Promise<FinePrintStone[]> {
+  const keys = [...new Set(rows.map(voucherKey))];
+  if (!keys.length) return [];
+  const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT z.* FROM (SELECT concat_ws('|', coalesce(i."CO_YEAR",''), coalesce(i."LC_CODE",''), coalesce(i."CO_BOOK",''),
+              coalesce(i."VCH_NO",'')) AS voucher, i."IT_PCS"::float8 AS pcs, i."IT_GWT"::float8 AS gross,
+              i."IT_CON_WT"::float8 AS net, i."IT_NET_AMT"::float8 AS amount, i."SR_NO" AS sr, i."ISR_NO" AS isr
+         FROM "SL_IDTL" i WHERE i."CO_CODE"=$1) z
+      WHERE z.voucher = ANY($2::text[]) ORDER BY z.voucher, z.sr, z.isr`,
+    s.coCode,
+    keys,
+  );
+  return raw.map((r) => ({
+    voucher: String(r.voucher),
+    pcs: num(r.pcs),
+    gross: num(r.gross),
+    net: num(r.net),
+    amount: num(r.amount),
+  }));
 }
 
 const TITLES: Record<FinePrintKind, string> = {
@@ -341,13 +405,19 @@ export async function ledgerFinePrint(
         `DataType = '${q.dataType ?? ''}'`,
       );
     }
+    const report = templateFor(kind, q.hz);
     return {
-      report: templateFor(kind, q.hz),
+      company: await companyHeader(tx, scope),
+      dataType: q.dataType ?? '',
+      stones: ['JmUdFine', 'JmUdFineSl'].includes(report)
+        ? await voucherStones(tx, scope, rows)
+        : [],
+      report,
       question: QUESTIONS[kind] ?? null,
       title,
       parameters,
       period: { fromDate: q.fromDate, toDate: q.toDate },
-      account: { acCode: q.acCode, acName },
+      account: { acCode: q.acCode, acName, city: await accountCity(tx, scope, q.acCode) },
       opening: { amount: opAmt, fine: pick(opening) },
       closing: { amount: clAmt, fine: pick(closing) },
       rows,

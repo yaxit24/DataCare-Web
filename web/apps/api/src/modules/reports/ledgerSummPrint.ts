@@ -35,21 +35,22 @@ import type { SummResult, SummRow } from './ledgerSumm.js';
  */
 
 /** The desktop prints these layouts' dates as dd/MM/yy (`01/12/23`, V-G111-silver-hz-desk.png). */
-const dmy = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`;
+export const dmy = (iso: string): string =>
+  `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`;
 const sum = (rows: SummRow[], g: (r: SummRow) => number): number =>
   rows.reduce((t, r) => t + g(r), 0);
 
-const cmp = (a: string | number | null, b: string | number | null): number =>
+export const cmp = (a: string | number | null, b: string | number | null): number =>
   a === b ? 0 : (a ?? '') < (b ?? '') ? -1 : 1;
 
-function groupBy<T>(rows: readonly T[], key: (r: T) => string): Array<[string, T[]]> {
+export function groupBy<T>(rows: readonly T[], key: (r: T) => string): Array<[string, T[]]> {
   const map = new Map<string, T[]>();
   for (const r of rows) map.set(key(r), [...(map.get(key(r)) ?? []), r]);
   return [...map.entries()];
 }
 
 /** @AcName of the page band: name & " ," & city when the city is not blank. */
-const acLabel = (r: SummResult): string =>
+export const acLabel = (r: Pick<SummResult, 'account'>): string =>
   r.account.city ? `${r.account.acName ?? ''} ,${r.account.city}` : (r.account.acName ?? '');
 
 /** The data-type condition of the sub-reports: A or B exactly, else both A and B (rpt_xml 1.rpt/2.rpt record selection). */
@@ -80,9 +81,20 @@ interface HalfCfg {
   ldDesc: boolean;
   /** The Gold layouts read the AC_MAST_LD name, 'RATE CUT' for a blank LD_CODE (@AcName). */
   rateCutLabel: boolean;
+  /** JmUdFineHz: @ItmTchGroup begins with the book and the voucher number. */
+  byBook?: boolean;
 }
 
 const CFG: Record<string, HalfCfg> = {
+  // Gold with Vch Summ off (G342): its rows are gold only (ledgerFineSources.ts) and carry the account's own text or name.
+  JmUdFineHz: {
+    byItem: true,
+    byBook: true,
+    noGoldItems: false,
+    detailNeedsNoFine: false,
+    ldDesc: true,
+    rateCutLabel: false,
+  },
   JmUdFineHzSummVch: {
     byItem: false,
     noGoldItems: false,
@@ -142,7 +154,7 @@ function halfLines(r: SummResult, sign: '+' | '-', cfg: HalfCfg): SideLine[] {
   const amtOf = (x: SummRow): number => (jma ? x.crAmt : x.drAmt);
   const itKey = (x: SummRow): string =>
     cfg.byItem
-      ? `${x.itCode ?? ''}${x.touch}${x.west}`
+      ? `${cfg.byBook ? `${x.coBook ?? ''}|` : ''}${x.itCode ?? ''}${x.touch}${x.west}`
       : `${x.coBook ?? ''}|${x.coYear ?? ''}|${x.vchNo ?? ''}`;
   const acName = (x: SummRow): string =>
     cfg.rateCutLabel ? ((x.ldCode ?? '') === '' ? 'RATE CUT' : (x.ldName ?? '')) : (x.ldName ?? '');
@@ -199,8 +211,8 @@ function halfLines(r: SummResult, sign: '+' | '-', cfg: HalfCfg): SideLine[] {
  * The halves' closing totals (main report Section13): FilneCrTot / AmtCrTot add a positive opening, FineDrTot /
  * AmtDrTot subtract a negative one.
  */
-function halfClosings(
-  r: SummResult,
+export function halfClosings(
+  r: Pick<SummResult, 'opening'>,
   fineDr: number,
   fineCr: number,
   amtDr: number,
@@ -219,7 +231,8 @@ function halfClosings(
   };
 }
 
-function hzHtml(r: SummResult): string {
+/** A page of two halves; the Gold and Silver prints without Vch Summ take it too (ledgerFinePrintPage.ts). */
+export function hzHtml(r: SummResult): string {
   const cfg = CFG[r.report]!;
   const main = mainRows(r);
   return halvesHtml({

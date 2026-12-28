@@ -72,6 +72,7 @@ export const accountLedger = {
     'web/apps/web/components/VoucherNumberKeys.tsx',
     'web/apps/api/src/routes/accountLedger.ts',
     'web/apps/api/src/routes/ledgerFinePrints.ts',
+    'web/apps/api/src/modules/reports/ledgerFinePrintPage.ts',
     'web/apps/api/src/routes/ledgerSummPrints.ts',
     'web/apps/api/src/modules/reports/ledgerSumm.ts',
     'web/apps/api/src/modules/reports/ledgerSummSql.ts',
@@ -518,6 +519,20 @@ export const accountLedger = {
             dataNo.body.parameters,
             'both layouts carry the same figures',
           );
+          // G342: both are the page of their Crystal file; the opening and the balance stand on both.
+          for (const [res, template] of [
+            [no, 'JmUdFine'],
+            [yes, 'JmUdFineHz'],
+          ]) {
+            const html = await printedHtml(page, res.url);
+            assert.ok(html.includes(`data-template="${template}"`), `${template} is drawn`);
+            assert.deepEqual(
+              ['opFineJma', 'opAmtJma', 'clFine', 'clFineSide', 'clAmt', 'clAmtSide'].map((n) =>
+                printField(html, n),
+              ),
+              ['1.500', '100.00', '3.000', 'Jama', '120.00', 'Jama'],
+            );
+          }
           return {
             observation: 'Gold asks the Hz question; both answers print the same AC_DATA figures',
             expected: { parameters: expected },
@@ -547,6 +562,12 @@ export const accountLedger = {
           const fines = data.body.rows.map((r) => r.fine);
           assert.ok(fines.includes(1), 'the silver 1.000 leg prints');
           assert.ok(!fines.includes(2) && !fines.includes(0.5), 'no gold leg prints');
+          const html = await printedHtml(page, res.url);
+          assert.ok(html.includes('data-template="JmUdFineSl"'), 'JmUdFineSl is drawn');
+          assert.deepEqual(
+            ['opFineJma', 'fineUdr', 'clFine'].map((n) => printField(html, n)),
+            ['2.260', '1.000', '1.260'],
+          );
           return {
             observation: 'Silver prints JmUdFineSl with the silver rows and two-decimal balances',
             expected: { opBal: 'OpBal = 2.260', clBal: 'ClBal = 1.260' },
@@ -571,6 +592,12 @@ export const accountLedger = {
           assert.equal(data.body.report, 'JmUdAmt');
           assert.ok(data.body.parameters.includes('OpBal = 100.00'));
           assert.ok(data.body.parameters.includes('ClBal = 120.00'));
+          const html = await printedHtml(page, res.url);
+          assert.ok(html.includes('data-template="JmUdAmt"'), 'JmUdAmt is drawn');
+          assert.deepEqual(
+            ['opAmtJma', 'amtJma', 'amtUdr', 'clAmt', 'clAmtSide'].map((n) => printField(html, n)),
+            ['100.00', '60.00', '40.00', '120.00', 'Jama'],
+          );
           return {
             observation: 'JmaUdr prints JmUdAmt with OpBal 100.00 / ClBal 120.00',
             expected: { opBal: 'OpBal = 100.00' },
