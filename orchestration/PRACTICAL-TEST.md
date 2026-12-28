@@ -204,7 +204,7 @@ deleting, every filter and print, settings, users and unusual input. Section 2 i
 | W8-W11 prints and hidden parts | done on the web. Voucher and master layouts (#680), SalesBillHz and SalesBillVr (#681), hidden parts of 72 layouts (#684), number formats, captions and address lines field by field (#687: U415-U419, U447-U450, U470-U472). Printed by Win(2): figures equal the stored vouchers and sums by hand |
 | W12 the same bills once more | #684's nine, #686's two and fifteen bills of #687 printed on the web and added by hand: no wrong figure. Found and fixed: **U473** Party Summ printed no voucher lines, **U474** the words of the non-tax Purchase Return, **U475** the labour worked out from Making/g was only a grey hint in LbrAmt |
 | W12 In Out | **U476** the labour and other charges of a wholesale voucher were added twice, a fault of the desktop's own selection that the web had copied: a charge of 200 made 400. Printed once now |
-| Last full run | all CI suites pass on `d5fef9045`. The year of a busy shop failed on three slow PDFs (Sales Report 115 s for 681 pages, HuId 93 s, Order 9 s): each text of the Crystal pages was a layer of its own, and Chromium walks every layer for every sheet. Now laid out in the grid of its band, the same page (`crystalPage.ts`) |
+| Last full run | all CI suites pass on `d5fef9045`. The year of a busy shop failed on three slow PDFs (Sales Report 115 s for 681 pages, HuId 93 s, Order 9 s): each text of the Crystal pages was a layer of its own, and Chromium walks every layer for every sheet. Now laid out in the grid of its band, the same page (`crystalPage.ts`): Sales Report 13 s, HuId 8 s, Order 3 s, no answer over its limit (run 52315491784) |
 
 ### Results of the Mac lanes
 
