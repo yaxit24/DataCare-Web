@@ -1,3 +1,6 @@
+import { businessToday } from '../fixtures/businessClock.mjs';
+import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
+
 /**
  * E9: the boxes of a voucher screen as an operator finds them, so that no box is left out because nobody thought of it.
  * Every visible box that can be typed in is changed once and, where it holds something, emptied once.
@@ -58,10 +61,41 @@ export const setBox =
     await page.waitForTimeout(150);
   };
 
-/** Another value for a box, or undefined where only the screen's own case can give one (a code, a date). */
-function another({ kind, value, number, max, others, code }) {
+/** The day before, in the way the box writes a date. */
+export const dayBefore = (value) => {
+  const ymd = /^(\d{4})-(\d\d)-(\d\d)$/.exec(value);
+  const dmy = /^(\d\d)([/-])(\d\d)[/-](\d{4})$/.exec(value);
+  if (!ymd && !dmy) return undefined;
+  const [y, m, d] = ymd ? ymd.slice(1) : [dmy[4], dmy[3], dmy[1]];
+  const before = new Date(Date.UTC(+y, +m - 1, +d - 1)).toISOString().slice(0, 10).split('-');
+  return ymd ? before.join('-') : before.reverse().join(dmy[2]);
+};
+
+/** Another code for the boxes that take one from a list. */
+const CODES = [
+  [/^(Party|Party Code|Supplier)$/, PARTIES.interState.code],
+  [/^(ItCode|Item code)\b/, ITEMS.silver.code, ITEMS.gold.code],
+];
+const pickCode =
+  ({ key }, code) =>
+  async (page) => {
+    await boxesOf(page);
+    const box = page.locator(`[data-e9=${JSON.stringify(key)}]`);
+    await box.fill(code, { timeout: 5000 });
+    const offered = box.locator('xpath=..').getByText(code, { exact: true }).first();
+    await offered.waitFor({ timeout: 5000 });
+    await box.press('Enter');
+    await page.waitForTimeout(300);
+  };
+
+/** Another value for a box, or undefined where only the screen's own case can give one (a code). */
+function another({ key, kind, value, number, max, others, code }) {
   if (kind === 'tick') return value !== 'true';
   if (kind === 'list') return others.find((o) => o !== value && o !== '');
+  const blankDate = kind === 'text' && /date$|date item/i.test(key) && !/\d/.test(value);
+  if (blankDate) return businessToday().split('-').reverse().join('/');
+  const day = dayBefore(value);
+  if (day) return day;
   if (kind === 'date' || code) return undefined;
   if (number) {
     const next = String(Number(value || 1) + 1);
@@ -77,7 +111,10 @@ export async function changesOfScreen(page, skip = /^$/) {
   for (const box of await boxesOf(page)) {
     if (skip.test(box.key)) continue;
     const value = another(box);
-    if (value === undefined) left.push(box.key);
+    const [, ...codes] = CODES.find(([name]) => name.test(box.key)) ?? [];
+    const code = codes.find((other) => other !== box.value);
+    if (code) changes[`${box.key} another`] = pickCode(box, code);
+    else if (value === undefined) left.push(box.key);
     else {
       changes[box.key] = setBox(box, value);
       if (['text', 'textarea', 'number'].includes(box.kind) && !box.value)

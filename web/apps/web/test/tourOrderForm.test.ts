@@ -129,6 +129,10 @@ describe('Tour Order editor values and scope', () => {
     expect(() =>
       tourOrderPayload(editor.f, editor.header, [{ ...editor.rows[0], netWt: 'bad' }]),
     ).toThrow('netWt must be a valid number');
+    // U356: the name on the screen, not the program's.
+    expect(() =>
+      tourOrderPayload(editor.f, editor.header, [{ ...editor.rows[0], bagWt: 'x' }]),
+    ).toThrow('Item 1: Bag Wt must be a valid number');
     editor.rows[0].components[1].lbrAmount = 'Infinity';
     expect(() => tourOrderPayload(editor.f, editor.header, editor.rows)).toThrow(
       'lbrAmount must be a valid number',

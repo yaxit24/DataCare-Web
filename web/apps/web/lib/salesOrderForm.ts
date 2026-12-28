@@ -493,6 +493,8 @@ export function salesOrderPayload(
   for (const [index, line] of (calculated.lines as Record<string, any>[]).entries()) {
     const row = keptRows[index]!;
     line.itCode = row.itCode.trim();
+    // Sent blank too: an emptied RtFix is saved empty (TR_SALE_ORD.cs:9235-9237; B355), one that is not sent becomes N.
+    line.rateFix = row.rateFix.trim();
     const taxPct = row.taxPct.trim();
     if (taxPct && !Number.isFinite(Number(taxPct)))
       throw new Error(`Item ${index + 1}: taxPct must be a valid number`);

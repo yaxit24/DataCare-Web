@@ -6,6 +6,7 @@ import {
   leavesGroup,
   proposedTagNo,
   rowFine,
+  withCompanyLabour,
   withItem,
   workCosts,
   type ItemFacts,
@@ -402,4 +403,14 @@ describe('B361: a changed gross weight works the karigar weight out again (CommP
     expect(lineInput(line)).toEqual(lineInput(leaveCell(line, shown)));
     expect(lineInput(line)).not.toHaveProperty('grossApplied');
   });
+});
+
+it('B354: a row whose item was typed before the company settings came takes the company labour type', () => {
+  const typed = { ...blank(''), itCode: 'GR22', grossWt: '10' };
+  const own = { ...typed, lbrType: 'P' };
+  const kept = { ...typed, vchSrno: 7 };
+  expect(withCompanyLabour([typed, own, kept], 'N').map((line) => line.lbrType)).toEqual([
+    ...['N', 'P', ''],
+  ]);
+  expect(withCompanyLabour([typed], '')[0]).toMatchObject({ itCode: 'GR22', lbrType: 'G' });
 });

@@ -3,11 +3,13 @@ import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { as } from './contraEntryShared.mjs';
 import { changedPurchaseCases } from './changedPurchase.mjs';
 import { changedScreenCases } from './changedScreens.mjs';
+import { changedOtherCases } from './changedOther.mjs';
 import { changedSaleCases } from './changedSale.mjs';
+import { enterFillsToday } from './voucherDateEnter.mjs';
 
 /** E9: every voucher screen of Lite, one box changed after the save against the same voucher typed new. */
-const C = (id, compare) => ({
-  id: `changed-voucher.${id}`,
+const caseOf = (feature) => (id, compare) => ({
+  id: `${feature}.${id}`,
   group: 'T09',
   kind: 'mutation',
   source:
@@ -15,7 +17,12 @@ const C = (id, compare) => ({
   applicable: true,
   requiredEvidence: ['browser', 'expected', 'database', 'downstream'],
   run: async (ctx) => {
-    const { found, idle, refused, left, asOnDesktop, volatile, tables, boxes } = await compare(ctx);
+    const { found, idle, refused, left, asOnDesktop, volatile, tables, boxes } = await compare(
+      ctx,
+    ).catch((error) => {
+      if (process.env.E9_SHOW) console.log(`${id}: ${error.stack}`);
+      throw error;
+    });
     if (process.env.E9_SHOW)
       console.log(
         JSON.stringify({ id, found, idle, refused, left, asOnDesktop, volatile, tables }),
@@ -31,49 +38,70 @@ const C = (id, compare) => ({
   },
 });
 
-export const changedVoucher = {
-  feature: 'changed-voucher',
-  title: 'A changed voucher equals a fresh one (E9)',
-  defaultUser: as(USERS.admin.user),
-  inputs: [
-    'web/apps/web/test/features/modules/changedVoucher.mjs',
-    'web/apps/web/test/features/modules/changedVoucherShared.mjs',
-    'web/apps/web/test/features/modules/changedSale.mjs',
-    'web/apps/web/test/features/modules/changedPurchase.mjs',
-    'web/apps/web/test/features/modules/changedBoxes.mjs',
-    'web/apps/web/test/features/modules/changedScreens.mjs',
-  ],
-  fixtureManifest: FIXTURE_MANIFEST,
-  settingsManifest: { settings: 'as seedCompany provisions them' },
-  cases: [
-    ...changedSaleCases(C),
-    ...changedPurchaseCases(C),
-    ...changedScreenCases(C),
-    ...[
-      ['T01', 'Each screen opens in its own module.'],
-      ['T02', 'Each box is proved in the module of its screen.'],
-      ['T03', 'No arithmetic of its own: two entries are compared.'],
-      ['T04', 'No lookup of its own.'],
-      ['T05', 'The rows are those of the screens used.'],
-      ['T06', 'No mandatory field of its own.'],
-      ['T07', 'Each save is proved in the module of its screen.'],
-      ['T08', 'Each voucher module opens its own vouchers again.'],
-      ['T10', 'Each delete is proved in the module of its screen.'],
-      ['T11', 'No downstream report of its own.'],
-      ['T12', 'Rights are proved in the module of each screen.'],
-      ['T13', 'Two users: webConditions.mjs.'],
-      ['T14', 'A refusing database: webConditions.routes.db.test.ts.'],
-      ['T15', 'No setting changes this rule.'],
-      ['T16', 'No print.'],
-      ['T17', 'Shops apart: the tenant isolation tests.'],
-      ['T18', 'A journey is these cases themselves.'],
-    ].map(([group, reason]) => ({
-      ...C(`${group.toLowerCase()}.not-applicable`, async () => ({})),
-      group,
-      kind: 'read-only',
-      requiredEvidence: ['browser', 'expected'],
-      applicable: false,
-      reason,
-    })),
-  ],
+const MODULES = 'web/apps/web/test/features/modules/';
+const moduleOf = (feature, title, files, casesOf) => {
+  const C = caseOf(feature);
+  return {
+    ...{ feature, title, defaultUser: as(USERS.admin.user) },
+    inputs: ['changedVoucher', 'changedVoucherShared', 'changedBoxes', ...files].map(
+      (name) => `${MODULES}${name}.mjs`,
+    ),
+    fixtureManifest: FIXTURE_MANIFEST,
+    settingsManifest: { settings: 'as seedCompany provisions them' },
+    cases: [
+      ...casesOf(C),
+      ...[
+        ['T01', 'Each screen opens in its own module.'],
+        ['T02', 'Each box is proved in the module of its screen.'],
+        ['T03', 'No arithmetic of its own: two entries are compared.'],
+        ['T04', 'No lookup of its own.'],
+        ['T05', 'The rows are those of the screens used.'],
+        ['T06', 'No mandatory field of its own.'],
+        ['T07', 'Each save is proved in the module of its screen.'],
+        ['T08', 'Each voucher module opens its own vouchers again.'],
+        ['T10', 'Each delete is proved in the module of its screen.'],
+        ['T11', 'No downstream report of its own.'],
+        ['T12', 'Rights are proved in the module of each screen.'],
+        ['T13', 'Two users: webConditions.mjs.'],
+        ['T14', 'A refusing database: webConditions.routes.db.test.ts.'],
+        ['T15', 'No setting changes this rule.'],
+        ['T16', 'No print.'],
+        ['T17', 'Shops apart: the tenant isolation tests.'],
+        ['T18', 'A journey is these cases themselves.'],
+      ].map(([group, reason]) => ({
+        ...C(`${group.toLowerCase()}.not-applicable`, async () => ({})),
+        group,
+        kind: 'read-only',
+        requiredEvidence: ['browser', 'expected'],
+        applicable: false,
+        reason,
+      })),
+    ],
+  };
 };
+
+export const changedVoucher = moduleOf(
+  'changed-voucher',
+  'A changed voucher equals a fresh one (E9): Sales, Purchase, Wh Sales, Cash, Contra',
+  ['changedSale', 'changedPurchase', 'changedScreens'],
+  (C) => [...changedSaleCases(C), ...changedPurchaseCases(C), ...changedScreenCases(C)],
+);
+
+/** A part of its own on CI: together the two run past the time of one job. */
+export const changedVoucherOther = moduleOf(
+  'changed-voucher-other',
+  'A changed voucher equals a fresh one (E9): Fine Jv, orders, returns, approvals, tags, openings',
+  ['changedOther', 'changedScreens', 'voucherDateEnter'],
+  (C) => [
+    ...changedOtherCases(C),
+    {
+      ...C('date.enter-fills-today'),
+      group: 'T02',
+      kind: 'read-only',
+      source:
+        'DC_Main.cs:1561-1600 SetDate case 1, from mVchDate_KeyDown (TR_KR_ISU.cs:5687-5694) (B352)',
+      requiredEvidence: ['browser', 'expected'],
+      run: enterFillsToday,
+    },
+  ],
+);

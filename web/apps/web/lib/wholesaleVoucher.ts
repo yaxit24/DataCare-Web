@@ -1075,7 +1075,7 @@ export function voucherPayload(
     coBook: scope.coBook,
     coYear: scope.coYear || undefined,
     lcCode: scope.lcCode || undefined,
-    vchDate: h.vchDate || undefined,
+    vchDate: h.vchDate,
     billNo: h.billNo.trim(),
     acCode: h.acCode.trim(),
     acName: text(h.acName),

@@ -54,6 +54,7 @@ import {
   leaveCell,
   leavesGroup,
   rowFine,
+  withCompanyLabour,
   withItem,
   type ItemFacts,
   type WorkContext,
@@ -521,12 +522,7 @@ export default function TagOpeningPage() {
         if (!live) return;
         setSetup(value);
         setEmpCode((code) => code || (loadedRef.current ? '' : (value.employee?.empCode ?? '')));
-        // The rows nobody has touched yet take the company's labour type, as a new row does (:5555).
-        setLines((ls) =>
-          ls.map((l) =>
-            !l.lbrType && !l.vchSrno && !l.itCode ? { ...l, lbrType: value.lbrType || 'G' } : l,
-          ),
-        );
+        setLines((ls) => withCompanyLabour(ls, value.lbrType));
         // The company's metal opens the combo (TR_TAG_OPBL.cs:10140-10147) unless the operator already chose.
         if (!itemTypeChosen.current) setItemType(value.metalType === 'S' ? 'S' : 'G');
         setLabelFile(value.defaultLabelFile || value.labelFiles?.[0] || '');

@@ -517,7 +517,7 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
                 coYear={coYear}
                 bare
                 inputRef={numberKeys.dateRef}
-                onChange={(iso) => iso && setVchDate(iso)}
+                onChange={setVchDate}
                 // U259: Enter runs SetDate then {tab} (TR_APR_ISU.cs:7233-7242): Isu No on the return, the party on the issue.
                 onAdvance={() => (returning ? source.focusIsu() : focusParty())}
               />

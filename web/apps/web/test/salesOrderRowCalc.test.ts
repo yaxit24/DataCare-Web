@@ -22,6 +22,11 @@ describe('Sales Order row weights', () => {
     row = leave(row, 'netWt', '9');
     expect(row.netWt).toBe('10.000');
   });
+  it('B355: an emptied GrWt gives NetWt 0, a NetWt of a row without GrWt stays (TR_SALE_ORD.cs:6315-6328)', () => {
+    expect(leave(leave(blank(1), 'grossWt', '10'), 'grossWt', '').netWt).toBe('0.000');
+    const typed = leave(blank(1), 'netWt', '9.5');
+    expect(leave(typed, 'grossWt', '').netWt).toBe('9.5');
+  });
   it('a typed NetWt stays when LsWt is blank', () => {
     const row = leave(leave(blank(1), 'grossWt', '10'), 'netWt', '9.5');
     expect(row.netWt).toBe('9.5');

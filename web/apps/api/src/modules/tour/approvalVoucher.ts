@@ -475,7 +475,7 @@ function comparable(input: TourIssueInput, fallback: ApprovalView): string {
   const rtn = input as Partial<TourReturnInput>;
   return JSON.stringify({
     vchDate: input.vchDate ? toIsoDate(input.vchDate) : fallback.vchDate,
-    partyAc: text(input.partyAc ?? input.salesmanAc) || fallback.partyAc,
+    partyAc: text(input.partyAc ?? input.salesmanAc ?? fallback.partyAc),
     empCode: input.empCode === undefined ? fallback.empCode : text(input.empCode),
     vchDesc: input.vchDesc === undefined ? fallback.vchDesc : text(input.vchDesc).toUpperCase(),
     origVchNo:
@@ -594,7 +594,8 @@ async function edit(
         return kind === 'return' ? { ...base, closedLines: current.view.lines.length } : base;
       }
       const requested = approvalBusinessDate(input.vchDate || current.view.vchDate);
-      const partyAc = text(input.partyAc ?? input.salesmanAc) || current.view.partyAc;
+      // An emptied party is refused as on a new voucher (TR_APR_ISU.cs:6055-6061; B353), not kept from the first save.
+      const partyAc = text(input.partyAc ?? input.salesmanAc ?? current.view.partyAc);
       const empCode = input.empCode === undefined ? current.view.empCode : text(input.empCode);
       await assertSaveAllowedTx(tx, scope, {
         creating: false,

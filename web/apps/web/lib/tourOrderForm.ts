@@ -219,6 +219,9 @@ export const extendedRowFields: Array<[keyof Row, string]> = [
   ['hallmarkId3Wt', 'HM3 Wt'],
   ['hallmarkId4Wt', 'HM4 Wt'],
 ];
+/** The box's name on the screen, for a refusal (U356). */
+const rowLabel = (field: keyof Row): string =>
+  extendedRowFields.find(([name]) => name === field)?.[1] ?? field;
 export const extendedHeaderFields: Array<[string, string]> = [
   ['billNo', 'Bill No'],
   ['vchTime', 'Order time'],
@@ -385,7 +388,7 @@ export function tourOrderPayload(
           continue;
         const value = String(row[field] ?? '').trim();
         line[field] = numericLineFields.has(field)
-          ? numberCell(value, `Item ${index + 1}: ${field}`)
+          ? numberCell(value, `Item ${index + 1}: ${rowLabel(field)}`)
           : value || undefined;
       }
       line.labourEdits = row.labourEdits;
