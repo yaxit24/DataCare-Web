@@ -1599,7 +1599,8 @@ keeps the old number in SF_NO. The web has it as `Tag Re Number` on an opened vo
   another product can get a number that exists. The web takes the next number of each row's own product, as the save does.
 - **At once, with the pictures.** The desktop fills the grid and waits for Save, and has a second button for the pictures. The web
   changes the saved voucher in one step; the pictures move with their tags. Changes still on the screen are saved first.
-- **The list of new and old numbers** opens on the screen, with Print under the print right.
+- **The list of new and old numbers** opens on the screen; its Print, under the print right, opens the list as
+  `TagReNumberVch.rpt` places it (U358). The desktop opens the print at once, from a button the support strip shows.
 - **Left out:** stones from last year, tags from stock, and deleting a voucher whose tag is sold (`:13996-14417`). They are tools of
   the support staff, and the last one loses stock.
 
@@ -2153,6 +2154,10 @@ for the same content in a web layout. What the web does and where it differs:
   **The columns and their captions are the web's own**, taken from the fields each master form shows; they are not
   the Crystal text, and no desktop print was compared with them. G30 therefore stays open in the plan until K01
   supplies the `.rpt` files.
+- **Sale bills of the Estimate and Mix Sales books (B356).** The installer gives these books three files (`PRINT_MAST`,
+  `TR_SALE.cs:13780-13817`). `SalesBillA4`, the default, prints with its Labour column. `SalesBillHz` and `SalesBillVr` have no
+  web layout yet and print the bill of `SalesBillA4Gst`: other columns, tax heads and foot. They are package W9.
+- **Daily Rate print.** `RateRpt.rpt` prints a page number (`@CurPag`); the web's page has none (U362).
 - **Wh Sales print file and copies (G14).** `PrintVchSet` (`TR_WH_SALE.cs:11929-11990`) fills the print-file list from
   `PRINT_MAST` and Set makes the default (`:17401-17410`); the web does both (`GET /wholesale-sales/print-files`,
   `POST …/default`), including the desktop's last fallback (`WhSalesBill`, or `RateCutItmBill` on a RATE CUT book).

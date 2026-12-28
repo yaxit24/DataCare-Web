@@ -1,7 +1,7 @@
 import type { RptObject, RptSection, RptSpec } from './reportEngine.js';
 import type { ParentChildBands, ReportRow } from './reportBindingContract.js';
 import { UnsupportedReportBindingError, resolveReportBinding } from './reportBindingContract.js';
-import { suppressOrderField, type BoundSubreport } from './orderReportValues.js';
+import { orderNumberText, suppressOrderField, type BoundSubreport } from './orderReportValues.js';
 import { orderReportImageUri, type OrderReportImages } from './orderReportImages.js';
 
 export interface OrderLayoutOptions {
@@ -66,7 +66,7 @@ export function renderOrderReportLayout(spec: RptSpec, options: OrderLayoutOptio
       o.type === 'TextObject'
         ? (o.text ?? '')
         : o.type === 'FieldObject'
-          ? field(o.dataSource ?? '', row)
+          ? orderNumberText(o.dataSource ?? '', field(o.dataSource ?? '', row))
           : '';
     const font = o.font;
     const fontPx = ((font?.points ?? 9) * 4) / 3;

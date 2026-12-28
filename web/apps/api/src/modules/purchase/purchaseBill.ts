@@ -49,8 +49,6 @@ export interface PurchaseBillCtx {
   title?: string;
   partyCaption?: string;
   footerText?: string;
-  /** A purchase return prints PrRtnBillGst's columns and payments. */
-  returned?: boolean;
 }
 
 export function purchaseBillHtml(header: any, lines: any[], ctx: PurchaseBillCtx = {}): string {
@@ -84,7 +82,7 @@ export function purchaseBillHtml(header: any, lines: any[], ctx: PurchaseBillCtx
       state: p.AC_STATE,
     },
     meta,
-    body: gstBillBody(h, lines, { returned: ctx.returned }),
+    body: gstBillBody(h, lines),
     footer: billFooter(
       ctx.company,
       ctx.fallbackName,

@@ -32,6 +32,8 @@ export interface SaleTemplateChoice extends SaleTemplate {
   file: string;
   /** True when the file has no web template and the default one prints. */
   isDefault: boolean;
+  /** SalesBillA4 prints a Labour column where the other bill has Amount (B356). */
+  a4Labour: boolean;
   /** `OpAmt`/`ClAmt` are passed for every template but the HUID one (TR_SALE.cs:16503-16507). */
   passBalances: boolean;
 }
@@ -47,7 +49,8 @@ export function chooseSaleTemplate(input: {
       ? 'SalesQuotation' // TR_SALE.cs:16489
       : String(input.file ?? '').trim(); // TR_SALE.cs:16494
   const known = TEMPLATES[file.toLowerCase()];
-  return { file, ...(known ?? DEFAULT), isDefault: !known, passBalances: !input.huid };
+  const a4Labour = file.toLowerCase() === 'salesbilla4';
+  return { file, ...(known ?? DEFAULT), isDefault: !known, a4Labour, passBalances: !input.huid };
 }
 
 /**

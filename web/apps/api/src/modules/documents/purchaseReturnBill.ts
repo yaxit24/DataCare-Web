@@ -81,8 +81,6 @@ export interface PrRtnBillData {
   bookName: string;
   bookType: string;
   balances: PartyBalances;
-  /** CO_SET_NEW.SILVER_THREE_DIGIT 'Y': the silver balances print three decimals, else two (:5461-5462). */
-  silverThreeDigit?: boolean;
 }
 
 export async function prRtnBillData(
@@ -113,11 +111,6 @@ export async function prRtnBillData(
       s.lcCode,
       s.coBook,
     );
-    const [setting]: any[] = await tx.$queryRawUnsafe(
-      `SELECT "SILVER_THREE_DIGIT" AS v FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
-      s.tenantId,
-      s.coCode,
-    );
     const company = await documentCompanyTx(tx, s);
     const party = await documentPartyTx(tx, s, header.AC_CODE);
     const at = header.VCH_TIME instanceof Date ? header.VCH_TIME : new Date(header.VCH_DATE);
@@ -130,7 +123,6 @@ export async function prRtnBillData(
       bookName: String(book?.name ?? '').trim(),
       bookType: String(book?.type ?? '').trim(),
       balances,
-      silverThreeDigit: String(setting?.v ?? '').trim() === 'Y',
     };
   });
 }
@@ -139,16 +131,12 @@ export async function prRtnBillData(
 const side = (v: number) => (v > 0 ? 'Cr' : 'Dr');
 
 export function prRtnBillHtml(
-  data: Pick<
-    PrRtnBillData,
-    'header' | 'lines' | 'company' | 'party' | 'bookName' | 'balances' | 'silverThreeDigit'
-  >,
+  data: Pick<PrRtnBillData, 'header' | 'lines' | 'company' | 'party' | 'bookName' | 'balances'>,
   ctx: { copy?: string } = {},
 ): string {
   const h = data.header;
   const p = data.party ?? {};
   const b = data.balances;
-  const silver = (v: number) => (data.silverThreeDigit ? wt(v) : money(v));
   let pcs = 0,
     gwt = 0,
     nwt = 0,
@@ -195,8 +183,8 @@ export function prRtnBillHtml(
     tot('Oustanding Amt :', money(h.BILL_OS)) +
     `</table></div></div>` +
     `<table class="items bal"><tbody>` +
-    `<tr><td>Opning Bal : ${money(b.opAmt)} ${side(b.opAmt)}</td><td>Opning Gold : ${wt(b.opGold)} ${side(b.opGold)}</td><td>Silver Bal : ${silver(b.opSilver)} ${side(b.opSilver)}</td></tr>` +
-    `<tr><td>Closing Bal : ${money(b.clAmt)} ${side(b.clAmt)}</td><td>Closing Gold : ${wt(b.clGold)} ${side(b.clGold)}</td><td>Silver Bal : ${silver(b.clSilver)} ${side(b.clSilver)}</td></tr>` +
+    `<tr><td>Opning Bal : ${money(b.opAmt)} ${side(b.opAmt)}</td><td>Opning Gold : ${wt(b.opGold)} ${side(b.opGold)}</td></tr>` +
+    `<tr><td>Closing Bal : ${money(b.clAmt)} ${side(b.clAmt)}</td><td>Closing Gold : ${wt(b.clGold)} ${side(b.clGold)}</td></tr>` +
     `</tbody></table>`;
   return docShell({
     title: data.bookName || 'Purchase Return',

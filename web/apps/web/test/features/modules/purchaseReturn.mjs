@@ -1222,6 +1222,10 @@ export const purchaseReturn = {
         assert.match(html, /6,386/);
         assert.ok(html.includes('class="hsn"'), 'a T book prints the HSN summary (PrRtnBillGst)');
         assert.ok(!html.includes('Item Name'), 'a T book does not print the PrRtnBill columns');
+        // B357: the head and foot of PrRtnBillGst.
+        for (const text of ['Invoice No :', 'ORIGINAL FOR RECIPIENT', 'Party signatory'])
+          assert.ok(html.includes(text), text);
+        assert.ok(!html.includes('goods and value returned'), 'no line the file does not have');
         // Any other book type prints PrRtnBill.
         const [book] = await ctx.rows(
           `SELECT "BOOK_TYPE" t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'`,

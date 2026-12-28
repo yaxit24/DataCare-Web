@@ -7,6 +7,8 @@ import {
   tagRowUse,
 } from '../modules/stock/tagOpeningLinks.js';
 import { renumberTagOpening } from '../modules/stock/tagOpeningRenumber.js';
+import { tagRenumberListHtml } from '../modules/stock/tagRenumberList.js';
+import { sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
 import {
   TAG_CELL_HELPS,
@@ -90,6 +92,21 @@ export function registerTagOpeningRoutes(app: FastifyInstance, h: CrmRouteHelper
         expectedVersion: requiredVersion((req.body as any)?.expectedVersion),
       }),
     );
+  });
+  // U358: the list of new and old numbers, TagReNumberVch.rpt (TR_TAG_OPBL.cs:13208-13217).
+  app.get('/stock/tag-opening/:vchNo/renumber/print', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'print')) return;
+    const vchNo = (req.params as any).vchNo;
+    try {
+      const html = await tagRenumberListHtml(prisma, { ...scopeOf(req), vchNo });
+      if (!html) return reply.code(404).send({ error: 'tag-opening-not-found' });
+      return sendVoucherDocument(reply, html, {
+        format: (req.query as any)?.format,
+        filename: `tag-renumber-${vchNo}`,
+      });
+    } catch (error) {
+      return run(reply, 200, () => Promise.reject(error));
+    }
   });
   // BtnExel_Click (TR_TAG_OPBL.cs:12633-12981; TOP-087): the captions and rows of the grid on the screen, saved or not, as
   // TagEntry.xlsx, behind the print right. Base64 in JSON, as the Approval sheet, for the shared API client.

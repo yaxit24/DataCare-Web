@@ -2441,7 +2441,11 @@ export const salesOrder = {
         await printed.waitForLoadState();
         const raw = await printed.locator('body').innerText();
         const text = raw.replace(/\s+/g, ' ');
+        await ctx.shot(printed, 'order-bill');
         await printed.close();
+        // U357: OrderBill's own formats, weights with three decimals and amounts with two.
+        for (const figure of ['5.000', '7700.00', '7931.00', '5000.00'])
+          assert.ok(text.split(' ').includes(figure), `${figure} in ${text}`);
         // B136: OrderBill's address formulas join strings (@AcAdd1 = AC_ADD1 + ' , ' + AC_ADD2); empty fields print
         // the separator, never a numeric 0 (report-specs/OrderBill.spec.json).
         const lines = raw.split('\n').map((l) => l.trim());

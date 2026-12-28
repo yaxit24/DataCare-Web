@@ -12,6 +12,7 @@ import {
 import { crystalToWords } from '../sales/orderCancelPrint.js';
 import {
   documentCompanyTx,
+  documentHeadTx,
   documentPartyTx,
   requireVoucherDocumentScope,
   voucherKeyParams,
@@ -44,7 +45,8 @@ import {
  * - Plain (`PurcBillA4`): SNO, Item Name, Pcs., Gr Wt., Net Wt, Touch%, West%, Fine Wt, Rate
  *   and Amount (NET_AMT); the Total row; "Tax : TAX_PRC%" TAX_AMT (hidden at 0); and the page footer with Rupees
  *   (`ToWords(TOT_AMT, 0)`), Total Amount, Receive Amt (`@TotalRecAmt` = CASH + CARD + CHQ), Vch Desc, Kasar Amt,
- *   Oustanding Amt, and the Opning / Closing Bal, Gold and Silver Bal lines with Cr / Dr.
+ *   Oustanding Amt, and the Opning / Closing Bal, Gold lines with Cr / Dr (the file
+ *   suppresses its Silver Bal fields, U360).
  *   The copy name is the formula `@InVoiceTipe` (a typo of the `InVoiceType` the form passes, :14086-14100), so the
  *   caption always reads "ORIGINAL", whatever copy is printed.
  *
@@ -66,7 +68,6 @@ export interface PurchasePrintBalances {
 }
 
 export interface PurchasePrintData {
-  silverThreeDigit: boolean;
   file: PurchasePrintFile;
   header: any;
   lines: any[];
@@ -159,17 +160,12 @@ export async function purchasePrintData(
         WHERE ${voucherKeyWhere('d')} ORDER BY d."SR_NO"`,
       ...params,
     );
-    const company = await documentCompanyTx(tx, s);
+    // PurcBillA4Gst has the location's head, PurcBillA4 always the company's (B358).
+    const company = await (file === 'PurcBillA4Gst' ? documentHeadTx : documentCompanyTx)(tx, s);
     const party = await documentPartyTx(tx, s, header.AC_CODE);
     const at = header.VCH_TIME instanceof Date ? header.VCH_TIME : new Date(header.VCH_DATE);
     const balances = await partyBalancesTx(tx, s, String(header.AC_CODE ?? ''), at);
-    const [setting]: any[] = await tx.$queryRawUnsafe(
-      `SELECT "SILVER_THREE_DIGIT" AS v FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
-      s.tenantId,
-      s.coCode,
-    );
     return {
-      silverThreeDigit: String(setting?.v ?? '').trim() === 'Y',
       file,
       header,
       lines,
@@ -194,7 +190,7 @@ const gstMobile = (h: any, p: any): string =>
         ? String(p.AC_MOBILE ?? '')
         : String(p.AC_MOBILE2 ?? '');
 
-/** PurcBillA4Gst: the GST bill of a T book. */
+/** PurcBillA4Gst: the GST bill of a T book, and PrRtnBillGst, which places the same objects (B357). */
 export function purchaseGstBillHtml(d: PurchasePrintData, ctx: { copy?: string } = {}): string {
   const h = d.header;
   const p = d.party ?? {};
@@ -248,7 +244,10 @@ export function purchaseGstBillHtml(d: PurchasePrintData, ctx: { copy?: string }
       { k: 'Invoice Date :', v: formatDesktopDate(h.VCH_DATE) },
       { k: 'State :', v: String(d.company?.CO_STATE ?? '') },
     ],
-    body: gstBillBody(h, lines, { sale: true, hideLineOther: true }) + settle,
+    body:
+      gstBillBody(h, lines, { sale: true, hideLineOther: true }) +
+      `<div><b>Vch Desc :</b> ${esc(h.VCH_DESC ?? '')}</div>` +
+      settle,
     footer: saleBillFooter(d.company),
   });
 }
@@ -257,10 +256,6 @@ export function purchaseGstBillHtml(d: PurchasePrintData, ctx: { copy?: string }
 // DC_Main.cs:1451-1466): -500.00 Dr.
 const amountText = (v: number): string => `${money(v)} ${num(v) > 0 ? 'Cr' : 'Dr'}`;
 const goldText = (v: number): string => `${wt(v)} ${num(v) > 0 ? 'Cr' : 'Dr'}`;
-/** The silver balances have two decimals unless CO_SET_NEW.SILVER_THREE_DIGIT is Y (TR_PURC.cs:13618-13619). */
-const silverText = (v: number, three: boolean): string =>
-  `${num(v).toFixed(three ? 3 : 2)} ${num(v) > 0 ? 'Cr' : 'Dr'}`;
-
 /** PurcBillA4: the plain bill with Touch%, West% and Fine Wt. */
 export function purchasePlainBillHtml(d: PurchasePrintData): string {
   const h = d.header;
@@ -306,8 +301,8 @@ export function purchasePlainBillHtml(d: PurchasePrintData): string {
     `<div class="lower"><div style="flex:1">` +
     `<div><b>Rupees :</b> ${num(h.TOT_AMT) !== 0 ? esc(crystalToWords(num(h.TOT_AMT))) : ''}</div>` +
     `<div><b>Vch Desc :</b> ${esc(h.VCH_DESC ?? '')}</div>` +
-    `<div><b>Opning Bal :</b> ${esc(amountText(b.opAmt))} &nbsp; <b>Opning Gold :</b> ${esc(goldText(b.opGold))} &nbsp; <b>Silver Bal :</b> ${esc(silverText(b.opSilver, d.silverThreeDigit))}</div>` +
-    `<div><b>Closing Bal :</b> ${esc(amountText(b.clAmt))} &nbsp; <b>Closing Gold :</b> ${esc(goldText(b.clGold))} &nbsp; <b>Silver Bal :</b> ${esc(silverText(b.clSilver, d.silverThreeDigit))}</div>` +
+    `<div><b>Opning Bal :</b> ${esc(amountText(b.opAmt))} &nbsp; <b>Opning Gold :</b> ${esc(goldText(b.opGold))}</div>` +
+    `<div><b>Closing Bal :</b> ${esc(amountText(b.clAmt))} &nbsp; <b>Closing Gold :</b> ${esc(goldText(b.clGold))}</div>` +
     `</div><div class="tot"><table>` +
     `<tr><td>Total Amount :</td><td class="r">${money(h.TOT_AMT)}</td></tr>` +
     `<tr><td>Receive Amt :</td><td class="r">${money(received)}</td></tr>` +

@@ -117,8 +117,14 @@ export function rateCutBillHtml(
     : phone
       ? `Ph : ${phone}`
       : `Mo : ${String(party.AC_MOBILE2 ?? '').trim()}`;
-  const row = (label: string, value: string) =>
-    `<tr><td class="r">${esc(label)}</td><td class="r">${value}</td></tr>`;
+  // Every row of the file is a section of its own, suppressed when its column is 0 (U359).
+  const row = (label: string, value: unknown) =>
+    n(value) ? `<tr><td class="r">${esc(label)}</td><td class="r">${money(value)}</td></tr>` : '';
+  const fineRow = (label: string, value: unknown) =>
+    n(value)
+      ? `<tr><td>${label}</td><td class="r">${wt(value)}</td>
+        <td>10 Gm Rate :</td><td class="r">${money(band.FINE_RATE)}</td></tr>`
+      : '';
   const side = (amount: number) => (amount > 0 ? 'Dr' : amount < 0 ? 'Cr' : 'Dr');
   const fineSide = (fine: number) => (fine > 0 ? 'Cr' : 'Dr');
   const b = context.balances;
@@ -133,22 +139,20 @@ export function rateCutBillHtml(
         String(voucher.voucherNo ?? ''),
       )}</div></div></div>
     <table class="tot" style="width:100%;margin-top:8px"><tbody>
-      <tr><td>Receive (Jama) Fine :</td><td class="r">${wt(band.TOT_FINE_CR)}</td>
-        <td>10 Gm Rate :</td><td class="r">${money(band.FINE_RATE)}</td></tr>
-      <tr><td>Issue (Udhar) Fine :</td><td class="r">${wt(band.TOT_FINE_DR)}</td>
-        <td>10 Gm Rate :</td><td class="r">${money(band.FINE_RATE)}</td></tr>
+      ${fineRow('Receive (Jama) Fine :', band.TOT_FINE_CR)}
+      ${fineRow('Issue (Udhar) Fine :', band.TOT_FINE_DR)}
     </tbody></table>
     <div style="display:flex;justify-content:flex-end"><table class="tot"><tbody>
-      ${row('Total amount :', money(band.DR_AMT))}
-      ${row('Cash Rec Amt :', money(band.SL_CASH_AMT))}
-      ${row('Cheque Rec Amt :', money(band.SL_CHQ_AMT))}
-      ${row('Kasar Amt :', money(band.SL_KASAR_AMT))}
-      ${row('Os Amt :', money(band.SL_BILL_OS))}
-      ${row('Total amount :', money(band.CR_AMT))}
-      ${row('Cash Pay Amt :', money(band.PR_CASH_AMT))}
-      ${row('Cheque Pay Amt :', money(band.PR_CHQ_AMT))}
-      ${row('Kasr Amt :', money(band.PR_KASAR_AMT))}
-      ${row('Os Amt :', money(band.PR_BILL_OS))}
+      ${row('Total amount :', band.DR_AMT)}
+      ${row('Cash Rec Amt :', band.SL_CASH_AMT)}
+      ${row('Cheque Rec Amt :', band.SL_CHQ_AMT)}
+      ${row('Kasar Amt :', band.SL_KASAR_AMT)}
+      ${row('Os Amt :', band.SL_BILL_OS)}
+      ${row('Total amount :', band.CR_AMT)}
+      ${row('Cash Pay Amt :', band.PR_CASH_AMT)}
+      ${row('Cheque Pay Amt :', band.PR_CHQ_AMT)}
+      ${row('Kasr Amt :', band.PR_KASAR_AMT)}
+      ${row('Os Amt :', band.PR_BILL_OS)}
     </tbody></table></div>
     <p>Vch Desc : ${esc(voucher.vchDesc ?? band.VCH_DESC ?? '')}</p>
     ${

@@ -209,6 +209,70 @@ export function salesInvoicePrintCases(h) {
       },
     ),
     C(
+      'print.labour-column-and-location-head',
+      'T16',
+      'output',
+      'B356: SalesBillA4 prints Labour (@LbrAmt: LBR_PRC %, else LBR_RATE, else LBR_AMT) and Other Charg = OTH_AMT, SalesBillA4Gst Amount and LBR_AMT + OTH_AMT; B358: Report Hader = Location heads both with LOCT_MAST (@CoName), "For : " stays the company (@for)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await h.openSales(page);
+        await h.pickParty(page, PARTIES.local.code);
+        await h.fillLine(page, 0, LINE_A);
+        const vchNo = await saveNew(page);
+        const [line] = await ctx.rows(
+          `SELECT "LBR_PRC"::float prc,"LBR_RATE"::float rate,"LBR_AMT"::float lbr,"OTH_AMT"::float oth,"ITM_AMT"::float amt
+             FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const [co] = await ctx.rows(
+          `SELECT c."CO_NAME" name,c."REP_ADD_TYPE" head,l."LC_NAME" shop FROM "CO_MAST" c
+             JOIN "LOCT_MAST" l ON l.tenant_id=c.tenant_id AND l."CO_CODE"=c."CO_CODE" AND l."LC_CODE"='01'
+            WHERE c.tenant_id=$1 AND c."CO_CODE"='01'`,
+        );
+        assert.notEqual(co.shop, co.name);
+        const head = (value) =>
+          ctx.rows(
+            `UPDATE "CO_MAST" SET "REP_ADD_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' RETURNING 1`,
+            value,
+          );
+        const paper = await page.context().newPage();
+        const read = async (file) => {
+          const query = `coBook=${BOOK}&file=${file}&format=html&copies=O`;
+          const answer = await paper.goto(
+            new URL(`/api/sales/${vchNo}/print?${query}`, page.url()).href,
+          );
+          assert.equal(answer.status(), 200);
+          await ctx.shot(paper, file);
+          const row = paper.locator('table.items tbody tr').first().locator('td');
+          return {
+            name: await paper.locator('.co-name').innerText(),
+            signed: (await paper.locator('.sign .for').innerText()).trim(),
+            caption: await paper.locator('table.items th').nth(7).innerText(),
+            shown: [await row.nth(7).innerText(), await row.nth(8).innerText()],
+          };
+        };
+        const labour = line.prc ? `${money(line.prc)}%` : money(line.rate || line.lbr);
+        const plain = { caption: 'Labour', shown: [labour, money(line.oth)] };
+        const gst = { caption: 'Amount', shown: [money(line.amt), money(line.lbr + line.oth)] };
+        const signed = `For : ${co.name}`;
+        assert.deepEqual(await read('SalesBillA4'), { name: co.name, signed, ...plain });
+        await head('L');
+        try {
+          assert.deepEqual(await read('SalesBillA4'), { name: co.shop, signed, ...plain });
+          assert.deepEqual(await read('SalesBillA4Gst'), { name: co.shop, signed, ...gst });
+        } finally {
+          await head(co.head);
+        }
+        const output = Buffer.from(await paper.content());
+        await paper.close();
+        return {
+          output,
+          observation: `voucher ${vchNo}: Labour ${plain.shown.join(' / ')}, Amount ${gst.shown.join(' / ')}; head ${co.name}, then ${co.shop}`,
+          expected: { plain, gst },
+        };
+      },
+    ),
+    C(
       'print.whatsapp-share',
       'T16',
       'output',

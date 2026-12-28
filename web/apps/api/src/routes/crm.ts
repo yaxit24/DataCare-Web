@@ -47,7 +47,7 @@ export interface CrmRouteHelpers {
   guard: (
     req: FastifyRequest,
     reply: FastifyReply,
-    action: 'view' | 'create' | 'update' | 'delete',
+    action: 'view' | 'create' | 'update' | 'delete' | 'print',
   ) => boolean;
   scopeOf: (req: FastifyRequest) => VoucherScope;
   run: (reply: FastifyReply, okCode: number, fn: () => Promise<unknown>) => Promise<unknown>;

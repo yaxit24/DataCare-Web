@@ -1,5 +1,6 @@
 import { Prisma } from '@datacare/db';
 import type { RptSpec } from './reportEngine.js';
+import { money } from '../documents/docChrome.js';
 import { evalCrystal } from './crystalFormula.js';
 import { UnsupportedReportBindingError, type ReportRow } from './reportBindingContract.js';
 
@@ -73,6 +74,21 @@ export function orderWholeAmountWords(value: string): string {
   if (integer >= 1000000000000000000n)
     throw new Error('order amount exceeds supported words range');
   return ((rounded.isNegative() ? 'minus ' : '') + words(integer)).toUpperCase();
+}
+
+/**
+ * U357: the number formats measured in OrderBill, OrdVchImg and OrderVch (extraction_output/rpt_formats.json): weights three
+ * decimals but the stones' IT_GWT two, amounts two, the counts none; LBR_RATE and OTH_AMT alone group their digits.
+ */
+export function orderNumberText(source: string, value: string): string {
+  const name = source.replace(/^\{(?:\w+\.)?|\}$/g, '');
+  if (value.trim() === '' || !Number.isFinite(Number(value))) return value;
+  if (name === 'ITM_GWT' || name === 'ITM_NWT' || name === '#RTotal0')
+    return new Prisma.Decimal(value).toFixed(3);
+  if (name === 'LBR_RATE' || name === 'OTH_AMT') return money(Number(value));
+  if (name === 'IT_GWT' || /_AMT$/.test(name) || name === '@OpAmt' || name === '@ClAmt')
+    return new Prisma.Decimal(value).toFixed(2);
+  return value;
 }
 
 /** Overrides explicitly supplied by the desktop caller plus the formulas requiring typed arithmetic. */

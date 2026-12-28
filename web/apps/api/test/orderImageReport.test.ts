@@ -134,8 +134,12 @@ describe('explicit image order report contract', () => {
       expect(html).toContain(`src="data:image/jpeg;base64,${landscape.toString('base64')}"`);
       expect(html).toContain('>Parent 1 Dsgn : DESIGN-1</div>');
       expect(html).not.toContain('TAG-1 - Parent 1'); // Both image variants use the design-only source formula.
-      expect(html.match(/data-field="\{SL_ORD_DETL.NET_AMT\}"[^>]*>100<\/div>/g)).toHaveLength(1);
-      expect(html.match(/data-field="\{SL_ORD_DETL.NET_AMT\}"[^>]*>200<\/div>/g)).toHaveLength(1);
+      expect(html.match(/data-field="\{SL_ORD_DETL.NET_AMT\}"[^>]*>100\.00<\/div>/g)).toHaveLength(
+        1,
+      );
+      expect(html.match(/data-field="\{SL_ORD_DETL.NET_AMT\}"[^>]*>200\.00<\/div>/g)).toHaveLength(
+        1,
+      );
       expect(html.indexOf('Diamond component')).toBeLessThan(
         html.indexOf('class="order-object order-image"'),
       );

@@ -202,7 +202,7 @@ describe('recovered order document contract', () => {
     const html = renderReportLayout(data.spec, data);
     expect(html).not.toContain('Ledger Opening Bal');
     expect(html).not.toContain('>-100.25<');
-    expect(html).toMatch(/data-field="\{SL_ORD_DETL.NET_AMT\}"[^>]*>0</);
+    expect(html).toMatch(/data-field="\{SL_ORD_DETL.NET_AMT\}"[^>]*>0\.00</);
     expect(completeOrderFields(data.spec, {})['SL_ORD_DETL.NET_AMT']).toBe('');
   });
 

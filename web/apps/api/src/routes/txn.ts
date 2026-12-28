@@ -1475,6 +1475,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         salesBillHtml(data.header, data.lines, {
           ...{ company: data.company, party: data.party, copy },
           ...{ title: saleBillTitle(choice, data.bookName), bookSrName: data.bookSrName },
+          a4Labour: choice.a4Labour,
           balances: data.balances,
         }),
       ),
