@@ -490,7 +490,7 @@ export async function saveSalesReturn(page, { date, sale }) {
 /** Purchase Return of loose stock (book PRT). */
 export async function savePurchaseReturn(page, { date, supplier = SUP.code, line }) {
   await page.goto('/txn/purchase-return');
-  await page.getByRole('heading', { name: 'Purchase Return', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Purchase Rtn', exact: true }).waitFor();
   await waitBook(page, 'PRT');
   await pickAccount(page, supplier, page.getByLabel('Supplier account', { exact: true }));
   await field(page, 'Date').fill(date);

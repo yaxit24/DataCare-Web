@@ -3,7 +3,7 @@ import { openingLegDateTx, openingLegs } from '../finance/partyOpening.js';
 import type { OpeningHeadsRow } from './dataImportLite.js';
 
 /**
- * The writers of Old Software Import (dataImport.ts): multi-row inserts with the desktop column defaults, the
+ * The writers of Data Import (dataImport.ts): multi-row inserts with the desktop column defaults, the
  * MAIN_STOCK rows the desktop's stock refresh builds from the imported rows, and the party openings as the Party
  * Opening writer (partyOpening.ts writePartyOpeningTx) writes them, batched.
  */

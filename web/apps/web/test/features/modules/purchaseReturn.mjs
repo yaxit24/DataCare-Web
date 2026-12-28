@@ -638,7 +638,7 @@ export const purchaseReturn = {
           return String(row.n).padStart(5, '0');
         };
         await openReturn(page);
-        const box = field(page, 'Voucher No');
+        const box = field(page, 'Vch No');
         const before = await nextNo();
         for (let i = 0; i < 60 && (await box.inputValue()) !== before; i++)
           await page.waitForTimeout(100);

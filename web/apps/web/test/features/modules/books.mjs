@@ -3096,7 +3096,7 @@ export const books = {
               });
               return (await box.locator('option').allInnerTexts()).map((t) => t.trim());
             };
-            const sales = await options('/txn/sales', 'Sales Invoice');
+            const sales = await options('/txn/sales', 'Sales');
             assert.deepEqual(
               sales.filter((t) => t && !t.startsWith('Select')),
               ['032 — Estimate', 'SL — Sales'],

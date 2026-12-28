@@ -477,7 +477,7 @@ const CHROME_SCREENS = [
     'sales-order',
     '/txn/sales-order',
     true,
-    'Order number',
+    'Vch No',
     'TR_SALE_ORD.cs:2862-2915; focus :8361 CurActCtrl = tVchNo, :9986 Activated',
   ],
   ['tour', '/txn/tour', true, null, 'TR_APR_ISU.cs:6430-6445 (the voucher bar)'],

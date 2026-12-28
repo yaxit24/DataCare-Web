@@ -1481,8 +1481,8 @@ button.danger {
   clip-path: inset(50%);
 }
 .desk-form .desk-purchase > .desk-items:not(.short) {
-  height: max(92px, calc(100vh - 676px));
-  max-height: max(92px, calc(100vh - 676px));
+  height: max(110px, calc(100vh - 658px));
+  max-height: max(110px, calc(100vh - 658px));
 }
 .desk-form .purchase-totals .tender-list .tile:last-child > .muted {
   width: 102px;
@@ -1580,8 +1580,8 @@ button.danger {
   gap: 2px;
 }
 .desk-form :has(> .desk-split .two-sides) .desk-items:not(.short) {
-  height: max(100px, calc(100vh - 668px));
-  max-height: max(100px, calc(100vh - 668px));
+  height: max(110px, calc(100vh - 658px));
+  max-height: max(110px, calc(100vh - 658px));
 }
 /* Sales Order: the list at the right of the remark, the picture and the employee's boxes. */
 .desk-form .panel.desk-cols.desk-order-body {
@@ -1655,8 +1655,8 @@ button.danger {
   width: 300px;
 }
 .desk-form:has(.wh-entry) .desk-items {
-  height: max(94px, calc(100vh - 646px));
-  max-height: max(94px, calc(100vh - 646px));
+  height: max(94px, calc(100vh - 650px));
+  max-height: max(94px, calc(100vh - 650px));
 }
 /* Report forms as the desktop lays them out; placement only, the DOM and the Enter order are unchanged.
    Sales, Purchase, Approval and Order (RP_ALL.cs): one column of boxes, the report buttons under it. */
@@ -2104,4 +2104,30 @@ button.danger {
 }
 .desk-form .rate-form .field:first-child label {
   display: inline-block;
+}
+/* Ten characters in ItmAmt and NetAmt are shown whole (TR_ITM_OPBL.cs:694-783). */
+.desk-tall table.grid.tight input {
+  padding: 1px 2px;
+  font-size: 12px;
+}
+.desk-tagop fieldset table.grid.tight :is(th, td) {
+  padding: 1px;
+}
+/* Purchase: the title and the date on one line. */
+.desk-form:has(.desk-purchase) .voucher-chrome {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.desk-form:has(.desk-purchase) .voucher-chrome > h1 {
+  margin: 0;
+}
+.desk-form:has(> form .two-sides) > .panel,
+.desk-form:has(> form .two-sides) form .panel {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+.desk-form .panel.desk-return {
+  padding-top: 1px;
+  padding-bottom: 1px;
 }

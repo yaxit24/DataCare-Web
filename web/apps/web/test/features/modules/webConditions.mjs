@@ -402,7 +402,7 @@ const cases = [
       const { page } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });
       const label = (name) => `[aria-label="${name}"]`;
-      const button = (name) => `button:text-is("${name}")`;
+      const button = (name) => ({ button: name });
       // [screen, pairs side by side (left, right), pairs one over the other (upper, lower)]
       const SCREENS = [
         [
@@ -469,26 +469,32 @@ const cases = [
             [label('Item code row 1'), label('Employee Code')],
           ],
         ],
-        ['/txn/ac-opbl', [['#opening-balance-type', '#opening-gold']], []],
+        ['/txn/ac-opbl', [['#opening-balance-type', label('Opening Amount Cr or Dr')]], []],
       ];
+      const say = (selector) => selector.button ?? selector;
       let checked = 0;
       for (const [path, beside, over] of SCREENS) {
         await fromMenu(page, path);
         await page.waitForURL((url) => url.pathname === path);
         const box = async (selector) => {
-          const found = page.locator(`main ${selector}, .content ${selector}`).first();
+          const content = page.locator('main.content');
+          const found = (
+            selector.button
+              ? content.getByRole('button', { name: selector.button, exact: true })
+              : content.locator(selector)
+          ).first();
           await found.waitFor();
           return found.boundingBox();
         };
         for (const [a, b] of beside) {
           const [l, r] = [await box(a), await box(b)];
-          assert.ok(l.x + l.width <= r.x, `${path}: ${a} is left of ${b}`);
-          assert.ok(Math.abs(l.y - r.y) < 12, `${path}: ${a} and ${b} are on one line`);
+          assert.ok(l.x + l.width <= r.x, `${path}: ${say(a)} is left of ${say(b)}`);
+          assert.ok(Math.abs(l.y - r.y) < 12, `${path}: ${say(a)} and ${say(b)} are on one line`);
           checked++;
         }
         for (const [a, b] of over) {
           const [u, d] = [await box(a), await box(b)];
-          assert.ok(u.y + u.height <= d.y + 1, `${path}: ${a} is over ${b}`);
+          assert.ok(u.y + u.height <= d.y + 1, `${path}: ${say(a)} is over ${say(b)}`);
           checked++;
         }
         const exit = page.locator('.voucher-actions').getByRole('button', { name: 'Exit' });

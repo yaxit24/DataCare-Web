@@ -1,4 +1,4 @@
-# Data Import (Old Software Import, Lite Soft)
+# Data Import (Data Import, Lite Soft)
 
 ## Milestone state
 
