@@ -919,7 +919,7 @@ export function ApprovalGrid({
           <thead>
             <tr>
               <th className="sr">Sr</th>
-              {kind === 'return' && <th>Orig Sr</th>}
+              {kind === 'return' && <th className="sr">Orig Sr</th>}
               {columns.map((column) => (
                 <th key={column.field} className={column.numeric ? 'num' : undefined}>
                   {column.title}
@@ -939,14 +939,14 @@ export function ApprovalGrid({
               >
                 <td className="sr muted">{row + 1}</td>
                 {kind === 'return' && (
-                  <td>
+                  <td className="sr">
                     {/* U285: a shown column the cursor never enters; Party goes straight to TagNo (TR_APR_ISU.cs:7441-7445). */}
                     <input
                       aria-label={`Orig Sr line ${row + 1}`}
                       value={line.origSrNo}
                       readOnly
                       tabIndex={-1}
-                      style={{ width: 40 }}
+                      style={{ width: 34 }}
                     />
                   </td>
                 )}
