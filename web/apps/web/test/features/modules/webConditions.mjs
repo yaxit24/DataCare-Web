@@ -393,6 +393,119 @@ const cases = [
       return { observation: 'Escape closed the screen at once', expected: { left: true } };
     },
   ),
+  C(
+    'layout.screens-as-desktop',
+    'T18',
+    'read-only',
+    'U483: the boxes stand where the desktop puts them (finalqa pictures, 1366x768) and nothing is cut off at the side',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const label = (name) => `[aria-label="${name}"]`;
+      const button = (name) => `button:text-is("${name}")`;
+      // [screen, pairs side by side (left, right), pairs one over the other (upper, lower)]
+      const SCREENS = [
+        [
+          '/reports/sales-report',
+          [
+            [label('City'), label('Area')],
+            [label('Item Type'), label('Employ')],
+            [button('Employ Sales'), button('Sales Bill')],
+            [button('Sales Bill'), button('Cash/Bank Bill')],
+          ],
+          [
+            [label('lc Code'), label('Book')],
+            [label('Book'), label('Pr Code')],
+            [label('Pr Code'), label('Gr Code')],
+            [label('Gr Code'), label('Party Code')],
+            [button('Sales Reg'), button('Sales Bill')],
+          ],
+        ],
+        [
+          '/reports/stock-report',
+          [
+            [button('Group'), button('Counter')],
+            [button('Counter'), button('Product')],
+            [button('Product'), button('Item')],
+            [button('Safe'), button('Trading')],
+          ],
+          [
+            ['#sr-from', '#sr-search'],
+            ['#sr-ittype', '#sr-stype'],
+          ],
+        ],
+        [
+          '/reports/tag-stock',
+          [
+            [label('Group'), label('Item')],
+            [label('Product'), '#ts-size'],
+          ],
+          [
+            ['#ts-from', '#ts-search'],
+            [label('Group'), label('Product')],
+            ['#ts-ittype', '#ts-rpttype'],
+          ],
+        ],
+        ['/reports/account-ledger', [['#al-search', '#al-type']], [['#al-search', '#al-view']]],
+        [
+          '/reports/gst-report',
+          [['#gst-section', label('Party Code')]],
+          [['#gst-from', '#gst-section']],
+        ],
+        [
+          '/txn/daily-rate',
+          [],
+          [
+            ['#daily-rate-date', '#daily-rate-goldRate'],
+            ['#daily-rate-goldRate', '#daily-rate-silverRate'],
+            ['#daily-rate-silverRate', label('Employee')],
+          ],
+        ],
+        [
+          '/txn/tag-opening',
+          [],
+          [
+            [label('Voucher No'), label('Item Type')],
+            [label('Item code row 1'), label('Employee Code')],
+          ],
+        ],
+        ['/txn/ac-opbl', [['#opening-balance-type', '#opening-gold']], []],
+      ];
+      let checked = 0;
+      for (const [path, beside, over] of SCREENS) {
+        await fromMenu(page, path);
+        await page.waitForURL((url) => url.pathname === path);
+        const box = async (selector) => {
+          const found = page.locator(`main ${selector}, .content ${selector}`).first();
+          await found.waitFor();
+          return found.boundingBox();
+        };
+        for (const [a, b] of beside) {
+          const [l, r] = [await box(a), await box(b)];
+          assert.ok(l.x + l.width <= r.x, `${path}: ${a} is left of ${b}`);
+          assert.ok(Math.abs(l.y - r.y) < 12, `${path}: ${a} and ${b} are on one line`);
+          checked++;
+        }
+        for (const [a, b] of over) {
+          const [u, d] = [await box(a), await box(b)];
+          assert.ok(u.y + u.height <= d.y + 1, `${path}: ${a} is over ${b}`);
+          checked++;
+        }
+        const exit = page.locator('.voucher-actions').getByRole('button', { name: 'Exit' });
+        const bar = await exit.first().boundingBox();
+        assert.ok(bar.y > 700 && bar.y + bar.height <= 768, `${path}: Exit is on the foot bar`);
+        const over_ = await page.evaluate(() => {
+          const el = document.querySelector('.content');
+          return el.scrollWidth - el.clientWidth;
+        });
+        assert.ok(over_ <= 0, `${path}: ${over_}px wider than the window`);
+      }
+      return {
+        observation: `${checked} places on ${SCREENS.length} screens as the desktop`,
+        expected: { screens: SCREENS.length },
+      };
+    },
+  ),
   ...[
     ['entry', 'T01', 'Each screen opens in its own module.'],
     ['field', 'T02', 'No field of its own.'],
@@ -415,7 +528,8 @@ const cases = [
 
 export const webConditions = {
   feature: 'web-conditions',
-  title: 'Double clicks, lost lines, ended logins, two users and the browser Back',
+  title:
+    'Double clicks, lost lines, ended logins, two users, the browser Back and the places on the screens',
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/packages/core/src/guardedCommands.ts',

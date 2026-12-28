@@ -420,7 +420,7 @@ SAL-001 to SAL-399 are the item, stone, UPI, credit note, order and old gold gri
 | SAL-523 | Order advance of another party asks first | TR_SALE.cs:18660-18677 | apps/web/app/(app)/txn/sales/page.tsx:1222 | WEB-CHANGE | - | Recorded as owner decision 3B: allowed with a confirmation. |
 | SAL-524 | Rounding of the bill is not posted by itself | TR_SALE.cs:19045-19047 | apps/api/src/modules/sales/sales.ts:988-1011 | WEB-CHANGE | - | Recorded as owner decision 1B. |
 | SAL-525 | Bill profit figure | TR_SALE.cs:19157-19176 | apps/api/src/modules/sales/billProfit.ts:206 | SAME | `apps/api/test/billProfit.test.ts` | - |
-| SAL-526 | Totals grid labels and layout | TR_SALE.cs:17726-17875 | `apps/web/app/(app)/txn/sales/SaleTotalsTiles.tsx:10` | WEB-CHANGE | `apps/web/test/features/modules/salesInvoice.mjs`; `apps/web/test/features/modules/salesInvoiceWpT3.mjs` | The desktop's sixteen labels, their order and 0.00. Left: the cells that are typed are the boxes of the Settlement panel beside it (desktop-adaptations.md, layout U02). |
+| SAL-526 | Totals grid labels and layout | TR_SALE.cs:17726-17875 | `apps/web/app/(app)/txn/sales/SaleSettlementPanel.tsx` | WEB-CHANGE | `apps/web/test/features/modules/salesInvoice.mjs`; `apps/web/test/features/modules/salesInvoiceWpT3.mjs` | The desktop's sixteen labels, their order and 0.00. One list as MSG2_TOTAL, the typed cells in their rows (U483); the web adds the TCS and UPI boxes in them. |
 
 ## Validation
 
