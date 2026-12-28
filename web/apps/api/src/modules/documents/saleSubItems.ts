@@ -12,6 +12,8 @@ export interface SaleSubItem {
   grossWt: number;
   rate: number;
   amount: number;
+  /** SL_IDTL.IT_NET_AMT, which SalesBillHz and SalesBillVr print. */
+  netAmount: number;
 }
 
 /**
@@ -28,7 +30,8 @@ export async function attachSaleSubItemsTx(
   const rows: any[] = lines.length
     ? await tx.$queryRawUnsafe(
         `SELECT d."SR_NO"::float AS sr, d."IT_CODE" AS code, i."IT_NAME" AS name, d."IT_PCS"::float AS pcs,
-                d."IT_GWT"::float AS gwt, d."IT_RATE"::float AS rate, d."IT_AMT"::float AS amt
+                d."IT_GWT"::float AS gwt, d."IT_RATE"::float AS rate, d."IT_AMT"::float AS amt,
+                d."IT_NET_AMT"::float AS net
            FROM "SL_IDTL" d
            LEFT JOIN "ITEM_MAST" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE"
           WHERE ${voucherKeyWhere('d')} ORDER BY d."SR_NO", d."ISR_NO", d.row_id`,
@@ -44,6 +47,7 @@ export async function attachSaleSubItemsTx(
         grossWt: Number(row.gwt) || 0,
         rate: Number(row.rate) || 0,
         amount: Number(row.amt) || 0,
+        netAmount: Number(row.net) || 0,
       }));
   }
 }

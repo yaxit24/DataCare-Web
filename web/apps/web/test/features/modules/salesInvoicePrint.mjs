@@ -273,6 +273,81 @@ export function salesInvoicePrintCases(h) {
       },
     ),
     C(
+      'print.estimate-hz-and-vr',
+      'T16',
+      'output',
+      'W9 (B356), TR_SALE.cs:13780-13817, :16288-16315: a type M book offers SalesBillA4, SalesBillHz and SalesBillVr; the chosen one prints its own columns: Hz Lbr Rate and Oth Amt, Vr Lbr Rate alone, both one Tax row and no HSN',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const type = (value) =>
+          ctx.rows(
+            `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}' RETURNING btrim("MAIN_BOOK"::text) m`,
+            value,
+          );
+        const [book] = await type('M');
+        try {
+          await ctx.rows(
+            `INSERT INTO "PRINT_MAST"(tenant_id,"CO_CODE","PRINT_TYPE","BOOK_TYPE","PRINT_FILE","PRINT_SET_A")
+             VALUES ($1,'01',$2,'M','SalesBillA4','Y'),($1,'01',$2,'M','SalesBillHz','N'),($1,'01',$2,'M','SalesBillVr','N')`,
+            book.m,
+          );
+          await h.openSales(page);
+          await h.pickParty(page, PARTIES.local.code);
+          await h.fillLine(page, 0, LINE_A);
+          const vchNo = await saveNew(page);
+          const [line] = await ctx.rows(
+            `SELECT d."LBR_RATE"::float rate,d."OTH_AMT"::float oth,d."NET_AMT"::float net,s."TAX_AMT"::float tax,s."TOT_AMT"::float total
+               FROM "SL_DETL" d JOIN "SL_DATA" s USING (tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO")
+              WHERE d.tenant_id=$1 AND d."CO_BOOK"='${BOOK}' AND d."VCH_NO"=$2`,
+            vchNo,
+          );
+          const pages = [];
+          const read = async (file) => {
+            await page.getByLabel('Print file', { exact: true }).selectOption(file);
+            const popup = await h.printFromMenu(page);
+            const table = popup.locator('table.items');
+            await table.waitFor();
+            await ctx.shot(popup, file);
+            const shown = {
+              heads: (await table.locator('th').allInnerTexts()).slice(5),
+              cells: (await table.locator('tbody tr').first().locator('td').allInnerTexts()).slice(
+                6,
+              ),
+              totals: await popup.locator('.tot tr').allInnerTexts(),
+              hsn: await popup.locator('.hsn').count(),
+            };
+            pages.push(await popup.content());
+            await popup.close();
+            return { ...shown, totals: shown.totals.map((row) => row.split('\t')).slice(1, 3) };
+          };
+          const totals = [
+            ['Tax : 3%', money(line.tax)],
+            ['Total Amount :', money(line.total)],
+          ];
+          const hz = await read('SalesBillHz');
+          assert.deepEqual(hz, {
+            heads: ['Rate', 'Lbr Rate', 'Oth Amt', 'Net Amount'],
+            cells: [money(line.rate), money(line.oth), money(line.net)],
+            ...{ totals, hsn: 0 },
+          });
+          const vr = await read('SalesBillVr');
+          assert.deepEqual(vr, {
+            heads: ['Rate', 'Lbr Rate', 'Net Amount'],
+            cells: [money(line.rate), money(line.net)],
+            ...{ totals, hsn: 0 },
+          });
+          return {
+            observation: `voucher ${vchNo}: Hz ${hz.cells.join(' / ')}; Vr ${vr.cells.join(' / ')}`,
+            expected: { totals },
+            output: Buffer.from(pages.join('\n')),
+          };
+        } finally {
+          await ctx.rows(`DELETE FROM "PRINT_MAST" WHERE tenant_id=$1`);
+          await type('T');
+        }
+      },
+    ),
+    C(
       'print.whatsapp-share',
       'T16',
       'output',

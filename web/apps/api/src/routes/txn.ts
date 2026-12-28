@@ -101,6 +101,7 @@ import { ORDER_REPORT_COPIES, type OrderReportCopy } from '../modules/reports/or
 import { purchaseBillData, purchaseBillHtml } from '../modules/purchase/purchaseBill.js';
 import { registerPurchasePrintRoutes } from './purchasePrint.js';
 import { salesBillData, salesBillHtml } from '../modules/sales/salesBill.js';
+import { saleMemoBillHtml } from '../modules/sales/saleMemoBills.js';
 import { saleReturnPrintData, saleReturnPrintHtml } from '../modules/sales/saleReturnPrint.js';
 import {
   contraVoucherData,
@@ -1464,21 +1465,26 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       coBook: scope.coBook,
       file: q.file,
     });
-    const data = await salesBillData(prisma, scope, { balances: choice.passBalances });
+    // W9: the two other files of an Estimate or Mix Sales book have layouts of their own.
+    const memo = choice.template === 'memo-hz' ? 'hz' : choice.template === 'memo-vr' ? 'vr' : null;
+    const data = await salesBillData(prisma, scope, {
+      ...{ balances: choice.passBalances, companyHead: memo !== null },
+    });
     if (!data) return reply.code(404).send({ error: 'sale-not-found' });
     reply.header(
       'X-Print-Template',
       `${choice.template}; file=${choice.file}${choice.isDefault ? '; default' : ''}`,
     );
     const html = joinDocumentCopies(
-      copies.map((copy) =>
-        salesBillHtml(data.header, data.lines, {
+      copies.map((copy) => {
+        if (memo) return saleMemoBillHtml(memo, data, copy);
+        return salesBillHtml(data.header, data.lines, {
           ...{ company: data.company, party: data.party, copy },
           ...{ title: saleBillTitle(choice, data.bookName), bookSrName: data.bookSrName },
           a4Labour: choice.a4Labour,
           balances: data.balances,
-        }),
-      ),
+        });
+      }),
     );
     return sendVoucherDocument(reply, html, { format: q.format, filename: `sale-${scope.vchNo}` });
   });
