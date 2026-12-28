@@ -1,4 +1,5 @@
 import { round, toIsoDate } from '@datacare/core';
+import { slotsOfMainBooksTx } from '../shared/postingAccounts.js';
 import { upToYear } from '../shared/sessionYear.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { num, txt, type LedgerScope } from './accountLedgerShared.js';
@@ -343,23 +344,16 @@ export function chargesOnce(
 }
 
 async function chargeSlots(tx: any, s: LedgerScope): Promise<Map<string, 'lbrAmt' | 'othAmt'>> {
-  const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT DISTINCT d."CO_BOOK"::text AS book, d."AC_CODE"::text AS ac, d."SR_NO"::int AS sr, b."MAIN_BOOK"::text AS main
-       FROM "BOOK_DETL" d
-       JOIN "BOOK_DATA" b ON b."CO_CODE"=d."CO_CODE" AND b."LC_CODE"=d."LC_CODE" AND b."CO_BOOK"=d."CO_BOOK"
-      WHERE d."CO_CODE"=$1 AND b."MAIN_BOOK" = ANY($2::text[])`,
-    s.coCode,
-    Object.keys(CHARGE_SLOTS),
-  );
+  const raw = await slotsOfMainBooksTx(tx, s, Object.keys(CHARGE_SLOTS));
   const slots = new Map<string, 'lbrAmt' | 'othAmt'>();
   for (const r of raw) {
-    const of = CHARGE_SLOTS[String(r.main)]!;
-    const charge = of.lbrAmt.includes(num(r.sr))
+    const of = CHARGE_SLOTS[r.mainBook]!;
+    const charge = of.lbrAmt.includes(r.srNo)
       ? 'lbrAmt'
-      : of.othAmt.includes(num(r.sr))
+      : of.othAmt.includes(r.srNo)
         ? 'othAmt'
         : undefined;
-    if (charge && txt(r.ac)) slots.set(`${r.book}|${r.ac}`, charge);
+    if (charge && r.accountCode) slots.set(`${r.coBook}|${r.accountCode}`, charge);
   }
   return slots;
 }

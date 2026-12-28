@@ -210,6 +210,33 @@ export async function resolveBookSlotRowsTx(
   return slots;
 }
 
+/**
+ * The slots of every book of these kinds (BOOK_DATA.MAIN_BOOK) in all locations, for a report that has to know which
+ * role an account has in a posted voucher. It resolves no posting account, so a blank or doubled slot refuses nothing.
+ */
+export async function slotsOfMainBooksTx(
+  tx: any,
+  scope: { tenantId: string; coCode: string | number },
+  mainBooks: readonly string[],
+): Promise<Array<{ coBook: string; mainBook: string; srNo: number; accountCode: string }>> {
+  const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT DISTINCT d."CO_BOOK" AS book, b."MAIN_BOOK" AS main, d."SR_NO" AS sr, d."AC_CODE" AS ac
+       FROM "BOOK_DETL" d
+       JOIN "BOOK_DATA" b ON b.tenant_id=d.tenant_id AND b."CO_CODE"=d."CO_CODE" AND b."LC_CODE"=d."LC_CODE"
+                         AND b."CO_BOOK"=d."CO_BOOK"
+      WHERE d.tenant_id=$1 AND d."CO_CODE"::text=$2 AND b."MAIN_BOOK" = ANY($3::text[])`,
+    scope.tenantId,
+    String(scope.coCode),
+    mainBooks,
+  );
+  return rows.map((row) => ({
+    coBook: clean(row.book),
+    mainBook: clean(row.main),
+    srNo: Number(row.sr),
+    accountCode: clean(row.ac),
+  }));
+}
+
 export type DataRefreshAccountCandidatePart =
   'BANK_RECONCILE_CURRENT' | 'BANK_RECONCILE_EXPECTED' | 'BOOK_DATA' | 'BOOK_DETL' | 'CASH_DATA';
 
