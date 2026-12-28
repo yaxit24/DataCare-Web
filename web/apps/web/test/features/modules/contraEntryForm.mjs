@@ -1,4 +1,3 @@
-import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { pickHelpRow, readHelp } from './codeHelpShared.mjs';
@@ -18,6 +17,7 @@ import {
   loadFromList,
   openContra,
   save,
+  newRow,
 } from './contraEntryShared.mjs';
 
 /**

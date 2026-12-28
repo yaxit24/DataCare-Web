@@ -75,6 +75,7 @@ function halfLines(r: InOutResult, sign: '+' | '-'): SideLine[] {
           ...weights(stock),
           lbr: amount(stock, (x) => x.lbrAmt),
           oth: amount(stock, (x) => x.othAmt),
+          fine: 0, // {@CrFine} / {@DrFine} are 0: a dash (U479)
           rate: stock[0]!.rate,
           amount: amount(stock, money),
         },
@@ -118,7 +119,6 @@ export function ledrInOutHtml(r: InOutResult): string {
       udr: side((x) => x.drAmt, -opening.amount),
       closing: r.closing ?? { amount: 0, fine: 0 },
     },
-    signedOpening: false,
     jma: halfLines(r, '+'),
     udr: halfLines(r, '-'),
   });

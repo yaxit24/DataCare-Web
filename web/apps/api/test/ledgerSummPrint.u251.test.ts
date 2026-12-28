@@ -178,7 +178,7 @@ describe('U251 Gold / Silver Hz print look', () => {
     expect(rc.filter(Boolean)).toEqual(['GSRT', '00002', '01/12/23', 'RATE CUT', '12900.00']);
   });
 
-  it('opening on its own side: a Jama opening prints on Jma only, an Udhar opening on Udr only (value as it is)', () => {
+  it('opening on its own side: a Jama opening prints on Jma only, an Udhar opening on Udr only, without a minus (U480)', () => {
     const jama = summPrintHtml({
       ...result('JmUdFineSlHz', 'silver'),
       opening: { amount: 500, fine: 1.5 },
@@ -200,7 +200,7 @@ describe('U251 Gold / Silver Hz print look', () => {
     expect([printField(udhar, 'opFineJma'), printField(udhar, 'opAmtJma')]).toEqual(['0.000', '']);
     expect([printField(udhar, 'opFineUdr'), printField(udhar, 'opAmtUdr')]).toEqual([
       '0.000',
-      '-500.00',
+      '500.00',
     ]);
   });
 

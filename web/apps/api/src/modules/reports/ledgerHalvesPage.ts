@@ -28,14 +28,14 @@ export function halvesHeading(
 }
 
 /**
- * The opening figures. `signed`: how the layout prints an Udhar opening, with its minus sign or (LedrInOut, whose stored
- * format is NotNegative) without.
+ * The opening figures: an Udhar opening stands on its own side without a minus sign (D2-gold-yes-off-p1-desk.png,
+ * D2-gold-no-off-p1-desk.png, D2-inout-off-p1-desk.png: `10.000`; U480).
  */
-export function openingFields(
-  opening: { amount: number; fine: number },
-  signed: boolean,
-): Record<string, number | undefined> {
-  const udr = (v: number) => (v > 0 ? undefined : signed ? v : Math.abs(v));
+export function openingFields(opening: {
+  amount: number;
+  fine: number;
+}): Record<string, number | undefined> {
+  const udr = (v: number) => (v > 0 ? undefined : Math.abs(v));
   return {
     opFineJma: opening.fine < 0 ? undefined : opening.fine,
     opAmtJma: opening.amount < 0 ? undefined : opening.amount,
@@ -74,7 +74,6 @@ export function halvesHtml(input: {
   title: string;
   heading: Record<string, string>;
   balances: HalvesBalances;
-  signedOpening: boolean;
   jma: SideLine[];
   udr: SideLine[];
 }): string {
@@ -90,7 +89,7 @@ export function halvesHtml(input: {
     page.pair(half('Jma', input.jma[i]), half('Udr', input.udr[i])),
   );
   const opening = Object.fromEntries(
-    Object.entries(openingFields(input.balances.opening, input.signedOpening)).map(([k, v]) => [
+    Object.entries(openingFields(input.balances.opening)).map(([k, v]) => [
       k,
       v === undefined ? '' : printed(v, k.startsWith('opFine') ? '3' : '2'),
     ]),

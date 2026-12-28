@@ -190,9 +190,13 @@ OWN_FIELDS = {'JmUdFineSlSum': SL_SUM, 'JmUdAmt': AMT_FIELDS, **{name: DAY_FIELD
 TEXTS = {'acCode', 'name', 'label', 'sign', 'type', 'vchNo', 'date', 'clFineSide', 'clAmtSide'}
 # No picture of the desktop shows the day by day table. Its Receive and Issue weights stand in the same place, so a zero prints
 # nothing; the same is taken for every other figure of its lines.
-DAY_FORMATS = {'touch': '2b', 'west': '3b', 'cut': '2b', 'oth': '2b', 'crAmt': '2b', 'drAmt': '2b', 'amount': '2b', 'pcs': '0b'}
+DAY_FORMATS = {'touch': '2b', 'west': '2b', 'cut': '2b', 'oth': '2b', 'crAmt': '2b', 'drAmt': '2b', 'amount': '2b', 'pcs': '0b'}
 SEEN_FORMATS = (('Total', {'gross': '3b', 'net': '3b', 'fine': '3b', 'amount': '0b'}),
-                ('', {'rate': '2b', 'lbr': '2b', 'oth': '2b', 'touch': '2', 'west': '3', 'amount': '2', 'cut': '2'}))
+                ('', {'rate': '2b', 'lbr': '2b', 'oth': '2b', 'touch': '2b', 'west': '2b', 'amount': '2b', 'cut': '2',
+                      'gross': '3b', 'net': '3b', 'fine': '3b'}))
+# D2-inout-off-p1-desk.png: LedrInOut has formats of its own in the halves (U479).
+IN_OUT_FORMATS = (('Total', {'gross': '3b', 'net': '3b', 'amount': '2b'}),
+                  ('', {'lbr': '0-', 'oth': '0-', 'rate': '0b', 'fine': '3-', 'gross': '3', 'net': '3', 'amount': '2'}))
 # The heading of Gstr_3 is its report header: the whole return is one page.
 HEAD_SECTION = {'Gstr_3': 'Section1'}
 # The fill of a box, which the extracted files leave out (AprBill: C4-ai-view-desk.png).
@@ -287,7 +291,9 @@ def seen_format(name, band, content):
         return ''
     if name in DAYS and band in ('line', 'stone', 'dayTotal'):
         return ':' + DAY_FORMATS.get(content, '3b')
-    for end, formats in SEEN_FORMATS:
+    if name == 'JmUdAmt' and content == 'clAmt':
+        return ':3'  # D2-jmaudr-off-p1-desk.png: 2750.000
+    for end, formats in IN_OUT_FORMATS if name == 'LedrInOut' else SEEN_FORMATS:
         if band.endswith(end) and content in formats:
             return ':' + formats[content]
     if content in ('amtJma', 'amtUdr'):
