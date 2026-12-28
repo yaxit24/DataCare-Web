@@ -227,6 +227,6 @@ describe('RP_ALL prints in the desktop layout', () => {
     ];
     const html = print(layouts.get('PurcReport')!, records as RpAllRecord[]);
     expect(html).toContain('<b class=');
-    expect(html).not.toMatch(/position:(absolute|relative)|transform|overflow:hidden/);
+    expect(html).not.toMatch(/position:(absolute|relative)|transform|overflow/);
   });
 });

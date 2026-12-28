@@ -321,8 +321,8 @@ export function crystalPage(
     },
     /**
      * Every item lies in the one cell of its band's grid, moved by its margins. An absolute place, a transform or an
-     * `overflow:hidden` on each would be a layer of its own, and Chromium walks every layer of the document for every
-     * sheet: a year's Sales Report took two minutes.
+     * `overflow` on each, or on each band, would be a layer of its own, and Chromium walks every layer of the document
+     * for every sheet: a year's Sales Report took two minutes.
      */
     html({ title, heading, body, template }) {
       return (
@@ -331,7 +331,7 @@ export function crystalPage(
         (heading ? `@page{@top-right{${numberAt(number)}}}` : '') +
         `body{margin:0;font-family:Arial,sans-serif;color:#000}table{border-collapse:collapse;width:100%}` +
         `td{padding:0}tr{break-inside:avoid}thead{display:table-header-group}` +
-        `.np{break-before:page}td div{display:grid;grid-template:100%/100%;place-items:start${columns ? '' : ';overflow:clip'}}` +
+        `.np{break-before:page}td div{display:grid;grid-template:100%/100%;place-items:start}` +
         `.pair>div{width:100%}td div>*{grid-area:1/1}td b,td i{font-weight:normal;white-space:pre}` +
         `${css.join('')}</style></head><body${template ? ` data-template="${escapeHtml(template)}"` : ''}>` +
         `<table${template ? ' data-testid="print-table"' : ''}>${
