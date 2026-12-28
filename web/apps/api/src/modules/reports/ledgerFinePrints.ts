@@ -218,6 +218,7 @@ const SOURCES: Record<FinePrintKind, readonly string[]> = {
 /**
  * The print rows: every desktop source, then the Crystal selection: account, dates, location, and the data type
  * only when it is A or B (RP_LEDR.cs:8348 {{if (Operators.CompareString(DC_Main.MsDataType, "A", false) == 0)}}).
+ * The legs of one voucher stand in the order of LEDR_KEY, as on the screen, so a print of the same data never changes (U437).
  */
 async function printRows(
   tx: any,
@@ -242,7 +243,7 @@ async function printRows(
        LEFT JOIN LATERAL (SELECT l."AC_NAME" AS ld_name FROM "AC_MAST" l
           WHERE l."CO_CODE"=$1 AND l."AC_CODE"=f.ld_code AND f.ld_code<>'' ORDER BY l."LC_CODE" NULLS LAST LIMIT 1) ldm ON true
       WHERE ${where}
-      ORDER BY f.vch_date, f.sec, f.co_book, f.vch_no, f.isr`,
+      ORDER BY f.vch_date, f.sec, f.co_book, f.vch_no, f.ord, length(f.isr), f.isr`,
     ...params,
   );
   return raw.map((r) => ({

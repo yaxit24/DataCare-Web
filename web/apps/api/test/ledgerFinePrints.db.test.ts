@@ -452,6 +452,25 @@ const TO = '2024-06-30';
     ]);
   });
 
+  it('U437: the legs of one voucher print in the order of LEDR_KEY, whatever order they are stored in', async () => {
+    await seedAccount(tenantId, 'Z710', 'ZZ ORDER');
+    for (const dr of [200, 4800])
+      await seedLeg(tenantId, 'Z710', { vchNo: '00201', date: '2024-05-10', dr });
+    // The first leg is written again, so the table now holds it behind the second; its key still comes first.
+    await exec(
+      `UPDATE "AC_DATA" SET "LEDR_KEY"='A-first' WHERE tenant_id=$1 AND "AC_CODE"='Z710' AND "DR_AMT"=200`,
+      tenantId,
+    );
+    for (const route of routes) {
+      const url = `${route}?acCode=Z710&fromDate=${FROM}&toDate=${TO}`;
+      const { rows } = (await get(url)).json() as { rows: Array<{ drAmt: number }> };
+      expect(
+        rows.map((r) => r.drAmt),
+        route,
+      ).toEqual([200, 4800]);
+    }
+  });
+
   it('the Excel export carries the opening and closing balances and the fine totals', async () => {
     const json = (await get(`${routes[1]}?${query}&dataType=A`)).json();
     expect(json.totals.fineIn).toBeGreaterThan(0);
