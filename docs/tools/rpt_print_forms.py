@@ -38,8 +38,9 @@ SECTIONS = {
     'WhSalesEmp': {'Section16': 'g1', 'Section6': 'g2', 'Section17': 'f1'},
     'CounterSale': {'Section5': 'g0', 'Section13': 'g1', 'Section7': 'line', 'Section11': 'grand'},
     'PurcItem': {'Section6': 'g0', 'Section7': 'g1', 'Section8': 'line', 'Section10': 'f0', 'Section11': 'grand'},
-    # AcPurcSummRpt hides Section8, the lines, for drill-down (U442).
-    'AcPurcRpt': PARTY, 'AcPurcSummRpt': {**{k: v for k, v in PARTY.items() if v != 'line'}, 'Section7': 'voucher'},
+    # AcPurcSummRpt hides Section8, the lines, for drill-down (U442); its voucher line is Section7, Section9 is suppressed (U473).
+    'AcPurcRpt': PARTY,
+    'AcPurcSummRpt': {**{k: v for k, v in PARTY.items() if v not in ('line', 'voucher')}, 'Section7': 'voucher'},
     'OrdDetlRpt': {'Section4': 'voucher', 'Section5': 'line', 'Section7': 'grand'},
     'OrdAdvRpt': {'Section4': 'g0', 'Section5': 'voucher'},
     'OrdAdvAdj': {'Section4': 'g0', 'Section7': 'grand'},

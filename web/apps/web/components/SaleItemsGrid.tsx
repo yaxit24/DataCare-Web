@@ -645,7 +645,11 @@ export function SaleItemsGrid<T extends SaleGridLine>({
                   </td>
                 );
               case 'lbrAmt':
-                return input(l, i, 'lbrAmt', { placeholder: c.labour ? String(c.labour) : '' });
+                // Column 27, LBR_AMT: worked out from the rate, or typed over (TR_SALE.cs:10963-11010, U475).
+                return input(l, i, 'lbrAmt', {
+                  value: l.lbrAmt || (c.labour ? c.labour.toFixed(2) : ''),
+                  inputMode: 'decimal',
+                });
               case 'lbrPct':
                 return input(l, i, 'lbrPct', { onBlur: () => onLbrPctBlur(l) });
               case 'totAmt':

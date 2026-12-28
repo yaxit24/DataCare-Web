@@ -1,7 +1,8 @@
 import { formatDesktopDate, round } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { billFigures, headLines, percentText } from './billFormats.js';
-import { docShell, esc, num, rupeesInWords } from './docChrome.js';
+import { crystalToWords } from './crystalWords.js';
+import { docShell, esc, num } from './docChrome.js';
 import {
   documentCompanyTx,
   documentPartyTx,
@@ -175,7 +176,7 @@ export function prRtnBillHtml(
   const tot = (k: string, v: string) => `<tr><td>${esc(k)}</td><td class="r">${esc(v)}</td></tr>`;
   const lower =
     `<div class="lower"><div style="flex:1">` +
-    `<div><b>Rupees :</b> ${total !== 0 ? esc(rupeesInWords(total).replace(/ Rupees$/, '')) : ''}</div>` +
+    `<div><b>Rupees :</b> ${total !== 0 ? esc(crystalToWords(total)) : ''}</div>` +
     `<div><b>Vch Desc :</b> ${esc(h.VCH_DESC ?? '')}</div></div>` +
     `<div class="tot"><table>` +
     (num(h.TAX_AMT) !== 0

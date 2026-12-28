@@ -59,6 +59,11 @@ describe('B133: a non-tax Purchase Return prints PrRtnBill', () => {
     expect(taxed).toContain('<td>Tax : 3.00%</td><td class="r">1860.00</td>');
   });
 
+  it('prints the amount in the words of ToWords, small letters with a hyphen (U474, PrRtnBill.xml:434)', () => {
+    const words = prRtnBillHtml({ ...bill, header: { ...bill.header, TOT_AMT: 64500 } });
+    expect(words).toContain('<b>Rupees :</b> sixty-four thousand five hundred</div>');
+  });
+
   it('prints Receive Amt, Vch Desc, Kasar, Outstanding and the six balances with Cr/Dr', () => {
     expect(html).toContain('<td>Receive Amt :</td><td class="r">3000.00</td>');
     expect(html).toContain('<td>Kasar Amt :</td><td class="r">5.00</td>');

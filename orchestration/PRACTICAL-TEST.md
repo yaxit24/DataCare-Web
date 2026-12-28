@@ -130,6 +130,15 @@ yet; take the desktop print and set it beside the web one when the desktop runs 
 - Ledger Report with Vch Summ off: Gold and Silver answered No, JmaUdr (G342): the zeros of the lines, and the figures' decimals.
 - Stock Report InOut: whether `Closing Balance :` stands under the lines (`ItemLedger.xml:912` hides it when two empty formulas add up to 0).
 
+Added by W8 to W11 (28 December; their desktop view failed on the lab before 27 December, or was never opened):
+
+- Voucher bills: SalesBillA4, SalesBillHz, SalesBillVr, PrRtnBill, PrRtnBillGst, PurcBillA4, OrderBill, OrdVchImg, RateCutBill,
+  TagReNumberVch, WhSalesBill, WhSalesRtnBill, WhSalesIsuRec. SalesRtnA4 has one picture (`evidence/C1/l-sr-print-desk.png`, upper half).
+- Tag Summ beyond C7, JmUdFine, JmUdFineSl, JmUdAmt, In Out.
+- For all of them the web follows the `.rpt` files: fields, formulas, hidden parts and number formats (`rpt_formats.json`).
+- To look at first: a party with a debit balance (`500.00 Dr` on most bills, `-500.00 Dr` on SalesBillVr and SalesRtnA4; U450), the silver
+  lines of WhSalesBill (three decimals always, U418) and the tax caption (`CGST : 1.50% :`, U472).
+
 Open desktop questions from the same lanes (W3, W4, W5):
 
 - `{@TagOth}` on Approval InOut / Panding prints without a comma (`1200.00`) while the same amount on the Approval voucher prints `1,200.00`:
@@ -192,6 +201,9 @@ deleting, every filter and print, settings, users and unusual input. Section 2 i
 | W7 last table prints | done on 49d6f387e. No difference but **G342** Gold, Silver and JmaUdr with Vch Summ off printed a plain data sheet, **U410** Lbr touched Net wt on In Out, **U411** the book's short name, **U412** the date of Ac Purc, **U413** a small `Dr` on the ledger with gold: all fixed |
 | E6 | done, no gap. The desktop half was read from the source: the lab desktop reached its demo limit and does not start |
 | W2-W6 prints | done on the web. W2 / W2b print rows fixed in #671 and #673; W3 report-file formats (#668, #670); W5 three checks PASS (two pages and more, decimals and commas, Cash Bank) on 2efb2320; W6 U407-U409 PASS on 0db5fc32. Prints and questions still needing a desktop picture: section 4, "Prints still without a desktop picture" |
+| W8-W11 prints and hidden parts | done on the web. Voucher and master layouts (#680), SalesBillHz and SalesBillVr (#681), hidden parts of 72 layouts (#684), number formats, captions and address lines field by field (#687: U415-U419, U447-U450, U470-U472). Printed by Win(2): figures equal the stored vouchers and sums by hand |
+| W12 the same bills once more | #684's nine, #686's two and fifteen bills of #687 printed on the web and added by hand: no wrong figure. Found and fixed: **U473** Party Summ printed no voucher lines, **U474** the words of the non-tax Purchase Return, **U475** the labour worked out from Making/g was only a grey hint in LbrAmt |
+| Last full run | all CI suites pass on `d5fef9045`. The year of a busy shop failed on three slow PDFs (Sales Report 115 s for 681 pages, HuId 93 s, Order 9 s): each text of the Crystal pages was a layer of its own, and Chromium walks every layer for every sheet. Now laid out in the grid of its band, the same page (`crystalPage.ts`) |
 
 ### Results of the Mac lanes
 

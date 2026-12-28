@@ -782,6 +782,11 @@ export const salesReturn = {
         await fillGiven(page, 0, GIVEN_W);
         // NetWt follows GrWt - OthWt (CommPassTotal :6683) and the row's NetAmt is 6,450.
         assert.equal(await given(page, 'NetWt').inputValue(), '4');
+        // U475: the amounts worked out from the rates stand in their cells: 4 g x 1,500 and 4 g x 100.
+        await given(page, 'LbrRate').fill('100');
+        assert.equal(await given(page, 'ItAmt').inputValue(), '6000.00');
+        assert.equal(await given(page, 'LbrAmt').inputValue(), '400.00');
+        await given(page, 'LbrAmt').fill(GIVEN_W.labourAmount);
         const net = given(page, 'NetAmt');
         assert.equal(await net.inputValue(), '6450.00');
         // SRT-130: a typed NetAmt is the price asked for and the labour takes the difference, paise too (:6982-7090).

@@ -165,6 +165,9 @@ export function crystalPage(
 
   const alignOf = (item: Item) => (item.align !== 'd' ? item.align : isNumber(item) ? 'r' : 'l');
 
+  const grows = (item: Item): boolean =>
+    alignOf(item) === 'r' && (isNumber(item) || (columns && item.kind === 'T'));
+
   // `@page` is the page number, which only the page's own margin box can count.
   const number = bands.get('head')?.items.find((i) => i.content === '@page');
 
@@ -175,34 +178,32 @@ export function crystalPage(
     band.items.forEach((item, i) => {
       if (item.kind === 'L') {
         css.push(
-          `.${name}>.i${i}{left:${pt(item.x)};top:${pt(item.y)};width:${pt(item.width)};` +
+          `.${name}>.i${i}{margin:${pt(item.y)} 0 0 ${pt(item.x)};width:${pt(item.width)};` +
             `border-top:.6pt solid #${item.colour || '000000'}}`,
         );
         return;
       }
       if (item.kind === 'V') {
         css.push(
-          `.${name}>.i${i}{left:${pt(item.x)};top:${pt(item.y)};${item.height ? `height:${pt(item.height)}` : 'bottom:-1pt'};` +
+          `.${name}>.i${i}{margin:${pt(item.y)} 0 ${item.height ? `0 ${pt(item.x)};height:${pt(item.height)}` : `-1pt ${pt(item.x)};align-self:stretch`};` +
             `border-left:.6pt solid #${item.colour || '000000'}}`,
         );
         return;
       }
       if (item.kind === 'B') {
         css.push(
-          `.${name}>.i${i}{left:${pt(item.x)};top:${pt(item.y)};width:${pt(item.width)};height:${pt(item.height)};` +
+          `.${name}>.i${i}{margin:${pt(item.y)} 0 0 ${pt(item.x)};width:${pt(item.width)};height:${pt(item.height)};` +
             `border:.6pt solid #000;box-sizing:border-box${item.colour ? `;background:#${item.colour}` : ''}}`,
         );
         return;
       }
-      const align = alignOf(item);
       // A number stands by its right edge and may grow to the left, so no digit is ever cut; so does a heading of a list.
-      const place =
-        align === 'r' && (isNumber(item) || (columns && item.kind === 'T'))
-          ? `left:${pt(item.x + item.width)};transform:translateX(-100%)`
-          : `left:${pt(item.x)};width:${pt(item.width)};text-align:${ALIGN[align]}`;
+      const place = grows(item)
+        ? `margin:${pt(item.y)} 0 0 -200pt;width:${(200 + parseFloat(pt(item.x + item.width))).toFixed(1)}pt;text-align:right`
+        : `margin:${pt(item.y)} 0 0 ${pt(item.x)};width:${pt(item.width)};text-align:${ALIGN[alignOf(item)]}`;
       css.push(
-        `.${name}>.i${i}{top:${pt(item.y)};${place};font-size:${(item.size * scale).toFixed(1)}pt` +
-          `${columns && item.kind === 'T' ? ';overflow:visible' : ''}${item.bold ? ';font-weight:bold' : ''}${item.colour ? `;color:#${item.colour}` : ''}}`,
+        `.${name}>.i${i}{${place};font-size:${(item.size * scale).toFixed(1)}pt` +
+          `${item.bold ? ';font-weight:bold' : ''}${item.colour ? `;color:#${item.colour}` : ''}}`,
       );
     });
   }
@@ -212,10 +213,15 @@ export function crystalPage(
    * desktop cuts the end of a mobile or a Gst number.
    */
   const wide = (band: { items: Item[] }, item: Item, text: string): string => {
-    if (item.cut || item.align === 'c') return '';
     const needs = textWidth(text, item);
+    // Only a text that may be wider than its box is clipped: see the note at `html`.
+    const clipped =
+      needs > item.width && !grows(item) && !(columns && item.kind === 'T')
+        ? ' style="overflow:clip"'
+        : '';
+    if (item.cut || item.align === 'c') return clipped;
     if (isNumber(item)) {
-      if (!columns) return '';
+      if (!columns) return clipped;
       // A figure as wide as its box touches the one before it (Net wt and Lbr of In Out, U410): narrower letters keep a gap.
       const right = item.x + item.width;
       const before = Math.max(
@@ -227,23 +233,25 @@ export function crystalPage(
       );
       const fits = before ? (right - before - 50) / needs : 1;
       return fits < 1
-        ? ` style="transform:translateX(-100%) scaleX(${Math.max(0.5, fits).toFixed(2)});transform-origin:100% 50%"`
-        : '';
+        ? ` style="transform:scaleX(${Math.max(0.5, fits).toFixed(2)});transform-origin:100% 50%"`
+        : clipped;
     }
     // `Dr` or `Cr` in a box too small for it stands beside its figure at the height of the line (AcWithWtGold, U413).
     if (item.kind === 'F' && needs > item.width && text.length <= 2)
-      return ' style="overflow:visible;margin-left:2pt"';
+      return ' style="position:relative;left:2pt"';
     // A right-hand heading of a list wider than its box is in Arial Narrow on the desktop: letters of the same height,
     // 0.82 as wide (U409). textWidth guesses about an eighth too much, which is taken off here.
     if (columns && item.kind === 'T' && item.align === 'r') {
       const fits = (1.14 * item.width) / needs;
       return fits < 1
-        ? ` style="transform:translateX(-100%) scaleX(${Math.min(0.82, fits).toFixed(2)});transform-origin:100% 50%"`
+        ? ` style="transform:scaleX(${Math.min(0.82, fits).toFixed(2)});transform-origin:100% 50%"`
         : '';
     }
     // The declaration of a GST return is the one caption of more than a line.
     if (item.kind === 'T')
-      return item.width > 5000 && needs > 1.5 * item.width ? ' style="white-space:normal"' : '';
+      return item.width > 5000 && needs > 1.5 * item.width
+        ? ' style="white-space:normal"'
+        : clipped;
     if (needs <= item.width) return '';
     const next = Math.min(
       extent * 20,
@@ -255,7 +263,7 @@ export function crystalPage(
     );
     const room = next - item.x - 30;
     const size = item.size * scale * Math.max(0.6, Math.min(1, room / needs));
-    return ` style="width:${pt(room)};text-align:left;font-size:${size.toFixed(1)}pt"`;
+    return ` style="width:${pt(room)};text-align:left;${room < 0.6 * needs ? 'overflow:clip;' : ''}font-size:${size.toFixed(1)}pt"`;
   };
 
   /** One band: `value` gives the text of a field, undefined when it has none. */
@@ -311,6 +319,11 @@ export function crystalPage(
       const rules = draw('pair', () => undefined, high).replace(/<\/div>$/, '');
       return `<tr><td>${rules}${lines.join('')}</div></td></tr>`;
     },
+    /**
+     * Every item lies in the one cell of its band's grid, moved by its margins. An absolute place, a transform or an
+     * `overflow` on each, or on each band, would be a layer of its own, and Chromium walks every layer of the document
+     * for every sheet: a year's Sales Report took two minutes.
+     */
     html({ title, heading, body, template }) {
       return (
         `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>` +
@@ -318,9 +331,8 @@ export function crystalPage(
         (heading ? `@page{@top-right{${numberAt(number)}}}` : '') +
         `body{margin:0;font-family:Arial,sans-serif;color:#000}table{border-collapse:collapse;width:100%}` +
         `td{padding:0}tr{break-inside:avoid}thead{display:table-header-group}` +
-        `.np{break-before:page}td>div{position:relative${columns ? '' : ';overflow:hidden'}}` +
-        `.pair>div{position:absolute;left:0;top:0;width:100%}` +
-        `td b,td i{position:absolute;font-weight:normal;white-space:pre;overflow:hidden}` +
+        `.np{break-before:page}td div{display:grid;grid-template:100%/100%;place-items:start}` +
+        `.pair>div{width:100%}td div>*{grid-area:1/1}td b,td i{font-weight:normal;white-space:pre}` +
         `${css.join('')}</style></head><body${template ? ` data-template="${escapeHtml(template)}"` : ''}>` +
         `<table${template ? ' data-testid="print-table"' : ''}>${
           heading
