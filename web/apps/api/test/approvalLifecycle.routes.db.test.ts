@@ -557,6 +557,44 @@ type Cookie = string;
     }
   });
 
+  it('B353: a changed voucher does not keep a party or tag that was emptied, nor refuse a net below 0', async () => {
+    const issue = await createIssue();
+    const url = `/tour/${Number(issue.voucherNo)}?coBook=${ISSUE_BOOK}`;
+    const view = (await admin('GET', url)).json();
+    const { stones: _stones, ...line } = view.lines[0];
+    const change = (body: object) =>
+      admin('PUT', `/tour/${Number(issue.voucherNo)}`, {
+        ...issueBody(),
+        expectedVersion: view.version,
+        lines: [{ oldSrNo: line.oldSrNo, itCode: line.itCode, grossWt: line.grossWt }],
+        ...body,
+      });
+    // TR_APR_ISU.cs:6055-6061: no party, no save; an edit is no exception.
+    const refused = await change({ partyAc: '' });
+    expect([refused.statusCode, refused.json().message]).toEqual([
+      400,
+      'Please Insert Party and try',
+    ]);
+    // :6192-6200: an empty TagNo is saved as N, and the discount comes off a row without an amount (:3942).
+    const saved = await change({
+      lines: [
+        {
+          ...{ oldSrNo: line.oldSrNo, itCode: line.itCode, grossWt: line.grossWt, tagNo: '' },
+          ...{ rate: 0, amount: 0, labourAmount: 0, otherAmount: 0, mrp: 0 },
+          ...{ discountPct: 0, discountAmount: 1, netAmount: -1 },
+        },
+      ],
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(
+      await query(
+        `SELECT btrim("TAG_NO") tag,"NET_AMT"::float8 net FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
+        tenantId,
+        ISSUE_BOOK,
+      ),
+    ).toEqual([{ tag: 'N', net: -1 }]);
+  });
+
   it.each([
     ['whitespace-only', '   '],
     ['unknown', 'ZZZ99'],

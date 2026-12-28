@@ -56,7 +56,7 @@ export async function fillSalesOrderLineDefaultsTx(
     const previous = previousLine(index);
     const before = previous ? String(previous.IT_CODE ?? '').trim() : undefined;
     const fresh = before === undefined;
-    if (fresh && blank(line.rateFix)) line.rateFix = 'N';
+    if (fresh && line.rateFix == null) line.rateFix = 'N';
     const tagged = !blank(line.tagNo) && String(line.tagNo).trim() !== 'N';
     if (code && !tagged && (fresh || before !== code)) {
       if (!items.has(code)) {

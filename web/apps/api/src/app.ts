@@ -125,6 +125,7 @@ import { finePrintRefusalText } from './modules/reports/ledgerFinePrints.js';
 import { tagOpeningRefusalText } from './modules/stock/tagOpeningPrint.js';
 import { loginRateLimitKey } from './modules/auth/loginRateLimitKey.js';
 import { runWithCompanyWriteScope } from './modules/shared/companyWriteScope.js';
+import { NO_VOUCHER_DATE, validationWords, voucherDateEmptied } from './validationWords.js';
 
 export interface BuildOpts {
   prisma: any;
@@ -267,6 +268,9 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         .send({ error: error.code, message: error.message, ...error.details });
     }
     const status = Number((error as { statusCode?: unknown }).statusCode ?? 500);
+    const words = validationWords(error);
+    if (words)
+      return reply.code(status).send({ statusCode: status, error: 'Bad Request', message: words });
     if (status < 500) return reply.send(error);
     // A fault of the server: its own words (SQL, a stack) belong in the log, not on a cashier's screen.
     req.log.error({ err: error }, 'request failed');
@@ -723,11 +727,13 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     }
   });
 
-  // After the rights: a number box of any voucher that holds a word (numberBoxes.ts). A PDF request saves nothing and
-  // its route names the box itself.
+  // After the rights: an emptied voucher date, and a number box of any voucher that holds a word (numberBoxes.ts). A PDF
+  // request saves nothing and its route names the box itself.
   app.addHook('preHandler', async (req: FastifyRequest, reply: FastifyReply) => {
     if (reply.sent || (req.method !== 'POST' && req.method !== 'PUT')) return;
     if (req.routeOptions.url?.endsWith('/pdf')) return;
+    if (voucherDateEmptied(req.body))
+      return reply.code(400).send({ error: 'no-voucher-date', message: NO_VOUCHER_DATE });
     const message = numberBoxRefusal(req.body);
     if (message) return reply.code(400).send({ error: 'not-a-number', message });
   });

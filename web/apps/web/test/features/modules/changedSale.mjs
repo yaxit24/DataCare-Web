@@ -1,9 +1,10 @@
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { seedApprovalTag } from './approvalHelpers.mjs';
+import { boxesOf, dayBefore, setBox } from './changedBoxes.mjs';
 import { changedEqualsFresh, saveScreen, withInstallerSettings } from './changedVoucherShared.mjs';
 import { deleteSale } from './inventoryFlows.mjs';
 import { salesScreen } from './salesInvoice.mjs';
-import { newRow } from './gridRows.mjs';
+import { linkedPurchaseCell, newRow } from './gridRows.mjs';
 import { inUae } from './uaeCompany.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 
@@ -167,9 +168,8 @@ const tagged = (ctx, seen) => async (page) => {
   await at(0, 7, '237.5')(page);
 };
 
-/** Boxes with a case of their own or none: the number, the day and the book of the voucher, and the codes it is found by. */
-const OWN =
-  /^(Voucher No|Vch No|Vch Date|Date|Book|Configured book|Year|Location|Tag line|Item line)/;
+/** Boxes with a case of their own or none: the number and the book of the voucher, and the codes it is found by. */
+const OWN = /^(Voucher No|Vch No|Book|Configured book|Year|Location|Tag line|Item line)/;
 
 /** A row keeps the employee it was saved with; the header's is only for a row without one (TR_SALE.cs:14410, :15306-15312). */
 const ROW_EMPLOYEE = {
@@ -177,7 +177,59 @@ const ROW_EMPLOYEE = {
   'MAIN_STOCK.EMP_CODE': 'the stock row is written from the row',
 };
 
+/** The Gold URD purchase a tax invoice opens for its old gold (TR_SALE.cs:18756-18842). */
+const URD = '043';
+const inUse = (ctx, yes) =>
+  ctx.owner.$executeRawUnsafe(
+    `UPDATE "BOOK_DATA" SET "CUR_USE"=$2 WHERE tenant_id=$1 AND "CO_BOOK"='${URD}'`,
+    ctx.tenantId,
+    yes,
+  );
+const oldGold = (values) => async (page) => {
+  await page.getByRole('button', { name: 'Old Gold purchase…', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Old Gold purchase' });
+  await dialog.waitFor();
+  for (const [name, text] of Object.entries(values))
+    await linkedPurchaseCell(dialog, name).fill(text);
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+  await dialog.waitFor({ state: 'detached' });
+};
+const OLD = {
+  ...{ itCode: ITEMS.gold.code, pcs: '1', grossWt: '2.1', netWt: '2' },
+  ...{ touch: '90', rate: '5000' },
+};
+const oldGoldCase = async (ctx) => {
+  const { page } = await ctx.session();
+  const shop = voucher(async (p) => {
+    await pickParty(p, PARTIES.local.code);
+    await fillLine(p, 0, LINE_A);
+    await oldGold(OLD)(p);
+  });
+  await inUse(ctx, 'Y');
+  try {
+    return await withInstallerSettings(ctx, () =>
+      changedEqualsFresh(ctx, page, shop, {
+        'old gold rate': oldGold({ rate: '5500' }),
+        'old gold weight': oldGold({ grossWt: '3.1', netWt: '3' }),
+        'old gold touch': oldGold({ touch: '80' }),
+        'old gold removed': (p) =>
+          p.getByRole('button', { name: 'Remove Old Gold purchase', exact: true }).click(),
+        'party beside old gold': billChanges.party,
+        'rate beside old gold': at(0, 6, '6500'),
+        'cash beside old gold': billChanges.cash,
+        'date beside old gold': async (p) => {
+          const [date] = (await boxesOf(p)).filter(({ key }) => /^(Vch )?Date$/.test(key));
+          await setBox(date, dayBefore(date.value))(p);
+        },
+      }),
+    );
+  } finally {
+    await inUse(ctx, 'N');
+  }
+};
+
 export const changedSaleCases = (C) => [
+  C('sale.old-gold', oldGoldCase),
   C('sale.rate-unfixed', (ctx) =>
     inUae(ctx, () =>
       sale(loose, {

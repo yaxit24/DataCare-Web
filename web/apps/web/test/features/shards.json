@@ -62,6 +62,7 @@
       "old-item-sales",
       "web-conditions"
     ],
-    "f5": ["changed-voucher"]
+    "f5": ["changed-voucher"],
+    "f6": ["changed-voucher-other"]
   }
 }

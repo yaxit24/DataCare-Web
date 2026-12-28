@@ -1683,6 +1683,9 @@ keeps the old number in SF_NO. The web has it as `Tag Re Number` on an opened vo
   select by `RTN_NET_AMT <> 0` (`SaleRtnReport`) see them only after that save.
 - **Blank date.** The desktop date box always holds a date (`CLEAR_DATA`, `:9969`). The web box can be cleared; a save
   with a blank or impossible date is refused with SetDate's "Date Not Valid..." instead of being dated by the server.
+  B352: every voucher does the same. The desktop's other forms let the box be emptied too; Enter on it fills in today's
+  day and month with the year of the open financial year (`DC_Main.cs:1561-1600`, case 1), and a save without that Enter
+  fails converting the date, so nothing is saved. The web keeps the Enter, and says "Date Not Valid..." for the save.
 - **UPI.** The desktop return has no UPI amount, so the box is shown only when an opened return already holds one
   (SRT-147). That amount stays in `UPI_AMT` and is taken off `RTN_BILL_OS`, as the ledger does.
 - **Blank party (U100).** TR_SALE_RTN's save has no party check and, on an empty form, says "Please Insert Item Value

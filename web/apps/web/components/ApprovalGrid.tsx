@@ -259,9 +259,7 @@ export function approvalStonesWithStableIds(
 
 /** The cells the grid shows and the operator can empty: an emptied one is sent as 0 or '', never left out. */
 const TYPED_CELLS = new Set<keyof ApprovalLine>(
-  APPROVAL_COLUMNS.filter((column) => !column.readOnly && column.field !== 'tagNo').map(
-    (column) => column.field,
-  ),
+  APPROVAL_COLUMNS.filter((column) => !column.readOnly).map((column) => column.field),
 );
 
 /**

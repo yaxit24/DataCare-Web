@@ -5,7 +5,7 @@ import { changedEqualsFresh, saveScreen, withInstallerSettings } from './changed
 import { DEPOSIT, fillRow, openContra } from './contraEntryShared.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 
-const pressSave = (page) => page.locator('[data-save-mnemonic]').click();
+const pressSave = (page) => page.locator('[data-save-mnemonic]').click({ timeout: 5000 });
 
 /** Voucher No with Load where the screen has that button, else Enter. */
 async function loadByNumber(page, no) {
@@ -39,14 +39,14 @@ const bar = ({ open, type, api, table, load = loadByNumber, press = pressSave, r
 };
 
 /** What a voucher is found by, not a value of it. */
-const OWN =
-  /^(Voucher No|Vch No|Vch Date|Date|Book|Configured book|Year|Location|Order number|Order date)/;
+export const OWN =
+  /^(Voucher No|Vch No|Book|Configured book|Year|Location|Order number|Order date)/;
 export const everyBox =
-  (screen, options = {}) =>
+  (screen, { changes = {}, ...options } = {}) =>
   (ctx) =>
     withInstallerSettings(ctx, async () => {
       const { page } = await ctx.session();
-      return changedEqualsFresh(ctx, page, bar(screen), {}, { auto: OWN, ...options });
+      return changedEqualsFresh(ctx, page, bar(screen), changes, { auto: OWN, ...options });
     });
 
 const wholesale = {

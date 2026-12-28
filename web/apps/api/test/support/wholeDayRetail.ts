@@ -876,3 +876,143 @@ export function unevenDay(shop: Shop, books: DayBooks): Step[] {
     },
   ];
 }
+
+/**
+ * Lines with an Mrp, both ways the company can have the column: hidden, as Lite is installed, and shown. The Mrp is the
+ * price before tax of a line without a Tax% of its own, and the price with tax of a line with one.
+ */
+export function mrpDay(shop: Shop, books: DayBooks): Step[] {
+  const vch = (r: Json) => String(r.vchNo).padStart(5, '0');
+  const showMrp = (yes: 'Y' | 'N') =>
+    shop.exec(
+      `UPDATE "COL_MAST" SET "YES_NO"=$2 WHERE tenant_id=$1 AND "BOOK_NAME"='SALES' AND "COL_NAME"='Mrp'`,
+      yes,
+    );
+  const MRP1 = { tagNo: 'MRP1', vchSrno: 8, pcs: 1, grossWt: 4.5, netWt: 4 };
+  const MRP2 = { tagNo: 'MRP2', vchSrno: 9, pcs: 1, grossWt: 3.5, netWt: 3 };
+  const mrpTags = async () =>
+    ((await shop.ok('GET', '/reports/tag-stock?tab=mrp&itType=G')).rows as Json[])
+      .map((r) => [r.tagNo, Number(r.mrp)])
+      .sort();
+  let hidden = '';
+  let shown = '';
+  return [
+    {
+      name: 'Tag Opening of two tags with an Mrp',
+      run: async () => {
+        await shop.ok('POST', '/stock/tag-opening', {
+          coBook: 'TOP',
+          vchDate: DAY1,
+          lines: [
+            { ...MRP1, vchSrno: undefined, itCode: 'ORG', lessWt: 0.5, touch: 92, mrp: 40000 },
+            { ...MRP2, vchSrno: undefined, itCode: 'ORG', lessWt: 0.5, touch: 92, mrp: 30000 },
+          ],
+        });
+        books.set('TOP/00002', {
+          stock: [
+            ['ORG', 'MRP1', 8, '+', 1, 4.5, 4, 3.68, 'P'],
+            ['ORG', 'MRP2', 9, '+', 1, 3.5, 3, 2.76, 'P'],
+          ],
+        });
+        expect(await mrpTags()).toEqual([
+          ['MRP1', 40000],
+          ['MRP2', 30000],
+        ]);
+      },
+    },
+    {
+      name: 'Sale of an Mrp tag with the Mrp column hidden',
+      run: async () => {
+        const r = await shop.ok('POST', '/sales', {
+          coBook: 'SL',
+          acCode: 'CUST2',
+          vchDate: DAY1,
+          ...TAX,
+          lines: [{ itCode: 'ORG', ...MRP1, mrp: 40000 }],
+        });
+        hidden = vch(r);
+        // The walk past the hidden cell leaves the Mrp as the labour amount (TR_SALE.cs:11109-11165, :9148-9154,
+        // :11245-11252): net 40000, GST 1200. Fine = net, as on bill 1.
+        books.set(
+          `SL/${hidden}`,
+          saleEntry('CUST2', { net: 40000, tax: 1200 }, [
+            ['ORG', 'MRP1', 8, '-', 1, 4.5, 4, 4, 'S'],
+          ]),
+        );
+        expect(await mrpTags()).toEqual([['MRP2', 30000]]);
+      },
+    },
+    {
+      name: 'Sale with the Mrp column shown: a tag with LDisc% and Tax% of its own, and loose goods',
+      run: async () => {
+        await showMrp('Y');
+        const r = await shop.ok('POST', '/sales', {
+          coBook: 'SL',
+          acCode: 'CUST2',
+          vchDate: DAY1,
+          ...TAX,
+          lines: [
+            { itCode: 'ORG', ...MRP2, mrp: 30000, discountPct: 10, taxPct: 3 },
+            { itCode: 'ORG', pcs: 1, grossWt: 2, netWt: 2, rate: 6600, mrp: 15000 },
+          ],
+        });
+        await showMrp('N');
+        shown = vch(r);
+        // 30000 - 10 % = 27000 with tax, 27000 / 103 x 100 = 26213.59 -> 26214 (TR_SALE.cs:11109-11150). The loose line is
+        // its Mrp, 15000; the rate is cleared (:11153). Net 41214, GST 1236.42; 42450.42 -> 42450.
+        const entry = saleEntry('CUST2', { net: 41214, tax: 1236.42 }, [
+          ['ORG', 'MRP2', 9, '-', 1, 3.5, 3, 3, 'S'],
+          ['ORG', 'N', 0, '-', 1, 2, 2, 2, 'S'],
+        ]);
+        books.set(`SL/${shown}`, {
+          ...entry,
+          legs: [
+            ['CUST2', 'SALES', 42450],
+            ['SALES', 'CUST2', -26214], // 07 for each line, Ac_Ledr.cs:90
+            ['SALES', 'CUST2', -15000],
+            ...entry.legs!.slice(2),
+          ],
+          paise: -0.42,
+          sale: { net: 41214, tax: 1236.42, total: 42450 },
+        });
+        expect(await mrpTags()).toEqual([]);
+      },
+    },
+    {
+      name: 'Credit Notes of the Mrp tag and of the loose Mrp line',
+      run: async () => {
+        const note = (origVchNo: string, line: Json) =>
+          shop.ok('POST', '/sales-returns', {
+            coBook: '346',
+            acCode: 'CUST2',
+            vchDate: DAY1,
+            origVchNo,
+            origBook: 'SL',
+            origYear: YEAR,
+            ...TAX,
+            lines: [{ itCode: 'ORG', ...line }],
+          });
+        const entry = (net: number, tax: number, move: Move): Entry => ({
+          legs: [...cancel.party('SALES', 'CUST2', net), ...cancel.party('GST', 'CUST2', tax)],
+          stock: [move],
+          saleReturn: { net, tax, total: net + tax },
+          gst: ['S', '-', net, tax],
+        });
+        const tag = await note(hidden, {
+          ...{ ...MRP1, oldSrNo: 1, touch: 92, fineWt: 3.68, rate: 0 },
+          ...{ labourType: 'fixed', labourFixed: 40000 },
+        });
+        // The tag comes back under an id of its own, as DAY1 did.
+        books.set(
+          `346/${vch(tag)}`,
+          entry(40000, 1200, ['ORG', 'MRP1', 10, '+', 1, 4.5, 4, 3.68, 'I']),
+        );
+        // RtnMrp is the line total (TR_SALE_RTN.cs:4985-4988); a loose row gets an id as well (:14364).
+        const loose = await note(shown, {
+          ...{ oldSrNo: 2, tagNo: 'N', pcs: 1, grossWt: 2, netWt: 2, fineWt: 2, mrp: 15000 },
+        });
+        books.set(`346/${vch(loose)}`, entry(15000, 450, ['ORG', 'N', 11, '+', 1, 2, 2, 2, 'I']));
+      },
+    },
+  ];
+}

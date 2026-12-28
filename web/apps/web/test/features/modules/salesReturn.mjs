@@ -282,6 +282,15 @@ const SCREEN = {
   ...{ saveReturn, createReturn },
 };
 
+/** The screen's own steps, for changedStock.mjs (E9). */
+export const salesReturnSetup = Object.freeze({
+  openReturn,
+  pickParty,
+  fillLine,
+  openSaved,
+  LINE_R,
+});
+
 export const salesReturn = {
   feature: 'sales-return',
   title: 'Sales → Sales Return, New return (TR_SALE_RTN)',

@@ -253,6 +253,13 @@ describe('Sales Order labour and Design selection chronology', () => {
     ]);
     expect(result.lines[0]).not.toHaveProperty('labourEdits');
   });
+  it('B355: an emptied RtFix is sent empty', () => {
+    const sent = (rateFix: string) =>
+      salesOrderPayload({ ...blankOrderHeader(), acCode: 'TOURAC' }, {}, [
+        { ...blank(1), itCode: 'RING', rateFix },
+      ]).lines[0].rateFix;
+    expect([sent('N'), sent('')]).toEqual(['N', '']);
+  });
   it('retains calculated totals across F1 until the next actual numeric blur', () => {
     let row = setSalesOrderCell(blank(1), 'itCode', 'GOLD');
     for (const [field, value] of [

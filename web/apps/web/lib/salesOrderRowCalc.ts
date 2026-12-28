@@ -45,8 +45,10 @@ export function leaveSalesOrderCell(
   const gross = num(next.grossWt);
   const less = num(next.lessWt);
   const weighed = field === 'grossWt' || field === 'lessWt';
+  // An emptied GrWt is another one than NetWt stands on, so NetWt goes to 0 with it (:6315-6328; B355).
+  const emptied = field === 'grossWt' && gross === 0 && num(previous.grossWt) !== 0;
   if (
-    (weighed && !keepNet && (next.grossWt.trim() || next.lessWt.trim())) ||
+    (weighed && !keepNet && (next.grossWt.trim() || next.lessWt.trim() || emptied)) ||
     (field === 'netWt' && gross !== 0 && less !== 0)
   )
     next = fill(next, 'netWt', (round(gross - less, 3) || 0).toFixed(3), policy);

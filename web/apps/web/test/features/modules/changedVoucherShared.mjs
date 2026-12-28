@@ -95,7 +95,9 @@ export async function saveScreen(page, api, press) {
         { timeout: 6000 },
       )
       .catch(() => null);
-    await press(page);
+    await press(page).catch((error) => {
+      throw error.name === 'TimeoutError' ? new Refused('not sent: the Save button is off') : error;
+    });
     const answer = await sent;
     if (!answer) throw new Refused(`not sent: ${said.join(' / ') || (await alertOf(page))}`);
     const body = await answer.json();
@@ -116,6 +118,7 @@ const alertOf = async (page) =>
  * `kept`: { 'TABLE.COLUMN': reason } where the desktop itself keeps the first value.
  * `keeps`: { 'box': desktop lines } where a change of a saved voucher works out otherwise on the desktop too; that the two
  * differ is then expected.
+ * `without`: a pattern of changes the screen has no use for (another item where the test shop has only one).
  * With `auto` an empty box is also filled in the first save and emptied in the second: the voucher then equals one that
  * never had it. All boxes of a screen take minutes, so CI runs those named in `ci`, and E9_FULL=1 runs every one.
  */
@@ -124,8 +127,10 @@ export async function changedEqualsFresh(
   page,
   voucher,
   changes,
-  { kept = {}, keeps = {}, later, auto, ci = [] } = {},
+  { kept = {}, keeps = {}, later, auto, without, ci = [] } = {},
 ) {
+  // The first opening makes what the voucher needs (an order, an issue, a tag): not a row of the voucher.
+  await voucher.open(page);
   const before = await shopRows(ctx);
   const enter = async (...steps) => {
     await voucher.open(page);
@@ -182,11 +187,17 @@ export async function changedEqualsFresh(
     await later?.(page);
     const found = await changesOfScreen(page, auto);
     Object.assign(steps, found.changes);
+    for (const name of Object.keys(steps)) if (without?.test(name)) delete steps[name];
     left = found.left;
   }
   if (process.env.E9_SHOW) console.log(`the boxes: ${Object.keys(steps).join(' | ')}`);
-  const only = process.env.E9_ONLY?.split(';') ?? (auto && !process.env.E9_FULL ? ci : undefined);
-  if (auto && !process.env.E9_ONLY)
+  // E9_ONLY: names between `;`, or a pattern between slashes.
+  const wanted = process.env.E9_ONLY;
+  const only =
+    (wanted?.startsWith('/')
+      ? Object.keys(steps).filter((name) => new RegExp(wanted.slice(1, -1)).test(name))
+      : wanted?.split(';')) ?? (auto && !process.env.E9_FULL ? ci : undefined);
+  if (auto && !wanted)
     for (const name of only ?? []) assert.ok(steps[name], `the screen has no box "${name}"`);
   const asOnDesktop = [];
   const found = {};

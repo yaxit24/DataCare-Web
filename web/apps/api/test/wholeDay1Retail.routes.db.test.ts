@@ -5,6 +5,7 @@ import {
   addParties,
   PERIOD1,
   retailDay,
+  mrpDay,
   unevenDay,
   YEAR,
   type Step,
@@ -25,12 +26,14 @@ const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
     await shop.openYear(YEAR);
     await addParties(shop);
     books = new DayBooks(shop, PERIOD1);
-    steps = [...retailDay(shop, books), ...unevenDay(shop, books)];
+    steps = [...retailDay(shop, books), ...unevenDay(shop, books), ...mrpDay(shop, books)];
   }, 60_000);
   afterAll(async () => shop?.close());
 
   const none = undefined as never;
-  const names = [...retailDay(none, none), ...unevenDay(none, none)].map((step) => step.name);
+  const names = [...retailDay(none, none), ...unevenDay(none, none), ...mrpDay(none, none)].map(
+    (step) => step.name,
+  );
   it.each(names)('%s', async (name) => {
     await steps.find((step) => step.name === name)!.run();
     await books.check(name);

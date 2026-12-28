@@ -46,6 +46,7 @@ describe('approval grid round trip', () => {
       otherAmount: 0,
       designNo: '',
       karigarName: '',
+      tagNo: '', // B353: the tag as well
       stones: [],
     });
     // The columns the grid does not show are left to the server.

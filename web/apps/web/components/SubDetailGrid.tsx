@@ -501,6 +501,8 @@ export default function SubDetailGrid({
                         onChange={(event) => setCell(index, field, event.target.value)}
                         onBlur={() => onCellCommit?.(index, field)}
                         style={{ width: spec.width }}
+                        // IT_RATE_TYPE holds one character, P or W (U356).
+                        maxLength={field === 'rateType' ? 1 : undefined}
                         disabled={disabled}
                         aria-label={`${spec.label} row ${index + 1}`}
                         data-testid={testId ? `${testId}-${field}-${index}` : undefined}

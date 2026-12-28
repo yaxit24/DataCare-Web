@@ -31,7 +31,7 @@ const purchase = (line) => async (page) => {
   await fillLine(page, 0, line);
 };
 /** What a voucher is found by, not a value of it. */
-const OWN = /^(Voucher No|Vch No|Vch Date|Date|Book|Configured book|Year|Location)/;
+const OWN = /^(Voucher No|Vch No|Book|Configured book|Year|Location)/;
 const compare =
   (line, options = {}) =>
   (ctx) =>

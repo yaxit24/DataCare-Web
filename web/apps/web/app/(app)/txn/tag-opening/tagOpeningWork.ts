@@ -193,6 +193,15 @@ export function proposedTagNo(item: ItemFacts, others: readonly Line[]): string 
 }
 
 /**
+ * The rows on the screen when the company's settings arrive: a new row without a labour type takes the company's, as every
+ * new row does (:5460), also when its item was typed before the answer (B354); it was saved with a blank type.
+ */
+export const withCompanyLabour = (lines: readonly Line[], companyLbrType: string): Line[] =>
+  lines.map((line) =>
+    line.lbrType || line.vchSrno ? line : { ...line, lbrType: companyLbrType || 'G' },
+  );
+
+/**
  * The row at `index` after its item was entered (:8054-8140). The desktop reads the item before the cursor moves on; here the
  * answer comes later, so a cell typed since `asked`, the row as it was then, stays.
  */

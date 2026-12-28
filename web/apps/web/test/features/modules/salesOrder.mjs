@@ -525,6 +525,8 @@ const C = (id, group, kind, source, run, extra = {}) => ({
 });
 
 const SCREEN = { C, BOOK, LINE_W, openOrder, pickCustomer, fillLine, loadOrder, save };
+export const salesOrderSetup = Object.freeze({ openOrder, enterOrder, loadOrder, LINE_O });
+
 export const salesOrder = {
   feature: 'sales-order',
   title: 'Transaction → Sales Order (TR_SALE_ORD)',

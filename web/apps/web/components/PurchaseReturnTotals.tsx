@@ -50,6 +50,15 @@ export const returnDiscount = (totals: ReturnTotals, labour: number): string =>
     ? discountOfLabour(labour, n(totals.discountPct))
     : totals.discountAmount;
 
+/**
+ * The totals as the cursor enters Disc %: the amount worked out so far is the cell's own, so it stands when the percent is
+ * emptied (:6452-6455 write the amount for a percent only; B355).
+ */
+export const enterDiscountPct = (totals: ReturnTotals, labour: number): ReturnTotals => ({
+  ...totals,
+  discountAmount: returnDiscount(totals, labour),
+});
+
 export const returnOutstanding = (totals: ReturnTotals, total: number): number =>
   billOutstanding(
     total,
@@ -107,6 +116,7 @@ export function PurchaseReturnTotals({
     label: string,
     maxLength = 12,
     onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void,
+    onFocus?: () => void,
   ) => (
     <div className="field">
       <label>{label}</label>
@@ -118,6 +128,7 @@ export function PurchaseReturnTotals({
         value={value[key]}
         onChange={(event) => set({ [key]: event.target.value })}
         onKeyDown={onKeyDown}
+        onFocus={onFocus}
       />
     </div>
   );
@@ -160,7 +171,9 @@ export function PurchaseReturnTotals({
     <div className="panel" data-testid="purchase-return-totals">
       <div className="row">
         {figure('Net Amt', show(bill.net), 'purchase-return-net')}
-        {amount('discountPct', 'Disc %', 10)}
+        {amount('discountPct', 'Disc %', 10, undefined, () => {
+          if (n(value.discountPct) !== 0) onChange(enterDiscountPct(value, labour));
+        })}
         <div className="field">
           <label>Disc Amt</label>
           <input
