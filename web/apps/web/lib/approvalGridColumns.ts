@@ -24,8 +24,8 @@ export interface ApprovalColumn {
 export const APPROVAL_COLUMNS: readonly ApprovalColumn[] = [
   { field: 'tagNo', caption: 'TagNo', width: 94 },
   { field: 'itCode', caption: 'ItCode', width: 72 },
-  { field: 'tblCode', caption: 'Counter', width: 54 },
-  { field: 'designNo', caption: 'Design', width: 84, maxLength: 20 },
+  { field: 'tblCode', caption: 'Counter', width: 50 },
+  { field: 'designNo', caption: 'Design', width: 74, maxLength: 20 },
   { field: 'itmSize', caption: 'Size', width: 50, maxLength: 20 },
   { field: 'huid', caption: 'HmId', width: 66, maxLength: 10 },
   { field: 'bagWt', caption: 'BagWt', width: 54, numeric: true, total: 3 },
