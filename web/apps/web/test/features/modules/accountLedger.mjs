@@ -28,7 +28,7 @@ import {
   printData,
 } from './accountLedgerShared.mjs';
 import { screenCases } from './accountLedgerScreenCases.mjs';
-import { printHeads, printRows } from '../printRows.mjs';
+import { printField, printHeads, printRows } from '../printRows.mjs';
 
 /**
  * Feature: Reports → Ledger Report (desktop RP_LEDR, web /reports/account-ledger).
@@ -645,25 +645,32 @@ export const accountLedger = {
           );
           const html = await printedHtml(page, gold.url);
           const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-          for (const part of ['data-half="Jma"', 'data-half="Udr"', 'data-row="opening"'])
+          for (const part of ['data-half="Jma"', 'data-half="Udr"', 'data-col="opFineJma"'])
             assert.ok(html.includes(part), `printed page has ${part}`);
           for (const caption of [
             'Opening Balance',
-            'Closing Balance 120.00 Jama',
-            'Net Fine Balance 3.000 Jama',
-            // U251: each half's Closing Balance (FilneCrTot / AmtCrTot, FineDrTot / AmtDrTot), gold amounts without
-            // decimals; the opening figures on the Jama half (V9-G111-gold-yes-desk.png)
-            'Opening Balance 1.500 100.00',
-            'Closing Balance 3.500 160',
-            'Closing Balance 0.000 40',
+            'Closing Balance',
+            'Net Fine Balance',
             'RATE CUT',
             '10/05/24',
           ])
             assert.ok(text.includes(caption), `printed page says ${caption}`);
+          const fields = (...names) => names.map((n) => printField(html, n));
+          assert.deepEqual(fields('clAmt', 'clAmtSide', 'clFine', 'clFineSide'), [
+            '120.00',
+            'Jama',
+            '3.000',
+            'Jama',
+          ]);
+          // U251: each half's Closing Balance (FilneCrTot / AmtCrTot, FineDrTot / AmtDrTot), gold amounts without
+          // decimals; the opening figures on the Jama half (V9-G111-gold-yes-desk.png)
+          assert.deepEqual(fields('opFineJma', 'opAmtJma'), ['1.500', '100.00']);
+          assert.deepEqual(fields('fineJma', 'amtJma'), ['3.500', '160']);
+          assert.deepEqual(fields('fineUdr', 'amtUdr'), ['0.000', '40']);
           // U251: no voucher-number heading (Hide (Drill-Down OK)), no combined Fine / Amount line, no 4-digit year
           assert.ok(!html.includes('data-row="group-vch"'), 'no voucher-number line');
           assert.ok(!text.includes('Fine Jma'), 'no combined fine line');
-          assert.ok(!/\d\d\/\d\d\/\d{4}<\/td>/.test(html), 'row dates dd/MM/yy');
+          assert.ok(!/\d\d\/\d\d\/\d{4}/.test(html.split('</thead>')[1]), 'row dates dd/MM/yy');
           // Silver with Vch Summ ticked: Silver_Summ
           const silver = await pressPrint(page, 'Silver', true);
           assert.equal(silver.question, 'Silver Report Summery');
@@ -678,9 +685,13 @@ export const accountLedger = {
           assert.match(wt.url, /vchSumm=Y/);
           const wtHtml = await printedHtml(page, wt.url);
           assert.ok(wtHtml.includes('data-template="AcWithWtSumm"'));
-          const wtText = wtHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-          for (const caption of ['Opening Balance :', 'Closing Balance', '120.00 Cr', '3.000 Cr'])
-            assert.ok(wtText.includes(caption), `With Wt page says ${caption}`);
+          // The closing line of the file has figures only, no caption (AcWithWtSumm.xml, Section7).
+          assert.ok(wtHtml.includes('Opening Balance :'));
+          const wtClosing = printRows(wtHtml)
+            .find((r) => r[0] === 'closing')
+            .join(' ');
+          for (const figure of ['120.00 Cr', '3.000 Cr'])
+            assert.ok(wtClosing.includes(figure), `With Wt page closes on ${figure}`);
           return {
             observation:
               'Vch Summ ticked: Gold and Silver print the voucher-wise summaries and Print the AcWithWtSumm page',
@@ -714,19 +725,23 @@ export const accountLedger = {
           for (const part of [
             'data-half="Jma"',
             'data-half="Udr"',
-            'data-row="opening"',
-            'data-section="closing"',
+            'data-col="opAmtJma"',
+            'data-row="closing"',
           ])
             assert.ok(html.includes(part), `printed page has ${part}`);
           const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
           for (const caption of [
             'Opening Balance',
-            'Closing Balance 120.00 Jama',
+            'Closing Balance',
             'Net Fine Balance',
             'Jma Amt',
             'Udr Amt',
           ])
             assert.ok(text.includes(caption), `printed page says ${caption}`);
+          assert.deepEqual(
+            ['clAmt', 'clAmtSide', 'opAmtJma'].map((n) => printField(html, n)),
+            ['120.00', 'Jama', '100.00'],
+          );
           return {
             observation: 'In Out prints LedrInOut with OpAmtBal 100.00 / ClAmtBal 120.00',
             expected: { opAmtBal: 'OpAmtBal = 100.00' },

@@ -76,10 +76,12 @@ export const summCases = [
         return popup.evaluate(() => ({
           template: document.body.dataset.template,
           title: document.querySelector('[data-testid="print-title"]').textContent,
-          heads: [...document.querySelectorAll('thead th')].map((th) => th.textContent.trim()),
+          heads: [...document.querySelectorAll('thead b:not([data-section]):not([data-col])')].map(
+            (b) => b.textContent,
+          ),
           rows: [...document.querySelectorAll('tr[data-row]')].map((tr) => ({
             kind: tr.dataset.row,
-            cells: [...tr.querySelectorAll('th,td')].map((c) => c.textContent.trim()),
+            cells: [...tr.querySelectorAll('b')].map((c) => c.textContent.trim()),
           })),
         }));
       };
@@ -106,9 +108,12 @@ export const summCases = [
         'Item Name',
         'Tag Pcs',
         'Item Pcs',
-        'Gross Wt',
-        'Net Wt',
+        'Gross  Wt',
+        'Net  Wt',
       ];
+
+      // The item line prints its gross in two decimals, every total in three (C7-rt-tag-summ-yes-viewer-desk.png).
+      const onItem = ([tags, pcs, gross, net]) => [tags, pcs, num(gross).toFixed(2), net];
 
       // Yes: TagStkSummRpt, product > group > item.
       const yes = await answer(true);
@@ -121,14 +126,14 @@ export const summCases = [
         [
           ['product', rings],
           ['group', ringGroup],
-          ['item', 'TS1', 'TS Ring', ...ring],
-          ['group-total', '', ...ring],
-          ['product-total', `${rings} TOTAL :`, ...ring],
+          ['item', 'TS1', 'TS Ring', ...onItem(ring)],
+          ['group-total', ...ring],
+          ['product-total', rings, 'TOTAL :', ...ring],
           ['product', chains],
           ['group', chainGroup],
-          ['item', 'TS2', 'TS Chain', ...chain],
-          ['group-total', '', ...chain],
-          ['product-total', `${chains} TOTAL :`, ...chain],
+          ['item', 'TS2', 'TS Chain', ...onItem(chain)],
+          ['group-total', ...chain],
+          ['product-total', chains, 'TOTAL :', ...chain],
           ['grand-total', 'TOTAL :', ...all],
         ],
         'product, group, the item line with Tag Pcs 3 = tags, the group, product and report totals',
@@ -147,11 +152,11 @@ export const summCases = [
         no.doc.rows.map((r) => [r.kind, ...r.cells]),
         [
           ['item-type', 'Gold'],
-          ['item', 'TS1', 'TS Ring', ...ring],
-          ['item-type-total', 'Gold TOTAL :', ...ring],
+          ['item', 'TS1', 'TS Ring', ...onItem(ring)],
+          ['item-type-total', 'Gold', 'TOTAL :', ...ring],
           ['item-type', 'Silver'],
-          ['item', 'TS2', 'TS Chain', ...chain],
-          ['item-type-total', 'Silver TOTAL :', ...chain],
+          ['item', 'TS2', 'TS Chain', ...onItem(chain)],
+          ['item-type-total', 'Silver', 'TOTAL :', ...chain],
           ['grand-total', 'TOTAL :', ...all],
         ],
       );
@@ -194,7 +199,7 @@ export const summCases = [
       await popup.waitForURL(/\/api\/reports\/tag-stock\/print/);
       await popup.getByTestId('print-title').waitFor();
       const grand = await popup.evaluate(() =>
-        [...document.querySelectorAll('tr[data-row="grand-total"] td')].map((c) =>
+        [...document.querySelectorAll('tr[data-row="grand-total"] b')].map((c) =>
           c.textContent.trim(),
         ),
       );
@@ -202,7 +207,7 @@ export const summCases = [
       const printed = await popup.evaluate(() =>
         [...document.querySelectorAll('tr[data-row]')].map(
           (r) =>
-            `${r.getAttribute('data-row')}: ${[...r.querySelectorAll('th,td')].map((c) => c.textContent.trim()).join(' | ')}`,
+            `${r.getAttribute('data-row')}: ${[...r.querySelectorAll('b')].map((c) => c.textContent.trim()).join(' | ')}`,
         ),
       );
       await popup.close();

@@ -115,10 +115,12 @@ export const counterCheckCases = [
           return popup.evaluate(() => ({
             template: document.body.dataset.template,
             title: document.querySelector('[data-testid="print-title"]').textContent,
-            heads: [...document.querySelectorAll('thead th')].map((th) => th.textContent.trim()),
+            heads: [
+              ...document.querySelectorAll('thead b:not([data-section]):not([data-col])'),
+            ].map((b) => b.textContent),
             rows: [...document.querySelectorAll('tr[data-row]')].map((tr) => ({
               kind: tr.dataset.row,
-              cells: [...tr.querySelectorAll('th,td')].map((c) => c.textContent.trim()),
+              cells: [...tr.querySelectorAll('b')].map((c) => c.textContent.trim()),
             })),
           }));
         };
@@ -157,8 +159,8 @@ export const counterCheckCases = [
           'Item Name',
           'Tag Pcs',
           'Item Pcs',
-          'Gross Wt',
-          'Net Wt',
+          'Gross  Wt',
+          'Net  Wt',
         ]);
         const tagRows = detail.doc.rows.filter((r) => r.kind === 'tag');
         assert.deepEqual(
@@ -208,9 +210,8 @@ export const counterCheckCases = [
         const counterTotals = detail.doc.rows.filter((r) => r.kind === 'counter-total');
         assert.equal(counterTotals.length, 2);
         const c1 = counterTotals[0];
-        assert.equal(c1.cells[0], '', 'the counter total line has no label');
         const one = sums(inCounter('C1'));
-        assert.deepEqual(c1.cells.slice(1), [
+        assert.deepEqual(c1.cells, [
           String(one.tags),
           String(one.pcs),
           one.gross.toFixed(3),
@@ -226,7 +227,7 @@ export const counterCheckCases = [
         ]);
         assert.ok(
           detail.doc.rows.some(
-            (r) => r.kind === 'product-total' && /TS Rings TOTAL :/.test(r.cells[0]),
+            (r) => r.kind === 'product-total' && /TS Rings TOTAL :/.test(r.cells.join(' ')),
           ),
         );
         // Yes: the summary print has the product lines (with their sums), no tags, no item line and no product total

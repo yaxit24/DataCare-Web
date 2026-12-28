@@ -139,7 +139,7 @@ describe('AcLedger (Ledger Report drill-down Print answered No, RP_LEDR.cs:6301-
     const right = (band: string, col: string) => {
       const row = withLines.match(new RegExp(`<div class="${band}">.*?</div>`))![0];
       const i = row.match(new RegExp(`class="(i\\d+)"[^>]*data-col="${col}"`))![1];
-      return style(withLines).match(new RegExp(`\\.${band} \\.${i}\\{[^}]*left:([\\d.]+)pt`))![1];
+      return style(withLines).match(new RegExp(`\\.${band}>\\.${i}\\{[^}]*left:([\\d.]+)pt`))![1];
     };
     expect(right('opening', 'dr')).toBe(right('line', 'dr'));
     expect(right('opening', 'cr')).toBe(right('line', 'cr'));
@@ -351,17 +351,33 @@ describe('ItemLedger (Stock Report InOut print, RP_STOCK.cs:5943-5973)', () => {
       'Balance Gross',
       'Balance Net',
     ])
-      expect(html).toContain(`>${cap}</th>`);
+      expect(printHeads(html)).toContain(cap);
     expect(html).toContain('Stock Ledger Report From 01/04/2024 To 30/04/2024');
-    expect(html).toMatch(
-      /Opening Balance :<\/td><td class="num">26\.000<\/td><td class="num">25\.000<\/td>/,
-    );
-    expect(html).toContain(
-      '<td>PUR</td><td>2</td><td>03/04/2024</td><td>KARIGAR</td><td class="num"></td><td class="num"></td><td class="num">11.000</td><td class="num">10.000</td><td class="num">11.000</td><td class="num">35.000</td>',
-    );
-    expect(html).toMatch(
-      /Closing Balance :<\/td><td class="num">6\.000<\/td><td class="num">5\.000<\/td><td class="num">11\.000<\/td><td class="num">10\.000<\/td><td><\/td><td class="num">30\.000<\/td>/,
-    );
+    // The stored formats: Balance Gross and the Isu Gross of the opening and the closing line have two decimals.
+    expect(printRowsOf(html, 'opening')).toEqual([
+      ['Opening Balance :', '26.00', '25.000', '0.00'],
+    ]);
+    expect(printRowsOf(html, 'line')).toContainEqual([
+      'PUR',
+      '2',
+      '03/04/2024',
+      'KARIGAR',
+      '',
+      '',
+      '11.000',
+      '10.000',
+      '11.00',
+      '35.000',
+    ]);
+    // one closing line an item; the first one's
+    expect(printRowsOf(html, 'closing')[0]).toEqual([
+      'Closing Balance :',
+      '6.00',
+      '5.000',
+      '11.000',
+      '10.000',
+      '30.000',
+    ]);
     expect(html.match(/data-row="opening"/g)).toHaveLength(1);
   });
 });

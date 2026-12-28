@@ -355,7 +355,7 @@ const TO = '2024-06-30';
       const rows = rowsOf(html);
       expect(rows.map((r) => r[0])).toEqual(['item', 'opening', 'line', 'line', 'closing']);
       expect(rows[0]!.slice(1)).toEqual(['YY GOLD RING']);
-      expect(rows[1]!.slice(1, 4)).toEqual(['Opening Balance :', '26.000', '25.000']);
+      expect(rows[1]!.slice(1)).toEqual(['Opening Balance :', '26.00', '25.000', '0.00']);
       expect(rows[2]!.slice(3)).toEqual([
         '03/04/2024',
         'YY COUNTER',
@@ -363,7 +363,7 @@ const TO = '2024-06-30';
         '',
         '11.000',
         '10.000',
-        '11.000',
+        '11.00',
         '35.000',
       ]);
       expect(rows[3]!.slice(3)).toEqual([
@@ -373,16 +373,15 @@ const TO = '2024-06-30';
         '5.000',
         '',
         '',
-        '5.000',
+        '5.00',
         '30.000',
       ]);
       expect(rows[4]!.slice(1)).toEqual([
         'Closing Balance :',
-        '6.000',
+        '6.00',
         '5.000',
         '11.000',
         '10.000',
-        '',
         '30.000',
       ]);
       const xlsx = await get('g117view', `/reports/stock-report/item-ledger.xlsx?${q}`);

@@ -1,6 +1,7 @@
 import { sumRounded } from '@datacare/core';
 import { withTxBudget, type TxBudgetPrisma } from '../shared/txBudget.js';
-import { escapeHtml, everyPage } from './render.js';
+import { crystalPage, fieldsOf, headingOf } from './crystalPage.js';
+import { LIST_FORMS } from './listForms.js';
 
 /**
  * The Summ print of Report -> Tag Stock (desktop RP_TAG `BtnSumm_Click` :8755-8850, G206). `Stk_Insert()` (:8523)
@@ -14,7 +15,7 @@ import { escapeHtml, everyPage } from './render.js';
  *   - TagStkItemSumRpt groups IT_TYPE > IT_NAME > TAG_NO (:222-230): the header is @ItType (Gold, Silver, else the
  *     letter), the same item line, "<type> TOTAL :" and "TOTAL :".
  * The record selection is TAG_NO <> "" and VCH_DATE <= To (:8836-8840). Tag Pcs is one per tag, Item Pcs the ITM_PCS.
- * The Crystal positions are not reproduced.
+ * The page is drawn from the files (U429); an item's Gross Wt has two decimals there, its totals three.
  */
 export interface SummPrintRow {
   tagNo: string;
@@ -146,52 +147,49 @@ export async function itemGroupMap(
   });
 }
 
-const weight = (n: number): string =>
-  Number(n).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-const td = (t: string, num = false, colspan = 0): string =>
-  `<td${num ? ' class="num"' : ''}${colspan ? ` colspan="${colspan}"` : ''}>${escapeHtml(t)}</td>`;
-const sumCells = (s: SummSums): string =>
-  td(String(s.tagPcs), true) +
-  td(String(s.itemPcs), true) +
-  td(weight(s.grossWt), true) +
-  td(weight(s.netWt), true);
+const BAND: Record<Exclude<SummLine['kind'], 'item'>, string> = {
+  product: 'product',
+  group: 'group',
+  'item-type': 'type',
+  'group-total': 'groupTotal',
+  'product-total': 'productTotal',
+  'item-type-total': 'typeTotal',
+  'grand-total': 'grand',
+};
 
 export function summPrintHtml(input: {
   company: string;
+  address: string;
   title: string;
   template: string;
   model: SummPrintModel;
 }): string {
-  const lines = input.model.lines.map((l) => {
-    switch (l.kind) {
-      case 'product':
-      case 'group':
-      case 'item-type':
-        return `<tr data-row="${l.kind}"><th colspan="8" class="${l.kind}">${escapeHtml(l.label)}</th></tr>`;
-      case 'item':
-        return `<tr data-row="item">${td(l.code)}${td(l.name, false, 3)}${sumCells(l.sums)}</tr>`;
-      case 'group-total':
-        return `<tr data-row="group-total" class="sub">${td('', false, 4)}${sumCells(l.sums)}</tr>`;
-      default:
-        return `<tr data-row="${l.kind}" class="total">${td(l.label, false, 4)}${sumCells(l.sums)}</tr>`;
-    }
+  const page = crystalPage(LIST_FORMS[input.template]!, undefined, true);
+  const sums = (s: SummSums) => ({
+    tags: s.tagPcs,
+    pcs: s.itemPcs,
+    gross: s.grossWt,
+    net: s.netWt,
   });
-  const head = ['TagNo', 'Design', 'Size', 'Item Name', 'Tag Pcs', 'Item Pcs', 'Gross Wt', 'Net Wt']
-    .map((h, i) => `<th${i >= 4 ? ' class="num"' : ''}>${escapeHtml(h)}</th>`)
-    .join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(input.title)}</title><style>
-body{font:12px Arial,Helvetica,sans-serif;color:#111;margin:16px}
-h1{font-size:15px;margin:0}h2{font-size:17px;margin:2px 0 10px}
-table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:3px 5px;white-space:nowrap}
-thead th{background:#eee;text-align:left}td.num,th.num{text-align:right}
-tr th.product{background:#dde6f0;text-align:left}tr th.group,tr th.item-type{background:#f2f2f2;text-align:left}
-tr.total td,tr.sub td{font-weight:bold;background:#f5f5f5}
-@media print{body{margin:0}}
-</style></head><body data-template="${escapeHtml(input.template)}">
-${everyPage(
-  `<h1 data-testid="print-company">${escapeHtml(input.company)}</h1>
-<h2 data-testid="print-title">${escapeHtml(input.title)}</h2>`,
-  `<table data-testid="print-table"><thead><tr>${head}</tr></thead><tbody>${lines.join('')}</tbody></table>`,
-)}
-</body></html>`;
+  const body = input.model.lines.map((l) =>
+    l.kind === 'item'
+      ? page.line('item', fieldsOf({ code: l.code, name: l.name, ...sums(l.sums) }), {
+          kind: l.kind,
+        })
+      : page.line(
+          BAND[l.kind],
+          // The word "TOTAL :" is a text of the layout beside the name.
+          fieldsOf({
+            name: l.label.replace(/ ?TOTAL :$/, ''),
+            ...('sums' in l ? sums(l.sums) : {}),
+          }),
+          { kind: l.kind },
+        ),
+  );
+  return page.html({
+    title: input.title,
+    heading: headingOf({ name: input.company, address: input.address }, input.title),
+    body: body.join(''),
+    template: input.template,
+  });
 }

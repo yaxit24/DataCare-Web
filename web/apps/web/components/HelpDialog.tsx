@@ -16,6 +16,8 @@ const CURRENT_CELL = { background: 'var(--accent)', color: 'var(--accent-ink)' }
 /** A help with more rows than this draws only the rows around the scroll position (the whole query can be large). */
 const WINDOW_FROM = 300;
 const OVERSCAN = 20;
+/** The search boxes of the helps that are open, the newest last: only that one holds the cursor (U434). */
+const openBoxes: HTMLInputElement[] = [];
 
 /**
  * The desktop help dialog MS_HELP as one shared web dialog (X06, U27, U125): a modal over the form, not a table below it.
@@ -93,13 +95,22 @@ export function HelpDialog<T extends Record<string, unknown>>({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the opening text applies to the rows it opened with
   }, [rows]);
   useEffect(() => {
-    searchRef.current?.focus();
+    const box = searchRef.current;
+    if (!box) return;
+    openBoxes.push(box);
+    box.focus();
+    return () => {
+      openBoxes.splice(openBoxes.indexOf(box), 1);
+      // A help that opened over another one gives the cursor back to it.
+      openBoxes.at(-1)?.focus();
+    };
   }, []);
   /**
    * Modal (ShowDialog). The shell presses the screen's buttons for Alt+P/S/C/D/X from a document capture listener
    * (GlobalFormKeys); the window's capture phase runs first, so the mnemonic stops there. A focus that lands outside
    * the dialog while it is open (a page's own focus call) goes back to its search box once the page is done; when the
-   * host closes the dialog the box is gone and nothing moves.
+   * host closes the dialog the box is gone and nothing moves. A search that answers late can open a second help over the
+   * first; without the check for the newest one the two took the cursor from each other without end (U434).
    */
   useEffect(() => {
     let alive = true;
@@ -112,6 +123,7 @@ export function HelpDialog<T extends Record<string, unknown>>({
       const target = event.target as Node | null;
       if (!target || dialogRef.current?.contains(target)) return;
       setTimeout(() => {
+        if (openBoxes.at(-1) !== searchRef.current) return;
         if (alive && !dialogRef.current?.contains(document.activeElement))
           searchRef.current?.focus();
       }, 0);

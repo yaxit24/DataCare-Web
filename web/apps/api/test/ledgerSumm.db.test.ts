@@ -5,6 +5,7 @@ import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+import { halfRowsOf, printField, printRowsOf } from './printRows.js';
 
 /**
  * WP-R1J Ledger Report voucher-wise Gold / Silver summaries (RP_LEDR.cs Gold_Summ :8437-8658, Silver_Summ :8659-8870)
@@ -298,21 +299,19 @@ const TO = '2024-06-30';
     expect(res.statusCode, res.body).toBe(200);
     const html = res.body;
     expect(html).toContain('data-template="JmUdFineHzSummVch"');
-    expect(html).toContain('Closing Balance 6800.00 Udhar');
-    expect(html).toContain('Net Fine Balance 4.500 Udhar');
+    const fields = (...names: string[]) => names.map((n) => printField(html, n));
+    expect(fields('clAmt', 'clAmtSide')).toEqual(['6800.00', 'Udhar']);
+    expect(fields('clFine', 'clFineSide')).toEqual(['4.500', 'Udhar']);
     // fine Jama 1.5 + 2 + opening 1; Udr 9; amounts Jama 3100 + 3100 + 100, Udr 1000 + 9000: each half's own
     // Closing Balance line, the gold amount without decimals (U251, V9-G111-gold-yes-desk.png)
-    expect(html).toMatch(
-      /data-half="Jma"[\s\S]*?data-row="half-closing"[^>]*><td[^>]*>Closing Balance<\/td><td class="num">4\.500<\/td><td class="num">6300<\/td>/,
-    );
-    expect(html).toMatch(
-      /data-half="Udr"[\s\S]*?data-row="half-closing"[^>]*><td[^>]*>Closing Balance<\/td><td class="num">9\.000<\/td><td class="num">10000<\/td>/,
-    );
+    expect(fields('fineJma', 'amtJma')).toEqual(['4.500', '6300']);
+    expect(fields('fineUdr', 'amtUdr')).toEqual(['9.000', '10000']);
     expect(html).not.toContain('Fine Jma');
     // U251: no voucher-number lines (Hide (Drill-Down OK)); the RATE CUT leg is a Udr money line of 9000.00 with its
     // cut rate 6000.00 in Oth / Cut (dd/MM/yy date)
     expect(html).not.toContain('data-row="group-vch"');
-    expect(html).toMatch(/15\/05\/24<\/td><td>RATE CUT<\/td>[\s\S]*?6000\.00[\s\S]*?9000\.00/);
+    const cut = halfRowsOf(html, 'Udr', 'ledger').find((c) => c[3] === 'RATE CUT')!;
+    expect(cut.slice(2)).toEqual(['15/05/24', 'RATE CUT', '6000.00', '9000.00']);
   });
 
   it('Silver_Summ: KADLI FINE SILVER line, balances at 0.00 (SILVER_THREE_DIGIT off), Yes picks JmUdFineSlSum', async () => {
@@ -349,12 +348,16 @@ const TO = '2024-06-30';
       `/reports/account-ledger/silver-summ/export.pdf?${q('Z810', '&hz=Y&format=html')}`,
     );
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.body).toContain('Closing Balance 450.00 Udhar');
-    expect(res.body).toContain('Net Fine Balance 47.500 Udhar');
+    const fields = (...names: string[]) => names.map((n) => printField(res.body, n));
+    expect(fields('clAmt', 'clAmtSide')).toEqual(['450.00', 'Udhar']);
+    expect(fields('clFine', 'clFineSide')).toEqual(['47.500', 'Udhar']);
     // the Closing Balance row under Cr / Dr fine and amount: fine 12.5 + opening 20 = 32.500, Dr 80.000
-    expect(res.body).toMatch(
-      /data-row="closing"[^>]*>[\s\S]*?32\.500<\/td><td class="num">50\.00<\/td>[\s\S]*?80\.000<\/td><td class="num">500\.00<\/td>/,
-    );
+    expect(fields('fineJma', 'amtJma', 'fineUdr', 'amtUdr')).toEqual([
+      '32.500',
+      '50.00',
+      '80.000',
+      '500.00',
+    ]);
     expect(res.body).not.toContain('data-row="line"');
     const none = await get(`/reports/account-ledger/silver-summ?${q('Z810', '&location=')}`);
     expect(none.statusCode).toBe(400);
@@ -381,7 +384,19 @@ const TO = '2024-06-30';
     );
     expect(html.statusCode, html.body).toBe(200);
     // closing: amount 100 + 3100 - 1000 - 9000 = -6800.00 Dr; gold 1 + 1.5 + 2 - 9 = -4.500 Dr
-    expect(html.body).toContain('6800.00 Dr');
-    expect(html.body).toContain('4.500 Dr');
+    const page = (name: string, body = html.body) => printRowsOf(body, name);
+    const closing = page('closing')[0]!;
+    expect(closing.slice(2, 4)).toEqual(['-6800.00', 'Dr']);
+    expect(closing.slice(6, 8)).toEqual(['-4.500', 'Dr']);
+    // U431: AcWithWtGold prints a line a record and no voucher line (Section19 is drill-down only); AcWithWtSumm the reverse
+    expect(page('line')).toHaveLength(5);
+    expect(page('voucher')).toEqual([]);
+    const summ = await get(
+      `/reports/account-ledger/with-wt/export.pdf?${q('Z800', '&vchSumm=Y&format=html')}`,
+    );
+    expect(page('voucher', summ.body).length).toBeGreaterThan(0);
+    expect(page('line', summ.body)).toEqual([]);
+    // the running balances end where the closing line stands, printed without a sign and with Cr / Dr
+    expect(page('voucher', summ.body).at(-1)!.slice(7, 9)).toEqual(['6800.00', 'Dr']);
   });
 });

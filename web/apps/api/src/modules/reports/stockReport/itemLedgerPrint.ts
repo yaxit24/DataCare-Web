@@ -1,5 +1,6 @@
 import { round } from '@datacare/core';
-import { escapeHtml as esc, everyPage } from '../render.js';
+import { crystalPage, fieldsOf, headingOf } from '../crystalPage.js';
+import { LIST_FORMS } from '../listForms.js';
 import type { XlsxSheet } from '../xlsx.js';
 import type { ItemLedger, LedgerRow } from './index.js';
 
@@ -19,9 +20,10 @@ import type { ItemLedger, LedgerRow } from './index.js';
  *              (running Rec - Isu net from the opening).
  *   Section7   "Closing Balance :" with the period sums of the four columns and @ItemClosing = (@ItOpCr + Σ Rec net) -
  *              (@ItOpDr + Σ Isu net) under Balance Net.
- * The report footer holds only a suppressed field. Weights print with three decimals; a zero movement cell is blank.
+ * The report footer holds only a suppressed field. The page is drawn from the file (U430) with its number formats: a zero
+ * movement cell is blank; Balance Gross and the Isu Gross of the opening and closing lines have two decimals, the other
+ * weights three; the opening line prints the reset Balance Gross, 0.00.
  * The book column is the book's short name (BOOK_DATA.BOOK_SNAME), as the year's stock relation carries no VCH_TYPE.
- * The Crystal positions are not reproduced.
  */
 
 export interface ItemLedgerPrintLine extends LedgerRow {
@@ -97,94 +99,50 @@ export function buildItemLedgerPrint(ledger: ItemLedger): ItemLedgerPrintItem[] 
     });
 }
 
-const w = (v: number): string => r3(v).toFixed(3);
-const blank = (v: number): string => (v === 0 ? '' : w(v));
-const td = (v: string, cls = '', colspan = 0): string =>
-  `<td${cls ? ` class="${cls}"` : ''}${colspan ? ` colspan="${colspan}"` : ''}>${esc(v)}</td>`;
-const num = (v: string): string => td(v, 'num');
-const tr = (kind: string, cells: string, cls = ''): string =>
-  `<tr data-row="${kind}"${cls ? ` class="${cls}"` : ''}>${cells}</tr>`;
 const dmy = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-
-const STYLE = `@page{size:A4 landscape;margin:8mm}
-body{font:11px Arial,Helvetica,sans-serif;color:#111;margin:10px}
-h1{font-size:15px;margin:0;text-align:center}.sub{text-align:center;margin:1px 0}.ttl{text-align:center;font-weight:bold;margin:3px 0 6px}
-table{border-collapse:collapse;width:100%}th,td{padding:2px 4px;white-space:nowrap;vertical-align:top}
-thead th{border-top:1px solid #000;border-bottom:1px solid #000;text-align:left;font-weight:bold}
-thead{display:table-header-group}td.num,th.num{text-align:right}tr.grp td{font-weight:bold}
-tr.tot td{font-weight:bold;border-top:1px solid #000}`;
 
 export function itemLedgerPrintHtml(
   ledger: ItemLedger,
   company: { name: string; address: string },
 ): string {
-  const head = [
-    'Item Name',
-    '',
-    '',
-    '',
-    'Isu Gross',
-    'Isu Net',
-    'Rec Gross',
-    'Rec Net',
-    'Balance Gross',
-    'Balance Net',
-  ]
-    .map((h, i) => `<th${i >= 4 ? ' class="num"' : ''}>${esc(h)}</th>`)
-    .join('');
+  const page = crystalPage(LIST_FORMS.ItemLedger!, undefined, true);
+  const line = (band: string, values: Record<string, unknown>) =>
+    page.line(band, fieldsOf(values), { kind: band });
   const out: string[] = [];
   for (const item of buildItemLedgerPrint(ledger)) {
-    out.push(tr('item', td(item.name || item.code, '', 10), 'grp'));
+    out.push(line('item', { name: item.name || item.code }));
     if (item.opening.shown)
       out.push(
-        tr(
-          'opening',
-          td('Opening Balance :', 'num', 4) +
-            num(w(item.opening.isuGross)) +
-            num(w(item.opening.isuNet)) +
-            td('', '', 4),
-          'grp',
-        ),
+        line('opening', {
+          isuGross: item.opening.isuGross,
+          dr: item.opening.isuNet,
+          balGross: 0,
+        }),
       );
     for (const l of item.lines)
       out.push(
-        tr(
-          'line',
-          td(l.vchType) +
-            td(l.vchNo) +
-            td(dmy(l.date)) +
-            td(l.party) +
-            num(blank(l.isuGross)) +
-            num(blank(l.isuNet)) +
-            num(blank(l.recGross)) +
-            num(blank(l.recNet)) +
-            num(w(l.balGross)) +
-            num(w(l.balNet)),
-        ),
+        line('line', {
+          type: l.vchType,
+          vchNo: l.vchNo,
+          date: dmy(l.date),
+          name: l.party,
+          isuGross: l.isuGross,
+          dr: l.isuNet,
+          recGross: l.recGross,
+          cr: l.recNet,
+          balGross: l.balGross,
+          balance: l.balNet,
+        }),
       );
-    out.push(
-      tr(
-        'closing',
-        td('Closing Balance :', 'num', 4) +
-          num(w(item.closing.isuGross)) +
-          num(w(item.closing.isuNet)) +
-          num(w(item.closing.recGross)) +
-          num(w(item.closing.recNet)) +
-          td('') +
-          num(w(item.closing.balNet)),
-        'tot',
-      ),
-    );
+    const { isuGross, isuNet, recGross, recNet, balNet } = item.closing;
+    out.push(line('closing', { isuGross, dr: isuNet, recGross, cr: recNet, balance: balNet }));
   }
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(ledger.title)}</title><style>${STYLE}</style></head>
-<body data-template="ItemLedger">
-${everyPage(
-  `<h1 data-section="company">${esc(company.name)}</h1>
-<div class="sub" data-section="address">${esc(company.address)}</div>
-<div class="ttl" data-section="title">${esc(ledger.title)}</div>`,
-  `<table data-table="ItemLedger"><thead><tr>${head}</tr></thead><tbody>${out.join('')}</tbody></table>`,
-)}
-</body></html>`;
+  return page.html({
+    title: ledger.title,
+    heading: headingOf(company, ledger.title),
+    body: out.join(''),
+    template: 'ItemLedger',
+  });
 }
 
 export function itemLedgerSheet(ledger: ItemLedger): XlsxSheet {

@@ -5,6 +5,7 @@ import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+import { printRowsOf } from './printRows.js';
 
 /**
  * Tag Stock, WP-R1 (G56), over HTTP on the isolated database with forced RLS:
@@ -444,13 +445,16 @@ const SEEDED_ON = new Date('2026-12-01T05:00:00.000Z');
     ])
       expect(html).toContain(text);
     // COUNTER ONE / JEWELLERY: 3 tags, 4 pcs, 10.000 gross, 9.000 net.
-    expect(html).toMatch(
-      /JEWELLERY TOTAL :<\/td><td class="num">3<\/td><td class="num">4<\/td><td class="num">10\.000<\/td><td class="num">9\.000<\/td>/,
-    );
+    expect(printRowsOf(html, 'product-total')[0]).toEqual([
+      'JEWELLERY',
+      'TOTAL :',
+      '3',
+      '4',
+      '10.000',
+      '9.000',
+    ]);
     // Report total: 4 tags, 5 pcs, 20.000 gross, 18.000 net.
-    expect(html).toMatch(
-      /data-row="grand-total"[^>]*><td colspan="4">TOTAL :<\/td><td class="num">4<\/td><td class="num">5<\/td><td class="num">20\.000<\/td><td class="num">18\.000<\/td>/,
-    );
+    expect(printRowsOf(html, 'grand-total')).toEqual([['TOTAL :', '4', '5', '20.000', '18.000']]);
   });
 
   it('Counter, summary: CntrTagSumRpt keeps the product lines and the totals, not the tags or the item sums (CntrTagSumRpt.xml Sections 4, 8, 10, 13)', async () => {
@@ -458,9 +462,7 @@ const SEEDED_ON = new Date('2026-12-01T05:00:00.000Z');
     expect(res.statusCode, res.body).toBe(200);
     expect(res.body).toContain('data-template="CntrTagSumRpt"');
     expect(res.body).not.toContain('TAG00001');
-    expect(res.body).toMatch(
-      /data-row="product"[^>]*><td colspan="4">JEWELLERY<\/td><td class="num">3<\/td><td class="num">4<\/td><td class="num">10\.000<\/td><td class="num">9\.000<\/td>/,
-    );
+    expect(printRowsOf(res.body, 'product')[0]).toEqual(['JEWELLERY', '3', '4', '10.000', '9.000']);
     // Section10 (the item footer) is hidden for drill-down (Area9, G204) and Section13 (the product footer) is suppressed.
     expect(res.body).not.toContain('data-row="item-total"');
     expect(res.body).not.toContain('data-row="product-total"');

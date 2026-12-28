@@ -320,8 +320,15 @@ async function ledgerRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise<I
     );
 }
 
-/** CO_MAST name and the {@Co_Add1} line: ADD1 + ' ' + ADD2 + ' ' + ADD3 + city + ' ' + pin (rpt_xml/LedrInOut.xml). */
-async function companyHeader(tx: any, s: LedgerScope): Promise<InOutResult['company']> {
+/**
+ * CO_MAST name and address line: {@Co_Add1} of LedrInOut ends in the city, a space and the PIN; {@co_add1} / {@CoAdd} of
+ * AcSaleWhRpt, AcPurcWhRpt and AcPurcRpt in city-PIN.
+ */
+async function companyHeader(
+  tx: any,
+  s: LedgerScope,
+  inOut: boolean,
+): Promise<InOutResult['company']> {
   const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
     `SELECT "CO_NAME" AS n, "CO_ADD1" AS a1, "CO_ADD2" AS a2, "CO_ADD3" AS a3, "CO_CITY" AS city, "CO_PIN" AS pin
        FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"::text=$2 LIMIT 1`,
@@ -330,8 +337,13 @@ async function companyHeader(tx: any, s: LedgerScope): Promise<InOutResult['comp
   );
   const r = raw[0] ?? {};
   const t = (v: unknown): string => String(v ?? '').trim();
-  const address = [t(r.a1), t(r.a2), t(r.a3), t(r.city), t(r.pin)].filter(Boolean).join(' ');
-  return { name: t(r.n), address };
+  const address = [t(r.a1), t(r.a2), t(r.a3), ...(inOut ? [t(r.city), t(r.pin)] : [])]
+    .filter(Boolean)
+    .join(' ');
+  return {
+    name: t(r.n),
+    address: inOut ? address : `${address} ${t(r.city)}-${t(r.pin)}`.trim(),
+  };
 }
 
 async function nameMap(tx: any, s: LedgerScope, codes: string[]): Promise<Map<string, string>> {
@@ -358,8 +370,8 @@ export async function ledgerInOut(
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     // A blank account is allowed for Ac Purc only (RP_LEDR.cs:10527 adds PR_DATA.AC_CODE when the box is not empty).
     const acName = q.acCode === '' ? null : await loadAccountName(tx, scope, q.acCode);
-    const company = await companyHeader(tx, scope);
     const wt = await workType(tx, scope);
+    const company = await companyHeader(tx, scope, kind === 'in-out' && wt !== 'W');
     const range = `${dmy(q.fromDate)} To ${dmy(q.toDate)}`;
     let rows: InOutRow[];
     let report: string;

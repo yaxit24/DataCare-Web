@@ -334,7 +334,13 @@ export async function openSession(stack, credentials) {
   const page = await context.newPage();
   const requests = [];
   const consoleErrors = [];
+  const open = new Set();
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/')) open.add(request);
+  });
+  page.on('requestfailed', (request) => open.delete(request));
   page.on('response', (response) => {
+    open.delete(response.request());
     const url = new URL(response.url());
     if (!url.pathname.startsWith('/api/')) return;
     requests.push({
@@ -363,6 +369,7 @@ export async function openSession(stack, credentials) {
     context,
     page,
     requests,
+    waiting: () => [...open].map((r) => `${r.method()} ${new URL(r.url()).pathname}`),
     consoleErrors,
     interceptions: () => interceptions,
     close: () => context.close(),
@@ -375,6 +382,18 @@ const placeOf = (error) =>
     .slice(0, 3)
     .map((found) => found[1])
     .join(' < ');
+
+/** What a page shows when its case fails: the open windows, where the cursor is, and the requests without an answer. */
+const pageState = async (session) => {
+  const seen = await session.page.evaluate(() => {
+    const at = document.activeElement;
+    const nameOf = (el) => el?.getAttribute?.('aria-label') || el?.id || el?.tagName || 'none';
+    const windows = [...document.querySelectorAll('[role="dialog"]')].map(nameOf);
+    return `cursor ${nameOf(at)}; windows ${windows.join(', ') || 'none'}`;
+  });
+  const last = session.requests.slice(-3).map((r) => `${r.method} ${r.path} ${r.status}`);
+  return `${seen}; unanswered ${session.waiting().join(', ') || 'none'}; last ${last.join(', ')}`;
+};
 
 /** Run every case of a module; never stop on a failed case. */
 export async function runModule(stack, module, { onlyCases } = {}) {
@@ -466,6 +485,7 @@ export async function runModule(stack, module, { onlyCases } = {}) {
       outcome = { status: 'passed', ...evidence };
     } catch (error) {
       const page = sessions.at(-1)?.page;
+      const state = page ? await pageState(sessions.at(-1)).catch(() => '') : '';
       if (page) await ctx.shot(page, 'failure').catch(() => {});
       // A failed case must still prove itself (evidence contract): the independent expectation, and what the
       // database and downstream state actually are after the failed attempt.
@@ -476,6 +496,7 @@ export async function runModule(stack, module, { onlyCases } = {}) {
         status: 'failed',
         observation: `FAILED: ${String(error?.message ?? error).slice(0, 2000)}`,
         where: placeOf(error),
+        state,
         expected: testCase.expected ?? { note: 'see the case source and assertions' },
         database: observed,
         downstream: observed,
@@ -522,6 +543,7 @@ export async function runModule(stack, module, { onlyCases } = {}) {
     console.log(`  ${outcome.status === 'passed' ? 'PASS' : 'FAIL'} ${testCase.id}`);
     if (outcome.status !== 'passed') console.log(`       ${outcome.observation.split('\n')[0]}`);
     if (outcome.where) console.log(`       at ${outcome.where}`);
+    if (outcome.state) console.log(`       page: ${outcome.state}`);
   }
   // A module's own data goes when the module is over, whichever of its cases ran.
   let finishProblem = null;

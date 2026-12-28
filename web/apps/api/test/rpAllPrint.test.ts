@@ -174,6 +174,6 @@ describe('RP_ALL prints in the desktop layout', () => {
 
   it('no digit of a wide amount is cut: numbers stand by their right edge', () => {
     const html = print(layouts.get('PurcReport')!, []);
-    expect(html).toMatch(/\.voucher \.i3\{[^}]*translateX\(-100%\)/);
+    expect(html).toMatch(/\.voucher>\.i3\{[^}]*translateX\(-100%\)/);
   });
 });
