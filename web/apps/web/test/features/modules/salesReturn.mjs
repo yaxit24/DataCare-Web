@@ -2580,7 +2580,7 @@ export const salesReturn = {
         assert.equal(await menu.getByLabel('Triplicate').isChecked(), false);
         // CLEAR_DATA: the next voucher starts blank.
         assert.equal(await cell(page, 0, 'Item').inputValue(), '');
-        assert.equal(await field(page, 'Party (AC_CODE)').inputValue(), '');
+        assert.equal(await field(page, 'Party Code').inputValue(), '');
         const [popup] = await Promise.all([
           page.waitForEvent('popup'),
           menu.getByRole('button', { name: 'View', exact: true }).click(),

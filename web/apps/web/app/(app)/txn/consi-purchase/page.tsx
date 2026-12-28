@@ -763,7 +763,7 @@ export default function ConsiPurchaseEntryPage() {
               Import Consi
             </button>
             <div className="field" data-header-next>
-              <label>Supplier (AC_CODE)</label>
+              <label>Party Code</label>
               <LookupPicker
                 entity="accounts"
                 value={acCode}

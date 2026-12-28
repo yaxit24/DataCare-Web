@@ -603,7 +603,7 @@ export function salesProofCases(h) {
               () => h.field(page, 'Customer Name').inputValue(),
               PARTIES.local.name,
             );
-            await becomes(page, () => h.field(page, 'CR Days').inputValue(), '21');
+            await becomes(page, () => h.field(page, 'CrDay').inputValue(), '21');
             await h.fillLine(page, 0, LINE_A);
             const employee = box(page, 'Employee').first();
             for (const typed of ['', 'ZZ9']) {

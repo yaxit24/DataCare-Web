@@ -420,7 +420,7 @@ export default function HallmarkSalePage() {
               <input value={lcCode} readOnly />
             </div>
             <div className="field" ref={partyField}>
-              <label>Party (AC_CODE)</label>
+              <label>Party Code</label>
               <LookupPicker
                 entity="accounts"
                 value={header.acCode}

@@ -148,7 +148,7 @@ export function salesInvoiceC8Cases(h) {
         await party.fill('');
         await party.press('Escape');
         await refused('Please Insert Party and try');
-        await becomes(page, inParty, 'Party (AC_CODE)');
+        await becomes(page, inParty, 'Party Code');
         await h.pickParty(page, PARTIES.local.code);
         await mandatory('Y');
         try {
@@ -160,14 +160,14 @@ export function salesInvoiceC8Cases(h) {
         }
         // A tag number typed over a loose row and never looked up has no serial.
         await h.cell(page, 0, 1).fill('NOTAG8');
-        await h.field(page, 'Description').focus();
+        await h.field(page, 'Vch Desc').focus();
         await refused(' NOTAG8  This TagNo Has No Tag Id Please Re Enter This Tag and Try...');
         await becomes(page, () => focused(page), 'Tag line 1');
         const after = await bills();
         assert.deepEqual(after, before, 'the refused saves wrote nothing');
         return {
           observation: 'party, Employee and Tag line 1 took the cursor after their refusals',
-          expected: { focus: ['Party (AC_CODE)', 'Employee', 'Tag line 1'], written: before },
+          expected: { focus: ['Party Code', 'Employee', 'Tag line 1'], written: before },
           database: { before, after },
         };
       },

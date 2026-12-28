@@ -327,16 +327,8 @@ export function salesInvoiceFx14Cases(h) {
         }
         assert.deepEqual(walk, [
           ...['Discount ₹', 'Tax', 'Cheque ₹', 'Card ₹', 'Order Amt', 'Old Gold ₹', 'Old Silver ₹'],
-          ...[
-            'Scheme Amount',
-            'Cash ₹',
-            'Cash Paid',
-            'Kasar ₹',
-            'Employee',
-            'Bank Name',
-            'CR Days',
-          ],
-          ...['Description', 'Save'],
+          ...['Scheme Amount', 'Cash ₹', 'Cash Paid', 'Kasar ₹', 'Employee', 'Bank Name', 'CrDay'],
+          ...['Vch Desc', 'Save'],
         ]);
         await ctx.shot(page, 'sales-settlement-panel');
         const cash = page.getByTestId('sales-cash');
@@ -358,10 +350,10 @@ export function salesInvoiceFx14Cases(h) {
         await h.field(page, 'UPI ₹').press('F1');
         await becomes(page, () => focused(page), 'UPI AcCode line 1');
         const lengths = {};
-        for (const label of ['Bank Name', 'CR Days', 'Description', 'Cheque No', 'Cash ₹'])
+        for (const label of ['Bank Name', 'CrDay', 'Vch Desc', 'Cheque No', 'Cash ₹'])
           lengths[label] = await h.field(page, label).evaluate((el) => el.maxLength);
         assert.deepEqual(lengths, {
-          ...{ 'Bank Name': 50, 'CR Days': 3, Description: 250, 'Cheque No': 10, 'Cash ₹': 12 },
+          ...{ 'Bank Name': 50, CrDay: 3, 'Vch Desc': 250, 'Cheque No': 10, 'Cash ₹': 12 },
         });
         return {
           observation: `${walk.join(' > ')}; Down ${down}, Up ${up}, Up ${scheme}`,
@@ -396,7 +388,7 @@ export function salesInvoiceFx14Cases(h) {
         await becomes(page, () => closing.innerText(), label(opening - 65517.27));
         await page.getByTestId('sales-cash').fill('60000');
         await becomes(page, () => closing.innerText(), label(opening - 5517.27));
-        const description = h.field(page, 'Description');
+        const description = h.field(page, 'Vch Desc');
         await description.focus();
         await page.keyboard.type('gold ring for mrs. k');
         assert.equal(await description.inputValue(), 'GOLD RING FOR MRS. K');
@@ -487,7 +479,7 @@ export function salesInvoiceFx14Cases(h) {
         await from();
         // Description is a box on the screen in Lite and in the folded panel of the other editions.
         await openSettlement(page);
-        await h.field(page, 'Description').focus();
+        await h.field(page, 'Vch Desc').focus();
         await page.keyboard.press('Escape');
         await page.waitForURL((url) => url.pathname !== '/txn/sales');
         await from();

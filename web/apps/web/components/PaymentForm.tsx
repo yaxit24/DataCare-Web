@@ -614,7 +614,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           {webMode && (
             <>
               <div className="field">
-                <label>Party (AC_CODE)</label>
+                <label>Party Code</label>
                 <PartyPicker
                   newAccountGroup="" // TR_CASH.cs:2254-2260
                   value={partyAc}
@@ -744,6 +744,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
         title={title}
         cheques={kind === 'payment' && bankLayout}
         print={print}
+        onClose={() => setRes(null)}
       />
       {f1 && (
         <VoucherLinesHelp

@@ -306,7 +306,7 @@ export default function FineInoutPage() {
               <input value={lcCode} readOnly />
             </div>
             <div className="field">
-              <label>Party (AC_CODE)</label>
+              <label>Party Code</label>
               <LookupPicker
                 entity="accounts"
                 value={partyAc}

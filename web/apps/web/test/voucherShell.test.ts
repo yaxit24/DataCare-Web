@@ -178,12 +178,12 @@ describe('voucher header Enter flow (B121)', () => {
     box('Book', { tagName: 'SELECT' }),
     box('Year', { readOnly: true }),
     box('Location', { readOnly: true }),
-    box('Party (AC_CODE)'),
+    box('Party Code'),
     box('Customer Name'),
   ];
 
   it('enters the screen at its first text box after the Voucher No box when the screen names none', () => {
-    expect(names(screenTargets(salesBody, []))).toEqual(['Party (AC_CODE)', 'Customer Name']);
+    expect(names(screenTargets(salesBody, []))).toEqual(['Party Code', 'Customer Name']);
   });
 
   it('takes the box the screen names (data-header-next) over the first one', () => {

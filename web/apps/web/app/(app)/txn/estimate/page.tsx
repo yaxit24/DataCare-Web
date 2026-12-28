@@ -343,7 +343,7 @@ export default function EstimatePage() {
         <div className="panel">
           <div className="row">
             <div className="field">
-              <label>Party (AC_CODE)</label>
+              <label>Party Code</label>
               <LookupPicker
                 entity="accounts"
                 value={acCode}

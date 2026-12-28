@@ -64,7 +64,7 @@ export function salesInvoiceWpT3Cases(h) {
           expected,
         );
         const value = await box.inputValue();
-        const chrome = await page.locator('input[data-vch-no]').inputValue();
+        const chrome = await page.locator('input[data-vch-no]').count(); // one number box
         await h.pickParty(page, PARTIES.local.code);
         await h.fillLine(page, 0, h.LINE_A);
         const saved = await h.save(page);

@@ -752,7 +752,7 @@ function LegacySaleReturnForm() {
               </small>
             </div>
             <div className="field" ref={partyField}>
-              <label>Party (AC_CODE)</label>
+              <label>Party Code</label>
               {/* tAcCode_KeyDown (TR_SALE_RTN.cs:15651-15748): a code AC_MAST does not have, blank included, opens the party help (B141). */}
               <LookupPicker
                 entity="accounts"

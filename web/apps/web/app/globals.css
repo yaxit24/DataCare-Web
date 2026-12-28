@@ -1196,3 +1196,331 @@ button.danger {
 .desk-money [data-testid='cash-grid-row-details'] > .field {
   flex: 0 0 100%;
 }
+/* The Sales bill as TR_SALE.cs:4814-5277 lays it out (U483): the item grid over the whole width, then the stones, the old
+   metal and the employee's boxes at the left and the one totals list (MSG2_TOTAL, 441 px) at the right. The markup keeps
+   its order, so the Enter walk is the same; the wrappers only step out of the grid. */
+.desk-form form.desk-sale {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 436px;
+  grid-auto-rows: auto;
+  column-gap: 6px;
+  align-items: start;
+}
+.desk-form form.desk-sale > * {
+  grid-column: 1 / -1;
+}
+.desk-form form.desk-sale > .desk-split,
+.desk-sale .desk-left,
+.desk-sale .desk-right,
+.desk-sale .desk-settle,
+.desk-form form.desk-sale > .desk-grid {
+  display: contents;
+}
+.desk-sale .desk-left > *,
+.desk-sale .desk-right > *,
+.desk-sale .sale-foot,
+.desk-sale > .desk-grid > * {
+  grid-column: 1;
+  order: 4;
+  min-width: 0;
+}
+.desk-sale > .desk-grid > .toolbar {
+  display: none;
+}
+.desk-sale > .desk-grid > .desk-items {
+  grid-column: 1 / -1;
+  order: 2;
+}
+.desk-sale > .desk-grid > * {
+  order: 3;
+}
+.desk-sale .sale-totals {
+  grid-column: 2;
+  grid-row: auto / span 12;
+  order: 3;
+  padding: 2px 6px;
+}
+.desk-sale .totals-line {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr) 62px 96px;
+  column-gap: 4px;
+  align-items: center;
+  padding: 0;
+  min-height: 20px;
+  line-height: 18px;
+}
+.desk-sale .totals-line > .muted {
+  text-align: right;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.desk-sale .totals-line > .kpi {
+  grid-column: 4;
+  text-align: right;
+  padding-right: 6px;
+}
+.desk-sale .totals-line.locked {
+  background: #eef4fb;
+}
+/* A typed amount stands in its own box; the figure of the line stays for a screen reader. */
+.desk-sale .totals-line:not(.locked) > .kpi {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.desk-sale .totals-line > .desk-totals-row {
+  display: contents;
+}
+.desk-sale .totals-line .field {
+  grid-row: 1;
+  min-width: 0;
+}
+.desk-sale .totals-line .field > label:not([data-totals-label]) {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.desk-form .desk-sale .totals-line .field input:not([type='checkbox']):not([type='radio']),
+.desk-form .desk-sale .totals-line .field select {
+  width: 100% !important;
+  min-width: 0;
+  padding: 0 4px;
+  height: 19px;
+}
+.desk-sale .totals-line .field > div {
+  flex: 1;
+  min-width: 0;
+}
+.desk-sale .totals-line [data-totals-columns='3'] > .field,
+.desk-sale .totals-line [data-totals-columns='3,1'] > .field:nth-of-type(1),
+.desk-sale .totals-line [data-totals-columns='2,3'] > .field:nth-of-type(2),
+.desk-sale .totals-line [data-totals-columns='1,2,3'] > .field:last-of-type {
+  grid-column: 4;
+}
+.desk-sale .totals-line [data-totals-columns='3'] input,
+.desk-sale .totals-line [data-totals-columns='3,1'] > .field:nth-of-type(1) input,
+.desk-sale .totals-line [data-totals-columns='1,2,3'] > .field:last-of-type input {
+  text-align: right;
+}
+.desk-sale .totals-line [data-totals-columns='1'] > .field,
+.desk-sale .totals-line [data-totals-columns='3,1'] > .field:nth-of-type(2),
+.desk-sale .totals-line [data-totals-columns='1,2,3'] > .field:first-of-type {
+  grid-column: 2;
+}
+.desk-sale .totals-line [data-totals-columns='2'] > .field,
+.desk-sale .totals-line [data-totals-columns='2,3'] > .field:nth-of-type(1),
+.desk-sale .totals-line [data-totals-columns='1,2,3'] > .field:nth-of-type(2):not(:last-of-type) {
+  grid-column: 3;
+}
+.desk-sale .totals-line [data-totals-row='1'] > .field:first-of-type {
+  grid-column: 2 / span 2;
+  justify-content: flex-end;
+}
+.desk-form .desk-sale .totals-line [data-totals-row='1'] > .field:first-of-type input {
+  width: 62px !important;
+}
+/* Employee, Bank Name with CrDay, Vch Desc (TR_SALE.cs: 397 px boxes). */
+.desk-sale .sale-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
+}
+.desk-sale .sale-foot > .desk-totals-row {
+  display: block;
+}
+.desk-sale .sale-foot > .desk-totals-row:nth-of-type(1),
+.desk-sale .sale-foot > .desk-totals-row:nth-of-type(4),
+.desk-sale .sale-foot > details {
+  flex: 0 0 100%;
+}
+.desk-sale .sale-foot .field > label {
+  min-width: 66px;
+}
+.desk-sale .sale-foot > .desk-totals-row:nth-of-type(3) .field > label {
+  min-width: 0;
+}
+.desk-form
+  .desk-sale
+  .sale-foot
+  > .desk-totals-row:nth-of-type(2)
+  .field
+  input:not([type='checkbox']) {
+  width: 172px;
+}
+.desk-form
+  .desk-sale
+  .sale-foot
+  > .desk-totals-row:nth-of-type(3)
+  .field
+  input:not([type='checkbox']) {
+  width: 46px;
+}
+.desk-form
+  .desk-sale
+  .sale-foot
+  > .desk-totals-row:nth-of-type(4)
+  .field
+  input:not([type='checkbox']) {
+  width: 420px;
+}
+/* Purchase: the same list under one another, MSG2_TOTAL 441 px (TR_PURC.cs:4581), after the stones (U483). */
+.desk-form .panel.desk-cols.desk-purchase {
+  grid-template-columns: minmax(0, 1fr) 436px;
+}
+.desk-form .panel.desk-cols.desk-purchase > :has([data-testid='purchase-tag-grid']) ~ *,
+.desk-form .panel.desk-cols.desk-purchase .desk-subgrid {
+  grid-column: 1;
+}
+.desk-form .panel.desk-cols.desk-purchase > .desk-right.purchase-totals {
+  grid-column: 2;
+}
+.desk-form .purchase-totals > table.desk-vtable {
+  grid-template-columns: 108px minmax(0, 1fr);
+  margin: 0 !important;
+}
+.desk-form .purchase-totals table.desk-vtable td > span {
+  width: 100%;
+  justify-content: flex-end;
+}
+.desk-form .purchase-totals .tender-list {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr) 100px;
+  gap: 0 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.desk-form .purchase-totals .tender-list .row,
+.desk-form .purchase-totals .tender-list .field {
+  display: contents;
+}
+.desk-form .purchase-totals .tender-list h2,
+.desk-form .purchase-totals .tender-list .field:has(.lookup, [role='combobox']) > label,
+.desk-form .purchase-totals .tender-list .tile:not(:last-child) {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.desk-form .purchase-totals .tender-list .field > label {
+  grid-column: 1;
+  text-align: right;
+  font-weight: 600;
+}
+.desk-form .purchase-totals .tender-list .field > input {
+  grid-column: 3;
+  width: 100% !important;
+}
+.desk-form .purchase-totals .tender-list .field > div {
+  grid-column: 2;
+}
+.desk-form .purchase-totals .tender-list .tiles {
+  display: contents;
+}
+.desk-form .purchase-totals .tender-list .tile:last-child {
+  grid-column: 1 / -1;
+  background: #eef4fb;
+}
+.desk-form .purchase-foot > .field:last-child {
+  flex: 1 0 100%;
+}
+/* A stone grid keeps to its side; the rest of it scrolls. */
+.desk-sale .panel:has(> table[aria-label]) {
+  overflow-x: auto;
+}
+/* The room the one list saves goes to the items (the desktop shows four lines). */
+.desk-sale .desk-items {
+  height: max(110px, calc(100vh - 614px));
+  max-height: max(110px, calc(100vh - 614px));
+}
+.desk-form .desk-sale .panel > table.grid[aria-label] input {
+  width: 100% !important;
+  min-width: 40px;
+}
+.desk-sale .panel > table.grid[aria-label] {
+  width: 100%;
+  table-layout: fixed;
+}
+.desk-sale .panel > table.grid[aria-label] th:first-child {
+  width: 22px;
+}
+.desk-sale .panel > table.grid[aria-label] th:nth-child(3) {
+  width: 21%;
+}
+.desk-sale .panel > table.grid[aria-label] th:nth-child(7) {
+  width: 34px;
+}
+/* The list's rows are the desktop's 20 px. */
+.desk-form .purchase-totals table.desk-vtable th,
+.desk-form .purchase-totals table.desk-vtable td {
+  height: 20px;
+  padding: 0 4px;
+  line-height: 18px;
+}
+.desk-form .purchase-totals table.desk-vtable th {
+  text-align: right;
+}
+.desk-form .purchase-totals input,
+.desk-form .purchase-totals select {
+  height: 18px;
+  padding: 0 4px;
+}
+.desk-form .purchase-totals table.desk-vtable td .field > label {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.desk-form .purchase-totals .tender-list .field,
+.desk-form .purchase-totals .tender-list .tile {
+  min-height: 0;
+}
+.desk-form .purchase-totals .tender-list .row > .field:nth-child(1) > * {
+  grid-row: 1;
+}
+.desk-form .purchase-totals .tender-list .row > .field:nth-child(2) > * {
+  grid-row: 1;
+}
+.desk-form .purchase-totals .tender-list .row > .field:nth-child(3) > *,
+.desk-form .purchase-totals .tender-list .row > .field:nth-child(4) > * {
+  grid-row: 2;
+}
+.desk-form .purchase-totals .tender-list .row > .field:nth-child(5) > *,
+.desk-form .purchase-totals .tender-list .row:last-child > .field:first-child > * {
+  grid-row: 3;
+}
+.desk-form .purchase-totals .tender-list .row > .field:nth-child(2) > label,
+.desk-form .purchase-totals .tender-list .row > .field:nth-child(4) > label,
+.desk-form .purchase-totals .tender-list .row:last-child > .field:first-child > label {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.desk-form .purchase-totals .tender-list .field > div input {
+  width: 150px !important;
+}
+.desk-form .purchase-foot > .field > label {
+  min-width: 62px;
+}
+.desk-form .purchase-foot > .field:nth-child(3) > label {
+  min-width: 0;
+}
+.desk-form .purchase-foot > .field:nth-child(3) > input:not([type='checkbox']) {
+  width: 46px;
+}
+.desk-form .purchase-foot > .field:first-child {
+  flex: 0 0 100%;
+}
+.desk-form .purchase-foot > .field:last-child > input:not([type='checkbox']) {
+  width: 420px;
+}
+/* Purchase fits the window: no caption over the tag grid, three lines of items (TR_PURC.cs:4452). */
+.desk-form .desk-purchase > div > h3 {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.desk-form .desk-purchase > .desk-items:not(.short) {
+  height: max(92px, calc(100vh - 676px));
+  max-height: max(92px, calc(100vh - 676px));
+}
+.desk-form .purchase-totals .tender-list .tile:last-child > .muted {
+  width: 102px;
+  text-align: right;
+  font-weight: 600;
+  color: var(--ink);
+}

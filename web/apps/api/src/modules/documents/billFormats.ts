@@ -66,7 +66,7 @@ export const BILL_FORMATS = {
       wt: '3',
       rate: '2-',
       amount: '2-',
-      oth: '2,',
+      oth: '2', // 1200.00: D5-TagCanBill-desk.png (U483)
       sumPcs: '0',
       sumWt: '3',
       sumAmt: '2',

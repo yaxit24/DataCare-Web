@@ -744,7 +744,7 @@ export const sharedLookup = {
       'help.sales-party-help',
       'T04',
       'read-only',
-      "B142: F1 in the Sales Party (AC_CODE) box opens TR_SALE's own party help (TR_SALE.cs:17695-17740, :17717-17730): AcName 270, AcCode 80, Group 170, Area 150, Address 220, City 140, Mobile 110 and PanNo 110 (the six columns between Mobile and PanNo have width 0), and outside the Standard edition (MsSoftType S) `AND A.AC_GR <> '15'` leaves out the loans-and-advances accounts of the location (:17705, :17709, :17713); the Purchase help keeps Area 180, City 160 and has no PanNo (TR_PURC.cs:14632-14657)",
+      "B142: F1 in the Sales Party Code box opens TR_SALE's own party help (TR_SALE.cs:17695-17740, :17717-17730): AcName 270, AcCode 80, Group 170, Area 150, Address 220, City 140, Mobile 110 and PanNo 110 (the six columns between Mobile and PanNo have width 0), and outside the Standard edition (MsSoftType S) `AND A.AC_GR <> '15'` leaves out the loans-and-advances accounts of the location (:17705, :17709, :17713); the Purchase help keeps Area 180, City 160 and has no PanNo (TR_PURC.cs:14632-14657)",
       async (ctx) =>
         withHelpParties(ctx, async () => {
           const LOAN = { code: '199985', name: 'E2EX HELP LOAN' };
@@ -796,7 +796,7 @@ export const sharedLookup = {
               (await dialog.locator('th').allInnerTexts()).map((t) => t.trim());
             const partyBox = () =>
               page
-                .locator('.field', { hasText: 'Party (AC_CODE)' })
+                .locator('.field', { hasText: 'Party Code' })
                 .first()
                 .getByPlaceholder('search accounts… (F1)');
             const open = async (route) => {

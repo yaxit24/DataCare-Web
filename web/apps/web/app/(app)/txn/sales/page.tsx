@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { blank, extendedHeaderFields, saleLinesToSave, type Line } from './saleLine';
 import { useSaleDiscountPct } from '../../../../lib/useSaleDiscountPct';
-import { SaleTotalsTiles } from './SaleTotalsTiles';
 import { useSalePrint } from './useSalePrint';
 import { SaleBalances } from './SaleBalances';
 import { SaleItemFacts } from './SaleItemFacts';
@@ -992,9 +991,11 @@ export default function SalesEntryPage() {
           }}
         />
       </div>
-      <form onSubmit={submit} className="desk-order">
+      <form onSubmit={submit} className="desk-order desk-sale">
         <VoucherChrome
           title="Sales"
+          // One number box (tVchNo), below.
+          hideVchNo
           vchNo={loadedVchNo ? Number(loadedVchNo) : nextNo || (result?.vchNo ?? null)}
           date={vchDate}
           onDateChange={setVchDate}
@@ -1069,7 +1070,7 @@ export default function SalesEntryPage() {
               <input value={lcCode} readOnly />
             </div>
             <div className="field" ref={partyFieldRef}>
-              <label>Party (AC_CODE)</label>
+              <label>Party Code</label>
               <PartyPicker
                 // B142: TR_SALE's own party help (PanNo, no loans-and-advances group outside Standard).
                 searchPath={SALE_PARTY_PATH}
@@ -1149,6 +1150,25 @@ export default function SalesEntryPage() {
         <div className="desk-split">
           <div className="desk-left">
             <SaleSettlementPanel
+              figures={[
+                ['Net Amt', lineNet],
+                ['Disc Amt', n(discountAmount)],
+                ['Tax Amt', taxPrev],
+                ...(hmAmt ? ([['Hallmark Amt', hmAmt + bill.hmTax]] as [string, number][]) : []),
+                ['Tcs Amt', bill.tcsAmt],
+                tdsOn ? ['Tds Amt', bill.tdsAmt] : ['Rof Amt', n(roundOff)],
+                ['Total Amt', totalPrev],
+                ['Cheque Amt', n(chequeAmt)],
+                ['Card Amt', n(cardAmt)],
+                ['Crnt / Ord Amt', n(ordAmt), n(currentAdjustmentAmount)],
+                ['Old Gold Amt', r2(oldMetalOf('G') + linked.amounts.G)],
+                ['Old Silver Amt', r2(oldMetalOf('S') + linked.amounts.S)],
+                ['Scheme Amt', n(schemeAmount)],
+                ['Upi / Cash Amt', n(cashAmt), n(upiAmt)],
+                ['Cash Paid Amt', n(cashPaid)],
+                ['Kasar Amt', kasarAmt],
+                ['Os Amt', balanceDue],
+              ]}
               discountPct={[discountPct, setDiscountPct]}
               discountAmount={[discountAmount, setDiscountAmount]}
               tax={tax}
@@ -1274,30 +1294,7 @@ export default function SalesEntryPage() {
             />
             <SalePrintChoice {...{ coBook, coYear, lcCode }} onSetup={billPrint.onSetup} />
           </div>
-          <div className="panel desk-right">
-            <SaleTotalsTiles
-              tiles={[
-                ['Net Amt', lineNet],
-                ['Disc Amt', n(discountAmount)],
-                ['Tax Amt', taxPrev],
-                ...(hmAmt ? ([['Hallmark Amt', hmAmt + bill.hmTax]] as [string, number][]) : []),
-                ['Tcs Amt', bill.tcsAmt],
-                tdsOn ? ['Tds Amt', bill.tdsAmt] : ['Rof Amt', n(roundOff)],
-                ['Total Amt', totalPrev],
-                ['Cheque Amt', n(chequeAmt)],
-                ['Card Amt', n(cardAmt)],
-                ['Crnt / Ord Amt', n(ordAmt), n(currentAdjustmentAmount)],
-                ['Old Gold Amt', r2(oldMetalOf('G') + linked.amounts.G)],
-                ['Old Silver Amt', r2(oldMetalOf('S') + linked.amounts.S)],
-                ['Scheme Amt', n(schemeAmount)],
-                ['Upi / Cash Amt', n(cashAmt), n(upiAmt)],
-                ['Cash Paid Amt', n(cashPaid)],
-                ['Kasar Amt', kasarAmt],
-                ['Os Amt', balanceDue],
-              ]}
-            />
-            {linked.node}
-          </div>
+          <div className="desk-right">{linked.node}</div>
         </div>
 
         <div className="panel desk-grid">

@@ -804,7 +804,7 @@ export const salesInvoice = {
           ([box, value]) => box.value === value,
           [await name.elementHandle(), PARTIES.local.name],
         );
-        const description = field(page, 'Description');
+        const description = field(page, 'Vch Desc');
         await description.click();
         await page.keyboard.type('AB');
         await page.waitForTimeout(900);

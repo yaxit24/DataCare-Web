@@ -814,7 +814,7 @@ export const purchaseInvoice = {
           page.locator('.field').filter({ hasText: label }).locator('input').first();
         // Line G alone: total 117,251.08 (ONE); cash 100,000 and kasar 1.08 leave 17,250 outstanding.
         await tender('Cash Amt').fill('100000');
-        await tender('Kasar (round-off)').fill('1.08');
+        await tender('Kasar Amt').fill('1.08');
         await ctx.shot(page, 'cash-kasar');
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());

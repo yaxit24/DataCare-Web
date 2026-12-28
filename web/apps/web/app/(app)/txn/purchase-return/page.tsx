@@ -627,7 +627,7 @@ export default function PurchaseReturnPage() {
               />
             </div>
             <div className="field" ref={supplierWrap}>
-              <label>Supplier (AC_CODE)</label>
+              <label>Party Code</label>
               {/* tAcCode_KeyDown (TR_KR_ISU.cs:5863-5990): a code AC_MAST does not have, blank included, opens the party help (B141). */}
               <LookupPicker
                 entity="accounts"

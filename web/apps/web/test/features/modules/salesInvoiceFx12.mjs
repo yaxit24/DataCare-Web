@@ -410,7 +410,7 @@ export function salesInvoiceFx12Cases(h) {
           assert.equal(await split.evaluate((el) => el.readOnly), true);
           await h.pickParty(page, PARTIES.local.code);
           await becomes(page, () => split.inputValue(), 'No (CGST+SGST)');
-          await becomes(page, () => h.field(page, 'CR Days').inputValue(), '15');
+          await becomes(page, () => h.field(page, 'CrDay').inputValue(), '15');
           await h.fillLine(page, 0, LINE_A);
           await page.getByTestId('sales-cash').fill('60000');
           await openSettlement(page);

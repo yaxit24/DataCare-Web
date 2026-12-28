@@ -323,31 +323,31 @@ const DATE_FLOWS = [
   [
     'sales',
     '/txn/sales',
-    ['Ref No', 'Party (AC_CODE)'],
+    ['Ref No', 'Party Code'],
     'TR_SALE.cs:17136-17160, :19450-19457; TabIndex Ref No 2 (:5262), party 3 (:5113)',
   ],
   [
     'purchase',
     '/txn/purchase',
-    ['Ref No', 'Supplier (AC_CODE)'],
+    ['Ref No', 'Party Code'],
     'TR_PURC.cs:14441-14473, :15664-15671; TabIndex Ref No 2 (:4638), party 3 (:4506)',
   ],
   [
     'sales-quotation',
     '/txn/sales-quotation',
-    ['Ref No', 'Party (AC_CODE)'],
+    ['Ref No', 'Party Code'],
     'TR_SALE on the SL QUOT book (MDI_FORM.cs:8218-8229): TR_SALE.cs:17136-17160, :19450-19457',
   ],
   [
     'purchase-quotation',
     '/txn/purchase-quotation',
-    ['Ref No', 'Supplier (AC_CODE)'],
+    ['Ref No', 'Party Code'],
     'TR_PURC on the PR QUOT book (MDI_FORM.cs:8230-8241): TR_PURC.cs:14441-14473, :15664-15671',
   ],
   [
     'consi-purchase',
     '/txn/consi-purchase',
-    ['Ref No', 'Supplier (AC_CODE)'],
+    ['Ref No', 'Party Code'],
     'TR_PR_SL_UAE.cs:8921-8954, :10148-10155 Tab on to tAcCode (TabIndex 9, :3671); the UAE rate boxes between are not on the web and Consi No is hidden and read-only (:4304-4312)',
   ],
   [
@@ -921,7 +921,7 @@ export const voucherShell = {
         for (let i = 0; i < 3; i++) reached.push(await pressAndFollow(page, 'Enter'));
         await page.waitForTimeout(300);
         const observation = `${reached.join(' → ')}; writes: ${seen.length}`;
-        const expected = 'Voucher No → Date → Ref No → Party (AC_CODE); writes: 0';
+        const expected = 'Voucher No → Date → Ref No → Party Code; writes: 0';
         assert.equal(observation, expected);
         return { observation, expected };
       },

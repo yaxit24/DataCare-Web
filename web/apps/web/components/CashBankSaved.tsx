@@ -1,6 +1,7 @@
 'use client';
 import { openDocument } from '../lib/openDocument';
 import type { CashBankPrint } from '../lib/cashBankPrint';
+import { SavedOverForm } from './SavedOverForm';
 
 /** The voucher print link and, for a bank payment, its cheques (ChqPrint<book>, TR_CASH.cs:3641-3697). */
 export function PrintButtons({
@@ -51,6 +52,7 @@ export function CashBankSaved({
   title,
   cheques,
   print,
+  onClose,
 }: {
   res: {
     vchNo: number;
@@ -63,16 +65,17 @@ export function CashBankSaved({
   title: string;
   cheques: boolean;
   print: CashBankPrint;
+  onClose: () => void;
 }) {
   return (
     <>
       {res?.emptied && (
-        <div className="panel">
+        <SavedOverForm testId="cash-saved" onClose={onClose}>
           <div className="msg ok">Voucher #{res.vchNo} was saved without rows and is deleted</div>
-        </div>
+        </SavedOverForm>
       )}
       {res && !res.emptied && (
-        <div className="panel">
+        <SavedOverForm testId="cash-saved" onClose={onClose}>
           <div className="msg ok">
             Saved — Voucher #{res.vchNo}
             {res.total != null ? ` · total ₹${Number(res.total).toLocaleString('en-IN')}` : ''}
@@ -87,7 +90,7 @@ export function CashBankSaved({
               print={print}
             />
           </div>
-        </div>
+        </SavedOverForm>
       )}
       {print.printNote && <div className="msg err">{print.printNote}</div>}
     </>
