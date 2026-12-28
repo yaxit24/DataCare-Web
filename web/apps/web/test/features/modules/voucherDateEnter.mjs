@@ -40,5 +40,5 @@ export const enterFillsToday = async (ctx) => {
   }
   const expected = Object.fromEntries(SCREENS.map((screen) => [screen, [MASK, today, true]]));
   assert.deepEqual(seen, expected);
-  return { observation: seen, expected };
+  return { observation: JSON.stringify(seen), expected };
 };
