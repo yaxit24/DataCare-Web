@@ -289,7 +289,9 @@ db('ordinary Sales Order configured HTTP lifecycle', () => {
     for (const vchDate of [undefined, '', 'invalid', '2024-02-30', '2024-07-10T00:00:00Z']) {
       const response = await request('POST', path(), { ...draft(), vchDate });
       expect(response.statusCode, response.body).toBe(400);
-      expect(response.json().message).toContain('vchDate');
+      // B352: an emptied date box answers with the words of the desktop (DC_Main.cs:1643).
+      if (vchDate === '') expect(response.json().message).toBe('Date Not Valid...');
+      else expect(response.json().message).toContain('vchDate');
     }
     expect(await snapshot()).toEqual(original);
   });
