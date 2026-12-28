@@ -685,7 +685,8 @@ export const accountLedger = {
           assert.match(wt.url, /vchSumm=Y/);
           const wtHtml = await printedHtml(page, wt.url);
           assert.ok(wtHtml.includes('data-template="AcWithWtSumm"'));
-          assert.ok(wtHtml.includes('Opening Balance :') && wtHtml.includes('Closing Balance'));
+          // The closing line of the file has figures only, no caption (AcWithWtSumm.xml, Section7).
+          assert.ok(wtHtml.includes('Opening Balance :'));
           const wtClosing = printRows(wtHtml)
             .find((r) => r[0] === 'closing')
             .join(' ');

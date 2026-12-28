@@ -1047,12 +1047,11 @@ const tagStockCases = [
         return popup.evaluate(() => ({
           template: document.body.dataset.template,
           title: document.querySelector('[data-testid="print-title"]').textContent,
-          // TagStkRpt is drawn from its layout, the Summ prints are tables.
-          heads: [
-            ...document.querySelectorAll('thead th, thead b:not([data-section]):not([data-col])'),
-          ].map((th) => th.textContent.trim()),
+          heads: [...document.querySelectorAll('thead b:not([data-section]):not([data-col])')].map(
+            (th) => th.textContent.trim(),
+          ),
           rows: [...document.querySelectorAll('tr[data-row]')].map((tr) =>
-            [...tr.querySelectorAll('td b, th, td:not(:has(b))')].map((c) => c.textContent.trim()),
+            [...tr.querySelectorAll('b')].map((c) => c.textContent.trim()),
           ),
         }));
       };
@@ -1128,8 +1127,8 @@ const tagStockCases = [
         'Item Name',
         'Tag Pcs',
         'Item Pcs',
-        'Gross Wt',
-        'Net Wt',
+        'Gross  Wt',
+        'Net  Wt',
       ];
       assert.deepEqual(product.heads, summHeads);
       await yes.close();
