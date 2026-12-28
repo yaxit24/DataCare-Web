@@ -85,9 +85,11 @@ export function tagOpeningDesktopCases(h) {
         await openScreen(page);
         // The item's answer comes after the typing (C10): it leaves the typed BagWt.
         const items = /\/api\/stock\/tag-opening\/items\?/;
-        await page.route(items, async (route) => {
-          await new Promise((done) => setTimeout(done, 1500));
-          await route.continue();
+        const held = [];
+        await page.route(items, (route) => {
+          const later = new Promise((done) => setTimeout(done, 1500)).then(() => route.continue());
+          held.push(later);
+          return later;
         });
         const answered = page.waitForResponse((r) => items.test(r.url()));
         await fillTag(page, 1, {
@@ -97,6 +99,8 @@ export function tagOpeningDesktopCases(h) {
           extra: { bagWt: '0.35', ghtPct: '2.5', remark: 'TWO STONES' },
         });
         await answered;
+        // Every held request goes on first: unroute answers an open one itself, and the test's own answer then fails.
+        await Promise.all(held);
         await page.unroute(items);
         await grid(page, 'hallmarkId', 1).fill('AB12CD');
         const { vchNo } = await saved(page);

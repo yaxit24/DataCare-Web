@@ -127,9 +127,11 @@ export function SaleReturnTenders({
     return (
       <div className={`totals-line${box || rest ? '' : ' locked'}`}>
         <div className="muted">{label} :</div>
+        {/* Enter follows the boxes as they stand here: Tax, Tax % and then its amount; Cheque Amt and then its account. */}
+        {label === 'Sale Tax' && rest}
         {cell('payment')}
         {cell('received')}
-        {rest}
+        {label !== 'Sale Tax' && rest}
       </div>
     );
   };

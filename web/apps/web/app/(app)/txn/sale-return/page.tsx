@@ -505,7 +505,9 @@ function LegacySaleReturnForm() {
   const focusEmployee = () => employeeField.current?.querySelector('input')?.focus();
   const focusTenders = () =>
     document
-      .querySelector<HTMLInputElement>('[data-testid="sale-return-tenders"] input:not([readonly])')
+      .querySelector<HTMLInputElement>(
+        '[data-testid="sale-return-tenders"] input:not([readonly]):not([aria-label^="Tax"])',
+      )
       ?.focus();
 
   async function submit(e: React.FormEvent) {
