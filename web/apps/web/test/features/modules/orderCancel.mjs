@@ -1568,6 +1568,8 @@ export const orderCancel = {
           'signature.',
         ])
           assert.ok(text.includes(part), `print shows "${part}"`);
+        // The section of the page number is suppressed (OrderCancelVch.xml:357, U440).
+        assert.ok(!html.includes('counter(page)'), 'no page number');
         const printPage = await page.context().newPage();
         await printPage.goto(`/api/order-cancel/${vchNo}/print?coBook=${BOOK}&format=html`);
         await ctx.shot(printPage, 'print');

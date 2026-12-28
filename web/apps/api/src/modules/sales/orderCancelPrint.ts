@@ -196,7 +196,8 @@ export async function orderCancelVoucherHtml(
       `.co .nm{font-weight:700;font-size:13px}.party{display:flex;justify-content:space-between;margin-top:8px}` +
       `.ind{padding-left:92px}.amt{margin-top:10px;font-size:13px}.words{margin-top:4px}` +
       `.ft{margin-top:10px;border-top:1px solid #333;padding-top:4px}.sig{display:flex;justify-content:space-between;margin-top:30px}` +
-      `@page{@top-right{content:counter(page)}}</style></head><body>${receipts}</body></html>`
+      // No page number: its section is suppressed (OrderCancelVch.xml:357, U440).
+      `</style></head><body>${receipts}</body></html>`
     );
   });
 }

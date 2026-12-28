@@ -94,15 +94,18 @@ function dayByDay(r: FinePrintResult): string {
           date,
           vchNo: x.vchNo,
           sign: x.sign,
-          name: x.itName,
-          label: x.label,
+          // One place for both: the item of a line with a weight, else the text of the row (JmUdFine.xml:1201, 1213).
+          name: x.grossWt ? x.itName : '',
+          label: x.grossWt ? '' : x.label,
           touch: x.touch,
           west: x.west,
           cut: x.rate,
           ...figures([x]),
         }),
       );
-      for (const s of stones.get(voucherKey(x)) ?? []) body.push(line('stone', { ...s }));
+      // Section9 is suppressed for book 032, the Estimate (JmUdFine.xml:1284, JmUdFineSl.xml:1293).
+      if (x.coBook !== '032')
+        for (const s of stones.get(voucherKey(x)) ?? []) body.push(line('stone', { ...s }));
       stones.delete(voucherKey(x));
     }
     body.push(line('dayTotal', { date, ...figures(day) }, 'day-total'));
@@ -171,7 +174,8 @@ function jamaUdhar(r: FinePrintResult): string {
     heading: headingOf(r.company, r.title),
     body: [
       line('account', { acCode: r.account.acCode, name: acLabel(r) }),
-      line('opening', openingFields(r.opening, true)),
+      // Section4 is suppressed when {@OpBal} = 0 (JmUdAmt.xml:1197).
+      r.opening.amount ? line('opening', openingFields(r.opening, true)) : '',
       page.pair(head('Jma'), head('Udr')),
       ...Array.from({ length: Math.max(jma.length, udr.length) }, (_, i) =>
         page.pair(jma[i], udr[i]),

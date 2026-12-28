@@ -507,6 +507,14 @@ const SRNO = 100312000009;
     });
     expect(created.statusCode, created.body).toBe(201);
     const voucherNo = String(created.json().voucherNo);
+    // A stone of the line: TagCanBill suppresses its section (Section5, TagCanBill.xml:1118, U441).
+    await exec(
+      `INSERT INTO "BAR_CAN_IDTL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","IT_CODE","IT_PCS","IT_AMT")
+       SELECT tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO",1,"IT_CODE",7,777.77
+         FROM "BAR_CAN_DETL" WHERE tenant_id=$1 AND "VCH_NO"=$2 AND "CO_BOOK"='TGC'`,
+      tenantId,
+      voucherNo,
+    );
     const url = `/stock/tag-cancel/${voucherNo}/print?coBook=TGC&format=html`;
     const denied = await request('tcviewer', 'GET', url);
     expect(denied.statusCode, denied.body).toBe(403);
@@ -542,6 +550,7 @@ const SRNO = 100312000009;
       '>signature.<',
     ])
       expect(printed.body, text).toContain(text);
+    expect(printed.body).not.toContain('777.77');
     const missing = await request(
       'canceller',
       'GET',

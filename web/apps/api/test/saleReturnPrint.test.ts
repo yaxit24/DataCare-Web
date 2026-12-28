@@ -85,6 +85,48 @@ describe('G10: Sales Return print variants', () => {
     expect(html).not.toContain('class="hsn"');
   });
 
+  /** Issue #480, W10: SalesRtnA4.xml:1561, 1616, 1671, 1726 suppress the Received amounts at NET_AMT = 0, :1738 Paid kasar at RTN_NET_AMT = 0. */
+  it('SalesRtnA4 leaves the Received tenders empty when nothing was sold, and Paid kasar when nothing came back (U438)', () => {
+    const d = data('F');
+    const plain = saleReturnPrintHtml({
+      ...d,
+      sold: [],
+      header: { ...d.header, NET_AMT: 0, KASAR_AMT: 10 },
+    });
+    const line = (html: string, caption: string) =>
+      html.match(new RegExp(`<td>${caption} :</td>(<td class="r">[^<]*</td>){2}`))?.[0];
+    for (const [caption, paid] of [
+      ['Cash Amount', '5,900.00'],
+      ['Card Amount', '0.00'],
+      ['Chq Amount', '0.00'],
+      ['Kasar Amount', '10.00'],
+    ])
+      expect(line(plain, caption!)).toBe(
+        `<td>${caption} :</td><td class="r">${paid}</td><td class="r"></td>`,
+      );
+    expect(line(plain, 'Total Amount')).toContain('<td class="r">0.00</td>');
+    const sold = saleReturnPrintHtml({
+      ...d,
+      header: { ...d.header, RTN_NET_AMT: 0, KASAR_AMT: 10 },
+    });
+    expect(line(sold, 'Kasar Amount')).toBe(
+      '<td>Kasar Amount :</td><td class="r"></td><td class="r">10.00</td>',
+    );
+  });
+
+  /** SalesRtnA4Gst.xml:2198, 2241, 2284, 2339: the condition reads the sale column, the field the RTN one. */
+  it('SalesRtnA4Gst prints a tender only when the sale has an amount of it (U439)', () => {
+    const d = data('T');
+    const html = saleReturnPrintHtml({
+      ...d,
+      header: { ...d.header, CASH_AMT: 100, RTN_CARD_AMT: 50, RTN_KASAR_AMT: 5 },
+    });
+    expect(html).toContain('<td>Cash Amount :</td><td class="r">5,900.00</td>');
+    for (const hidden of ['Card Amount :', 'Chq Amount :', 'Kasar Amount :'])
+      expect(html).not.toContain(hidden);
+    expect(html).toContain('<td>Bill Outstanding :</td><td class="r">0.00</td>');
+  });
+
   it('a T book prints SalesRtnA4Gst: the returned lines with HSN, RTN totals and the GST footer', () => {
     const html = saleReturnPrintHtml(data('T'));
     expect(html).toContain('<title>CREDIT NOTE</title>');
@@ -98,7 +140,8 @@ describe('G10: Sales Return print variants', () => {
     // U331: @LbrPrint = 'N' hides Other Charg on the lines and in the total; the party's mobile is printed.
     expect(html).not.toContain('900.00</td><td class="r">12,900.00');
     expect(html).toContain('Mobile : 9800000001');
-    expect(html).toContain('<td>Cash Amount :</td><td class="r">5,900.00</td>');
+    // U439: the sale's CASH_AMT is 0, which hides the section although RTN_CASH_AMT is 5,900.
+    expect(html).not.toContain('Cash Amount :');
     expect(html).toContain('Authorised signatory');
   });
 
