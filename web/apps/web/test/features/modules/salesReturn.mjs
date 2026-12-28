@@ -2141,7 +2141,7 @@ export const salesReturn = {
         const bytes = await response.body();
         const html = bytes.toString('utf8');
         const [h] = await header(ctx, vchNo);
-        const shown = Number(h.tot).toLocaleString('en-IN', { minimumFractionDigits: 2 });
+        const shown = Number(h.tot).toFixed(2);
         assert(html.includes(shown) || html.includes(String(h.tot)), `credit note shows ${shown}`);
         // The returned line is printed: item name and its weight (the old /sales/credit-note read SL_DETL: no lines).
         // G10: SalesRtnA4 / SalesRtnA4Gst print `@ItemName` (TAG_NO - ITEM_MAST.IT_NAME), not the item code.
@@ -2536,19 +2536,19 @@ export const salesReturn = {
         const given = text.slice(issue, received);
         assert.ok(given.includes(`N - ${ITEMS.gold.name}`), 'the item given by @ItemName');
         assert.ok(given.includes('<td class="r">4.000</td>'), 'the item given, 4 g');
-        assert.ok(given.includes('<td class="r">6,450.00</td>'), 'the item given, 6,450');
+        assert.ok(given.includes('<td class="r">6450.00</td>'), 'the item given, 6,450');
         const back = text.slice(received);
         assert.ok(back.includes('<td class="r">2.000</td>'), 'the line taken back, 2 g');
-        assert.ok(back.includes('<td class="r">12,900.00</td>'), 'the line taken back, 12,900');
+        assert.ok(back.includes('<td class="r">12900.00</td>'), 'the line taken back, 12,900');
         assert.ok(
           text.includes(
-            '<tr><td>Total Amount :</td><td class="r">12,900.00</td><td class="r">6,450.00</td></tr>',
+            '<tr><td>Total Amount :</td><td class="r">12900.00</td><td class="r">6450.00</td></tr>',
           ),
           '@CrTot RTN_NET_AMT / @DrTot NET_AMT',
         );
         assert.ok(
           text.includes(
-            '<tr><td>Cash Amount :</td><td class="r">6,450.00</td><td class="r">0.00</td></tr>',
+            '<tr><td>Cash Amount :</td><td class="r">6450.00</td><td class="r"></td></tr>',
           ),
           'Payment 6,450 in cash',
         );

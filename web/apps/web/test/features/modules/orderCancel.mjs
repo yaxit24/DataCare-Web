@@ -1557,7 +1557,7 @@ export const orderCancel = {
           'Chq No :',
           `Party Name : ${CUSTOMER.name}`,
           `Party Name : ${OTHER.name}`,
-          'Rs : 1,200.00',
+          'Rs : 1200.00',
           'Ruppes : ONE THOUSAND TWO HUNDRED',
           'Rs : 300.00',
           'Ruppes : THREE HUNDRED',

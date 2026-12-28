@@ -1359,8 +1359,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 93,
-      "htmlBytes": 24286,
-      "sha256": "0a3ace4c7066f29eedcc383e677ba8273136905ffafbc927c5cc14c1df43775b"
+      "htmlBytes": 24282,
+      "sha256": "3c48cd9b009356d8b5de48081f99862c39e723d1dd4a0ab38912531b98b22172"
     },
     {
       "report": "OrderBill",
@@ -1368,8 +1368,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 93,
-      "htmlBytes": 23516,
-      "sha256": "80e4787eb0d983637489183701bf5ad664aa78f9bcfdb75a19ebdf3cdf09ac14"
+      "htmlBytes": 23512,
+      "sha256": "e621624a9ff742e08daed424b32a0aab78f89f85637f61238420e283f2993141"
     },
     {
       "report": "OrderCancelVch",

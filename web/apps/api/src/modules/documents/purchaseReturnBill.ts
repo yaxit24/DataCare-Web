@@ -1,6 +1,7 @@
 import { formatDesktopDate, round } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import { docShell, esc, money, num, rupeesInWords, wt } from './docChrome.js';
+import { billFigures, headLines, percentText } from './billFormats.js';
+import { docShell, esc, num, rupeesInWords } from './docChrome.js';
 import {
   documentCompanyTx,
   documentPartyTx,
@@ -127,8 +128,9 @@ export async function prRtnBillData(
   });
 }
 
-/** The balances print as they stand, a debit with its minus (`-500.00 Dr`): the layout has no Abs (Win(2), measured). */
+/** A debit balance prints without its minus, `500.00 Dr`: the fields are NotNegative (U450). */
 const side = (v: number) => (v > 0 ? 'Cr' : 'Dr');
+const figure = billFigures('plainPurchase');
 
 export function prRtnBillHtml(
   data: Pick<PrRtnBillData, 'header' | 'lines' | 'company' | 'party' | 'bookName' | 'balances'>,
@@ -150,10 +152,10 @@ export function prRtnBillHtml(
       fine += num(l.ITM_FINE);
       amt += num(l.NET_AMT);
       return (
-        `<tr><td class="c">${esc(l.SR_NO)}</td><td>${esc(l.IT_NAME ?? l.IT_CODE ?? '')}</td>` +
-        `<td class="r">${num(l.ITM_PCS) || ''}</td><td class="r">${wt(l.ITM_GWT)}</td><td class="r">${wt(l.ITM_NWT)}</td>` +
-        `<td class="r">${money(l.ITM_TOUCH)}</td><td class="r">${money(l.ITM_WEST_PRC)}</td><td class="r">${wt(l.ITM_FINE)}</td>` +
-        `<td class="r">${money(l.ITM_RATE)}</td><td class="r">${money(l.NET_AMT)}</td></tr>`
+        `<tr><td class="c">${figure('srNo', l.SR_NO)}</td><td>${esc(l.IT_NAME ?? l.IT_CODE ?? '')}</td>` +
+        `<td class="r">${figure('pcs', l.ITM_PCS)}</td><td class="r">${figure('wt', l.ITM_GWT)}</td><td class="r">${figure('wt', l.ITM_NWT)}</td>` +
+        `<td class="r">${figure('touch', l.ITM_TOUCH)}</td><td class="r">${figure('west', l.ITM_WEST_PRC)}</td><td class="r">${figure('wt', l.ITM_FINE)}</td>` +
+        `<td class="r">${figure('rate', l.ITM_RATE)}</td><td class="r">${figure('amount', l.NET_AMT)}</td></tr>`
       );
     })
     .join('');
@@ -165,9 +167,9 @@ export function prRtnBillHtml(
   const table =
     `<table class="items"><thead><tr><th>SNO</th><th style="width:26%">Item Name</th><th>Pcs.</th><th>Gr Wt.</th>` +
     `<th>Net Wt</th><th>Touch%</th><th>West%</th><th>Fine Wt</th><th>Rate</th><th>Amount</th></tr></thead>` +
-    `<tbody>${rows}</tbody><tfoot><tr><td></td><td>Total :</td><td class="r">${pcs || ''}</td>` +
-    `<td class="r">${wt(gwt)}</td><td class="r">${wt(nwt)}</td><td></td><td></td><td class="r">${wt(fine)}</td><td></td>` +
-    `<td class="r">${money(amt)}</td></tr></tfoot></table>`;
+    `<tbody>${rows}</tbody><tfoot><tr><td></td><td>Total :</td><td class="r">${figure('sumPcs', pcs)}</td>` +
+    `<td class="r">${figure('sumWt', gwt)}</td><td class="r">${figure('sumWt', nwt)}</td><td></td><td></td><td class="r">${figure('sumWt', fine)}</td><td></td>` +
+    `<td class="r">${figure('sumAmt', amt)}</td></tr></tfoot></table>`;
   const received = num(h.CASH_AMT) + num(h.CARD_AMT) + num(h.CHQ_AMT);
   const total = num(h.TOT_AMT);
   const tot = (k: string, v: string) => `<tr><td>${esc(k)}</td><td class="r">${esc(v)}</td></tr>`;
@@ -176,20 +178,23 @@ export function prRtnBillHtml(
     `<div><b>Rupees :</b> ${total !== 0 ? esc(rupeesInWords(total).replace(/ Rupees$/, '')) : ''}</div>` +
     `<div><b>Vch Desc :</b> ${esc(h.VCH_DESC ?? '')}</div></div>` +
     `<div class="tot"><table>` +
-    tot(`Tax : ${num(h.TAX_PRC)}%`, money(h.TAX_AMT)) +
-    tot('Total Amount :', money(total)) +
-    tot('Receive Amt :', money(received)) +
-    tot('Kasar Amt :', money(h.KASAR_AMT)) +
-    tot('Oustanding Amt :', money(h.BILL_OS)) +
+    (num(h.TAX_AMT) !== 0
+      ? tot(`Tax : ${percentText(h.TAX_PRC)}`, figure('foot', h.TAX_AMT))
+      : '') + // PrRtnBill.xml:1210 (U448)
+    tot('Total Amount :', figure('foot', total)) +
+    tot('Receive Amt :', figure('foot', received)) +
+    tot('Kasar Amt :', figure('foot', h.KASAR_AMT)) +
+    tot('Oustanding Amt :', figure('foot', h.BILL_OS)) +
     `</table></div></div>` +
     `<table class="items bal"><tbody>` +
-    `<tr><td>Opning Bal : ${money(b.opAmt)} ${side(b.opAmt)}</td><td>Opning Gold : ${wt(b.opGold)} ${side(b.opGold)}</td></tr>` +
-    `<tr><td>Closing Bal : ${money(b.clAmt)} ${side(b.clAmt)}</td><td>Closing Gold : ${wt(b.clGold)} ${side(b.clGold)}</td></tr>` +
+    `<tr><td>Opning Bal : ${figure('opAmt', b.opAmt)} ${side(b.opAmt)}</td><td>Opning Gold : ${figure('opGold', b.opGold)} ${side(b.opGold)}</td></tr>` +
+    `<tr><td>Closing Bal : ${figure('clAmt', b.clAmt)} ${side(b.clAmt)}</td><td>Closing Gold : ${figure('clGold', b.clGold)} ${side(b.clGold)}</td></tr>` +
     `</tbody></table>`;
   return docShell({
     title: data.bookName || 'Purchase Return',
     copy: ctx.copy || 'ORIGINAL',
     company: data.company,
+    head: headLines(data.company),
     billTo: {
       cap: 'Party Name :',
       name: String(h.AC_NAME ?? p.AC_NAME ?? h.AC_CODE ?? ''),

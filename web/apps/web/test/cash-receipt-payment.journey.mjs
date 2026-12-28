@@ -138,7 +138,7 @@ export async function exerciseCashReceiptPayment(page, { checkpoint, owner, tena
   await voucherPage.waitForURL(/coBook=CRB/);
   await voucherPage.waitForLoadState();
   assert.match(voucherPage.url(), /coBook=CRB/);
-  assert.match(await voucherPage.content(), /1,000/);
+  assert.match(await voucherPage.content(), /Rs :<\/b> 1000\.00</);
   await voucherPage.close();
 
   // Bank mode re-filters the books: only the BANK REC book remains.

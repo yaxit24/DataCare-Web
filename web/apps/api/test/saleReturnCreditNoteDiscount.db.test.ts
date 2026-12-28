@@ -216,18 +216,18 @@ databaseDescribe('WP-T2H Sales Return: exchange credit note and line labour disc
       // (TR_SALE_RTN.cs:14860-14867), so it prints "N - ".
       expect(html.slice(issue, received)).toContain(
         '<td class="c">1</td><td>N - GOLD ORNAMETNS</td><td class="r">1</td><td class="r">4.000</td><td class="r">4.000</td>' +
-          '<td class="r">112.50</td><td class="r">450.00</td><td class="r">0.00</td><td class="r">6,450.00</td>',
+          '<td class="r">112.50</td><td class="r">450.00</td><td class="r">0.00</td><td class="r">6450.00</td>',
       );
       expect(html.slice(received)).toContain(
         '<td class="c">2</td><td>ORG00001 - GOLD ORNAMETNS</td><td class="r">1</td><td class="r">2.000</td><td class="r">2.000</td>' +
-          '<td class="r">450.00</td><td class="r">900.00</td><td class="r">0.00</td><td class="r">12,900.00</td>',
+          '<td class="r">450.00</td><td class="r">900.00</td><td class="r">0.00</td><td class="r">12900.00</td>',
       );
       // @CrTot RTN_NET_AMT / @DrTot NET_AMT; the cash on the Paid side (RTN_CASH_AMT); Section8's captions.
       expect(html).toContain(
-        '<tr><td>Total Amount :</td><td class="r">12,900.00</td><td class="r">6,450.00</td></tr>',
+        '<tr><td>Total Amount :</td><td class="r">12900.00</td><td class="r">6450.00</td></tr>',
       );
       expect(html).toContain(
-        '<tr><td>Cash Amount :</td><td class="r">6,450.00</td><td class="r">0.00</td></tr>',
+        '<tr><td>Cash Amount :</td><td class="r">6450.00</td><td class="r"></td></tr>',
       );
       expect(html).toContain('Cr Gold');
       expect(html).toContain('Dr Gold');
@@ -282,9 +282,9 @@ databaseDescribe('WP-T2H Sales Return: exchange credit note and line labour disc
       expect(h).toEqual({ tot: 7104, rtn_tot: 0 });
       const html = await print('CRN', vchNo);
       // SalesRtnA4Gst reads SL_DETL_RTN only (SalesRtnA4Gst.xml): the line taken back, not the item given.
-      expect(html).toContain('12,900.00');
-      expect(html).not.toContain('20,004.00');
-      expect(html).not.toContain('7,104.00');
+      expect(html).toContain('12900.00');
+      expect(html).not.toContain('20004.00');
+      expect(html).not.toContain('7104.00');
     });
   });
 
@@ -370,7 +370,7 @@ databaseDescribe('WP-T2H Sales Return: exchange credit note and line labour disc
         ),
       ).toEqual([{ lbr: 900, net: 12878, disc: 0 }]);
       // The credit note prints the line at its discounted net.
-      expect(await print('CRN', vchNo)).toContain('12,878.00');
+      expect(await print('CRN', vchNo)).toContain('12878.00');
     });
 
     it('LBR_ROF 2 keeps the paise (22.50); a typed LDiscAmt without LDisc% is kept; the items given take none', async () => {

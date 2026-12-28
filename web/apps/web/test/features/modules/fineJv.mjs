@@ -868,8 +868,13 @@ export const fineJv = {
           'Vch No',
         ])
           assert(html.includes(text), `FineJvBill shows ${text}`);
-        // The CR_FINE / DR_FINE fields are not suppressed (FineJvBill.xml:564-586): each row prints its zero side.
-        assert.equal(html.split('>0.000<').length - 1, 2, 'one zero side per printed row');
+        // CR_FINE and DR_FINE hide a zero (suppressIfZero, rpt_formats.json; U471): the other side of each row is blank.
+        assert.equal(
+          html.split('<td class="r"></td>').length - 1,
+          2,
+          'one blank side per printed row',
+        );
+        assert(!html.includes('>0.000<'), 'no zero side');
         for (const absent of ['Total', 'Authorised Signatory', 'Bank Details'])
           assert(!html.includes(absent), `FineJvBill has no ${absent}`);
         // B135 moved ContraBill into the same module (contraVoucher.ts); a Fine JV keeps FineJvBill's fine columns

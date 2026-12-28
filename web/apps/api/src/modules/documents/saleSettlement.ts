@@ -1,5 +1,7 @@
 import { isWalkInAccount } from '../masters/walkInParty.js';
-import { esc, money, num, type DocMeta } from './docChrome.js';
+import { printed } from '../reports/crystalPage.js';
+import { BILL_FORMATS, joinedParts, partyGstLine, billFigure } from './billFormats.js';
+import { esc, num, type DocMeta } from './docChrome.js';
 
 /**
  * G106 / B132 (WP-P1, D8): the settlement and balance lines of a retail sale bill, as the SalesBillA4Gst layout has
@@ -38,12 +40,15 @@ export interface SaleBalances {
 }
 
 /**
- * The balance as the desktop print shows it: the figure as it stands, then Cr above 0, else Dr. The layouts have no Abs
- * and no number format on `@OpAmt` / `@ClAmt`, so a debit of 500 prints "-500.00 Dr" (measured on the desktop's Sales
- * and Sales Return bills, issue #480 question 22). A credit balance is positive (Sum(CR - DR)).
+ * The balance as the desktop print shows it: the figure as it stands in the format of its field (U415; `b` leaves a zero
+ * blank and its Dr stands alone), then Cr above 0, else Dr. Whether a debit keeps its minus is the field's
+ * own setting: `500.00 Dr` on the GST bills, `-500.00 Dr` on SalesBillVr and SalesRtnA4 (U450). A credit balance is positive (Sum(CR - DR)).
  */
-export const balanceText = (amount: number): string =>
-  `${money(num(amount))} ${num(amount) > 0 ? 'Cr' : 'Dr'}`;
+export const balanceText = (amount: number, format: string): string =>
+  `${billFigure(num(amount), format)} ${num(amount) > 0 ? 'Cr' : 'Dr'}`;
+
+/** The tenders and the bill's balance have one format in every file of a sale. */
+const money = (value: number) => printed(value, BILL_FORMATS.gstBill.foot);
 
 const otherTenders = (h: any): unknown[] => [
   h.CARD_AMT,
@@ -103,26 +108,28 @@ export function saleSettlementRows(
 export function saleBalanceMeta(h: any, balances?: SaleBalances): DocMeta[] {
   if (!balances || isWalkInAccount(h.AC_CODE)) return [];
   return [
-    { k: 'Ledger Opening Bal :', v: balanceText(balances.opAmt) },
-    { k: 'Ledger Closing Bal :', v: balanceText(balances.clAmt) },
+    { k: 'Ledger Opening Bal :', v: balanceText(balances.opAmt, BILL_FORMATS.gstBill.opAmt) },
+    { k: 'Ledger Closing Bal :', v: balanceText(balances.clAmt, BILL_FORMATS.gstBill.clAmt) },
   ];
 }
 
 /**
  * The receiver as SalesBillA4Gst prints it: "Name :" is SL_DATA.AC_NAME, the name on the bill, so a walk-in bill carries
  * the customer's own name; `@AcAdd1` / `@AcAdd2` / `@AcMobile` are the bill's address, city and mobile when the bill has
- * an address, else the party's.
+ * an address, else the party's. Every line prints, also where its parts are empty (U419).
  */
-export function saleBillParty(h: any, p: any): { name: string; addr: string[] } {
+export function saleBillParty(h: any, p: any): { name: string; addr: string[]; extra: string[] } {
   const text = (v: unknown) => String(v ?? '').trim();
   const own = text(h.ADD1) !== '';
   const mobile = own ? text(h.MOBILE) : text(p.AC_MOBILE) || text(p.AC_MOBILE2);
-  const lines = own
-    ? [h.ADD1, h.ADD2, h.ADD3, h.CITY]
-    : [p.AC_ADD1, p.AC_ADD2, p.AC_ADD3, `${text(p.AC_CITY)} ${text(p.AC_PIN)}`];
   return {
     name: text(h.AC_NAME) || text(p.AC_NAME) || text(h.AC_CODE),
-    addr: [...lines.map(text), mobile && `Mob: ${mobile}`].filter(Boolean),
+    addr: [
+      own ? joinedParts(h.ADD1, h.ADD2) : joinedParts(p.AC_ADD1, p.AC_ADD2),
+      own ? joinedParts(h.ADD3, h.CITY) : joinedParts(p.AC_ADD3, p.AC_CITY),
+      `Mobile : ${mobile}`,
+    ],
+    extra: [partyGstLine(p)],
   };
 }
 

@@ -54,6 +54,10 @@ const text = (html: string): string =>
 
 describe('WhSalesBill print', () => {
   const html = wholesaleSaleBillHtml(voucher, band, {
+    company: {
+      ...{ CO_NAME: 'Demo', CO_ADD1: '12 Bazar', CO_CITY: 'Surat', CO_GST_NO: '24AAAAA0000A1Z5' },
+      CO_PAN_NO: 'AAAAA0000A',
+    },
     party: { AC_NAME: 'Wholesale Customer', AC_MOBILE: '9876543210', AC_GSTNO: '24ABCDE1234F1Z5' },
     bookName: 'WH SALES',
     balances: {
@@ -68,7 +72,16 @@ describe('WhSalesBill print', () => {
     expect(html).toContain('B-17');
     expect(html).toContain('ESTIMATE');
     expect(html).toContain('Mo : 9876543210');
-    expect(html).toContain('Gst No : 24ABCDE1234F1Z5');
+  });
+
+  it('U470: the head is the name and the city line of the company, and the party has no address or GST number', () => {
+    const page = wholesaleSaleBillHtml({ ...voucher, add1: '5 Lane', city: 'Rajkot' }, band, {
+      company: { CO_NAME: 'Demo', CO_ADD1: '12 Bazar', CO_CITY: 'Surat', CO_PAN_NO: 'AAAAA0000A' },
+      party: { AC_NAME: 'Wholesale Customer' },
+    });
+    expect(text(page)).toContain('|Demo|Surat Mo :  Ph :|');
+    expect(text(page)).toContain('|Wholesale Customer|Mo :|');
+    expect(html + page).not.toMatch(/24A|AAAAA0000A|12 Bazar|5 Lane|Rajkot/);
   });
 
   it('names the item alone and the copy word without a caption (U327: @ItDesc and @InVoiceType, WhSalesBill.spec.json)', () => {
@@ -87,8 +100,8 @@ describe('WhSalesBill print', () => {
     expect(flat).toMatch(/Issue Item\|1\|Gold Chain/);
     expect(flat).toMatch(/\|2\|Gold Ring/);
     expect(flat).toMatch(/Received Item\|3\|Old Gold/);
-    expect(flat).toContain('|15.500|'); // 10.000 + 5.500 issued
-    expect(flat).toContain('|3.000|'); // received gross
+    expect(flat).toContain('|15.50|'); // 10.000 + 5.500 issued
+    expect(flat).toContain('|3.00|'); // received gross
   });
 
   it('RateCutItmBill is the same bill without the gross weight of each group (RateCutItmBill.spec.json)', () => {
@@ -96,7 +109,7 @@ describe('WhSalesBill print', () => {
     const flat = text(rateCut);
     expect(flat).toMatch(/Issue Item\|1\|Gold Chain/);
     expect(flat).toMatch(/Received Item\|3\|Old Gold/);
-    expect(flat).not.toContain('|15.500|');
+    expect(flat).not.toContain('|15.50|');
     expect(flat).toContain('Rate Cut Rate :');
   });
 
@@ -108,22 +121,22 @@ describe('WhSalesBill print', () => {
     const flat = text(html);
     expect(flat).toContain('Purchase Fine|Sales Fine|Purchase Amt|Sales Amt');
     // @RecFine 5 - (0.1 + 1) = 3.9, @IsuFine 12 - (0.2 + 9.2) = 2.6, @PurcAmt 7000 - 6500, @SlAmt 62175 - 59800.
-    expect(flat).toContain('Isu / Rec Fine :|3.900|2.600|500.00|2,375.00');
-    expect(flat).toContain('Rate Cut Rate : 6,500.00|1.000|9.200|6,500.00|59,800.00');
+    expect(flat).toContain('Isu / Rec Fine :|3.900|2.600|500.00|2375.00');
+    expect(flat).toContain('Rate Cut Rate : 6500.00|1.000|9.200|6500.00|59800.00');
     expect(flat).toContain('Kasar Fine|0.100|0.200');
     // @CrTot CR_AMT + PR_LBR_AMT, @DrTot DR_AMT + SL_LBR_AMT.
-    expect(flat).toContain('Bill Total :|5.000|12.000|6,600.00|62,175.00');
-    expect(flat).toContain('Cash Amount :|500.00|50,000.00');
-    expect(flat).toContain('Card Amount :|0.00|1,000.00');
-    expect(flat).toContain('Chq Amount :|0.00|2,000.00');
-    expect(flat).toContain('Kasar Amount :|0.00|40.00');
+    expect(flat).toContain('Bill Total :|5.000|12.000|6600.00|62175.00');
+    expect(flat).toContain('Cash Amount :|500.00|50000.00');
+    expect(flat).toContain('Card Amount :|1000.00');
+    expect(flat).toContain('Chq Amount :|2000.00');
+    expect(flat).toContain('Kasar Amount :|40.00');
     // @TotIsuFine = TOT_FINE_DR - TOT_FINE_CR; @TotRecFine is suppressed while TOT_FINE_DR >= TOT_FINE_CR.
-    expect(flat).toContain('Bill Oustanding :|7.000|500.00|9,135.00');
+    expect(flat).toContain('Bill Oustanding :|7.000|500.00|9135.00');
   });
 
   it('labels gold and silver Cr when above zero and Dr otherwise, and money Dr for a debit balance', () => {
     const flat = text(html);
-    expect(flat).toContain('Oppning Bal :|0.00|Dr');
+    expect(flat).toContain('Oppning Bal :|Dr');
     expect(flat).toContain('Closing Bal :|250.00|Cr'); // a credit balance (debit minus credit is -250)
     expect(flat).toContain('OppningGold :|1.500|Cr');
     expect(flat).toContain('Closing Gold :|2.000|Dr');
@@ -182,7 +195,7 @@ describe('WhSalesBill print', () => {
         /Bill Oustanding :<\/td><td class="r">([^<]*)<\/td><td class="r">([^<]*)</,
       )!;
     expect(outstanding(5, 12).slice(1)).toEqual(['', '7.000']);
-    expect(outstanding(5, 5).slice(1)).toEqual(['', '0.000']);
+    expect(outstanding(5, 5).slice(1)).toEqual(['', '']);
     expect(outstanding(12, 5).slice(1)).toEqual(['12.000', '-7.000']);
   });
 });

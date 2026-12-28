@@ -5,11 +5,11 @@ import {
   esc,
   num,
   money,
-  wt,
   rupeesInWords,
   billFooter,
   type DocMeta,
 } from '../documents/docChrome.js';
+import { billFigures, headLines } from '../documents/billFormats.js';
 import { gridOfRows } from './contra.js';
 import {
   documentCompanyTx,
@@ -64,6 +64,9 @@ export async function contraVoucherData(
   });
 }
 
+const contraFigure = billFigures('ContraBill');
+const fineFigure = billFigures('FineJvBill');
+
 export interface ContraVoucherCtx {
   company?: any;
   copy?: string;
@@ -99,7 +102,7 @@ export function contraVoucherHtml(rows: any[], ctx: ContraVoucherCtx = {}): stri
   const lineRows = records
     .map(
       (r) =>
-        `<tr><td>${esc(r.name)}</td><td class="r">${money(r.cr)}</td><td class="r">${money(r.dr)}</td></tr>` +
+        `<tr><td>${esc(r.name)}</td><td class="r">${contraFigure('amount', r.cr)}</td><td class="r">${contraFigure('amount', r.dr)}</td></tr>` +
         (r.desc
           ? `<tr><td colspan="3" style="padding-left:28px;color:#595959;font-size:9.5px">${esc(r.desc)}</td></tr>`
           : ''),
@@ -116,6 +119,7 @@ export function contraVoucherHtml(rows: any[], ctx: ContraVoucherCtx = {}): stri
     `<tbody>${lineRows}</tbody></table>`;
   return docShell({
     title: ctx.bookName || 'Contra',
+    head: headLines(ctx.company),
     copy: ctx.copy ?? 'ORIGINAL',
     company: ctx.company,
     fallbackName: ctx.fallbackName,
@@ -151,8 +155,8 @@ export interface FineJvVoucherCtx extends ContraVoucherCtx {
  * not) followed by BOOK_DATA.BOOK_NAME; the header carries Vch Date and Vch No; each detail record prints
  * AC_MAST.AC_NAME with CR_FINE and DR_FINE, then its IT_DESC on a second line that is suppressed when blank;
  * there is no total section. `{@InVoiceTipe}` defaults to 'ORIGINAL' (TR_CONTRA sets the copy label only when it
- * prints, :3070-3089) and `{@CurPag}` prints the page number at the top right. The CrFine and DrFine fields are not
- * suppressed, so a zero side prints its value; the extracted spec carries no numeric format, so fines print as 0.000.
+ * prints, :3070-3089) and `{@CurPag}` prints the page number at the top right. The CrFine and DrFine fields hide a zero
+ * (rpt_formats.json, U471), so the other side of a record is blank.
  */
 export function fineJvVoucherHtml(rows: any[], ctx: FineJvVoucherCtx = {}): string {
   const h = rows[0] ?? {};
@@ -169,8 +173,8 @@ export function fineJvVoucherHtml(rows: any[], ctx: FineJvVoucherCtx = {}): stri
       const dr = num(row.DR_FINE);
       const desc = String(row.IT_DESC ?? '').trim();
       return (
-        `<tr><td>${acName(row)}</td><td class="r">${wt(cr)}</td>` +
-        `<td class="r">${wt(dr)}</td></tr>` +
+        `<tr><td>${acName(row)}</td><td class="r">${fineFigure('fine', cr)}</td>` +
+        `<td class="r">${fineFigure('fine', dr)}</td></tr>` +
         (desc
           ? `<tr><td colspan="3" style="padding-left:28px;color:#595959;font-size:9.5px">${esc(desc)}</td></tr>`
           : '')
@@ -190,6 +194,7 @@ export function fineJvVoucherHtml(rows: any[], ctx: FineJvVoucherCtx = {}): stri
     `<tbody>${lineRows}</tbody></table>`;
   return docShell({
     title: `${metal} ${ctx.bookName ?? 'Fine JV'}`,
+    head: headLines(ctx.company),
     copy: ctx.copy ?? 'ORIGINAL',
     company: ctx.company,
     fallbackName: ctx.fallbackName,

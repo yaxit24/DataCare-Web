@@ -1413,8 +1413,12 @@ export const salesInvoice = {
           hsnCgst: paise(rows.map((r) => amount(r[1]))) / 100,
           hsnSgst: paise(rows.map((r) => amount(r[2]))) / 100,
           hsnTax: paise(rows.map((r) => amount(r[3]))) / 100,
-          summaryCgst: amount(/<td>CGST<\/td><td class="r">([^<]*)<\/td>/.exec(html)?.[1]),
-          summarySgst: amount(/<td>SGST<\/td><td class="r">([^<]*)<\/td>/.exec(html)?.[1]),
+          summaryCgst: amount(
+            /<td>CGST : 1\.50% :<\/td><td class="r">([^<]*)<\/td>/.exec(html)?.[1],
+          ),
+          summarySgst: amount(
+            /<td>SGST : 1\.50% :<\/td><td class="r">([^<]*)<\/td>/.exec(html)?.[1],
+          ),
         };
         const [bill] = await ctx.rows(
           `SELECT "TAX_AMT"::float tax,"CGST_TAX"::float cgst,"SGST_TAX"::float sgst FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,

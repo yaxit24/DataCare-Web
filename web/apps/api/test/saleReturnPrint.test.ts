@@ -75,11 +75,9 @@ describe('G10: Sales Return print variants', () => {
     // @SrNo counts across both groups
     expect(html).toContain('<td class="c">2</td><td>GOLD CHAIN</td>');
     expect(html).toContain(
-      '<td>Total Amount :</td><td class="r">12,900.00</td><td class="r">7,000.00</td>',
+      '<td>Total Amount :</td><td class="r">12900.00</td><td class="r">7000.00</td>',
     );
-    expect(html).toContain(
-      '<td>Cash Amount :</td><td class="r">5,900.00</td><td class="r">0.00</td>',
-    );
+    expect(html).toContain('<td>Cash Amount :</td><td class="r">5900.00</td><td class="r"></td>');
     expect(html).toContain('<b>Os Bal :</b> 0.00 Dr');
     expect(html).toContain('Party signature.');
     expect(html).not.toContain('class="hsn"');
@@ -96,7 +94,7 @@ describe('G10: Sales Return print variants', () => {
     const line = (html: string, caption: string) =>
       html.match(new RegExp(`<td>${caption} :</td>(<td class="r">[^<]*</td>){2}`))?.[0];
     for (const [caption, paid] of [
-      ['Cash Amount', '5,900.00'],
+      ['Cash Amount', '5900.00'],
       ['Card Amount', '0.00'],
       ['Chq Amount', '0.00'],
       ['Kasar Amount', '10.00'],
@@ -121,7 +119,7 @@ describe('G10: Sales Return print variants', () => {
       ...d,
       header: { ...d.header, CASH_AMT: 100, RTN_CARD_AMT: 50, RTN_KASAR_AMT: 5 },
     });
-    expect(html).toContain('<td>Cash Amount :</td><td class="r">5,900.00</td>');
+    expect(html).toContain('<td>Cash Amount :</td><td class="r">5900.00</td>');
     for (const hidden of ['Card Amount :', 'Chq Amount :', 'Kasar Amount :'])
       expect(html).not.toContain(hidden);
     expect(html).toContain('<td>Bill Outstanding :</td><td class="r">0.00</td>');
@@ -135,10 +133,10 @@ describe('G10: Sales Return print variants', () => {
     expect(html).toContain('<td>GOLD CHAIN</td>');
     expect(html).not.toContain('GOLD RING');
     expect(html).toContain(
-      '<td class="r">12,000.00</td><td class="r"></td><td class="r">12,900.00</td>',
+      '<td class="r">12000.00</td><td class="r"></td><td class="r">12900.00</td>',
     );
     // U331: @LbrPrint = 'N' hides Other Charg on the lines and in the total; the party's mobile is printed.
-    expect(html).not.toContain('900.00</td><td class="r">12,900.00');
+    expect(html).not.toContain('900.00</td><td class="r">12900.00');
     expect(html).toContain('Mobile : 9800000001');
     // U439: the sale's CASH_AMT is 0, which hides the section although RTN_CASH_AMT is 5,900.
     expect(html).not.toContain('Cash Amount :');
@@ -168,7 +166,7 @@ describe('G10: Sales Return print variants', () => {
     const html = saleReturnPrintHtml({ ...data('T'), balances: { opAmt: -1000, clAmt: 4900 } });
     expect(html).not.toContain('Ledger Opening Bal');
     expect(html).not.toContain('Ledger Closing Bal');
-    expect(html).not.toContain('1,000.00 Dr');
+    expect(html).not.toContain('1000.00 Dr');
   });
 
   it('SalesRtnA4Gst has the "Date Of Invoice :" caption (no field beside it) and "Ref By :" with the party ref', () => {
@@ -202,11 +200,11 @@ describe('G10: Sales Return print variants', () => {
       },
     });
     expect(html).toContain(
-      '<td>7113</td><td>12,800.00</td><td>192.00</td><td>192.00</td><td>384.00</td>',
+      '<td>7113</td><td>12800.00</td><td>192.00</td><td>192.00</td><td>384.00</td>',
     );
-    expect(html).toContain('<td>Discount</td><td class="r">-100.00</td>');
-    expect(html).toContain('<td>CGST</td><td class="r">192.00</td>');
-    expect(html).toContain('₹ 13,184.00');
+    expect(html).toContain('<td>Discount Amt :</td><td class="r">100.00</td>');
+    expect(html).toContain('<td>CGST : 1.50% :</td><td class="r">192.00</td>');
+    expect(html).toContain('<td>Total Amount :</td><td class="r">13184.00</td>');
   });
 
   it('a desktop return (DISC_AMT 0) keeps the returned value as the HSN taxable value', () => {
@@ -216,7 +214,27 @@ describe('G10: Sales Return print variants', () => {
       header: { ...d.header, DISC_AMT: 0, CGST_TAX: 193.5, SGST_TAX: 193.5, RTN_TOT_AMT: 13287 },
     });
     expect(html).toContain(
-      '<td>7113</td><td>12,900.00</td><td>193.50</td><td>193.50</td><td>387.00</td>',
+      '<td>7113</td><td>12900.00</td><td>193.50</td><td>193.50</td><td>387.00</td>',
     );
+  });
+
+  it('always prints the IGST, CGST and SGST rows, at 0 too (U449, SalesRtnA4Gst.xml Sections 23, 13, 14)', () => {
+    const d = data('T');
+    const taxRows = (taxes: Record<string, number>) =>
+      [
+        ...saleReturnPrintHtml({ ...d, header: { ...d.header, ...taxes } }).matchAll(
+          /<td>([CSI]GST) : [\d.]+% :<\/td><td class="r">([^<]*)<\/td>/g,
+        ),
+      ].map((m) => [m[1], m[2]]);
+    expect(taxRows({ IGST_TAX: 0, CGST_TAX: 0, SGST_TAX: 0 })).toEqual([
+      ['IGST', '-'],
+      ['CGST', '-'],
+      ['SGST', '-'],
+    ]);
+    expect(taxRows({ IGST_TAX: 387, CGST_TAX: 0, SGST_TAX: 0 })).toEqual([
+      ['IGST', '387.00'],
+      ['CGST', '-'],
+      ['SGST', '-'],
+    ]);
   });
 });

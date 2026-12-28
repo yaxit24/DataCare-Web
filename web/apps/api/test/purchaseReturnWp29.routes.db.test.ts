@@ -238,7 +238,7 @@ const LINE = {
     it('print.hsn-tax-intra: the HSN row carries taxable 6,200 and the header halves 93.00 + 93.00', async () => {
       const hsn = await hsnTable(await create());
       expect(hsn).toContain(
-        '<td>7113</td><td>6,200.00</td><td>93.00</td><td>93.00</td><td>186.00</td>',
+        '<td>7113</td><td>6200.00</td><td>93.00</td><td>93.00</td><td>186.00</td>',
       );
       expect(hsn).not.toContain('<td>0.00</td>');
     });
@@ -264,7 +264,7 @@ const LINE = {
       const hsn = await hsnTable(
         await create({ interState: true, acCode: 'SUPP02', acName: 'Other State Supplier' }),
       );
-      expect(hsn).toContain('<td>7113</td><td>6,200.00</td><td>186.00</td><td>186.00</td>');
+      expect(hsn).toContain('<td>7113</td><td>6200.00</td><td>186.00</td><td>186.00</td>');
       expect(hsn).not.toContain('CGST');
     });
 
@@ -278,7 +278,7 @@ const LINE = {
         vchNo,
       );
       expect(head).toEqual({ i: 0, c: 0, s: 0, t: 0 });
-      expect(await hsnTable(vchNo)).toContain('<td>7113</td><td>6,200.00</td>');
+      expect(await hsnTable(vchNo)).toContain('<td>7113</td><td>6200.00</td>');
     });
 
     it('B133: a return on a book that is not T prints PrRtnBill with the fine columns and balances', async () => {

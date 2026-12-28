@@ -1,12 +1,21 @@
 import { formatDesktopDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import { docShell, esc, money, num, wt } from '../documents/docChrome.js';
+import { docShell, esc, num } from '../documents/docChrome.js';
 import {
   documentCompanyTx,
   requireVoucherDocumentScope,
   voucherKeyParams,
   voucherKeyWhere,
 } from '../documents/voucherDocument.js';
+import { billFigures } from '../documents/billFormats.js';
+
+/** `@CoAdd`: the three address lines, the city, '-' and the pin, whatever is empty (U419). */
+const renumberAddress = (company: any): string => {
+  const [add1, add2, add3, city, pin] = ['ADD1', 'ADD2', 'ADD3', 'CITY', 'PIN'].map((k) =>
+    String(company?.[`CO_${k}`] ?? '').trim(),
+  );
+  return `${add1} ${add2} ${add3} ${city}-${pin}`;
+};
 
 /**
  * U358: TagReNumberVch.rpt (BtnOldNewtag_Click, TR_TAG_OPBL.cs:13208-13217): the company with its address, `@RptTitel`, and
@@ -32,10 +41,13 @@ export async function tagRenumberListHtml(
       ...[s.tenantId, s.coCode, s.lcCode, s.coBook],
     );
     const company = await documentCompanyTx(tx, s);
-    const cells = (of: (field: string) => unknown) =>
-      `<td class="r">${num(of('ITM_PCS'))}</td><td class="r">${wt(of('ITM_GWT') as any)}</td>` +
-      `<td class="r">${wt(of('ITM_NWT') as any)}</td><td class="r">${money(of('LBR_AMT') as any)}</td>` +
-      `<td class="r">${money(of('OTH_AMT') as any)}</td>`;
+    const figure = billFigures('TagReNumberVch');
+    const cells = (of: (field: string) => unknown, sum = false) =>
+      `<td class="r">${figure(sum ? 'sumPcs' : 'pcs', of('ITM_PCS'))}</td>` +
+      `<td class="r">${figure(sum ? 'sumWt' : 'gwt', of('ITM_GWT'))}</td>` +
+      `<td class="r">${figure(sum ? 'sumWt' : 'nwt', of('ITM_NWT'))}</td>` +
+      `<td class="r">${figure(sum ? 'sumAmt' : 'amount', of('LBR_AMT'))}</td>` +
+      `<td class="r">${figure(sum ? 'sumAmt' : 'amount', of('OTH_AMT'))}</td>`;
     const rows = lines
       .map(
         (l) =>
@@ -47,6 +59,7 @@ export async function tagRenumberListHtml(
     return docShell({
       title: 'Tag ReNumbrig Report With Old TagNo',
       company,
+      head: [renumberAddress(company)],
       meta: [
         { k: 'Vch No', v: String(lines[0].VCH_NO ?? '') },
         { k: 'Date', v: formatDesktopDate(lines[0].VCH_DATE) },
@@ -55,7 +68,7 @@ export async function tagRenumberListHtml(
       body:
         `<table class="items"><thead><tr><th>Item</th><th>New TagNo</th><th>Old TagNo</th><th>Pcs</th>` +
         `<th>Gr Wt</th><th>Net Wt</th><th>Lbr Amt</th><th>Oth Amt</th></tr></thead><tbody>${rows}</tbody>` +
-        `<tfoot><tr><td colspan="3"></td>${cells(total)}</tr></tfoot></table>`,
+        `<tfoot><tr><td colspan="3"></td>${cells(total, true)}</tr></tfoot></table>`,
     });
   });
 }

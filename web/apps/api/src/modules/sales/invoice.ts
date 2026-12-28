@@ -24,6 +24,7 @@ import {
   voucherKeyWhere,
   type VoucherDocumentScope,
 } from '../documents/voucherDocument.js';
+import { headLines } from '../documents/billFormats.js';
 
 export { rupeesInWords } from '../documents/docChrome.js';
 
@@ -109,12 +110,11 @@ export function invoiceHtml(header: any, lines: any[], ctx: InvoiceCtx = {}): st
     title: ctx.title ?? 'Tax Invoice',
     copy: ctx.copy,
     company: ctx.company,
+    head: headLines(ctx.company, true),
     fallbackName: ctx.fallbackName,
     billTo: {
       cap: 'Bill To',
       ...saleBillParty(h, p),
-      gstin: p.AC_GSTNO,
-      state: p.AC_STATE,
     },
     meta,
     body:

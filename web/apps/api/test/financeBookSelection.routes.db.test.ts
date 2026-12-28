@@ -165,7 +165,7 @@ const DAY = `${startYear}-06-15`;
       '/finance/receipt-voucher?coBook=RCT&vchNo=00001&format=html',
     );
     expect(print.statusCode, print.body).toBe(200);
-    expect(print.body).toContain('1,000');
+    expect(print.body).toContain('>Rs :</b> 1000.00<');
   });
 
   it('D1-2: a cash payment is saved in the PAY book, in CASH_DATA', async () => {

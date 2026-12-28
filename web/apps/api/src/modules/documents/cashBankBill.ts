@@ -1,5 +1,6 @@
 import { formatDesktopDate } from '@datacare/core';
-import { docShell, esc, money, num, rupeesInWords } from './docChrome.js';
+import { billFigures, headLines, joinedParts } from './billFormats.js';
+import { docShell, esc, num, rupeesInWords } from './docChrome.js';
 
 /**
  * B134 (WP-P1): Cash Received, Cash Payment, Bank Received and Bank Payment print `CashBankBill` (book type not T) or
@@ -11,7 +12,7 @@ import { docShell, esc, money, num, rupeesInWords } from './docChrome.js';
  *   passes: CUSTOMER COPY / ACCOUNT COPY, TR_CASH.cs:3288-3300); Vch Date and Vch No, and Chq No when the row has one
  *   (the whole group header repeats per receipt, so Chq No sits with its own receipt);
  * - "Party Name :" CASH_DATA.AC_NAME with `@AcAdd1`, `@AcAdd2`, `@AcMobile` of its AC_MAST row, and "Amt Bal :"
- *   `@OpAmt` with `@OpAmtCrDr` (> 0 Cr, else Dr), a debit with its minus: the file has no Abs (`-500.00 Dr`, Win(2));
+ *   `@OpAmt` with `@OpAmtCrDr` (> 0 Cr, else Dr), a debit without its minus (NotNegative, U450);
  * - "Rs :" CASH_DATA.REC_AMT and `@WordRuppes` = 'Ruppes : ' + ucase(ToWords(REC_AMT, 0)) when it is not 0;
  * - "Net Due Amount :" `@ClAmt` with `@CrDrType` (< 0 Dr, else Cr) and "Vch Desc :" CASH_DATA.IT_DESC;
  * - the page footer `@for`, 'Party signature.' and 'signature.'.
@@ -28,7 +29,7 @@ export interface CashBankBillCtx {
   balances?: { opAmt: number; clAmt: number };
 }
 
-const join = (a: unknown, b: unknown) => `${String(a ?? '')} , ${String(b ?? '')}`;
+const figure = billFigures('CashBankBill');
 
 export function cashBankBillHtml(rows: any[], ctx: CashBankBillCtx = {}): string {
   const c = ctx.company ?? {};
@@ -57,13 +58,13 @@ export function cashBankBillHtml(rows: any[], ctx: CashBankBillCtx = {}): string
           ? `<tr><td colspan="2"><b>Chq No :</b> ${esc(r.CHQ_NO)}</td></tr>`
           : '') +
         `<tr><td style="width:62%"><b>Party Name :</b> ${esc(r.AC_NAME ?? '')}</td>` +
-        `<td><b>Amt Bal :</b> ${money(op)} ${op > 0 ? 'Cr' : 'Dr'}</td></tr>` +
-        `<tr><td colspan="2">${esc(join(p.AC_ADD1, p.AC_ADD2))}</td></tr>` +
-        `<tr><td colspan="2">${esc(join(p.AC_ADD3, p.AC_CITY))}</td></tr>` +
+        `<td><b>Amt Bal :</b> ${figure('opAmt', op)} ${op > 0 ? 'Cr' : 'Dr'}</td></tr>` +
+        `<tr><td colspan="2">${esc(joinedParts(p.AC_ADD1, p.AC_ADD2))}</td></tr>` +
+        `<tr><td colspan="2">${esc(joinedParts(p.AC_ADD3, p.AC_CITY))}</td></tr>` +
         `<tr><td colspan="2">${esc(mobile)}</td></tr>` +
-        `<tr><td colspan="2" style="text-align:center"><b>Rs :</b> ${money(amount)}</td></tr>` +
+        `<tr><td colspan="2" style="text-align:center"><b>Rs :</b> ${figure('recAmt', amount)}</td></tr>` +
         (words ? `<tr><td colspan="2">${esc(words)}</td></tr>` : '') +
-        `<tr><td colspan="2"><b>Net Due Amount :</b> ${money(cl)} ${cl < 0 ? 'Dr' : 'Cr'}</td></tr>` +
+        `<tr><td colspan="2"><b>Net Due Amount :</b> ${figure('clAmt', cl)} ${cl < 0 ? 'Dr' : 'Cr'}</td></tr>` +
         `<tr><td colspan="2"><b>Vch Desc :</b> ${esc(r.IT_DESC ?? '')}</td></tr>` +
         `</tbody></table></section>`
       );
@@ -77,6 +78,7 @@ export function cashBankBillHtml(rows: any[], ctx: CashBankBillCtx = {}): string
     title: ctx.bookName || 'Cash Bank',
     copy: ctx.copy || 'ORIGINAL',
     company: ctx.company,
+    head: headLines(ctx.company),
     meta: [
       { k: 'Vch Date :', v: formatDesktopDate(h.VCH_DATE) },
       { k: 'Vch No :', v: String(h.VCH_NO ?? '') },

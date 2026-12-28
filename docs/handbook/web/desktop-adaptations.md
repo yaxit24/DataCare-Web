@@ -2214,6 +2214,14 @@ for the same content in a web layout. What the web does and where it differs:
   same Section34 (`SalesQuotation.xml`), so it prints the same footer. The HUID print (`RtlHuidPrint`) is a plain list
   of HUIDs on the desktop; the web prints the bill with its HUID lines under the same footer and no balances
   (`TR_SALE.cs:16503-16507` passes none for it).
+- **What the voucher bills keep of the web (U415-U419).** Figures, captions and address lines are the files' own
+  (`web/apps/api/src/modules/documents/billFormats.ts`). The HSN summary under the lines is a web addition and stays; its
+  figures have no separator, as the rest of the bill. The words of a GST bill (`@WordRuppes`) keep the count of the crores
+  as lakhs when no lakh follows, so the desktop writes 2,00,50,000 as TWO CRORES TWO LAKHS ONLY; the web writes TWO CRORES
+  FIFTY THOUSAND ONLY.
+  Beside the company's lines the GST files print its State and no bill prints the PAN (U470). The tax per cent
+  in a caption has two decimals (`CGST : 1.50% :`, U472): the formulas join the number without a format, which Crystal writes
+  with two decimals by default; not seen on a desktop bill yet.
 - **Voucher prints from Mac QA K5 (B132-B136).** The sale bill, Purchase Return (non-T book), Cash/Bank and Contra
   prints follow the field lists and formulas of SalesBillA4Gst, PrRtnBill, CashBankBill and ContraBill
   (`web/apps/api/report-specs/`). The sale bill prints each line's `SL_IDTL` rows under it (`ITEM_MAST_IDTL.IT_NAME`,
@@ -2320,8 +2328,9 @@ for the same content in a web layout. What the web does and where it differs:
   - Closing balance (PUR-284): in PRINT mode the desktop overwrites the `Cr[1]` slot that held `ClAmt = ...` with
     `InVoiceType = ...` (`TR_PURC.cs:13613`, `:13658`), so a bill sent straight to the printer shows 0.00 (measured, WIN2
     D4). Not copied: the web prints the real closing balance.
-  - Balances print as the desktop passes them (PUR-285, WIN2 D4): the signed Sum(CR - DR), then Cr above zero and Dr
-    otherwise, as "-500.00 Dr" (`DC_Main.cs:1451-1466`). The number format of the Crystal field was not seen. Silver has two
+  - Balances (PUR-285): Sum(CR - DR), then Cr above zero and Dr otherwise (`DC_Main.cs:1451-1466`). The number format of
+    each field decides on the minus (`rpt_formats.json`): PurcBillA4 has NotNegative, so a debit prints "500.00 Dr"; only
+    SalesBillVr, SalesRtnA4 and the closing silver of the wholesale bills keep it. No desktop paper seen yet. Silver has two
     decimals unless `SILVER_THREE_DIGIT` is Y (PUR-286). `MsAcBal`'s DATA_TYPE filter is not applied (a Lite company is 'C').
   - The item name falls back to the item code and the HSN to the group's HSN; the file prints ITEM_MAST.IT_NAME and
     ITEM_MAST.HSN_CODE only.

@@ -69,10 +69,10 @@ describe('faithful A4 documents', () => {
     expect(html).toContain('24ABCDE1234F1Z5');
     expect(html).toContain('24XYZ');
     expect(html).toContain('7113');
-    expect(html).toContain('1,03,000.00');
+    expect(html).toContain('103000.00');
     expect(html).toContain('CGST');
-    expect(html).not.toContain('>IGST<');
-    expect(html).toContain('Amount in words');
+    expect(html).not.toContain('IGST : ');
+    expect(html).toContain('RUPEES : ONE LAKHS THREE THOUSAND ONLY');
   });
 
   it('sales invoice: inter-state shows IGST not CGST row; title override → credit note', () => {
@@ -81,8 +81,8 @@ describe('faithful A4 documents', () => {
       [{ IT_CODE: 'X', ITM_AMT: 100, ITM_IGST_AMT: 3, HSN_CODE: '7108' }],
       { company: CO },
     );
-    expect(inter).toContain('>IGST<');
-    expect(inter).not.toContain('>CGST<');
+    expect(inter).toContain('<td>IGST : ');
+    expect(inter).not.toContain('CGST');
     const cn = invoiceHtml(
       { VCH_NO: '1', CO_BOOK: 'SRT', NET_AMT: 100, CGST_TAX: 1.5, SGST_TAX: 1.5, TOT_AMT: 103 },
       [{ IT_CODE: 'X', ITM_AMT: 100, HSN_CODE: '7113' }],
@@ -90,6 +90,23 @@ describe('faithful A4 documents', () => {
     );
     expect(cn).toContain('Credit Note — Sales Return');
     expect(cn).not.toContain('Tax Invoice');
+  });
+
+  // U447: Sections 23, 13 and 14 of SalesBillA4Gst.xml (:2194, :2236, :2278) are hidden each by its own head at 0.
+  it.each([
+    ['no tax', {}, []],
+    ['CGST and SGST', { CGST_TAX: 1.5, SGST_TAX: 1.5 }, ['CGST', 'SGST']],
+    ['IGST', { IGST_TAX: 3 }, ['IGST']],
+    ['all three', { IGST_TAX: 3, CGST_TAX: 1.5, SGST_TAX: 1.5 }, ['IGST', 'CGST', 'SGST']],
+  ])('a bill with %s prints the tax rows whose figure is not 0', (_name, taxes, expected) => {
+    const html = invoiceHtml(
+      { VCH_NO: '1', CO_BOOK: 'SAL', NET_AMT: 100, TOT_AMT: 100, ...taxes },
+      [{ IT_CODE: 'X', ITM_AMT: 100, HSN_CODE: '7108' }],
+      { company: {} },
+    );
+    expect([...html.matchAll(/<td>([CSI]GST) : [\d.]+% :<\/td>/g)].map((m) => m[1])).toEqual(
+      expected,
+    );
   });
 
   // G95 (found in the N34 visual check and again in the 2026-10-26 E2E): purchase rows carry no per-line tax, so
@@ -130,9 +147,9 @@ describe('faithful A4 documents', () => {
     const hsn = html.slice(html.indexOf('class="hsn"'), html.indexOf('class="tot"'));
     // 5580 × 124878 / 186198 = 3742.36 to 7113, the remainder 1837.64 to 7114 — together exactly the header 5,580.
     // B116: the taxable column is after the 198 discount (the tax is 3% of 186,000): 198 × 124878 / 186198 = 132.79
-    // off 7113 (1,24,745.21), the remainder 65.21 off 7114 (61,254.79).
-    expect(hsn).toContain('<td>7113</td><td>1,24,745.21</td><td>3,742.36</td><td>3,742.36</td>');
-    expect(hsn).toContain('<td>7114</td><td>61,254.79</td><td>1,837.64</td><td>1,837.64</td>');
+    // off 7113 (124745.21), the remainder 65.21 off 7114 (61254.79).
+    expect(hsn).toContain('<td>7113</td><td>124745.21</td><td>3742.36</td><td>3742.36</td>');
+    expect(hsn).toContain('<td>7114</td><td>61254.79</td><td>1837.64</td><td>1837.64</td>');
     expect(hsn).not.toContain('<td>0.00</td>');
   });
 
@@ -161,7 +178,7 @@ describe('faithful A4 documents', () => {
     );
     const hsn = html.slice(html.indexOf('class="hsn"'), html.indexOf('class="tot"'));
     expect(hsn).toContain(
-      '<td>7113</td><td>12,400.00</td><td>186.00</td><td>186.00</td><td>372.00</td>',
+      '<td>7113</td><td>12400.00</td><td>186.00</td><td>186.00</td><td>372.00</td>',
     );
   });
 
@@ -182,12 +199,12 @@ describe('faithful A4 documents', () => {
       { company: CO },
     );
     expect(html).toContain(
-      '<td>7113</td><td>1,000.00</td><td>15.00</td><td>15.00</td><td>30.00</td>',
+      '<td>7113</td><td>1000.00</td><td>15.00</td><td>15.00</td><td>30.00</td>',
     );
   });
 
   it('G181: an odd-paise tax prints the same halves in the HSN table and the summary, and the table totals the tax', () => {
-    // Line A of the feature data: 63,609.50 x 3% = 1,908.285 -> 1,908.29; halves stored unrounded, 954.145 each.
+    // Line A of the feature data: 63609.50 x 3% = 1908.285 -> 1908.29; halves stored unrounded, 954.145 each.
     // The line halves were rounded on their own (954.1425 -> 954.14), which printed 954.14 beside a 954.15 summary.
     const html = invoiceHtml(
       {
@@ -196,6 +213,7 @@ describe('faithful A4 documents', () => {
         CO_BOOK: 'SAL',
         NET_AMT: 63609.5,
         TAX_AMT: 1908.29,
+        TAX_PRC: 3,
         CGST_TAX: 954.145,
         SGST_TAX: 954.145,
         TOT_AMT: 65517.79,
@@ -213,10 +231,10 @@ describe('faithful A4 documents', () => {
       { company: CO },
     );
     expect(html).toContain(
-      '<td>7113</td><td>63,609.50</td><td>954.15</td><td>954.15</td><td>1,908.29</td>',
+      '<td>7113</td><td>63609.50</td><td>954.15</td><td>954.15</td><td>1908.29</td>',
     );
-    expect(html).toContain('<td>CGST</td><td class="r">954.15</td>');
-    expect(html).toContain('<td>SGST</td><td class="r">954.15</td>');
+    expect(html).toContain('<td>CGST : 1.50% :</td><td class="r">954.15</td>');
+    expect(html).toContain('<td>SGST : 1.50% :</td><td class="r">954.15</td>');
   });
 
   it('two HSN groups: each column adds up to the summary head, the last group takes the remainder', () => {
@@ -227,6 +245,7 @@ describe('faithful A4 documents', () => {
         CO_BOOK: 'SAL',
         NET_AMT: 68109.67,
         TAX_AMT: 2043.29,
+        TAX_PRC: 3,
         CGST_TAX: 1021.645,
         SGST_TAX: 1021.645,
         TOT_AMT: 70152.96,
@@ -250,12 +269,12 @@ describe('faithful A4 documents', () => {
       { company: CO },
     );
     expect(html).toContain(
-      '<td>7113</td><td>63,609.50</td><td>954.14</td><td>954.14</td><td>1,908.28</td>',
+      '<td>7113</td><td>63609.50</td><td>954.14</td><td>954.14</td><td>1908.28</td>',
     );
     expect(html).toContain(
-      '<td>7114</td><td>4,500.17</td><td>67.51</td><td>67.51</td><td>135.01</td>',
+      '<td>7114</td><td>4500.17</td><td>67.51</td><td>67.51</td><td>135.01</td>',
     );
-    expect(html).toContain('<td>CGST</td><td class="r">1,021.65</td>');
+    expect(html).toContain('<td>CGST : 1.50% :</td><td class="r">1021.65</td>');
   });
 
   it('for any bill, the printed HSN columns add up to the printed heads and the Tax column to the bill tax', () => {
@@ -278,6 +297,7 @@ describe('faithful A4 documents', () => {
           CO_BOOK: 'SAL',
           NET_AMT: taxable,
           TAX_AMT: tax,
+          TAX_PRC: 3,
           CGST_TAX: half,
           SGST_TAX: half,
           TOT_AMT: taxable + tax,
@@ -294,8 +314,12 @@ describe('faithful A4 documents', () => {
       expect(rows).toHaveLength(groups);
       const cents = (values: number[]) =>
         Math.round(values.reduce((sum, value) => sum + value, 0) * 100);
-      const summaryCgst = amount(/<td>CGST<\/td><td class="r">([^<]*)<\/td>/.exec(html)![1]!);
-      const summarySgst = amount(/<td>SGST<\/td><td class="r">([^<]*)<\/td>/.exec(html)![1]!);
+      const summaryCgst = amount(
+        /<td>CGST : 1.50% :<\/td><td class="r">([^<]*)<\/td>/.exec(html)![1]!,
+      );
+      const summarySgst = amount(
+        /<td>SGST : 1.50% :<\/td><td class="r">([^<]*)<\/td>/.exec(html)![1]!,
+      );
       expect(cents(rows.map((row) => amount(row[1]!)))).toBe(Math.round(summaryCgst * 100));
       expect(cents(rows.map((row) => amount(row[2]!)))).toBe(Math.round(summarySgst * 100));
       expect(cents(rows.map((row) => amount(row[3]!)))).toBe(Math.round(tax * 100));
@@ -364,7 +388,7 @@ describe('faithful A4 documents', () => {
     expect(html).toContain('Purchase Bill');
     expect(html).toContain('Supplier');
     expect(html).toContain('27PQR');
-    expect(html).toContain('2,06,000.00');
+    expect(html).toContain('206000.00');
     expect(html).toContain('V-99');
   });
 

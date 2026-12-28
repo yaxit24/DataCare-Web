@@ -1,6 +1,6 @@
 import { Prisma } from '@datacare/db';
 import type { RptSpec } from './reportEngine.js';
-import { money } from '../documents/docChrome.js';
+import { billFigures } from '../documents/billFormats.js';
 import { evalCrystal } from './crystalFormula.js';
 import { UnsupportedReportBindingError, type ReportRow } from './reportBindingContract.js';
 
@@ -78,7 +78,8 @@ export function orderWholeAmountWords(value: string): string {
 
 /**
  * U357: the number formats measured in OrderBill, OrdVchImg and OrderVch (extraction_output/rpt_formats.json): weights three
- * decimals but the stones' IT_GWT two, amounts two, the counts none; LBR_RATE and OTH_AMT alone group their digits. The two
+ * decimals but the stones' IT_GWT two, amounts two, the counts none; LBR_RATE, OTH_AMT and the balances of OrderVch alone
+ * group their digits, and the balances print without a minus (U450). The two
  * Tour Order files were not measured, so their figures print as they are stored.
  */
 const MEASURED_ORDER_REPORTS = new Set(['OrderBill', 'OrdVchImg', 'OrderVch']);
@@ -88,9 +89,13 @@ export function orderNumberText(report: string, source: string, value: string): 
   if (value.trim() === '' || !Number.isFinite(Number(value))) return value;
   if (name === 'ITM_GWT' || name === 'ITM_NWT' || name === '#RTotal0')
     return new Prisma.Decimal(value).toFixed(3);
-  if (name === 'LBR_RATE' || name === 'OTH_AMT') return money(Number(value));
-  if (name === 'IT_GWT' || /_AMT$/.test(name) || name === '@OpAmt' || name === '@ClAmt')
-    return new Prisma.Decimal(value).toFixed(2);
+  if (name === 'LBR_RATE' || name === 'OTH_AMT') return billFigures('OrderBill')('labour', value);
+  if (name === '@OpAmt' || name === '@ClAmt')
+    return billFigures(report === 'OrderVch' ? 'OrderVch' : 'OrderBill')(
+      name === '@OpAmt' ? 'opAmt' : 'clAmt',
+      value,
+    );
+  if (name === 'IT_GWT' || /_AMT$/.test(name)) return new Prisma.Decimal(value).toFixed(2);
   return value;
 }
 

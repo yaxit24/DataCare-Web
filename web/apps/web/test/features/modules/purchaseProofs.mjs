@@ -1108,30 +1108,30 @@ export function purchaseProofCases(C, s) {
         assert.deepEqual(bill.lines.map(noHsn), [
           [
             ...['1', ITEMS.gold.name, '1', '20.500', '20.000'],
-            ...['6,050.00', '1,10,836.00', '', '1,13,836.00'],
+            ...['6050.00', '110836.00', '', '113836.00'],
           ],
           [
             ...['2', ITEMS.silver.name, '3', '100.400', '100.000'],
-            ...['80.00', '7,400.00', '', '7,400.00'],
+            ...['80.00', '7400.00', '', '7400.00'],
           ],
         ]);
         assert.deepEqual(bill.total, [
-          ...['Total', '4', '120.900', '120.000', '', '1,18,236.00', '3,000.00', '1,21,236.00'],
+          ...['Total', '4', '120.900', '120.000', '', '118236.00', '3000.00', '121236.00'],
         ]);
-        // Outstanding: 124,373.08 - 20,000 - 73.08.
+        // Outstanding: 124373.08 - 20,000 - 73.08.
         assert.deepEqual(bill.footer, [
-          ['Net Amount :', '1,21,236.00'],
-          ['Discount', '-500.00'],
-          ['CGST', '1,818.54'],
-          ['SGST', '1,818.54'],
-          ['Grand Total', '₹ 1,24,373.08'],
-          ['Cash Amount :', '20,000.00'],
+          ['Net Amount :', '121236.00'],
+          ['Discount Amt :', '500.00'],
+          ['CGST : 1.50% :', '1818.54'],
+          ['SGST : 1.50% :', '1818.54'],
+          ['Total Amount :', '124373.08'],
+          ['Cash Amount :', '20000.00'],
           ['Kasar Amount :', '73.08'],
-          ['Bill Outstanding :', '1,04,300.00'],
+          ['Bill Outstanding :', '104300.00'],
         ]);
-        assert.match(
+        assert.equal(
           bill.words,
-          /One Lakh Twenty Four Thousand Three Hundred Seventy Three Rupees only\.$/,
+          'RUPEES : ONE LAKHS TWENTY-FOUR THOUSAND THREE HUNDRED SEVENTY-THREE AND EIGHT PAISA ONLY',
         );
         // A supplier of another state: one IGST row with the whole tax.
         await openPurchase(page);
@@ -1140,14 +1140,14 @@ export function purchaseProofCases(C, s) {
         const other = await savedNo(await save(page, 'Save', { keepMenu: true }));
         const inter = await printed();
         assert.deepEqual(inter.footer, [
-          ['Net Amount :', '1,13,836.00'],
-          ['IGST', '3,415.08'],
-          ['Grand Total', '₹ 1,17,251.08'],
-          ['Bill Outstanding :', '1,17,251.08'],
+          ['Net Amount :', '113836.00'],
+          ['IGST : 3.00% :', '3415.08'],
+          ['Total Amount :', '117251.08'],
+          ['Bill Outstanding :', '117251.08'],
         ]);
         return {
           observation: `bills ${vchNo} and ${other}: every line, total and footer figure as worked out`,
-          expected: { total: '1,24,373.08', outstanding: '1,04,300.00', igst: '3,415.08' },
+          expected: { total: '124373.08', outstanding: '104300.00', igst: '3415.08' },
           output: Buffer.from(bill.html),
         };
       },

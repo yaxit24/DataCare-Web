@@ -660,7 +660,7 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
     // {@InVoiceTipe} is 'ORIGINAL' on a preview; {@CurPag} prints the page number; CR/DR fields are not suppressed.
     expect(html).toContain('ORIGINAL');
     expect(html).toContain('counter(page)');
-    expect(html.split('>0.000<').length - 1).toBe(4);
+    expect(html).not.toContain('>0.000<'); // a zero side is blank (U471)
     expect(html).toContain('Vch Date');
     expect(html).toContain('Vch No');
     expect(html).toContain('For : Fine JV Jewellers');
