@@ -48,6 +48,8 @@ interface Cols {
   oth?: string;
   sign: string;
   dataType: string;
+  /** The order of a voucher's rows from one source (U437): LEDR_KEY for a ledger leg, else the line and the record. */
+  ord?: string;
 }
 
 const q = (s: string): string => `'${s.replace(/'/g, "''")}'`;
@@ -62,7 +64,7 @@ function select(c: Cols, from: string, where: string): string {
     ${n(c.pcs)} AS pcs, ${n(c.gwt)} AS gwt, ${n(c.nwt)} AS nwt, ${n(c.touch)} AS touch, ${n(c.west)} AS west,
     ${n(c.fine)} AS fine, ${n(c.rate)} AS rate, ${n(c.amt)} AS amt, ${n(c.cr)} AS cr, ${n(c.dr)} AS dr,
     ${n(c.oth)} AS oth, ${t(c.year)} AS co_year, ${t(c.vtype)} AS vch_type,
-    ${t(c.sign)} AS sign, ${t(c.dataType)} AS data_type
+    ${t(c.sign)} AS sign, ${t(c.dataType)} AS data_type, ${t(c.ord)} AS ord
     FROM ${from} WHERE ${where}`;
 }
 
@@ -177,6 +179,7 @@ function leg(sec: number, isr: string, cols: Partial<Cols>, where: string): stri
       ld: 'd."LD_CODE"',
       sign: 'd."SIGN"',
       dataType: 'd."DATA_TYPE"',
+      ord: 'd."LEDR_KEY"',
       ...cols,
     },
     `"AC_DATA" d`,
@@ -222,6 +225,7 @@ function mainStock(itType: 'G' | 'S', books: readonly string[]): string {
       oth: 'coalesce(a."LBR_AMT",0)+coalesce(a."OTH_AMT",0)',
       sign: 'a."ITM_SIGN"',
       dataType: 'a."DATA_TYPE"',
+      ord: `lpad(a."ISR_NO"::text,10,'0')||lpad(a.row_id::text,20,'0')`,
     },
     `"MAIN_STOCK" a ${ITEM('a')}`,
     `${OWN('a')} AND coalesce(a."ITM_AMT",0)=0 AND coalesce(a."ITM_FINE",0)<>0 AND b."IT_TYPE"='${itType}' AND coalesce(a."SR_NO",0)<>7 AND a."BOOK_NAME" IN (${list(books)})`,
