@@ -27,6 +27,8 @@ export const enterFillsToday = async (ctx) => {
     await date.waitFor();
     for (let i = 0; i < 50 && (await date.inputValue()) !== today; i++)
       await page.waitForTimeout(100);
+    // A form is locked while it loads (Sales Order).
+    await page.waitForFunction((el) => !el.matches(':disabled'), await date.elementHandle());
     await date.focus();
     await date.selectText();
     await page.keyboard.press('Delete');
