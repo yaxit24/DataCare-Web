@@ -152,10 +152,10 @@ export default function PurchaseReportPage() {
   );
 
   return (
-    <div>
+    <div className="desk-form desk-report">
       <h1>Purchase Rpt</h1>
       <div className="panel" ref={panelRef} onKeyDown={onEnter}>
-        <div className="row">
+        <div className="report-form lookups">
           {/* The masked dd/MM/yyyy boxes with SetDate on Enter (U08; mFromDt/mToDt_KeyDown, RP_ALL.cs:7442-7470). */}
           <div className="field">
             <DesktopDateInput
@@ -185,8 +185,6 @@ export default function PurchaseReportPage() {
           </div>
           {lookup(lookupOf('location'))}
           {lookup(lookupOf('book'))}
-        </div>
-        <div className="row">
           {lookup(lookupOf('product'))}
           {lookup(lookupOf('group'))}
           {lookup(lookupOf('party'))}
@@ -208,7 +206,7 @@ export default function PurchaseReportPage() {
           </div>
         </div>
         {/* PanelPurc (RP_ALL.cs:5021-5130): the seven buttons in tab order; a click runs that report. */}
-        <div className="row" data-panel="purc" style={{ marginTop: 10 }}>
+        <div className="report-buttons" data-panel="purc">
           {PURCHASE_MODES.map((m) => (
             <button
               key={m.value}
@@ -222,7 +220,7 @@ export default function PurchaseReportPage() {
             </button>
           ))}
         </div>
-        <div className="row" style={{ marginTop: 8 }}>
+        <div className="toolbar voucher-actions">
           {/* The bottom panel's &Print, &Cancel and E&xit (RP_ALL.cs:4284-4343). */}
           <button
             type="button"

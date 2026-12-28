@@ -286,11 +286,11 @@ export default function AccountLedgerPage() {
   );
 
   return (
-    <div>
+    <div className="desk-form desk-report">
       <h1>Ledger Report</h1>
-      <div className="panel" style={{ padding: 12, marginBottom: 8 }}>
+      <div className="panel ledger-filters">
         {filters.view === 'summary' && (
-          <div className="row" style={{ gap: 8 }}>
+          <div className="ledger-search">
             <div className="field" style={{ ...tight, flex: '0 0 auto' }}>
               <label htmlFor="al-search">Search</label>
               <input
@@ -319,7 +319,7 @@ export default function AccountLedgerPage() {
               />
             </div>
             {/* lblAdd1 = address - city, lblMobile = mobile  KhataNo - khata (RP_LEDR.cs:9379-9425). */}
-            <div style={{ alignSelf: 'end', marginBottom: 8 }} data-testid="ledger-cursor">
+            <div className="ledger-cursor" data-testid="ledger-cursor">
               {underCursor && (
                 <>
                   <span>{`${underCursor.address ?? ''} - ${underCursor.city ?? ''}`}</span>
@@ -410,23 +410,9 @@ export default function AccountLedgerPage() {
               {busy ? 'Running…' : 'Run'}
             </button>
           </div>
-          <div className="field" style={{ ...tight, alignSelf: 'end', flex: '0 0 auto' }}>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => {
-                // CLEAR_DATA (RP_LEDR.cs:4601-4650): the search is cleared and the cursor goes back to it.
-                setTyped({ name: '', any: '' });
-                focusSearch.current = true;
-                l.cancel();
-              }}
-            >
-              Cancel
-            </button>
-          </div>
         </div>
         {filters.view === 'summary' && (
-          <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+          <div className="row ledger-selectors">
             <div className="field" style={{ ...tight, flex: '0 0 auto' }}>
               <label htmlFor="al-type">Type</label>
               <select
@@ -517,7 +503,7 @@ export default function AccountLedgerPage() {
             </div>
           </div>
         )}
-        <div className="row" style={{ gap: 14 }}>
+        <div className="row ledger-checks">
           {filters.view === 'summary' &&
             check(
               'With Zero Balance',
@@ -549,68 +535,85 @@ export default function AccountLedgerPage() {
               'al-goldcol',
             )}
         </div>
-        {result && (
-          <div className="row" style={{ marginTop: 4, gap: 8 }}>
-            <button type="button" className="ghost" onClick={l.print} disabled={!l.ranQuery}>
-              Print
-            </button>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => void l.pdf()}
-              disabled={!l.ranQuery}
-            >
-              Download PDF
-            </button>
-            <button type="button" className="ghost" onClick={l.excel} disabled={!l.ranQuery}>
-              Excel
-            </button>
-            <button type="button" className="ghost" onClick={l.csv} disabled={!l.ranQuery}>
-              CSV
-            </button>
-            {drilled &&
-              FINE_PRINTS.map((f) => (
-                <button
-                  key={f.kind}
-                  type="button"
-                  className="ghost"
-                  aria-keyshortcuts={`Alt+${f.label[0]}`}
-                  data-testid={`ledger-print-${f.kind}`}
-                  onClick={() => void l.finePrint(f.kind)}
-                >
-                  {f.kind === 'in-out' && defaults?.workType === 'W' ? 'Ac Sale' : f.label}
-                </button>
-              ))}
-            {drilled && (
-              <>
-                {/* BtnCancel reads "&Main" in a drill-down (RP_LEDR.cs:6644, :11648-11718). */}
-                <button
-                  type="button"
-                  className="ghost"
-                  aria-keyshortcuts="Alt+M"
-                  data-testid="ledger-main"
-                  onClick={() => void l.mainPrint()}
-                >
-                  Main
-                </button>
-                {/* BtnF1_Click (:9451-9458): the Party master on this account. */}
-                <button
-                  type="button"
-                  className="ghost"
-                  data-testid="ledger-party"
-                  title="Party master of this account"
-                  onClick={() =>
-                    router.push(
-                      `/masters/party?code=${encodeURIComponent(result.account?.acCode ?? '')}`,
-                    )
-                  }
-                >
-                  F1
-                </button>
-              </>
-            )}
-          </div>
-        )}
+        <div className="toolbar voucher-actions">
+          {result && (
+            <>
+              <button type="button" className="ghost" onClick={l.print} disabled={!l.ranQuery}>
+                Print
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => void l.pdf()}
+                disabled={!l.ranQuery}
+              >
+                Download PDF
+              </button>
+              <button type="button" className="ghost" onClick={l.excel} disabled={!l.ranQuery}>
+                Excel
+              </button>
+              <button type="button" className="ghost" onClick={l.csv} disabled={!l.ranQuery}>
+                CSV
+              </button>
+              {drilled &&
+                FINE_PRINTS.map((f) => (
+                  <button
+                    key={f.kind}
+                    type="button"
+                    className="ghost"
+                    aria-keyshortcuts={`Alt+${f.label[0]}`}
+                    data-testid={`ledger-print-${f.kind}`}
+                    onClick={() => void l.finePrint(f.kind)}
+                  >
+                    {f.kind === 'in-out' && defaults?.workType === 'W' ? 'Ac Sale' : f.label}
+                  </button>
+                ))}
+              {drilled && (
+                <>
+                  {/* BtnCancel reads "&Main" in a drill-down (RP_LEDR.cs:6644, :11648-11718). */}
+                  <button
+                    type="button"
+                    className="ghost"
+                    aria-keyshortcuts="Alt+M"
+                    data-testid="ledger-main"
+                    onClick={() => void l.mainPrint()}
+                  >
+                    Main
+                  </button>
+                  {/* BtnF1_Click (:9451-9458): the Party master on this account. */}
+                  <button
+                    type="button"
+                    className="ghost"
+                    data-testid="ledger-party"
+                    title="Party master of this account"
+                    onClick={() =>
+                      router.push(
+                        `/masters/party?code=${encodeURIComponent(result.account?.acCode ?? '')}`,
+                      )
+                    }
+                  >
+                    F1
+                  </button>
+                </>
+              )}
+            </>
+          )}
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => {
+              // CLEAR_DATA (RP_LEDR.cs:4601-4650): the search is cleared and the cursor goes back to it.
+              setTyped({ name: '', any: '' });
+              focusSearch.current = true;
+              l.cancel();
+            }}
+          >
+            Cancel
+          </button>
+          <button type="button" className="ghost" onClick={() => router.back()}>
+            Exit
+          </button>
+        </div>
       </div>
 
       {l.defaultsState === 'failed' && (

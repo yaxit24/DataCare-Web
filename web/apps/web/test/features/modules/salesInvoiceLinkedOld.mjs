@@ -428,7 +428,7 @@ export function salesInvoiceLinkedOldCases(h) {
           await openSettlement(page);
           await page
             .locator('.field')
-            .filter({ has: page.locator('label', { hasText: /^Description$/ }) })
+            .filter({ has: page.locator('label', { hasText: /^Vch Desc$/ }) })
             .locator('input')
             .first()
             .fill('synthetic remark');

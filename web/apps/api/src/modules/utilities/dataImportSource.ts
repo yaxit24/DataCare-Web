@@ -203,7 +203,7 @@ export const SOURCE_MESSAGES = {
     'The chosen file is not a Microsoft Access (.mdb) database and was not read; nothing was imported.',
   UNREADABLE: 'The chosen .mdb file could not be read; nothing was imported.',
   TIMEOUT: 'Reading the chosen .mdb file took too long and was stopped; nothing was imported.',
-  BUSY: 'Another Old Software Import file is being read. Try again when it finishes; nothing was imported.',
+  BUSY: 'Another Data Import file is being read. Try again when it finishes; nothing was imported.',
 } as const;
 
 /** Jet 3/4 and ACE files carry "Standard Jet DB" / "Standard ACE DB" at byte 4 of their first page. */

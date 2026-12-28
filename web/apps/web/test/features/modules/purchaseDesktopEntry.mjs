@@ -59,7 +59,7 @@ export function purchaseDesktopEntryCases(C, s) {
             .locator('.panel', { has: page.getByRole('heading', { name: /^Settlement/ }) })
             .last()
             .innerText();
-          assert.match(settlement, /Outstanding\s*₹?\s*0\.08/);
+          assert.match(settlement, /Os Amt\s*₹?\s*0\.08/);
           await ctx.shot(page, 'cash-seller');
           const response = await save(page);
           assert.equal(response.status(), 201, await response.text());

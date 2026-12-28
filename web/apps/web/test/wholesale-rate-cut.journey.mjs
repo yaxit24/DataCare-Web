@@ -204,7 +204,7 @@ export async function exerciseWholesaleRateCut(page, { checkpoint, owner, tenant
 
   // ---- Wholesale Sale: create ------------------------------------------------------------------
   await page.goto('/txn/wholesale-sale');
-  await page.getByRole('heading', { name: 'Wholesale Sale', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Wh Sales', exact: true }).waitFor();
   // CurBookHelp("WH SALES"): the only WH SALES book is chosen by itself and the RATE CUT book is not offered.
   assert.deepEqual(await bookValue(page, 'WSB'), ['WSB — Browser Wh Sales']);
   await page.getByLabel('Date', { exact: true }).fill('2024-06-20');

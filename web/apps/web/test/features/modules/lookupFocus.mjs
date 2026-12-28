@@ -114,7 +114,7 @@ export const lookupFocus = {
         const cell = page.getByLabel('Net Wt line 1', { exact: true });
         const header = page
           .locator('.field')
-          .filter({ has: page.locator('label', { hasText: /^Description$/ }) })
+          .filter({ has: page.locator('label', { hasText: /^Vch Desc$/ }) })
           .locator('input')
           .first();
         await cell.fill('12.5');

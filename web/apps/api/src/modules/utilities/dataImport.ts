@@ -88,13 +88,13 @@ export const DATA_IMPORT_MESSAGES = {
   QUESTION: 'Are You Sure To Import Old Software Data In Next Software ?', // UT_IMPORT.cs:8422
   COMPLETE: 'Process Are Complete....', // UT_IMPORT.cs:8443
   HAS_DATA:
-    'This company already has vouchers, openings or tags. Old Software Import is only for a new company; nothing was imported.',
+    'This company already has vouchers, openings or tags. Data Import is only for a new company; nothing was imported.',
   STALE:
     'The file or the company changed after the preview. Preview the file again; nothing was imported.',
   HAS_ERRORS: 'The file has rows that cannot be imported (listed below); nothing was imported.',
   SKIPPED:
     'Some opening balances have no web account and would not be imported. Confirm them on the screen; nothing was imported.',
-  BUSY: 'Another Old Software Import is being read or written for this company. Try again when it finishes.',
+  BUSY: 'Another Data Import is being read or written for this company. Try again when it finishes.',
 } as const;
 
 export interface DataImportScope {

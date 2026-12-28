@@ -445,7 +445,7 @@ export default function ItemOpeningPage() {
 
   const total = totals(rows);
   return (
-    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
+    <div className="desk-form desk-tall" ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Item Opening</h1>
       {msg && (
         <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>

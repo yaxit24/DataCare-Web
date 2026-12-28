@@ -398,7 +398,7 @@ export const cashBank = {
           });
         const [popup] = await Promise.all([
           page.waitForEvent('popup'),
-          page.getByRole('button', { name: 'View Receipt Voucher', exact: true }).click(),
+          page.getByRole('button', { name: 'View Cash Received Voucher', exact: true }).click(),
         ]);
         const response = await page.request.get((await documentRequest).url());
         const html = await response.text();

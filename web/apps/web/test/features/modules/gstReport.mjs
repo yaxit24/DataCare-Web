@@ -161,7 +161,7 @@ async function openFromNavigation(ctx, credentials) {
   await link.waitFor();
   await link.click();
   await page.waitForURL('**/reports/gst-report');
-  await page.getByRole('heading', { name: 'GST Report', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Gst Report', exact: true }).waitFor();
   return page;
 }
 
@@ -1489,7 +1489,7 @@ export const gstReport = {
           );
 
           await page.goto('/reports/gst-report');
-          await page.getByRole('heading', { name: 'GST Report', exact: true }).waitFor();
+          await page.getByRole('heading', { name: 'Gst Report', exact: true }).waitFor();
           await page
             .getByRole('combobox', { name: 'Section Type', exact: true })
             .selectOption({ label: 'HSN - Summary For HSN' });

@@ -365,7 +365,7 @@ export default function EmployeeMasterPage() {
     };
 
   return (
-    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
+    <div className="desk-form" ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Employee Master</h1>
       <MasterBanner msg={msg} dismiss={() => setMsg(null)} />
       {/* The desktop's tab order is the boxes, the buttons, the search box, then the list (MS_EMP form spec); the grid

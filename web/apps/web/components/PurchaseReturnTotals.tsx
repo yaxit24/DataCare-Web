@@ -168,58 +168,98 @@ export function PurchaseReturnTotals({
     </div>
   );
   return (
-    <div className="panel" data-testid="purchase-return-totals">
-      <div className="row">
-        {figure('Net Amt', show(bill.net), 'purchase-return-net')}
-        {amount('discountPct', 'Disc %', 10, undefined, () => {
-          if (n(value.discountPct) !== 0) onChange(enterDiscountPct(value, labour));
-        })}
-        <div className="field">
-          <label>Disc Amt</label>
-          <input
-            aria-label="Disc Amt"
-            inputMode="decimal"
-            maxLength={12}
-            style={{ width: 96, textAlign: 'right' }}
-            value={returnDiscount(value, labour)}
-            readOnly={n(value.discountPct) !== 0}
-            onChange={(event) => set({ discountAmount: event.target.value })}
+    <div className="panel totals-list" data-testid="purchase-return-totals">
+      <div className="totals-line locked">
+        <div className="muted">Net Amt :</div>
+        <div className="c4">{figure('Net Amt', show(bill.net), 'purchase-return-net')}</div>
+      </div>
+      <div className="totals-line">
+        <div className="muted">Disc Amt :</div>
+        <div className="c3">
+          {amount('discountPct', 'Disc %', 10, undefined, () => {
+            if (n(value.discountPct) !== 0) onChange(enterDiscountPct(value, labour));
+          })}
+        </div>
+        <div className="c4">
+          <div className="field">
+            <label>Disc Amt</label>
+            <input
+              aria-label="Disc Amt"
+              inputMode="decimal"
+              maxLength={12}
+              style={{ width: 96, textAlign: 'right' }}
+              value={returnDiscount(value, labour)}
+              readOnly={n(value.discountPct) !== 0}
+              onChange={(event) => set({ discountAmount: event.target.value })}
+            />
+          </div>
+        </div>
+      </div>
+      <div className="totals-line">
+        <div className="muted">Tax Amt :</div>
+        <div className="c2">
+          <PurchaseReturnTax
+            rows={taxCodes}
+            code={value.taxCode}
+            taxBook={taxBook}
+            onChange={(code, pct) =>
+              set({ taxCode: code, taxRatePct: pct == null ? value.taxRatePct : pct })
+            }
           />
         </div>
-        <PurchaseReturnTax
-          rows={taxCodes}
-          code={value.taxCode}
-          taxBook={taxBook}
-          onChange={(code, pct) =>
-            set({ taxCode: code, taxRatePct: pct == null ? value.taxRatePct : pct })
-          }
-        />
-        <div className="field">
-          <label>Tax %</label>
-          <input aria-label="Tax %" value={value.taxRatePct} readOnly tabIndex={-1} />
+        <div className="c3">
+          <div className="field">
+            <label>Tax %</label>
+            <input aria-label="Tax %" value={value.taxRatePct} readOnly tabIndex={-1} />
+          </div>
         </div>
-        {figure('Tax Amt', show(bill.tax), 'purchase-return-tax')}
-        {amount('roundOff', 'Rof Amt')}
-        {figure('Total Amt', show(bill.total), 'purchase-return-total')}
+        <div className="c4">{figure('Tax Amt', show(bill.tax), 'purchase-return-tax')}</div>
       </div>
-      <div className="row">
-        {amount(
-          'chequeAmt',
-          'Cheque Amt',
-          12,
-          orAccount(value.chequeAmt, 'Cheque A/c', 'Card Amt'),
-        )}
-        {account('chequeAc', 'Cheque A/c', chequeAccounts, 'Cheque No')}
-        {amount('chequeNo', 'Cheque No', 10, enterTo('Card Amt'))}
-        {amount('cardAmt', 'Card Amt', 12, orAccount(value.cardAmt, 'Card A/c', 'Cash Amt'))}
-        {account('cardAc', 'Card A/c', cardAccounts, 'Cash Amt')}
-        {amount('cashAmt', 'Cash Amt', 12, enterTo('Kasar Amt'))}
-        {amount('kasar', 'Kasar Amt', 12, enterTo(''))}
-        {figure(
-          'Os Amt',
-          show(returnOutstanding(value, bill.total)),
-          'purchase-return-outstanding',
-        )}
+      <div className="totals-line">
+        <div className="muted">Rof Amt :</div>
+        <div className="c4">{amount('roundOff', 'Rof Amt')}</div>
+      </div>
+      <div className="totals-line locked">
+        <div className="muted">Total Amt :</div>
+        <div className="c4">{figure('Total Amt', show(bill.total), 'purchase-return-total')}</div>
+      </div>
+      <div className="totals-line">
+        <div className="muted">Cheque Amt :</div>
+        <div className="c4">
+          {amount(
+            'chequeAmt',
+            'Cheque Amt',
+            12,
+            orAccount(value.chequeAmt, 'Cheque A/c', 'Card Amt'),
+          )}
+        </div>
+        <div className="c2">{account('chequeAc', 'Cheque A/c', chequeAccounts, 'Cheque No')}</div>
+        <div className="c3">{amount('chequeNo', 'Cheque No', 10, enterTo('Card Amt'))}</div>
+      </div>
+      <div className="totals-line">
+        <div className="muted">Card Amt :</div>
+        <div className="c4">
+          {amount('cardAmt', 'Card Amt', 12, orAccount(value.cardAmt, 'Card A/c', 'Cash Amt'))}
+        </div>
+        <div className="c2">{account('cardAc', 'Card A/c', cardAccounts, 'Cash Amt')}</div>
+      </div>
+      <div className="totals-line">
+        <div className="muted">Cash Amt :</div>
+        <div className="c4">{amount('cashAmt', 'Cash Amt', 12, enterTo('Kasar Amt'))}</div>
+      </div>
+      <div className="totals-line">
+        <div className="muted">Kasar Amt :</div>
+        <div className="c4">{amount('kasar', 'Kasar Amt', 12, enterTo(''))}</div>
+      </div>
+      <div className="totals-line locked">
+        <div className="muted">Os Amt :</div>
+        <div className="c4">
+          {figure(
+            'Os Amt',
+            show(returnOutstanding(value, bill.total)),
+            'purchase-return-outstanding',
+          )}
+        </div>
       </div>
     </div>
   );

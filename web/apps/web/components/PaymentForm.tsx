@@ -61,7 +61,6 @@ import {
 export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const router = useRouter();
   const ep = kind === 'receipt' ? '/receipts' : '/payments';
-  const title = kind === 'receipt' ? 'Receipt' : 'Payment';
   // N52: one key per draft; a retried save of the same draft replays instead of posting twice.
   const command = useIdempotencyKey();
   const [partyAc, setPartyAc] = useState('');
@@ -122,7 +121,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const handleGridKey = useGridKeyboard({
     rowCount: mlines.length,
     // Kasar is the last stop of a row; Remark after it takes no Enter (TR_CASH.cs:2311-2327).
-    columnCount: bankLayout ? 7 : 4,
+    columnCount: bankLayout ? 8 : 5, // Sr first
     onAppendRow: () => setMlines((rows) => [...rows, newLine()]),
     onRemoveRow: (row) => {
       blankRow(row);
@@ -144,6 +143,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     .toUpperCase();
   // The right of the open menu: Cash Received, Bank Received, Cash Payment or Bank Payment (TR_CASH.cs:2378).
   const menuForm = cashBankForms(kind, selectedMain, mode)[0]!;
+  // lblBook (TR_CASH.cs:3373): the desktop's name of the form, Cash or Bank by the menu it was opened from.
+  const title = `${mode === 'cash' ? 'Cash' : 'Bank'} ${kind === 'receipt' ? 'Received' : 'Payment'}`;
   const print = useCashBankPrint(kind, menuForm);
   const settings = useCompanySettings();
   const [err, setErr] = useState('');
@@ -514,7 +515,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   );
 
   return (
-    <div>
+    <div className="desk-form desk-money">
       <div
         style={{
           display: 'flex',
@@ -535,16 +536,18 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             />
           )}
         </h1>
+        <div className="desk-strip" style={{ marginLeft: 'auto' }}>
+          <RateTicker />
+        </div>
         <CashBankBookBalance book={entry.book} />
       </div>
-      <RateTicker />
       {webMode && (
         <PartyBalance acCode={partyAc} date={vchDate} time={loadedVch ? entry.time : ''} />
       )}
       <form className="panel" onSubmit={submit} onKeyDown={formKey}>
         <div className="row">
           <div className="field">
-            <label>Voucher No</label>
+            <label>Vch No</label>
             <input
               aria-label="Voucher No"
               ref={voucherNoRef}
@@ -562,6 +565,20 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             />
             <VoucherNumberNote note={numberKeys.note} />
           </div>
+          <div className="field">
+            <label htmlFor={`${kind}-vch-date`}>Vch Date</label>
+            <DesktopDateInput
+              bare
+              id={`${kind}-vch-date`}
+              label="Voucher date"
+              value={vchDate}
+              coYear={coYear}
+              inputRef={numberKeys.dateRef}
+              onChange={changeVoucherDate}
+              onAdvance={() => focusLabel(webMode ? 'Party account' : 'Line 1 party')}
+            />
+          </div>
+          <ContraClockBoxes time={entry.time} date={dayDate} />
           {/* The desktop has no such box, the book decides (TR_CASH.cs:1743-1794). It is here for card and UPI only (D17). */}
           {cardUpiShown && (
             <div className="field">
@@ -583,20 +600,6 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               onBooks={setBooks}
             />
           </div>
-          <div className="field">
-            <label htmlFor={`${kind}-vch-date`}>Date</label>
-            <DesktopDateInput
-              bare
-              id={`${kind}-vch-date`}
-              label="Voucher date"
-              value={vchDate}
-              coYear={coYear}
-              inputRef={numberKeys.dateRef}
-              onChange={changeVoucherDate}
-              onAdvance={() => focusLabel(webMode ? 'Party account' : 'Line 1 party')}
-            />
-          </div>
-          <ContraClockBoxes time={entry.time} date={dayDate} />
           {bankNeeded && (
             <div className="field">
               <label>Bank AC</label>
@@ -611,7 +614,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           {webMode && (
             <>
               <div className="field">
-                <label>Party (AC_CODE)</label>
+                <label>Party Code</label>
                 <PartyPicker
                   newAccountGroup="" // TR_CASH.cs:2254-2260
                   value={partyAc}
@@ -741,6 +744,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
         title={title}
         cheques={kind === 'payment' && bankLayout}
         print={print}
+        onClose={() => setRes(null)}
       />
       {f1 && (
         <VoucherLinesHelp

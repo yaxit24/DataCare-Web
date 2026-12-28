@@ -97,7 +97,7 @@ export async function exerciseCashReceiptPayment(page, { checkpoint, owner, tena
 
   // Cash Received: the only CASH REC book is selected by itself, as CurBookHelp does with one book.
   await page.goto('/txn/receipt');
-  await page.getByRole('heading', { name: /^Receipt/ }).waitFor();
+  await page.getByRole('heading', { name: /^(Cash|Bank) Received/ }).waitFor();
   const receiptBook = await bookValue(page, 'CRB');
   const offered = await receiptBook.locator('option').allTextContents();
   assert.deepEqual(
@@ -132,7 +132,7 @@ export async function exerciseCashReceiptPayment(page, { checkpoint, owner, tena
   ]);
   const [voucherPage] = await Promise.all([
     page.waitForEvent('popup'),
-    page.getByRole('button', { name: 'View Receipt Voucher', exact: true }).click(),
+    page.getByRole('button', { name: 'View Cash Received Voucher', exact: true }).click(),
   ]);
   // The window opens blank and loads the voucher once the session is fresh (openDocument, G180).
   await voucherPage.waitForURL(/coBook=CRB/);
@@ -152,7 +152,7 @@ export async function exerciseCashReceiptPayment(page, { checkpoint, owner, tena
 
   // Cash Payment.
   await page.goto('/txn/payment');
-  await page.getByRole('heading', { name: /^Payment/ }).waitFor();
+  await page.getByRole('heading', { name: /^(Cash|Bank) Payment/ }).waitFor();
   await bookValue(page, 'CPB');
   await page.getByLabel('Voucher date', { exact: true }).fill('2024-06-16');
   await pickAccount(page, 'Line 1 party', 'RCPCUST');

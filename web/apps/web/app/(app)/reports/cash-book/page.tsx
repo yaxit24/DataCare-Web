@@ -101,7 +101,7 @@ export default function CashBankReportPage() {
   };
 
   return (
-    <div>
+    <div className="desk-form desk-report">
       <h1>Cash Bank</h1>
       <div className="panel" style={{ padding: '10px 14px', marginBottom: 10 }}>
         <div className="row" style={{ alignItems: 'end' }}>

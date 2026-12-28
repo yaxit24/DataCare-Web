@@ -75,7 +75,7 @@ export function SaleVoucherNo({
   return (
     <>
       <div className="field">
-        <label>Voucher No</label>
+        <label>Vch No</label>
         <input
           ref={inputRef}
           aria-label="Voucher No"

@@ -319,7 +319,7 @@ export const c8Cases = ({
               ITEMS.gold.code,
             );
             assert.deepEqual(touch, { t: 92, w: 1.5, l: 40 });
-            await page.getByRole('heading', { name: 'Wholesale Sale', exact: true }).dblclick();
+            await page.getByRole('heading', { name: 'Wh Sales', exact: true }).dblclick();
             const name = cell(page, 'New Print Insert');
             await name.fill('C8Print');
             await name.press('F1');

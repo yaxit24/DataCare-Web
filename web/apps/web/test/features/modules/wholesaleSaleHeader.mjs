@@ -63,7 +63,7 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
       'TR_WH_SALE.cs:14440-14449, :16145-16157, :15764-15772, :14687-14703: Enter walks the header in the desktop order Vch No, Date, Item Type, West %, Ref No, Ac Code and then TagNo of issue line 1 (U237)',
       async (ctx) => {
         const { page } = await open(ctx);
-        await focusedControl(page, 'wholesale-sale-voucher-no');
+        await focusedControl(page, 'Voucher No');
         // Vch No Enter on the empty new-entry box moves to the date (the desktop's {TAB} from the number box).
         await page.getByLabel('Voucher No', { exact: true }).press('Enter');
         await focusedControl(page, 'Date');
@@ -75,7 +75,7 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
         await focusedControl(page, 'wholesale-sale-header-west');
         // Enter on West % goes to Ref No (Bill No).
         await page.keyboard.press('Enter');
-        await focusedControl(page, 'wholesale-sale-bill-no');
+        await focusedControl(page, 'Bill No');
         // Enter on Ref No goes to Ac Code (Party); a picked party goes on to the grid (U221).
         await page.keyboard.press('Enter');
         await focusedControl(page, 'Party');
@@ -141,7 +141,7 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
         // Enter formats the box and writes the grid's last row (the spare line 1), then moves to Ref No.
         await value(page, 'West %', '1.50');
         await value(page, 'West% Issue line 1', '1.50');
-        await focusedControl(page, 'wholesale-sale-bill-no');
+        await focusedControl(page, 'Bill No');
         // A tag picked into line 1: the header West % overrides the tag's own and the fine is recomputed
         // 10 × (91.6 + 1.5) / 100 = 9.31, not the stored 9.16.
         await pick(page, 'TagNo Issue line 1', t.tag);

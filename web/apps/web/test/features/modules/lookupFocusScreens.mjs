@@ -93,7 +93,7 @@ async function withProduct(ctx, run) {
 // --- Sales -------------------------------------------------------------------------------------------------------
 async function openSales(page) {
   await page.goto('/txn/sales');
-  await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && (await book.inputValue()) !== 'SL'; i++) await page.waitForTimeout(100);
   assert.equal(await book.inputValue(), 'SL', 'the provisioned SALES book is selected');
@@ -388,7 +388,7 @@ export const screenCases = ({ C }) => [
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
         await page.goto('/txn/tag-opening');
-        await page.getByRole('heading', { name: /^Tag Opening Balance/ }).waitFor();
+        await page.getByRole('heading', { name: /^Tag Opening/ }).waitFor();
         const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
         for (let i = 0; i < 60 && (await book.inputValue()) !== 'TOP'; i++)
           await page.waitForTimeout(100);

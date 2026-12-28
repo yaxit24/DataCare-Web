@@ -85,9 +85,11 @@ export function tagOpeningDesktopCases(h) {
         await openScreen(page);
         // The item's answer comes after the typing (C10): it leaves the typed BagWt.
         const items = /\/api\/stock\/tag-opening\/items\?/;
-        await page.route(items, async (route) => {
-          await new Promise((done) => setTimeout(done, 1500));
-          await route.continue();
+        const held = [];
+        await page.route(items, (route) => {
+          const later = new Promise((done) => setTimeout(done, 1500)).then(() => route.continue());
+          held.push(later);
+          return later;
         });
         const answered = page.waitForResponse((r) => items.test(r.url()));
         await fillTag(page, 1, {
@@ -97,6 +99,8 @@ export function tagOpeningDesktopCases(h) {
           extra: { bagWt: '0.35', ghtPct: '2.5', remark: 'TWO STONES' },
         });
         await answered;
+        // Every held request goes on first: unroute answers an open one itself, and the test's own answer then fails.
+        await Promise.all(held);
         await page.unroute(items);
         await grid(page, 'hallmarkId', 1).fill('AB12CD');
         const { vchNo } = await saved(page);
@@ -436,7 +440,7 @@ export function tagOpeningDesktopCases(h) {
           await sql(
             ctx,
             `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
-             VALUES ($1,'01','01',$2,'Inventory','Tag Opening Balance','Y','N','N','N')`,
+             VALUES ($1,'01','01',$2,'Inventory','Tag Opening','Y','N','N','N')`,
             USERS.clerk.user,
           );
           try {
@@ -445,7 +449,7 @@ export function tagOpeningDesktopCases(h) {
           } finally {
             await sql(
               ctx,
-              `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Tag Opening Balance'`,
+              `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Tag Opening'`,
               USERS.clerk.user,
             );
           }

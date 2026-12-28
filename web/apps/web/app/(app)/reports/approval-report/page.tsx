@@ -163,7 +163,7 @@ export default function ApprovalReportPage() {
   }));
 
   return (
-    <div>
+    <div className="desk-form desk-report">
       <h1>{CAPTION}</h1>
       <form
         ref={screenRef}
@@ -172,7 +172,7 @@ export default function ApprovalReportPage() {
         onSubmit={(event) => event.preventDefault()}
       >
         <div className="panel">
-          <div className="row">
+          <div className="report-form">
             <div className="field">
               <label htmlFor="ar-from">From / To Date</label>
               <input
@@ -296,7 +296,7 @@ export default function ApprovalReportPage() {
               </select>
             </div>
           </div>
-          <div className="row" data-panel="approval" style={{ marginTop: 10 }}>
+          <div className="report-buttons" data-panel="approval">
             {BUTTONS.map((button) => (
               <button
                 key={button.mode}
@@ -309,44 +309,50 @@ export default function ApprovalReportPage() {
               </button>
             ))}
           </div>
-          <div className="row" data-panel="bottom" style={{ marginTop: 8 }}>
-            {/* PnlBotam (RP_ALL.cs:4266-4270). Save and Delete have no click handler (RP_ALL.cs:521, :565) and
+          <div className="toolbar voucher-actions">
+            <div data-panel="bottom" style={{ display: 'contents' }}>
+              {/* PnlBotam (RP_ALL.cs:4266-4270). Save and Delete have no click handler (RP_ALL.cs:521, :565) and
                 the bottom Print handler is empty (RP_ALL.cs:7267-7270), as the report buttons open the print
                 themselves (:8133). Here they fill the grid, so Print opens that print of the last run (G340). */}
-            <button type="button" className="ghost" aria-label="Save">
-              <Mnemonic text="Save" at={0} />
-            </button>
-            <button type="button" className="ghost" aria-label="Delete">
-              <Mnemonic text="Delete" at={0} />
-            </button>
-            <button
-              type="button"
-              className="ghost"
-              aria-label="Cancel"
-              onClick={() => {
-                report.clear();
-                setMessage('');
-                focusControl('From');
-              }}
-            >
-              <Mnemonic text="Cancel" at={0} />
-            </button>
-            <button
-              type="button"
-              className="ghost"
-              aria-label="Print"
-              onClick={() => {
-                const path = report.exportPath('pdf');
-                if (path) openDocument(`/api${path}`);
-              }}
-            >
-              <Mnemonic text="Print" at={0} />
-            </button>
-            <button type="button" className="ghost" aria-label="Exit" onClick={() => router.back()}>
-              <Mnemonic text="Exit" at={1} />
-            </button>
-          </div>
-          <div className="row" style={{ marginTop: 8 }}>
+              <button type="button" className="ghost" aria-label="Save">
+                <Mnemonic text="Save" at={0} />
+              </button>
+              <button type="button" className="ghost" aria-label="Delete">
+                <Mnemonic text="Delete" at={0} />
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                aria-label="Cancel"
+                onClick={() => {
+                  report.clear();
+                  setMessage('');
+                  focusControl('From');
+                }}
+              >
+                <Mnemonic text="Cancel" at={0} />
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                aria-label="Print"
+                onClick={() => {
+                  const path = report.exportPath('pdf');
+                  if (path) openDocument(`/api${path}`);
+                }}
+              >
+                <Mnemonic text="Print" at={0} />
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                aria-label="Exit"
+                onClick={() => router.back()}
+              >
+                <Mnemonic text="Exit" at={1} />
+              </button>
+            </div>
+            <span className="spacer" />
             {exports.map(({ extension, path }) => (
               <button
                 key={extension}

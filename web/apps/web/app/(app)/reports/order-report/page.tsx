@@ -180,7 +180,7 @@ export default function OrderReportPage() {
   const exportPathPdf = report.exportPath('pdf');
 
   return (
-    <div>
+    <div className="desk-form desk-report">
       <h1>Order Report</h1>
       <form
         ref={screenRef}
@@ -189,7 +189,7 @@ export default function OrderReportPage() {
         onSubmit={(event) => event.preventDefault()}
       >
         <div className="panel">
-          <div className="row">
+          <div className="report-form">
             <div className="field">
               <label htmlFor="or-from">From</label>
               <input
@@ -329,7 +329,7 @@ export default function OrderReportPage() {
               </div>
             ))}
           </div>
-          <div className="row" style={{ marginTop: 8 }}>
+          <div className="toolbar voucher-actions">
             {/* Form-level buttons, outside PanelOrder: &Print, &Cancel, E&xit (RP_ALL.cs:4290, :4317). */}
             <button
               type="button"
@@ -361,8 +361,6 @@ export default function OrderReportPage() {
               E<u>x</u>it
             </button>
             <span className="spacer" />
-          </div>
-          <div className="row" style={{ marginTop: 8 }}>
             <button
               type="button"
               className="ghost"

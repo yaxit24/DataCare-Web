@@ -539,9 +539,9 @@ export default function PurchaseReturnPage() {
   const walkIn = acCode.trim() === WALK_IN;
 
   return (
-    <div className="desk-form">
+    <div className="desk-form desk-purcrtn">
       {/* lblBook_DoubleClick shows tHdVchNo, the hidden identity (:5986-5988). */}
-      <h1 onDoubleClick={() => setShowHidden(true)}>Purchase Return</h1>
+      <h1 onDoubleClick={() => setShowHidden(true)}>Purchase Rtn</h1>
       {showHidden && facts.hiddenNo && (
         <input aria-label="Hidden voucher No" value={facts.hiddenNo} readOnly tabIndex={-1} />
       )}
@@ -562,7 +562,7 @@ export default function PurchaseReturnPage() {
               />
             </div>
             <div className="field">
-              <label>Voucher No</label>
+              <label>Vch No</label>
               <input
                 ref={numberRef}
                 aria-label="Voucher No"
@@ -588,7 +588,7 @@ export default function PurchaseReturnPage() {
               </span>
             )}
             <div className="field">
-              <label htmlFor="purchase-return-vch-date">Date</label>
+              <label htmlFor="purchase-return-vch-date">Vch Date</label>
               <DesktopDateInput
                 bare
                 id="purchase-return-vch-date"
@@ -612,7 +612,7 @@ export default function PurchaseReturnPage() {
               <input value={coYear} readOnly tabIndex={-1} />
             </div>
             <div className="field">
-              <label>Bill No</label>
+              <label>Ref No</label>
               <input
                 ref={billNoRef}
                 maxLength={20}
@@ -627,7 +627,7 @@ export default function PurchaseReturnPage() {
               />
             </div>
             <div className="field" ref={supplierWrap}>
-              <label>Supplier (AC_CODE)</label>
+              <label>Party Code</label>
               {/* tAcCode_KeyDown (TR_KR_ISU.cs:5863-5990): a code AC_MAST does not have, blank included, opens the party help (B141). */}
               <LookupPicker
                 entity="accounts"
@@ -653,7 +653,7 @@ export default function PurchaseReturnPage() {
               />
             </div>
             <div className="field">
-              <label>Supplier Name</label>
+              <label>Name</label>
               {/* Only the walk-in's name is typed (:6582-6600). */}
               <input
                 id="purchase-return-supplier-name"
@@ -757,29 +757,6 @@ export default function PurchaseReturnPage() {
                 tabIndex={-1}
               />
             </div>
-            <EmployeeField
-              empCode={empCode}
-              empName={empName}
-              onChange={(code, name) => {
-                setEmpCode(code);
-                setEmpName(name);
-              }}
-            />
-            <NarrationField
-              basePath="/purchase-returns"
-              value={vchDesc}
-              onChange={setVchDesc}
-              maxLength={230} // tVchDesc, TR_KR_ISU.cs:2556
-            />
-            <div className="field">
-              <label>Bank Name</label>
-              <input
-                aria-label="Bank Name"
-                maxLength={50}
-                value={bankName}
-                onChange={(e) => setBankName(e.target.value)}
-              />
-            </div>
           </div>
           <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontSize: 12.5 }}>
             <ReturnBalances
@@ -812,17 +789,48 @@ export default function PurchaseReturnPage() {
             setNote(bad ? '' : message);
           }}
         />
-        <PurchaseReturnTotals
-          value={totals}
-          onChange={setTotals}
-          labour={grid.labourAmount}
-          bill={bill}
-          taxCodes={taxCodes}
-          taxBook={booksRef.current.find((b) => b.CO_BOOK === coBook)?.BOOK_TYPE === 'T'}
-          chequeAccounts={helps?.chequeAccounts ?? []}
-          cardAccounts={helps?.cardAccounts ?? []}
-          onDone={() => focusBox('Employee')}
-        />
+        {/* MSG2_TOTAL at the right, then tEmpCode, tBankName and tVchDesc at the left (TR_KR_ISU.cs; U483). */}
+        <div className="desk-split list-right">
+          <div className="desk-right">
+            <PurchaseReturnTotals
+              value={totals}
+              onChange={setTotals}
+              labour={grid.labourAmount}
+              bill={bill}
+              taxCodes={taxCodes}
+              taxBook={booksRef.current.find((b) => b.CO_BOOK === coBook)?.BOOK_TYPE === 'T'}
+              chequeAccounts={helps?.chequeAccounts ?? []}
+              cardAccounts={helps?.cardAccounts ?? []}
+              onDone={() => focusBox('Employee')}
+            />
+          </div>
+          <div className="panel row purchase-foot">
+            <EmployeeField
+              empCode={empCode}
+              empName={empName}
+              onChange={(code, name) => {
+                setEmpCode(code);
+                setEmpName(name);
+              }}
+            />
+            <div className="field">
+              <label>Bank Name</label>
+              <input
+                aria-label="Bank Name"
+                maxLength={50}
+                value={bankName}
+                onChange={(e) => setBankName(e.target.value)}
+              />
+            </div>
+            <NarrationField
+              basePath="/purchase-returns"
+              value={vchDesc}
+              onChange={setVchDesc}
+              caption="Vch Desc"
+              maxLength={230} // tVchDesc, TR_KR_ISU.cs:2556
+            />
+          </div>
+        </div>
         <ActionBar
           busy={busy}
           saving={busy}

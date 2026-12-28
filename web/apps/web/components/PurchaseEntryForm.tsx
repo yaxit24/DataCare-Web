@@ -739,7 +739,7 @@ export function PurchaseTotalsPanel({
   // panels (TR_PURC.cs:4581, 441x225).
   return (
     <table
-      className="grid desk-vtable desk-right"
+      className="grid desk-vtable"
       data-testid="purchase-totals"
       style={{ marginTop: 6, width: 'auto' }}
     >

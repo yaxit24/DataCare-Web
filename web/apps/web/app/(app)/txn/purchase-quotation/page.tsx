@@ -574,7 +574,7 @@ export default function PurchaseQuotationPage() {
               <input value={lcCode} readOnly />
             </div>
             <div className="field">
-              <label>Supplier (AC_CODE)</label>
+              <label>Party Code</label>
               <LookupPicker
                 entity="accounts"
                 value={acCode}

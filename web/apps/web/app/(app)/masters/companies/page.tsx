@@ -280,10 +280,12 @@ export default function CompanyPage() {
   const textField = (key: string) => {
     const [, label, max] = fields.find(([name]) => name === key)!;
     return (
-      <div className="field" key={key}>
-        <label htmlFor={`company-${key}`}>{label}</label>
+      <div className="field" data-box={key} key={key}>
+        {/* One caption, State, stands before both boxes (Label4, MS_COMPANY.cs:4296-4300). */}
+        <label htmlFor={`company-${key}`}>{key === 'CO_STATE_CODE' ? 'State' : label}</label>
         <input
           id={`company-${key}`}
+          aria-label={label}
           // MS_COMPANY.cs:5752, :6448: the cursor starts in Company Name.
           data-initial-focus={key === 'CO_NAME' ? true : undefined}
           maxLength={max}
@@ -305,7 +307,7 @@ export default function CompanyPage() {
   const selectField = (key: string) => {
     const [, label, options] = selects.find(([name]) => name === key)!;
     return (
-      <div className="field" key={key}>
+      <div className="field" data-box={key} key={key}>
         <label htmlFor={`company-${key}`}>{label}</label>
         <select
           id={`company-${key}`}
@@ -347,7 +349,7 @@ export default function CompanyPage() {
       ref={screenRef}
       onKeyDown={(event) => onScreenKeyDown(event as unknown as ScreenKeyEvent)}
     >
-      <h1>Company</h1>
+      <h1>Company Master</h1>
       {message && (
         <div role="status" className="msg">
           {message}
@@ -546,7 +548,7 @@ export default function CompanyPage() {
           </table>
         </section>
         <section
-          className="panel"
+          className="panel company-form"
           style={{ flex: 1 }}
           aria-label="Company identity"
           onKeyDown={onIdentityKeyDown}
@@ -587,7 +589,7 @@ export default function CompanyPage() {
               hidden={tab !== index}
             >
               {index === 0 && (
-                <>
+                <div className="company-code-line">
                   <label htmlFor="company-code">Co Code</label>
                   <input
                     id="company-code"
@@ -615,9 +617,9 @@ export default function CompanyPage() {
                       </select>
                     </>
                   )}
-                </>
+                </div>
               )}
-              <div className="row" style={{ flexWrap: 'wrap' }}>
+              <div className="company-boxes">
                 {section.keys.map((key) =>
                   selects.some(([name]) => name === key) ? selectField(key) : textField(key),
                 )}

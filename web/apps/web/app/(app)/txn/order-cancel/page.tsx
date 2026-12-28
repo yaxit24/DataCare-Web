@@ -553,7 +553,7 @@ export default function OrderCancelPage() {
     `/api/order-cancel/${encodeURIComponent(v)}/print?${bookQuery}&format=html`;
 
   return (
-    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
+    <div className="desk-form desk-ordcan" ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1 onDoubleClick={() => setShowHidden(true)}>Order Cancel</h1>
       {showHidden && saved.hiddenNo && loadedVch && (
         <span className="muted">Hidden No {saved.hiddenNo}</span>

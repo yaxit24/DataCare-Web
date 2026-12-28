@@ -173,7 +173,7 @@ export default function HuidReportPage() {
   const setAcCode = (value: string) => setFilters({ acCode: value });
 
   return (
-    <div>
+    <div className="desk-form desk-report">
       <h1>HuId Report</h1>
       <form
         ref={screenRef}
@@ -181,7 +181,7 @@ export default function HuidReportPage() {
         onKeyDown={onScreenKey}
         onSubmit={(event) => event.preventDefault()}
       >
-        <div className="panel">
+        <div className="panel huid-filters">
           <div className="row">
             <div className="field">
               <DesktopDateInput
@@ -282,7 +282,7 @@ export default function HuidReportPage() {
               help={TAG_HELP}
             />
           </div>
-          <div className="row" style={{ marginTop: 8 }}>
+          <div className="row">
             {HUID_VIEWS.map((button) => (
               <button
                 type="button"
@@ -339,7 +339,7 @@ export default function HuidReportPage() {
           <HuidGrid ref={grid} result={result} onOpen={zoom} sort={sort} onSort={sortBy} />
         </div>
 
-        <div className="row" style={{ marginTop: 8 }}>
+        <div className="toolbar voucher-actions">
           <button type="button" className="ghost" onClick={print} disabled={!result}>
             {mnemonic('Print', 'P')}
           </button>

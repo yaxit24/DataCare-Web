@@ -100,7 +100,7 @@ export function TenderPanel({
   const last = (
     <>
       {value.hasUpi && amount('UPI Amt', num('upiAmt'))}
-      {amount('Kasar (round-off)', num('kasar'))}
+      {amount(card ? 'Kasar Amt' : 'Kasar (round-off)', num('kasar'))}
     </>
   );
   const bank = (
@@ -116,7 +116,7 @@ export function TenderPanel({
     </div>
   );
   return (
-    <div className="panel desk-flow" data-testid="tender-panel">
+    <div className={`panel desk-flow${card ? ' tender-list' : ''}`} data-testid="tender-panel">
       <h2>
         Settlement <span className="muted">— {title ?? 'pay now (blank = full outstanding)'}</span>
       </h2>
@@ -169,7 +169,7 @@ export function TenderPanel({
             <div className="big kpi">{money(paid + n(value.kasar))}</div>
           </div>
           <div className="tile">
-            <div className="muted">Outstanding</div>
+            <div className="muted">{card ? 'Os Amt' : 'Outstanding'}</div>
             <div
               className="big kpi"
               style={{ color: Math.abs(os) < 0.005 ? 'var(--ok)' : undefined }}

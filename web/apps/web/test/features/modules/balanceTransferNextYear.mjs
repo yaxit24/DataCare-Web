@@ -140,7 +140,7 @@ export async function postPayment(page, party, amount, date) {
 /** A one-line sale through Sales Invoice, dated inside the Transfer Year. Returns its voucher number. */
 async function postSale(page, party, item, line, date) {
   await page.goto('/txn/sales');
-  await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
   const input = page.getByPlaceholder('search accounts… (F1)').first();

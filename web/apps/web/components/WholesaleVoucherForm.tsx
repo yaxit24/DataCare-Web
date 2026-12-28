@@ -1114,7 +1114,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             </label>
           </div>
           <div className="field">
-            <label htmlFor={id('voucher-no')}>Voucher No</label>
+            <label htmlFor={id('voucher-no')}>Vch No</label>
             <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
               <WholesaleVoucherNo
                 id={id('voucher-no')}
@@ -1137,9 +1137,11 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           </div>
           <div className="field">
             {/* Enter on the date moves on to Item Type (SetDate then SendKeys {TAB}, TR_WH_SALE.cs:14440-14449; U237). */}
+            <label htmlFor={id('date')}>Vch Date</label>
             <DesktopDateInput
               id={id('date')}
               label="Date"
+              bare
               value={h.vchDate}
               coYear={coYear}
               inputRef={numberKeys.dateRef}
@@ -1187,8 +1189,9 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             />
           </div>
           <div className="field">
-            <label htmlFor={id('bill-no')}>Bill No</label>
+            <label htmlFor={id('bill-no')}>Ref No</label>
             <input
+              aria-label="Bill No"
               id={id('bill-no')}
               ref={billRef}
               value={h.billNo}
@@ -1208,8 +1211,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           />
         </div>
         <div className="row">
-          <div className="field" style={{ flex: 2 }}>
-            <label htmlFor={id('party')}>Party</label>
+          <div className="field">
+            <label htmlFor={id('party')}>Ac Code</label>
             {/* tAcCode_KeyDown (TR_WH_SALE.cs:14559-14719): a code AC_MAST does not have, blank included, opens the party help (B141). */}
             <LookupPicker
               id={id('party')}
@@ -1225,9 +1228,10 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               ariaLabel="Party"
             />
           </div>
-          <div className="field" style={{ flex: 2 }}>
+          <div className="field">
             <label htmlFor={id('party-name')}>Party name</label>
             <input
+              className="wh-name"
               id={id('party-name')}
               value={h.acName}
               readOnly={party.nameLocked(h.acCode)}
@@ -1248,63 +1252,16 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           ) : null}
         </div>
         {address.panel}
-        <div className="row">
-          {whForm ? null : (
+        {whForm ? null : (
+          <div className="row">
             <TourAddressBoxes
               id={id}
               header={h}
               set={setHeader}
               fields={['add1', 'add2', 'add3']}
             />
-          )}
-          <div className="field">
-            <label>Employee</label>
-            {/* tEmpCode_KeyDown (TR_WH_SALE.cs:14753-14788): a code EMP_MAST does not have, blank included, opens the employee help (B141). */}
-            <LookupPicker
-              entity="employees"
-              value={h.empCode}
-              onChange={(value) => setHeader('empCode', value)}
-              placeholder="employee… (F1)"
-              ariaLabel="Employee"
-              required
-            />
-            <EmployeeName code={h.empCode} />
           </div>
-          <div className="field" style={{ flex: 2 }}>
-            <label htmlFor={id('vch-desc')}>Vch Desc</label>
-            <input
-              id={id('vch-desc')}
-              value={h.vchDesc}
-              onChange={(event) => setHeader('vchDesc', event.target.value)}
-              onKeyDown={(event) => {
-                // Enter on Vch Desc goes to Save (tVchDesc_KeyDown, TR_WH_SALE.cs:14795-14803).
-                if (event.key !== 'Enter') return;
-                event.preventDefault();
-                document.querySelector<HTMLElement>('[data-mnemonic="save"]')?.focus();
-              }}
-            />
-          </div>
-          {workflow === 'tour-sale' ? null : (
-            <div className="field">
-              <label htmlFor={id('cr-days')}>Cr Days</label>
-              <input
-                id={id('cr-days')}
-                inputMode="numeric"
-                maxLength={3}
-                value={h.crDays}
-                onChange={(event) => setHeader('crDays', event.target.value)}
-                onKeyDown={(event) => {
-                  // nCrDays_KeyDown (TR_WH_SALE.cs:16072-16080): "0", then the next box.
-                  if (event.key !== 'Enter') return;
-                  event.preventDefault();
-                  setHeader('crDays', String(Math.trunc(Number(event.currentTarget.value) || 0)));
-                  focusNext(event.currentTarget);
-                }}
-                style={{ width: 56, textAlign: 'center' }}
-              />
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
       <div className="panel">
@@ -1372,6 +1329,58 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         preview={preview}
         settings={settings}
         kasarBoxes={residual}
+        // tEmpCode, nCrDays and tVchDesc stand between the rate cut and the totals grid (U483).
+        entry={
+          <>
+            <div className="field">
+              <label>Employee</label>
+              {/* tEmpCode_KeyDown (TR_WH_SALE.cs:14753-14788): a code EMP_MAST does not have, blank included, opens the employee help (B141). */}
+              <LookupPicker
+                entity="employees"
+                value={h.empCode}
+                onChange={(value) => setHeader('empCode', value)}
+                placeholder="employee… (F1)"
+                ariaLabel="Employee"
+                required
+              />
+              <EmployeeName code={h.empCode} />
+            </div>
+            {workflow === 'tour-sale' ? null : (
+              <div className="field">
+                <label htmlFor={id('cr-days')}>Cr Days</label>
+                <input
+                  id={id('cr-days')}
+                  inputMode="numeric"
+                  maxLength={3}
+                  value={h.crDays}
+                  onChange={(event) => setHeader('crDays', event.target.value)}
+                  onKeyDown={(event) => {
+                    // nCrDays_KeyDown (TR_WH_SALE.cs:16072-16080): "0", then the next box.
+                    if (event.key !== 'Enter') return;
+                    event.preventDefault();
+                    setHeader('crDays', String(Math.trunc(Number(event.currentTarget.value) || 0)));
+                    focusNext(event.currentTarget);
+                  }}
+                  style={{ width: 56, textAlign: 'center' }}
+                />
+              </div>
+            )}
+            <div className="field">
+              <label htmlFor={id('vch-desc')}>Vch Desc</label>
+              <input
+                id={id('vch-desc')}
+                value={h.vchDesc}
+                onChange={(event) => setHeader('vchDesc', event.target.value)}
+                onKeyDown={(event) => {
+                  // Enter on Vch Desc goes to Save (tVchDesc_KeyDown, TR_WH_SALE.cs:14795-14803).
+                  if (event.key !== 'Enter') return;
+                  event.preventDefault();
+                  document.querySelector<HTMLElement>('[data-mnemonic="save"]')?.focus();
+                }}
+              />
+            </div>
+          </>
+        }
         onLast={() =>
           document.querySelector<HTMLInputElement>('input[aria-label="Employee"]')?.focus()
         }

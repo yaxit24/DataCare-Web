@@ -56,7 +56,7 @@ import {
   type IssuedLine,
 } from '../../../../lib/saleReturnIssued';
 import { SaleReturnIssuedGrid } from '../../../../components/SaleReturnIssuedGrid';
-import { SaleReturnSettlementGrid } from '../../../../components/SaleReturnSettlementGrid';
+import { SaleReturnAccountFigures } from '../../../../components/SaleReturnSettlementGrid';
 import { openDocument } from '../../../../lib/openDocument';
 import { closeZoomed, openedByZoom, useVoucherZoom } from '../../../../lib/voucherZoom';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
@@ -505,7 +505,9 @@ function LegacySaleReturnForm() {
   const focusEmployee = () => employeeField.current?.querySelector('input')?.focus();
   const focusTenders = () =>
     document
-      .querySelector<HTMLInputElement>('[data-testid="sale-return-tenders"] input:not([readonly])')
+      .querySelector<HTMLInputElement>(
+        '[data-testid="sale-return-tenders"] input:not([readonly]):not([aria-label="Tax Amt"]):not(.pair input)',
+      )
       ?.focus();
 
   async function submit(e: React.FormEvent) {
@@ -737,22 +739,8 @@ function LegacySaleReturnForm() {
                 testId="sale-return"
               />
             </div>
-            <div className="field" ref={employeeField}>
-              <label>Employee</label>
-              {/* tEmpCode_KeyDown (TR_SALE_RTN.cs:15750): the employee help opens on a blank or unknown code (B141). */}
-              <LookupPicker
-                entity="employees"
-                ariaLabel="Employee"
-                value={empCode}
-                onChange={setEmpCode}
-                required
-              />
-              <small className="muted" data-testid="sale-return-employee-name">
-                {empName}
-              </small>
-            </div>
             <div className="field" ref={partyField}>
-              <label>Party (AC_CODE)</label>
+              <label>Party Code</label>
               {/* tAcCode_KeyDown (TR_SALE_RTN.cs:15651-15748): a code AC_MAST does not have, blank included, opens the party help (B141). */}
               <LookupPicker
                 entity="accounts"
@@ -863,9 +851,6 @@ function LegacySaleReturnForm() {
                 </button>
               </div>
             </div>
-            {/* The desktop return has no bill discount: its totals grid has none and the save writes DISC_AMT 0
-                (TR_SALE_RTN.cs:12627-12631). */}
-            <SaleTaxField tax={tax} />
             <div className="field">
               <label>Inter-state</label>
               {/* From the party's AC_GST_TYPE (:15589); the desktop has no choice here. */}
@@ -911,22 +896,6 @@ function LegacySaleReturnForm() {
             onTagTyped={(row, tag) => void tagTyped(row, tag)}
             onEscape={focusTenders}
           />
-          {/* TR_SALE_RTN.cs:12784 VCH_DESC; Enter goes to Save (:15669-15672). */}
-          <div className="field">
-            <label htmlFor="sale-return-narration">Narration</label>
-            <input
-              id="sale-return-narration"
-              value={description}
-              maxLength={100}
-              onChange={(e) => setDescription(typed(e.target.value))}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter') return;
-                e.preventDefault();
-                e.stopPropagation();
-                saveBar.current?.querySelector<HTMLButtonElement>('[data-save-mnemonic]')?.focus();
-              }}
-            />
-          </div>
           <div ref={saveBar}>
             <ActionBar
               lead={
@@ -956,40 +925,83 @@ function LegacySaleReturnForm() {
         </div>
       </form>
 
-      {/* U02: the desktop footer, the tenders left of the Payment / Received grid (MSG2_TOTAL 541x185, :2671). */}
-      <div className="desk-split wide-right">
-        <SaleReturnSettlementGrid
-          settlement={settlement}
-          tender={tender}
-          closing={
-            // LClAmt (:16306-16330): the opening plus what the shop still owes, less what the customer still owes.
-            balanceLabel(
-              Math.round(
-                (opening + (settlement.side === 'payment' ? outstanding : -outstanding)) * 100,
-              ) / 100,
-              'amount',
-            )
-          }
-        />
-        {/* The tenders go to the active column of the totals grid (BILL_TOTAL clears the other, :16408-16429). */}
-        <SaleReturnTenders
-          total={settlement.total}
-          value={tender}
-          onChange={setTender}
-          locked={locked}
-          taxAmount={taxAmount ?? (worked.tax ? worked.tax.toFixed(2) : '')}
-          onTaxAmount={
-            worked.side === 'payment' && n(tax.pct) !== 0
-              ? (text) => setTypedTax({ text, net: worked.net, pct: n(tax.pct) })
-              : undefined
-          }
-          onDone={focusEmployee}
-          title={
-            settlement.side === 'payment'
-              ? 'Payment: refund to the customer now (blank = full credit note)'
-              : 'Received: paid by the customer now (blank = outstanding)'
-          }
-        />
+      {/* The desktop's footer: the totals grid MSG2_TOTAL (541x185, :2671) at the right; tEmpCode, tVchDesc and the
+          account figures at the left (U483). */}
+      <div className="desk-split list-right" data-testid="sale-return-settlement">
+        <div className="desk-right">
+          {/* The tenders go to the active column of the totals grid (BILL_TOTAL clears the other, :16408-16429). */}
+          <SaleReturnTenders
+            settlement={settlement}
+            taxBoxes={
+              // No bill discount: the desktop's grid has none and the save writes DISC_AMT 0 (TR_SALE_RTN.cs:12627-12631).
+              <SaleTaxField tax={tax} />
+            }
+            value={tender}
+            onChange={setTender}
+            locked={locked}
+            taxAmount={taxAmount ?? (worked.tax ? worked.tax.toFixed(2) : '')}
+            onTaxAmount={
+              worked.side === 'payment' && n(tax.pct) !== 0
+                ? (text) => setTypedTax({ text, net: worked.net, pct: n(tax.pct) })
+                : undefined
+            }
+            onDone={focusEmployee}
+            title={
+              settlement.side === 'payment'
+                ? 'Payment: refund to the customer now (blank = full credit note)'
+                : 'Received: paid by the customer now (blank = outstanding)'
+            }
+          />
+        </div>
+        <div className="panel row return-foot">
+          <div className="return-entry">
+            <div className="field" ref={employeeField}>
+              <label>Employee</label>
+              {/* tEmpCode_KeyDown (TR_SALE_RTN.cs:15750): the employee help opens on a blank or unknown code (B141). */}
+              <LookupPicker
+                entity="employees"
+                ariaLabel="Employee"
+                value={empCode}
+                onChange={setEmpCode}
+                required
+              />
+              <small className="muted" data-testid="sale-return-employee-name">
+                {empName}
+              </small>
+            </div>
+            {/* TR_SALE_RTN.cs:12784 VCH_DESC; Enter goes to Save (:15669-15672). */}
+            <div className="field">
+              <label htmlFor="sale-return-narration">Vch Desc</label>
+              <input
+                id="sale-return-narration"
+                aria-label="Narration"
+                value={description}
+                maxLength={100}
+                onChange={(e) => setDescription(typed(e.target.value))}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  saveBar.current
+                    ?.querySelector<HTMLButtonElement>('[data-save-mnemonic]')
+                    ?.focus();
+                }}
+              />
+            </div>
+          </div>
+          <SaleReturnAccountFigures
+            settlement={settlement}
+            closing={
+              // LClAmt (:16306-16330): the opening plus what the shop still owes, less what the customer still owes.
+              balanceLabel(
+                Math.round(
+                  (opening + (settlement.side === 'payment' ? outstanding : -outstanding)) * 100,
+                ) / 100,
+                'amount',
+              )
+            }
+          />
+        </div>
       </div>
 
       {billHelp && (

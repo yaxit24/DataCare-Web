@@ -418,7 +418,7 @@ export const purchaseReturnFormCases = (C, setup) => {
         await loaded(first);
         await page.getByRole('button', { name: 'Next voucher', exact: true }).click();
         await loaded(second);
-        await page.getByRole('heading', { name: 'Purchase Return', exact: true }).dblclick();
+        await page.getByRole('heading', { name: 'Purchase Rtn', exact: true }).dblclick();
         const [h] = await ctx.rows(
           `SELECT "HD_VCH_NO" hd FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
           second,

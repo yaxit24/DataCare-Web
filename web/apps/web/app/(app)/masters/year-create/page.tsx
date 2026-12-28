@@ -208,9 +208,7 @@ export default function YearCreatePage() {
 
   return (
     <div ref={screenRef} onKeyDown={(event) => onScreenKeyDown(event as unknown as ScreenKeyEvent)}>
-      <h1>
-        Year Create <span className="muted">— financial year</span>
-      </h1>
+      <h1>Year Create</h1>
       {msg && (
         <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
           {msg.text}

@@ -102,8 +102,8 @@ const billChanges = {
   card: card('4000'),
   cheque: cheque('5000'),
   kasar: box('Kasar ₹', '17'),
-  'credit days': box('CR Days', '9'),
-  description: box('Description', 'CHANGED TEXT'),
+  'credit days': box('CrDay', '9'),
+  description: box('Vch Desc', 'CHANGED TEXT'),
   reference: box('Ref No', 'R-77'),
 };
 
@@ -123,8 +123,8 @@ const FILLED = [
   cheque('5000'),
   upi('3000'),
   box('Kasar ₹', '17'),
-  box('CR Days', '9'),
-  box('Description', 'A TEXT'),
+  box('CrDay', '9'),
+  box('Vch Desc', 'A TEXT'),
 ];
 const emptied = {
   less: at(0, 10, ''),
@@ -145,8 +145,8 @@ const emptied = {
   cheque: box('Cheque ₹', ''),
   upi: upi('0'),
   kasar: box('Kasar ₹', ''),
-  'credit days': box('CR Days', ''),
-  description: box('Description', ''),
+  'credit days': box('CrDay', ''),
+  description: box('Vch Desc', ''),
   'cash for card': all(box('Cash ₹', ''), box('Card ₹', '24000')),
 };
 
@@ -255,7 +255,7 @@ export const changedSaleCases = (C) => [
       {
         auto: OWN,
         kept: ROW_EMPLOYEE,
-        ci: ['Employee emptied', 'CR Days filled, then emptied'],
+        ci: ['Employee emptied', 'CrDay filled, then emptied'],
       },
     ),
   ),

@@ -81,7 +81,8 @@ export function purchaseReturnProofCases(C, setup) {
         await blank.waitFor({ state: 'detached' });
         await employee.fill(emp.code);
         await employee.press('Enter');
-        await reaches(page, 'Narration', 'a known employee goes on (:5951)');
+        await reaches(page, 'Bank Name', 'a known employee goes on (:5951; TabIndex 11, 12, 13)');
+        await press(page, 'Enter', 'Narration');
         const narration = page.getByLabel('Narration', { exact: true });
         assert.equal(await narration.getAttribute('maxlength'), '230', 'TR_KR_ISU.cs:2556');
         assert.equal(await page.getByTestId('employee-name').innerText(), emp.name);

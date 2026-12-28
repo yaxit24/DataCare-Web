@@ -123,7 +123,7 @@ const field = (page, label) =>
 
 async function openSales(page) {
   await page.goto('/txn/sales');
-  await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++) await page.waitForTimeout(100);
   assert.equal(await book.inputValue(), BOOK, 'the provisioned SALES book is selected');
@@ -168,16 +168,19 @@ async function valueIs(box, want) {
   assert.equal(await box.inputValue(), want);
 }
 async function screenTotals(page) {
-  const panel = page.locator('.panel', {
-    has: page.getByRole('heading', { name: 'Totals', exact: true }),
-  });
-  const text = await panel.innerText();
-  const read = (caption) => {
-    const match = text.match(new RegExp(`${caption}\\s*\\n?\\s*([-0-9,\\.]+)`));
-    return match ? Number(match[1].replace(/,/g, '')) : null;
-  };
+  const list = page.getByRole('group', { name: 'Totals', exact: true });
+  const read = async (caption) =>
+    Number(
+      (
+        await list.locator('.totals-line', { hasText: caption }).locator('.kpi').innerText()
+      ).replace(/,/g, ''),
+    );
   // SAL-526: the labels of MSG2_TOTAL (TR_SALE.cs:17826-17871).
-  return { net: read('Net Amt :'), tax: read('Tax Amt :'), total: read('Total Amt :') };
+  return {
+    net: await read('Net Amt :'),
+    tax: await read('Tax Amt :'),
+    total: await read('Total Amt :'),
+  };
 }
 
 /** Saves; the Print Menu the save opens is closed unless `keepMenu`. */
@@ -617,7 +620,7 @@ export const salesInvoice = {
         });
         try {
           await page.goto('/txn/sales');
-          await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+          await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
           const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
           await book.locator(`option[value="${BAD}"]`).waitFor({ state: 'attached' });
           // Two SALES books and no SAL: BookSelect picks none, so no list has answered yet.
@@ -804,7 +807,7 @@ export const salesInvoice = {
           ([box, value]) => box.value === value,
           [await name.elementHandle(), PARTIES.local.name],
         );
-        const description = field(page, 'Description');
+        const description = field(page, 'Vch Desc');
         await description.click();
         await page.keyboard.type('AB');
         await page.waitForTimeout(900);

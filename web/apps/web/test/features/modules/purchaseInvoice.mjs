@@ -162,7 +162,7 @@ async function fineShown(page, row, text) {
 }
 async function openPurchase(page) {
   await page.goto('/txn/purchase');
-  await page.getByRole('heading', { name: 'Purchase Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Purchase', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++) await page.waitForTimeout(100);
   assert.equal(await book.inputValue(), BOOK, 'the provisioned PURCHASE book is selected');
@@ -621,7 +621,7 @@ export const purchaseInvoice = {
         await page.waitForTimeout(400);
         await party.pressSequentially(PARTIES.local.code);
         await party.press('Enter');
-        const name = field(page, 'Supplier Name');
+        const name = page.getByLabel('Supplier Name', { exact: true });
         for (let i = 0; i < 40 && (await name.inputValue()) === ''; i++)
           await page.waitForTimeout(100);
         const picked = await party.inputValue();
@@ -814,7 +814,7 @@ export const purchaseInvoice = {
           page.locator('.field').filter({ hasText: label }).locator('input').first();
         // Line G alone: total 117,251.08 (ONE); cash 100,000 and kasar 1.08 leave 17,250 outstanding.
         await tender('Cash Amt').fill('100000');
-        await tender('Kasar (round-off)').fill('1.08');
+        await tender('Kasar Amt').fill('1.08');
         await ctx.shot(page, 'cash-kasar');
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
@@ -1639,7 +1639,7 @@ export const purchaseInvoice = {
           await page.getByRole('button', { name: 'Update Purchase', exact: true }).isDisabled(),
           true,
         );
-        assert.equal(await field(page, 'Supplier Name').isDisabled(), true);
+        assert.equal(await page.getByLabel('Supplier Name', { exact: true }).isDisabled(), true);
         assert.equal(await cell(page, 0, COL.gross).isDisabled(), true);
         // U250: the desktop's Delete stays live and answers with the refusal box (TR_PURC.cs:13852-13856).
         assert.equal(
@@ -1916,12 +1916,7 @@ export const purchaseInvoice = {
         await input.press('Enter');
         await page.waitForTimeout(600);
         const chosen = await input.inputValue();
-        const name = await page
-          .locator('.field')
-          .filter({ has: page.locator('label', { hasText: /^Supplier Name$/ }) })
-          .locator('input')
-          .first()
-          .inputValue();
+        const name = await page.getByLabel('Supplier Name', { exact: true }).inputValue();
         assert.equal(chosen, PARTIES.bank.code);
         assert.equal(name, PARTIES.bank.name);
         return {
@@ -1957,12 +1952,7 @@ export const purchaseInvoice = {
         await input.press('Enter');
         await page.waitForTimeout(600);
         const chosen = await input.inputValue();
-        const name = await page
-          .locator('.field')
-          .filter({ has: page.locator('label', { hasText: /^Supplier Name$/ }) })
-          .locator('input')
-          .first()
-          .inputValue();
+        const name = await page.getByLabel('Supplier Name', { exact: true }).inputValue();
         assert.equal(chosen, PARTIES.bank.code, 'the chosen supplier stands');
         assert.equal(name, PARTIES.bank.name);
         return {
@@ -2041,7 +2031,7 @@ export const purchaseInvoice = {
         const viewer = await ctx.session(as(USERS.printViewer.user));
         // Not openPurchase: the print-less user's Save stays disabled, which this case does not need.
         await viewer.page.goto('/txn/purchase');
-        await viewer.page.getByRole('heading', { name: 'Purchase Invoice', exact: true }).waitFor();
+        await viewer.page.getByRole('heading', { name: 'Purchase', exact: true }).waitFor();
         let popups = 0;
         viewer.page.context().on('page', () => popups++);
         await viewer.page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();

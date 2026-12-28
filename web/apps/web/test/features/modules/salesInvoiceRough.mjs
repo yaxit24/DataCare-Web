@@ -46,7 +46,7 @@ export function salesInvoiceRoughCases(h) {
         const pasted = await into(h.cell(page, 1, 6), () => page.keyboard.insertText(' 1,000.00 '));
         const typed = await into(h.cell(page, 2, 6), () => page.keyboard.type('1,000'));
         assert.deepEqual({ pasted, typed }, { pasted: '1000.00', typed: '1000' });
-        const text = await into(h.field(page, 'Description'), () =>
+        const text = await into(h.field(page, 'Vch Desc'), () =>
           page.keyboard.insertText(DESCRIPTION),
         );
         assert.equal(text, SHOWN, 'a text keeps its commas');
@@ -67,7 +67,7 @@ export function salesInvoiceRoughCases(h) {
         await h.loadVoucher(page, vchNo);
         const texts = {
           name: await h.field(page, 'Customer Name').inputValue(),
-          description: await h.field(page, 'Description').inputValue(),
+          description: await h.field(page, 'Vch Desc').inputValue(),
         };
         assert.deepEqual(
           texts,

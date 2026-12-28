@@ -149,7 +149,8 @@ export function BillGrid({
                       value={b[c.field]}
                       onChange={(e) => setBill(i, c.field, e.target.value)}
                       style={{
-                        width: c.width,
+                        // The desktop's columns all fit its 1159 px grid (Q-partyop-1-desk.png).
+                        width: Math.round(c.width * 0.78),
                         textAlign: c.num !== undefined ? 'right' : undefined,
                       }}
                     />

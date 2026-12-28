@@ -196,7 +196,7 @@ export const win2KeyCases = [
         );
         // The Name cell can be typed in (:1940-1943) and is out of the tab order.
         const names = await page
-          .locator('table.grid tbody tr:first-child td:nth-child(2) input')
+          .locator('table.grid tbody tr:first-child td:nth-child(3) input')
           .evaluate((el) => ({ readOnly: el.readOnly, tabIndex: el.tabIndex }));
         assert.deepEqual(names, { readOnly: false, tabIndex: -1 });
         await ctx.shot(page, 'cash-grid-walk-1366x768');

@@ -1188,7 +1188,7 @@ export const itemOpening = {
         try {
           await saveType(page, 'G', { Pcs: '1', GrWt: '10.5', Touch: '91.6' });
           await page.goto('/txn/sales');
-          await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+          await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
           const party = page.getByPlaceholder('search accounts… (F1)').first();
           await party.fill(PARTIES.local.code);
           await party
@@ -1235,7 +1235,7 @@ export const itemOpening = {
         } finally {
           if (saleNo) {
             await page.goto('/txn/sales');
-            await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+            await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
             // Load needs the book, which the screen selects once its books arrive.
             const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
             for (let i = 0; i < 50 && !(await book.inputValue()); i++)

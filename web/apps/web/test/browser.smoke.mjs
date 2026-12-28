@@ -803,7 +803,7 @@ try {
   assert.match(await page.locator('body').innerText(), /BROWSER/);
 
   await page.goto(`${origin}/txn/sales`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: 'Sales Invoice' }).waitFor();
+  await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
   await page.getByRole('button', { name: 'F2: Ledger report' }).waitFor();
 
   // Desktop MDI global accelerators remain active on voucher pages.
@@ -849,7 +849,7 @@ try {
   page.on('dialog', leave);
   await page.goto(`${origin}/txn/sales`, { waitUntil: 'domcontentloaded' });
   page.off('dialog', leave);
-  await page.getByRole('heading', { name: 'Sales Invoice' }).waitFor();
+  await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
   await page.getByLabel('Configured book').selectOption('SAL');
   const gridInput = (row, column) =>
     page.locator(`[data-grid-row="${row}"][data-grid-column="${column}"] input`).first();
@@ -1023,7 +1023,7 @@ try {
 
   // New stock pages retain accessible control names and the shared desktop grid keys.
   await page.goto(`${origin}/txn/tag-opening`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: /Tag Opening Balance/ }).waitFor();
+  await page.getByRole('heading', { name: /Tag Opening/ }).waitFor();
   await expectValue(page.getByLabel('Configured book'), 'TOP', 'configured book');
   await page.getByLabel('Date').waitFor();
   for (const label of [

@@ -97,12 +97,14 @@ export function NarrationField({
   value,
   onChange,
   maxLength,
+  caption = 'Narration',
 }: {
   basePath: '/purchases' | '/purchase-returns';
   value: string;
   onChange: (value: string) => void;
   /** The most characters the box takes; a longer stored or picked text is kept until it is edited. */
   maxLength?: number;
+  caption?: string;
 }) {
   const [list, setList] = useState<string[] | null>(null);
   const [error, setError] = useState('');
@@ -123,7 +125,7 @@ export function NarrationField({
   }
   return (
     <div className="field" style={{ flex: 2, position: 'relative' }}>
-      <label>Narration</label>
+      <label>{caption}</label>
       <input
         ref={inputRef}
         aria-label="Narration"

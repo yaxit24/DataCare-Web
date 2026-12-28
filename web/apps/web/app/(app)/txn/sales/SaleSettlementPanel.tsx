@@ -14,11 +14,14 @@ import { SaleOrderAdvanceField } from '../../../../components/SaleOrderAdvanceFi
 import { SaleSettlementAmount } from '../../../../components/SaleSettlementAmount';
 import { SaleTaxField, SaleTcsCode, type SaleTax } from '../../../../components/SaleTaxField';
 import { SaleTdsAmount } from '../../../../components/SaleTdsAmount';
+import { TotalsLine, type TotalsRow } from '../../../../components/TotalsLine';
 
 type Metal = 'G' | 'S';
 /** A box of the page: its value and its setter. */
 type Box = readonly [string, (value: string) => void];
 export interface SaleSettlementProps {
+  /** The figures of MSG2_TOTAL, in its row order. */
+  figures: TotalsRow[];
   /** MSG2_TOTAL rows 1 to 4. */
   discountPct: Box;
   discountAmount: Box;
@@ -54,7 +57,7 @@ export interface SaleSettlementProps {
   bankName: Box;
   crDays: Box;
   description: Box;
-  /** The rest of the bill's boxes, folded, on the panel's last line. */
+  /** The rest of the bill's boxes, folded, under the employee's line. */
   children?: ReactNode;
 }
 
@@ -92,7 +95,8 @@ export function focusSaleTotals(row = 1, column = 3): void {
 }
 
 /**
- * The totals grid MSG2_TOTAL of the Sales form as boxes, in its row order and with its keys: Enter and the arrows
+ * The totals grid MSG2_TOTAL of the Sales form (TR_SALE.cs:17726-17875): one line a row, with its caption, its boxes and
+ * its amount, at the right of the form (U483), and with its keys: Enter and the arrows
  * (lib/saleTotalsWalk, SAL-482, SAL-484), Esc to Employee (SAL-657, :16235-16239), F1 on UPI and on the credit note to
  * their rows (SAL-130, :18319-18337), F1 on the Discount caption (SAL-485, :18315), the cells' lengths (SAL-488,
  * :17914-17952), and Employee, Bank Name, Cr Days and Vch Desc before Save (SAL-445).
@@ -198,94 +202,160 @@ export function SaleSettlementPanel(p: SaleSettlementProps) {
       </Cells>
     );
   };
+  /** A row of the list; one the bill does not have (Hallmark) is left out. */
+  const line = (caption: string, boxes?: ReactNode) => {
+    const row = p.figures.find(([name]) => name === caption);
+    return row ? <TotalsLine row={row}>{boxes}</TotalsLine> : boxes;
+  };
   return (
-    <div className="panel desk-settle" ref={root} onKeyDown={onKeyDown}>
-      <div className="row">
-        <h2>Settlement</h2>
-        <Cells row={1} columns="1,2,3">
-          <div className="field short">
-            {/* The row's name, a cell of its own on the desktop: the arrows reach it and F1 answers there. */}
-            <label data-totals-label tabIndex={-1}>
-              Discount %
-            </label>
-            <input
-              value={p.discountPct[0]}
-              maxLength={10}
-              onChange={(e) => p.discountPct[1](e.target.value)}
-            />
-          </div>
-          {field('Discount ₹', p.discountAmount, 12)}
-        </Cells>
-        <Cells row={2} columns="1,2,3">
-          <SaleTaxField tax={p.tax} />
-          {field('Tax ₹', p.taxAmount, 12, { inputMode: 'decimal' })}
-        </Cells>
-        <Cells row={3} columns="1,2,3">
-          <SaleTcsCode rows={p.tax.rows} code={p.tcs.code} onPick={p.tcs.pick} />
-          {field('TCS %', p.tcs.pct, 10)}
-          {field('TCS ₹', p.tcs.amount, 12, { inputMode: 'decimal' })}
-        </Cells>
-        {p.tds && (
-          <Cells row={4} columns="1,2,3">
-            {field('TDS Code', p.tds.code, 50)}
-            {field('TDS %', p.tds.pct, 10)}
-            <SaleTdsAmount amount={p.tds.amount} />
-          </Cells>
+    <div className="desk-settle" ref={root} onKeyDown={onKeyDown}>
+      <div className="panel sale-totals" role="group" aria-label="Totals">
+        {line('Net Amt')}
+        {line(
+          'Disc Amt',
+          <>
+            <Cells row={1} columns="1,2,3">
+              <div className="field short">
+                {/* The row's name, a cell of its own on the desktop: the arrows reach it and F1 answers there. */}
+                <label data-totals-label tabIndex={-1}>
+                  Discount %
+                </label>
+                <input
+                  value={p.discountPct[0]}
+                  maxLength={10}
+                  onChange={(e) => p.discountPct[1](e.target.value)}
+                />
+              </div>
+              {field('Discount ₹', p.discountAmount, 12)}
+            </Cells>
+          </>,
         )}
-        {p.roundOff && (
-          <Cells row={4} columns="3">
-            {field('Round Off', p.roundOff, 12)}
-          </Cells>
+        {line(
+          'Tax Amt',
+          <>
+            <Cells row={2} columns="1,2,3">
+              <SaleTaxField tax={p.tax} />
+              {field('Tax ₹', p.taxAmount, 12, { inputMode: 'decimal' })}
+            </Cells>
+          </>,
         )}
-        <Cells row={6} columns="3,1">
-          <SaleSettlementAmount
-            {...{ label: 'Cheque ₹', kind: 'cheque', accountLabel: 'Cheque Bank A/c' }}
-            {...{ amount: p.cheque[0], onAmount: p.cheque[1], locked: p.bankLocked }}
-            {...{ account: p.chequeAc[0], onAccount: p.chequeAc[1], onSettled: settled(6) }}
-          />
-        </Cells>
-        <Cells row={6} columns="2">
-          {field('Cheque No', p.chequeNo, 10, { style: { width: 72 } })}
-        </Cells>
-        <Cells row={7} columns="3,1">
-          <SaleSettlementAmount
-            {...{ label: 'Card ₹', kind: 'card', accountLabel: 'Card A/c' }}
-            {...{ amount: p.card[0], onAmount: p.card[1], locked: p.bankLocked }}
-            {...{ account: p.cardAc[0], onAccount: p.cardAc[1], onSettled: settled(7) }}
-          />
-        </Cells>
-        <Cells row={8} columns="2,3">
-          <SaleOrderAdvanceField
-            {...{ ordNo: p.order.no[0], onOrdNo: p.order.no[1], onOrdBook: p.order.onBook }}
-            {...{ ordAmt: p.order.amount[0], onOrdAmt: p.order.amount[1] }}
-            onError={p.order.onError}
-          />
-        </Cells>
-        <Cells row={8} columns="1">
-          {field('Current Adjustment', p.creditNote, 12)}
-        </Cells>
-        {oldMetal('G', 9, 'Old Gold ₹')}
-        {oldMetal('S', 10, 'Old Silver ₹')}
-        <Cells row={11} columns="3,1">
-          <SaleSettlementAmount
-            {...{ label: 'Scheme Amount', kind: 'scheme', accountLabel: 'Scheme A/c' }}
-            {...{ amount: p.scheme[0], onAmount: p.scheme[1] }}
-            {...{ account: p.schemeAc[0], onAccount: p.schemeAc[1], onSettled: settled(11) }}
-          />
-        </Cells>
-        <Cells row={12} columns="3,1">
-          {field('Cash ₹', p.cash, 12, { ref: p.cashRef, 'data-testid': 'sales-cash' })}
-          {/* TR_SALE.cs:15086, :17919: the UPI figure is the total of the UPI rows; F1 opens them. */}
-          {field('UPI ₹', [p.upi, () => undefined], 12, {
-            ...{ readOnly: true, 'aria-readonly': true, title: 'F1: the UPI rows' },
-          })}
-        </Cells>
-        <Cells row={13} columns="3">
-          {field('Cash Paid', p.cashPaid, 12)}
-        </Cells>
-        <Cells row={14} columns="3">
-          {field('Kasar ₹', p.kasar, 12)}
-        </Cells>
+        {line('Hallmark Amt')}
+        {line(
+          'Tcs Amt',
+          <>
+            <Cells row={3} columns="1,2,3">
+              <SaleTcsCode rows={p.tax.rows} code={p.tcs.code} onPick={p.tcs.pick} />
+              {field('TCS %', p.tcs.pct, 10)}
+              {field('TCS ₹', p.tcs.amount, 12, { inputMode: 'decimal' })}
+            </Cells>
+          </>,
+        )}
+        {line(
+          p.tds ? 'Tds Amt' : 'Rof Amt',
+          <>
+            {p.tds && (
+              <Cells row={4} columns="1,2,3">
+                {field('TDS Code', p.tds.code, 50)}
+                {field('TDS %', p.tds.pct, 10)}
+                <SaleTdsAmount amount={p.tds.amount} />
+              </Cells>
+            )}
+            {p.roundOff && (
+              <Cells row={4} columns="3">
+                {field('Round Off', p.roundOff, 12)}
+              </Cells>
+            )}
+          </>,
+        )}
+        {line('Total Amt')}
+        {line(
+          'Cheque Amt',
+          <>
+            <Cells row={6} columns="3,1">
+              <SaleSettlementAmount
+                {...{ label: 'Cheque ₹', kind: 'cheque', accountLabel: 'Cheque Bank A/c' }}
+                {...{ amount: p.cheque[0], onAmount: p.cheque[1], locked: p.bankLocked }}
+                {...{ account: p.chequeAc[0], onAccount: p.chequeAc[1], onSettled: settled(6) }}
+              />
+            </Cells>
+            <Cells row={6} columns="2">
+              {field('Cheque No', p.chequeNo, 10, { style: { width: 72 } })}
+            </Cells>
+          </>,
+        )}
+        {line(
+          'Card Amt',
+          <>
+            <Cells row={7} columns="3,1">
+              <SaleSettlementAmount
+                {...{ label: 'Card ₹', kind: 'card', accountLabel: 'Card A/c' }}
+                {...{ amount: p.card[0], onAmount: p.card[1], locked: p.bankLocked }}
+                {...{ account: p.cardAc[0], onAccount: p.cardAc[1], onSettled: settled(7) }}
+              />
+            </Cells>
+          </>,
+        )}
+        {line(
+          'Crnt / Ord Amt',
+          <>
+            <Cells row={8} columns="2,3">
+              <SaleOrderAdvanceField
+                {...{ ordNo: p.order.no[0], onOrdNo: p.order.no[1], onOrdBook: p.order.onBook }}
+                {...{ ordAmt: p.order.amount[0], onOrdAmt: p.order.amount[1] }}
+                onError={p.order.onError}
+              />
+            </Cells>
+            <Cells row={8} columns="1">
+              {field('Current Adjustment', p.creditNote, 12, { placeholder: 'credit note' })}
+            </Cells>
+          </>,
+        )}
+        {line('Old Gold Amt', <>{oldMetal('G', 9, 'Old Gold ₹')}</>)}
+        {line('Old Silver Amt', <>{oldMetal('S', 10, 'Old Silver ₹')}</>)}
+        {line(
+          'Scheme Amt',
+          <>
+            <Cells row={11} columns="3,1">
+              <SaleSettlementAmount
+                {...{ label: 'Scheme Amount', kind: 'scheme', accountLabel: 'Scheme A/c' }}
+                {...{ amount: p.scheme[0], onAmount: p.scheme[1] }}
+                {...{ account: p.schemeAc[0], onAccount: p.schemeAc[1], onSettled: settled(11) }}
+              />
+            </Cells>
+          </>,
+        )}
+        {line(
+          'Upi / Cash Amt',
+          <>
+            <Cells row={12} columns="3,1">
+              {field('Cash ₹', p.cash, 12, { ref: p.cashRef, 'data-testid': 'sales-cash' })}
+              {/* TR_SALE.cs:15086, :17919: the UPI figure is the total of the UPI rows; F1 opens them. */}
+              {field('UPI ₹', [p.upi, () => undefined], 12, {
+                placeholder: 'UPI',
+                ...{ readOnly: true, 'aria-readonly': true, title: 'F1: the UPI rows' },
+              })}
+            </Cells>
+          </>,
+        )}
+        {line(
+          'Cash Paid Amt',
+          <>
+            <Cells row={13} columns="3">
+              {field('Cash Paid', p.cashPaid, 12)}
+            </Cells>
+          </>,
+        )}
+        {line(
+          'Kasar Amt',
+          <>
+            <Cells row={14} columns="3">
+              {field('Kasar ₹', p.kasar, 12)}
+            </Cells>
+          </>,
+        )}
+        {line('Os Amt')}
+      </div>
+      <div className="panel sale-foot">
         <Cells row={EMPLOYEE_ROW} columns="3">
           <div className="field">
             <label>Employee</label>
@@ -304,10 +374,10 @@ export function SaleSettlementPanel(p: SaleSettlementProps) {
           {field('Bank Name', p.bankName, 50)}
         </Cells>
         <Cells row={EMPLOYEE_ROW + 2} columns="3">
-          {field('CR Days', p.crDays, 3)}
+          {field('CrDay', p.crDays, 3)}
         </Cells>
         <Cells row={EMPLOYEE_ROW + 3} columns="3">
-          {field('Description', p.description, 250)}
+          {field('Vch Desc', p.description, 250)}
         </Cells>
         {p.children}
       </div>

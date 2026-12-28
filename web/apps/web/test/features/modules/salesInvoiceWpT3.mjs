@@ -64,7 +64,7 @@ export function salesInvoiceWpT3Cases(h) {
           expected,
         );
         const value = await box.inputValue();
-        const chrome = await page.locator('input[data-vch-no]').inputValue();
+        const chrome = await page.locator('input[data-vch-no]').count(); // one number box
         await h.pickParty(page, PARTIES.local.code);
         await h.fillLine(page, 0, h.LINE_A);
         const saved = await h.save(page);
@@ -359,12 +359,11 @@ export function salesInvoiceWpT3Cases(h) {
           .count();
         assert.equal(headers, cells, 'one header per grid cell');
         // Net 64,637 + 31,250 = 95,887; tax 3% = 2,876.61; total 98,763.61.
-        const panel = page.locator('.panel', {
-          has: page.getByRole('heading', { name: 'Totals', exact: true }),
-        });
-        const text = await panel.innerText();
-        assert.match(text, /Net Amt :\s*\n?\s*95887\.00/);
-        assert.match(text, /Total Amt :\s*\n?\s*98763\.61/);
+        const list = page.getByRole('group', { name: 'Totals', exact: true });
+        const figure = (caption) =>
+          list.locator('.totals-line', { hasText: caption }).locator('.kpi').innerText();
+        assert.equal(await figure('Net Amt :'), '95887.00');
+        assert.equal(await figure('Total Amt :'), '98763.61');
         const saved = await h.save(page);
         assert.equal(saved.status(), 201, await saved.text());
         const vchNo = String((await saved.json()).vchNo).padStart(5, '0');

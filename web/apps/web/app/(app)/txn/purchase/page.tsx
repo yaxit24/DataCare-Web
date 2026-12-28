@@ -812,7 +812,7 @@ function PlainPurchasePage() {
       >
         <form onSubmit={submit}>
           <VoucherChrome
-            title="Purchase Invoice"
+            title="Purchase"
             // PUR-005: one number box, Voucher No below (tVchNo, TR_PURC.cs:4178-4185).
             hideVchNo
             date={vchDate}
@@ -845,7 +845,7 @@ function PlainPurchasePage() {
           <div className="panel">
             <div className="row">
               <div className="field">
-                <label>Voucher No</label>
+                <label>Vch No</label>
                 <input
                   ref={numberRef}
                   aria-label="Voucher No"
@@ -904,7 +904,7 @@ function PlainPurchasePage() {
                       setAccountOffered((offered) => !offered);
                   }}
                 >
-                  <label>Supplier (AC_CODE)</label>
+                  <label>Party Code</label>
                   <PartyPicker
                     value={acCode}
                     // TR_PURC.cs:14245-14267: the books 043 and 044 make a customer, every other one a supplier.
@@ -953,7 +953,7 @@ function PlainPurchasePage() {
                   </button>
                 )}
                 <div className="field">
-                  <label>Supplier Name</label>
+                  <label>Name</label>
                   <input
                     ref={supplierNameRef}
                     aria-label="Supplier Name"
@@ -969,21 +969,6 @@ function PlainPurchasePage() {
                     }}
                   />
                 </div>
-                <EmployeeField
-                  empCode={empCode}
-                  empName={empName}
-                  onChange={(code, name) => {
-                    setEmpCode(code);
-                    setEmpName(name);
-                  }}
-                />
-                {/* U314: the tags' BAR_DATA.VCH_DESC holds 100 (TR_PURC.cs:12912); a longer one stops the desktop's save. */}
-                <NarrationField
-                  basePath="/purchases"
-                  value={vchDesc}
-                  onChange={setVchDesc}
-                  maxLength={100}
-                />
               </div>
               <PurchaseBalances
                 acCode={acCode}
@@ -996,7 +981,7 @@ function PlainPurchasePage() {
               {walkIn.panel}
             </div>
             <div
-              className="panel desk-cols"
+              className="panel desk-cols desk-purchase"
               onFocus={(e) => {
                 // The item line the cursor is on owns the tag rows typed next (TR_PURC's current MSG_PR row).
                 const tr = (e.target as HTMLElement).closest(
@@ -1048,32 +1033,6 @@ function PlainPurchasePage() {
                 onEscape={() =>
                   document.querySelector<HTMLInputElement>('input[aria-label="Disc Amt"]')?.focus()
                 }
-              />
-              <PurchaseTotalsPanel
-                bill={billPreview}
-                ready={settingsReady}
-                discountPct={discountPct}
-                onDiscountPctChange={setDiscountPct}
-                discountAmount={discountAmount}
-                onDiscountChange={setDiscountAmount}
-                onTaxTyped={(value) => typeTotal('tax', value)}
-                onTcsTyped={(value) => typeTotal('tcs', value)}
-                taxRatePct={taxRatePct}
-                taxField={
-                  <TaxCodeField
-                    rows={taxCodes}
-                    code={taxCode}
-                    onChange={(code, pct) => {
-                      setTaxCode(code);
-                      if (pct != null) setTaxRatePct(pct);
-                      // Picking a tax row computes the tax again (OldNetAmt = 0, TR_PURC.cs:15226-15299).
-                      setTaxHold(null);
-                    }}
-                  />
-                }
-                roundOff={roundOff}
-                onRoundOffChange={setRoundOff}
-                tds={tdsOn ? { amount: tdsAmount, onChange: setTdsAmount } : null}
               />
               {/* Sub-detail for the line the operator last touched, mirroring the desktop's
               RowColChange filtering (TR_SALE.cs:16791-16876). A line selector is offered because
@@ -1172,10 +1131,6 @@ function PlainPurchasePage() {
                       <input value={mobile} onChange={(e) => setMobile(e.target.value)} />
                     </div>
                     <div className="field">
-                      <label>Bank Name</label>
-                      <input value={bankName} onChange={(e) => setBankName(e.target.value)} />
-                    </div>
-                    <div className="field">
                       <label>Cheque No</label>
                       <input value={chequeNo} onChange={(e) => setChequeNo(e.target.value)} />
                     </div>
@@ -1254,10 +1209,6 @@ function PlainPurchasePage() {
                       <input value={roundAc} onChange={(e) => setRoundAc(e.target.value)} />
                     </div>
                     <div className="field">
-                      <label>Credit Days</label>
-                      <input value={creditDays} onChange={(e) => setCreditDays(e.target.value)} />
-                    </div>
-                    <div className="field">
                       <label>TCS %</label>
                       <input value={tcsPct} onChange={(e) => setTcsPct(e.target.value)} />
                     </div>
@@ -1288,27 +1239,86 @@ function PlainPurchasePage() {
                   )}
                 </div>
               </div>
-              {/* The settlement rows (the desktop's Cheque/Card/Cash/Kasar/Os Amt, MSG2_TOTAL) under the stones,
-                  beside the totals list; last in the Enter order. */}
-              {settingsReady && (
-                <TenderPanel
-                  total={totalPrev}
-                  value={tender}
-                  onChange={setTender}
-                  title="pay the supplier now (blank = full on credit)"
-                  cashRow={cashParty ? cashPaid.toFixed(2) : undefined}
-                  // The Cheque row's bank and the Card row's account, each with its own groups (TR_PURC.cs:14748-14784).
-                  bankPath={BANK_HELP_PATH}
-                  card={{
-                    value: cardAc,
-                    onChange: setCardAc,
-                    path: CARD_HELP_PATH,
-                  }}
-                  bankLocked={
-                    !isTaxBook && companyFlag(settingsState.values, 'ESTMATE_BANK_LOCK', 'N')
+              <div className="desk-right purchase-totals">
+                <PurchaseTotalsPanel
+                  bill={billPreview}
+                  ready={settingsReady}
+                  discountPct={discountPct}
+                  onDiscountPctChange={setDiscountPct}
+                  discountAmount={discountAmount}
+                  onDiscountChange={setDiscountAmount}
+                  onTaxTyped={(value) => typeTotal('tax', value)}
+                  onTcsTyped={(value) => typeTotal('tcs', value)}
+                  taxRatePct={taxRatePct}
+                  taxField={
+                    <TaxCodeField
+                      rows={taxCodes}
+                      code={taxCode}
+                      onChange={(code, pct) => {
+                        setTaxCode(code);
+                        if (pct != null) setTaxRatePct(pct);
+                        // Picking a tax row computes the tax again (OldNetAmt = 0, TR_PURC.cs:15226-15299).
+                        setTaxHold(null);
+                      }}
+                    />
                   }
+                  roundOff={roundOff}
+                  onRoundOffChange={setRoundOff}
+                  tds={tdsOn ? { amount: tdsAmount, onChange: setTdsAmount } : null}
                 />
-              )}
+                {/* The settlement rows (the desktop's Cheque/Card/Cash/Kasar/Os Amt, MSG2_TOTAL) go on in the
+                  same list, at the right of the stones and the employee's boxes (U483). */}
+                {settingsReady && (
+                  <TenderPanel
+                    total={totalPrev}
+                    value={tender}
+                    onChange={setTender}
+                    title="pay the supplier now (blank = full on credit)"
+                    cashRow={cashParty ? cashPaid.toFixed(2) : undefined}
+                    // The Cheque row's bank and the Card row's account, each with its own groups (TR_PURC.cs:14748-14784).
+                    bankPath={BANK_HELP_PATH}
+                    card={{
+                      value: cardAc,
+                      onChange: setCardAc,
+                      path: CARD_HELP_PATH,
+                    }}
+                    bankLocked={
+                      !isTaxBook && companyFlag(settingsState.values, 'ESTMATE_BANK_LOCK', 'N')
+                    }
+                  />
+                )}
+              </div>
+              {/* tEmpCode, tBankName, tCrDays, tVchDesc, then Save: after the totals, as on the desktop. */}
+              <div className="row purchase-foot">
+                <EmployeeField
+                  empCode={empCode}
+                  empName={empName}
+                  onChange={(code, name) => {
+                    setEmpCode(code);
+                    setEmpName(name);
+                  }}
+                />
+                <div className="field">
+                  <label>Bank Name</label>
+                  <input value={bankName} onChange={(e) => setBankName(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label>CrDys</label>
+                  <input
+                    aria-label="CrDys"
+                    value={creditDays}
+                    onChange={(e) => setCreditDays(e.target.value)}
+                  />
+                </div>
+                {/* U314: the tags' BAR_DATA.VCH_DESC holds 100 (TR_PURC.cs:12912); a longer one stops the desktop's save. */}
+                <NarrationField
+                  basePath="/purchases"
+                  value={vchDesc}
+                  onChange={setVchDesc}
+                  caption="Vch Desc"
+                  maxLength={100}
+                />
+              </div>
             </div>
             {settingsState.status === 'error' && (
               <div className="msg err" role="alert" data-testid="purchase-settings-error">

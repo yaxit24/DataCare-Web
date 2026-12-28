@@ -192,7 +192,7 @@ export default function DataImportPage() {
 
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
-      <h1>Old Software Import</h1>
+      <h1>Data Import</h1>
       <div className="panel">
         <div className="toolbar">
           <span className="muted" aria-label="Process">

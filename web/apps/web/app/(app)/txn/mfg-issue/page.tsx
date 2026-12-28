@@ -349,7 +349,7 @@ export default function MfgIssuePage() {
               <input value={karigarName} onChange={(e) => setKarigarName(e.target.value)} />
             </div>
             <div className="field">
-              <label>Party (AC_CODE)</label>
+              <label>Party Code</label>
               <LookupPicker
                 entity="accounts"
                 value={partyAc}

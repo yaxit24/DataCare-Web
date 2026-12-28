@@ -97,7 +97,7 @@ const billTotal = (page) => page.getByTestId('purchase-return-total');
 
 async function openReturn(page, { original = false } = {}) {
   await page.goto('/txn/purchase-return');
-  await page.getByRole('heading', { name: 'Purchase Return', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Purchase Rtn', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true }).first();
   for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++) await page.waitForTimeout(100);
   assert.equal(await book.inputValue(), BOOK, 'the provisioned PURC RETURN book is selected');
@@ -237,7 +237,7 @@ async function loadReturn(page, vchNo) {
 /** A purchase through the Purchase screen, to return against. */
 async function purchaseOne(page, line = LINE_W) {
   await page.goto('/txn/purchase');
-  await page.getByRole('heading', { name: 'Purchase Invoice', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Purchase', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && (await book.inputValue()) !== PURCHASE_BOOK; i++)
     await page.waitForTimeout(100);
@@ -429,11 +429,11 @@ export const purchaseReturn = {
         );
         await page.getByLabel('Voucher date', { exact: true }).press('Enter');
         await page.waitForFunction(() => document.activeElement?.tagName === 'INPUT');
-        await page.getByText('Bill No', { exact: true }).waitFor();
+        await page.getByText('Ref No', { exact: true }).waitFor();
         const bill = await page.evaluate(
           () => document.activeElement?.closest('.field')?.querySelector('label')?.textContent,
         );
-        assert.equal(bill, 'Bill No', `the date goes to Ref No, landed on ${bill}`);
+        assert.equal(bill, 'Ref No', `the date goes to Ref No, landed on ${bill}`);
         await page.keyboard.press('Enter');
         const afterRef = await active();
         assert.equal(
@@ -638,7 +638,7 @@ export const purchaseReturn = {
           return String(row.n).padStart(5, '0');
         };
         await openReturn(page);
-        const box = field(page, 'Voucher No');
+        const box = field(page, 'Vch No');
         const before = await nextNo();
         for (let i = 0; i < 60 && (await box.inputValue()) !== before; i++)
           await page.waitForTimeout(100);

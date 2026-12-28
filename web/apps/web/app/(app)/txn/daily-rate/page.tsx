@@ -327,7 +327,7 @@ export default function DailyRatePage() {
   );
 
   return (
-    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
+    <div className="desk-form" ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Rate Master</h1>
       <RateTicker />
       {msg && (
@@ -339,7 +339,7 @@ export default function DailyRatePage() {
           {msg.text}
         </div>
       )}
-      <form className="panel" onSubmit={submit} aria-busy={loading}>
+      <form className="panel rate-form" onSubmit={submit} aria-busy={loading}>
         <div className="row">
           <div className="field">
             <div
@@ -380,7 +380,7 @@ export default function DailyRatePage() {
           {foreign && rateInput('prSilverRate', 'Silver Purc 1Kg')}
           {foreign && rateInput('goldOzRate', 'Gold USD Pr Oz')}
           {foreign && rateInput('silverOzRate', 'Silver USD Pr Oz')}
-          <div className="field" style={{ flex: 2 }}>
+          <div className="field rate-employee">
             <label>Employee</label>
             <LookupPicker
               entity="employees"
