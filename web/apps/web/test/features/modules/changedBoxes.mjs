@@ -71,21 +71,52 @@ export const dayBefore = (value) => {
   return ymd ? before.join('-') : before.reverse().join(dmy[2]);
 };
 
-/** Another code for the boxes that take one from a list. */
-const CODES = [
-  [/^(Party|Party Code|Supplier)$/, PARTIES.interState.code],
-  [/^(ItCode|Item code)\b/, ITEMS.silver.code, ITEMS.gold.code],
+/**
+ * A second item of each metal, in the group of the first: another touch, wastage, labour and HSN. Here for a case only.
+ * The names sort after the first items', because Item Opening lists every item by name (TR_ITM_OPBL.cs:1273).
+ */
+export const SECOND_ITEMS = [
+  {
+    ...{ code: 'GLD18', name: 'GOLD ORNAMENT 18K', type: 'G', group: ITEMS.gold.group },
+    ...{ touch: 75, wastage: 2, labour: 120, hsn: '71131910' },
+  },
+  {
+    ...{ code: 'SLV80', name: 'SILVER ORNAMENT 800', type: 'S', group: ITEMS.silver.group },
+    ...{ touch: 80, wastage: 3, labour: 15, hsn: '71131110' },
+  },
 ];
+const METALS = [ITEMS.gold, ITEMS.silver].map((first) => [
+  first.code,
+  SECOND_ITEMS.find((item) => item.type === first.type).code,
+]);
+/**
+ * The other codes for a box that takes one from a list: name of the change -> code. An item is changed to the other one of
+ * the voucher's metal and to one of the other metal.
+ */
+function codesFor({ key, value }, boxes) {
+  if (/^((Party|Supplier|Customer)( Code| account| \(AC_CODE\))?|Line 1 party)$/.test(key))
+    return value === PARTIES.interState.code ? {} : { another: PARTIES.interState.code };
+  const isItem = (name) => /^(ItCode|Item code|Item row|search items)\b/.test(name);
+  if (!isItem(key)) return {};
+  const metalOf = (code) => METALS.find((codes) => codes.includes(code));
+  const inUse = boxes.find((box) => isItem(box.key) && metalOf(box.value))?.value;
+  const own = metalOf(value) ?? metalOf(inUse) ?? METALS[0];
+  const other = METALS.find((codes) => codes !== own);
+  return { another: own.find((code) => code !== value), 'another type': other[0] };
+}
+/** Types a code in a box with a list and takes it from there. */
+export async function takeCode(page, box, code) {
+  await box.fill(code, { timeout: 5000 });
+  const offered = box.locator('xpath=..').getByText(code, { exact: true }).first();
+  await offered.waitFor({ timeout: 5000 });
+  await box.press('Enter');
+  await page.waitForTimeout(300);
+}
 const pickCode =
   ({ key }, code) =>
   async (page) => {
     await boxesOf(page);
-    const box = page.locator(`[data-e9=${JSON.stringify(key)}]`);
-    await box.fill(code, { timeout: 5000 });
-    const offered = box.locator('xpath=..').getByText(code, { exact: true }).first();
-    await offered.waitFor({ timeout: 5000 });
-    await box.press('Enter');
-    await page.waitForTimeout(300);
+    await takeCode(page, page.locator(`[data-e9=${JSON.stringify(key)}]`), code);
   };
 
 /** Another value for a box, or undefined where only the screen's own case can give one (a code). */
@@ -108,13 +139,17 @@ function another({ key, kind, value, number, max, others, code }) {
 export async function changesOfScreen(page, skip = /^$/) {
   const changes = {};
   const left = [];
-  for (const box of await boxesOf(page)) {
+  const boxes = await boxesOf(page);
+  for (const box of boxes) {
     if (skip.test(box.key)) continue;
     const value = another(box);
-    const [, ...codes] = CODES.find(([name]) => name.test(box.key)) ?? [];
-    const code = codes.find((other) => other !== box.value);
-    if (code) changes[`${box.key} another`] = pickCode(box, code);
-    else if (value === undefined) left.push(box.key);
+    const codes = Object.entries(codesFor(box, boxes));
+    for (const [how, code] of codes)
+      // A cell without a list (Item Opening) takes the code as it is typed.
+      changes[`${box.key} ${how}`] = box.code ? pickCode(box, code) : setBox(box, code);
+    if (codes.length) {
+      // Its changes are the codes.
+    } else if (value === undefined) left.push(box.key);
     else {
       changes[box.key] = setBox(box, value);
       if (['text', 'textarea', 'number'].includes(box.kind) && !box.value)
