@@ -64,7 +64,6 @@ const data = (file: PurchasePrintData['file']): PurchasePrintData => ({
   bookSrName: 'PR',
   bookType: file.endsWith('Gst') ? 'T' : '',
   mainBook: 'PURCHASE',
-  silverThreeDigit: false,
   balances: { opAmt: -500, clAmt: 5800, opGold: 1.25, clGold: -2.5, opSilver: 0, clSilver: 0 },
 });
 
