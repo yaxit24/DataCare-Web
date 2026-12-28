@@ -306,7 +306,8 @@ const CHARGE_SLOTS: Readonly<Record<string, { lbrAmt: number[]; othAmt: number[]
  * U476: a wholesale voucher posts its labour and its other charges to accounts of their own, outside the groups 25 and 30
  * the ledger lines leave out, and its stock row carries the same money in NET_AMT (Ac_Stock.cs:144). The desktop prints
  * both, so the total of the half is more than the ledger and than the closing balance below it. Here the charge stands
- * once, on its ledger line. `slots` has `book|account` -> the charge the account takes.
+ * once in the amounts, on its ledger line; the Lbr and Oth cells of the item keep their figure, as on the desktop's page
+ * (D2-inout-off-p1-desk.png; U479). `slots` has `book|account` -> the charge the account takes.
  */
 export function chargesOnce(
   rows: InOutRow[],
@@ -321,26 +322,29 @@ export function chargesOnce(
     posted.set(key, round((posted.get(key) ?? 0) + (r.sign === '+' ? r.crAmt : r.drAmt), 2));
   }
   if (!posted.size) return rows;
-  let out = rows;
-  for (const charge of ['lbrAmt', 'othAmt'] as const) {
-    // Only a line whose net holds its charges: one priced by its MRP has them inside the price.
-    const holds = (r: InOutRow) =>
-      r.entryType === 'S' && r[charge] !== 0 && r.netAmt + 0.005 >= r.amount + r.lbrAmt + r.othAmt;
-    const carried = new Map<string, number>();
-    for (const r of out)
-      if (holds(r)) carried.set(keyOf(r), round((carried.get(keyOf(r)) ?? 0) + r[charge], 2));
-    out = out.map((r) => {
-      if (!holds(r) || carried.get(keyOf(r)) !== posted.get(`${keyOf(r)}|${charge}`)) return r;
-      const netAmt = round(r.netAmt - r[charge], 2);
-      return {
-        ...r,
-        [charge]: 0,
-        netAmt,
-        ...(r.sign === '+' ? { crAmt: netAmt } : { drAmt: netAmt }),
-      };
+  const charges = ['lbrAmt', 'othAmt'] as const;
+  // Only a line whose net holds its charges: one priced by its MRP has them inside the price.
+  const holds = (r: InOutRow) =>
+    r.entryType === 'S' && r.netAmt + 0.005 >= r.amount + r.lbrAmt + r.othAmt;
+  const carried = new Map<string, number>();
+  for (const r of rows.filter(holds))
+    for (const charge of charges) {
+      const key = `${keyOf(r)}|${charge}`;
+      carried.set(key, round((carried.get(key) ?? 0) + r[charge], 2));
+    }
+  return rows.map((r) => {
+    if (!holds(r)) return r;
+    const onLedger = charges.filter((charge) => {
+      const key = `${keyOf(r)}|${charge}`;
+      return r[charge] !== 0 && carried.get(key) === posted.get(key);
     });
-  }
-  return out;
+    if (!onLedger.length) return r;
+    const netAmt = round(
+      onLedger.reduce((net, charge) => net - r[charge], r.netAmt),
+      2,
+    );
+    return { ...r, netAmt, ...(r.sign === '+' ? { crAmt: netAmt } : { drAmt: netAmt }) };
+  });
 }
 
 async function chargeSlots(tx: any, s: LedgerScope): Promise<Map<string, 'lbrAmt' | 'othAmt'>> {

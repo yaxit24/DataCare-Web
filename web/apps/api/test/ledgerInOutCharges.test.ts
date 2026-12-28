@@ -25,7 +25,7 @@ describe('In Out: a charge of a wholesale voucher is printed once (U476)', () =>
       [row({ othAmt: 200, netAmt: 200, drAmt: 200 }), leg('OTHCHRG', 200)],
       slots,
     );
-    expect(out[0]).toMatchObject({ othAmt: 0, netAmt: 0, drAmt: 0 });
+    expect(out[0]).toMatchObject({ othAmt: 200, netAmt: 0, drAmt: 0 }); // the cell keeps it (U479)
     expect(out[1]).toMatchObject({ drAmt: 200 });
     expect(total(out)).toBe(200);
   });
@@ -41,6 +41,10 @@ describe('In Out: a charge of a wholesale voucher is printed once (U476)', () =>
       slots,
     );
     expect(out.map((r) => r.drAmt)).toEqual([1000, 2000, 400, 50]);
+    expect(out.slice(0, 2).map((r) => [r.lbrAmt, r.othAmt])).toEqual([
+      [300, 50],
+      [100, 0],
+    ]);
     expect(total(out)).toBe(3450);
   });
 
