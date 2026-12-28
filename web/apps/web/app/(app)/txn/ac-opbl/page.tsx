@@ -331,7 +331,7 @@ export default function PartyOpeningPage() {
   const screenRef = useScreenEscape<HTMLDivElement>(onScreenKeyDown);
 
   return (
-    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
+    <div className="desk-form" ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Party Opening</h1>
       {msg && (
         <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
@@ -361,7 +361,7 @@ export default function PartyOpeningPage() {
         columnSetup={list?.columns ?? []}
         refuse={(text) => setMsg({ kind: 'err', text })}
       />
-      <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
+      <div className="row partyop-foot">
         <form
           className="panel"
           style={{ flex: 1 }}

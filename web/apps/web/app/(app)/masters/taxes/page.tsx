@@ -437,7 +437,7 @@ export default function TaxMasterPage() {
   };
 
   return (
-    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
+    <div className="desk-form" ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Tax Master</h1>
       <MasterBanner msg={msg} dismiss={() => setMsg(null)} />
       {/* The desktop's tab order is the boxes, the buttons, then the search box and the list (MS_TAX form spec); the

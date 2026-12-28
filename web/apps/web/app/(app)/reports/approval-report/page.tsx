@@ -163,7 +163,7 @@ export default function ApprovalReportPage() {
   }));
 
   return (
-    <div>
+    <div className="desk-form desk-report">
       <h1>{CAPTION}</h1>
       <form
         ref={screenRef}
@@ -172,7 +172,7 @@ export default function ApprovalReportPage() {
         onSubmit={(event) => event.preventDefault()}
       >
         <div className="panel">
-          <div className="row">
+          <div className="report-form">
             <div className="field">
               <label htmlFor="ar-from">From / To Date</label>
               <input
@@ -296,7 +296,7 @@ export default function ApprovalReportPage() {
               </select>
             </div>
           </div>
-          <div className="row" data-panel="approval" style={{ marginTop: 10 }}>
+          <div className="report-buttons" data-panel="approval">
             {BUTTONS.map((button) => (
               <button
                 key={button.mode}
@@ -309,7 +309,7 @@ export default function ApprovalReportPage() {
               </button>
             ))}
           </div>
-          <div className="row" data-panel="bottom" style={{ marginTop: 8 }}>
+          <div className="toolbar voucher-actions" data-panel="bottom">
             {/* PnlBotam (RP_ALL.cs:4266-4270). Save and Delete have no click handler (RP_ALL.cs:521, :565) and
                 the bottom Print handler is empty (RP_ALL.cs:7267-7270), as the report buttons open the print
                 themselves (:8133). Here they fill the grid, so Print opens that print of the last run (G340). */}
@@ -345,8 +345,7 @@ export default function ApprovalReportPage() {
             <button type="button" className="ghost" aria-label="Exit" onClick={() => router.back()}>
               <Mnemonic text="Exit" at={1} />
             </button>
-          </div>
-          <div className="row" style={{ marginTop: 8 }}>
+            <span className="spacer" />
             {exports.map(({ extension, path }) => (
               <button
                 key={extension}

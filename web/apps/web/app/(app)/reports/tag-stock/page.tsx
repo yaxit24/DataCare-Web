@@ -289,9 +289,9 @@ export default function TagStockPage() {
   );
 
   return (
-    <div ref={screenRef} onKeyDown={onKeyDown}>
+    <div className="desk-form desk-report" ref={screenRef} onKeyDown={onKeyDown}>
       <h1>Tag Stock</h1>
-      <div className="panel" data-tag-stock-filters ref={filtersRef}>
+      <div className="panel tag-filters" data-tag-stock-filters ref={filtersRef}>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           {/* One "Date" caption before From and To (Label5, NextDm RP_TAG.cs:2662), U153; the boxes keep their names. */}
           {field(
@@ -395,7 +395,7 @@ export default function TagStockPage() {
             />,
           )}
         </div>
-        <div className="row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+        <div className="tag-buttons">
           {/* Not disabled while a report loads: the desktop runs each query in its click handler, so a key or click pressed
               meanwhile waits in the queue and runs. Here it runs at once and the last one pressed wins (useTagStock). */}
           {MODES.map((m) => (
@@ -418,7 +418,8 @@ export default function TagStockPage() {
           >
             {summ ? 'Product Stk' : <MnemonicCaption caption="&All Tag" />}
           </button>
-          <span className="spacer" />
+        </div>
+        <div className="toolbar voucher-actions">
           {/* CSV and Checks are the web's own; the bottom bar follows them in the desktop's order (PnlBotam, NextDm
               RP_TAG.cs:2230-2335, C7-tag-summ-desk.png): tag Wt Change, Summ, Print, Counter, Excel, Cancel, Exit (U153). */}
           <button

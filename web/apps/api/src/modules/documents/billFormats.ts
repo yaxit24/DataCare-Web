@@ -36,7 +36,7 @@ export const BILL_FORMATS = {
   SalesBillVr: {
     ...{ srNo: '0', pcs: '0', wt: '3', rate: '2', lbrRate: '2', oth: '2', amount: '2' },
     ...{ stonePcs: '0b', stoneGwt: '2b', stoneRate: '2b', stoneAmt: '2' },
-    ...{ foot: '2', opAmt: '2,', clAmt: '2,' },
+    ...{ foot: '2', opAmt: '2', clAmt: '2' }, // -60000.00: D5-SalesBillVr-desk.png (U483)
   },
   /** PurcBillA4 and PrRtnBill. */
   plainPurchase: PLAIN_PURCHASE,

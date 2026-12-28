@@ -85,10 +85,10 @@ export default function GstReportPage() {
   }, [router]);
 
   return (
-    <div>
-      <h1>GST Report</h1>
+    <div className="desk-form desk-report">
+      <h1>Gst Report</h1>
       <div className="panel">
-        <div className="row">
+        <div className="gst-form">
           <div className="field">
             <DesktopDateInput
               ref={fromDate}
@@ -206,7 +206,8 @@ export default function GstReportPage() {
               {report.busyView === view ? 'Running…' : label}
             </button>
           ))}
-          <span className="spacer" />
+        </div>
+        <div className="toolbar voucher-actions">
           <button type="button" className="ghost" disabled={!report.ranQuery} onClick={report.csv}>
             Csv Fil
           </button>

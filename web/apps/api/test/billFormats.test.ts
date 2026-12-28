@@ -132,6 +132,17 @@ const FILES: Array<[string, BillLayout, Record<string, string>]> = [
   ],
 ];
 
+/**
+ * U483: the desktop prints these without the thousands separator the March 2026 file has; the printed page decides.
+ * Each entry holds both sides: the file's format, and what the page shows.
+ */
+const PRINTED: Record<string, Record<string, { file: string; page: string }>> = {
+  // D5-SalesBillVr-desk.png: `-60000.00 Dr`
+  SalesBillVr: { opAmt: { file: '2,', page: '2' }, clAmt: { file: '2,', page: '2' } },
+  // D5-TagCanBill-desk.png: `1200.00`
+  TagCanBill: { oth: { file: '2,', page: '2' } },
+};
+
 /** The formats a file gives to a field named as above. */
 function formatsOf(file: string, name: string): string[] {
   const [, sum, column, section] = /^(Sum )?(.+?)(?:@(Section\d+))?$/.exec(name)!;
@@ -151,7 +162,10 @@ describe('U415: the bills print each field in the format of its file', () => {
   it.each(FILES)('%s', (file, layout, sources) => {
     const wrong: string[] = [];
     for (const [entry, names] of Object.entries(sources)) {
-      const want = (BILL_FORMATS[layout] as Record<string, string>)[entry];
+      const table = (BILL_FORMATS[layout] as Record<string, string>)[entry];
+      const seen = PRINTED[file]?.[entry];
+      if (seen) expect(table, `${file} ${entry} as printed`).toBe(seen.page);
+      const want = seen ? seen.file : table;
       for (const name of names.match(/(?:Sum )?\S+/g)!) {
         const got = [...new Set(formatsOf(file, name))];
         if (got.length !== 1 || got[0] !== want)

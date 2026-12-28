@@ -621,7 +621,7 @@ export const purchaseInvoice = {
         await page.waitForTimeout(400);
         await party.pressSequentially(PARTIES.local.code);
         await party.press('Enter');
-        const name = field(page, 'Supplier Name');
+        const name = page.getByLabel('Supplier Name', { exact: true });
         for (let i = 0; i < 40 && (await name.inputValue()) === ''; i++)
           await page.waitForTimeout(100);
         const picked = await party.inputValue();
@@ -1639,7 +1639,7 @@ export const purchaseInvoice = {
           await page.getByRole('button', { name: 'Update Purchase', exact: true }).isDisabled(),
           true,
         );
-        assert.equal(await field(page, 'Supplier Name').isDisabled(), true);
+        assert.equal(await page.getByLabel('Supplier Name', { exact: true }).isDisabled(), true);
         assert.equal(await cell(page, 0, COL.gross).isDisabled(), true);
         // U250: the desktop's Delete stays live and answers with the refusal box (TR_PURC.cs:13852-13856).
         assert.equal(
@@ -1916,12 +1916,7 @@ export const purchaseInvoice = {
         await input.press('Enter');
         await page.waitForTimeout(600);
         const chosen = await input.inputValue();
-        const name = await page
-          .locator('.field')
-          .filter({ has: page.locator('label', { hasText: /^Supplier Name$/ }) })
-          .locator('input')
-          .first()
-          .inputValue();
+        const name = await page.getByLabel('Supplier Name', { exact: true }).inputValue();
         assert.equal(chosen, PARTIES.bank.code);
         assert.equal(name, PARTIES.bank.name);
         return {
@@ -1957,12 +1952,7 @@ export const purchaseInvoice = {
         await input.press('Enter');
         await page.waitForTimeout(600);
         const chosen = await input.inputValue();
-        const name = await page
-          .locator('.field')
-          .filter({ has: page.locator('label', { hasText: /^Supplier Name$/ }) })
-          .locator('input')
-          .first()
-          .inputValue();
+        const name = await page.getByLabel('Supplier Name', { exact: true }).inputValue();
         assert.equal(chosen, PARTIES.bank.code, 'the chosen supplier stands');
         assert.equal(name, PARTIES.bank.name);
         return {

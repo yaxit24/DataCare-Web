@@ -797,7 +797,7 @@ export default function TagPrintPage() {
   );
 
   return (
-    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
+    <div className="desk-form" ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Tag Print</h1>
       {msg && (
         <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>

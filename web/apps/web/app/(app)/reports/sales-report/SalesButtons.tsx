@@ -11,7 +11,7 @@ export function SalesButtons({
   onRun: (button: SalesButton, element: HTMLButtonElement) => void;
 }) {
   return (
-    <div className="row" data-panel="sale" style={{ marginTop: 10 }}>
+    <div className="report-buttons" data-panel="sale">
       {SALES_BUTTONS.map((button) => (
         <button
           key={button.caption}

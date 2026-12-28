@@ -233,144 +233,146 @@ export default function StockReportPage() {
     );
 
   return (
-    <div aria-busy={busy}>
+    <div className="desk-form desk-report" aria-busy={busy}>
       <h1>Stock Report</h1>
       <div className="panel" ref={screen}>
-        <div className="row">
-          {/* One "Date" caption before From and To (Label2, NextDm RP_STOCK.cs:2566); the boxes keep their own names. */}
-          <div className="field">
-            <label htmlFor="sr-from">Date</label>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <DesktopDateInput
-                ref={fromDate}
-                id="sr-from"
-                label="From"
-                bare
-                coYear={coYear}
-                value={filters.fromDate}
-                // RP_STOCK.cs:3717, :4262: the cursor opens in From (U129).
-                autoFocus
-                onChange={(iso) => setFilters({ fromDate: iso })}
-                onAdvance={() => toDate.current?.focus()}
-              />
-              <DesktopDateInput
-                ref={toDate}
-                id="sr-to"
-                label="To"
-                bare
-                coYear={coYear}
-                value={filters.toDate}
-                onChange={(iso) => setFilters({ toDate: iso })}
-                onAdvance={() => document.getElementById('sr-search')?.focus()}
-              />
+        <div className="stock-filters">
+          <div className="row">
+            {/* One "Date" caption before From and To (Label2, NextDm RP_STOCK.cs:2566); the boxes keep their own names. */}
+            <div className="field">
+              <label htmlFor="sr-from">Date</label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <DesktopDateInput
+                  ref={fromDate}
+                  id="sr-from"
+                  label="From"
+                  bare
+                  coYear={coYear}
+                  value={filters.fromDate}
+                  // RP_STOCK.cs:3717, :4262: the cursor opens in From (U129).
+                  autoFocus
+                  onChange={(iso) => setFilters({ fromDate: iso })}
+                  onAdvance={() => toDate.current?.focus()}
+                />
+                <DesktopDateInput
+                  ref={toDate}
+                  id="sr-to"
+                  label="To"
+                  bare
+                  coYear={coYear}
+                  value={filters.toDate}
+                  onChange={(iso) => setFilters({ toDate: iso })}
+                  onAdvance={() => document.getElementById('sr-search')?.focus()}
+                />
+              </div>
             </div>
-          </div>
-          <div className="field">
-            {/* Label4 "Item" and the search box's "Advance Search" prompt (RP_STOCK.cs:2618, :2118), U150. */}
-            <label htmlFor="sr-search">Item</label>
-            <input
-              id="sr-search"
-              data-sr-field
-              value={search}
-              placeholder="Advance Search"
-              // A drill-down disables the search box until Back (RP_STOCK.cs:2832, :3983).
-              disabled={movements !== null}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setFound(e.target.value);
-              }}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="sr-ittype">Item Type</label>
-            <select
-              id="sr-ittype"
-              data-sr-field
-              value={filters.itemType}
-              onChange={(e) => setFilters({ itemType: e.target.value })}
-            >
-              {ITEM_TYPES.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="sr-stype">Stock Type</label>
-            <select
-              id="sr-stype"
-              data-sr-field
-              value={filters.stockType}
-              onChange={(e) => setFilters({ stockType: e.target.value as Filters['stockType'] })}
-            >
-              <option value="all">All</option>
-              <option value="tag">Tag</option>
-              <option value="item">Item</option>
-            </select>
-          </div>
-          <div className="field" style={{ alignSelf: 'end' }}>
-            <label>
+            <div className="field">
+              {/* Label4 "Item" and the search box's "Advance Search" prompt (RP_STOCK.cs:2618, :2118), U150. */}
+              <label htmlFor="sr-search">Item</label>
               <input
-                type="checkbox"
-                checked={filters.gross}
-                onChange={(e) => s.setGross(e.target.checked)}
-              />{' '}
-              Gross Wise Weight
-            </label>
+                id="sr-search"
+                data-sr-field
+                value={search}
+                placeholder="Advance Search"
+                // A drill-down disables the search box until Back (RP_STOCK.cs:2832, :3983).
+                disabled={movements !== null}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setFound(e.target.value);
+                }}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="sr-ittype">Item Type</label>
+              <select
+                id="sr-ittype"
+                data-sr-field
+                value={filters.itemType}
+                onChange={(e) => setFilters({ itemType: e.target.value })}
+              >
+                {ITEM_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="sr-stype">Stock Type</label>
+              <select
+                id="sr-stype"
+                data-sr-field
+                value={filters.stockType}
+                onChange={(e) => setFilters({ stockType: e.target.value as Filters['stockType'] })}
+              >
+                <option value="all">All</option>
+                <option value="tag">Tag</option>
+                <option value="item">Item</option>
+              </select>
+            </div>
+            <div className="field report-check">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={filters.gross}
+                  onChange={(e) => s.setGross(e.target.checked)}
+                />{' '}
+                Gross Wise Weight
+              </label>
+            </div>
+          </div>
+          <div className="row">
+            {TEXT_FILTERS.map(([key, label, id]) => (
+              <div className="field" key={key}>
+                <label htmlFor={id}>{label}</label>
+                {key === 'safe' || key === 'tblCode' ? (
+                  // U146: cboSafe and cboTable are drop-downs, a blank first (RP_STOCK.cs:3641-3677); Counter shows the
+                  // TABLE_MAST name and filters its code (AryTableCode, :4313-4316).
+                  <select
+                    id={id}
+                    data-sr-field
+                    value={String(filters[key])}
+                    style={{ width: 120 }}
+                    onChange={(e) => setFilters({ [key]: e.target.value })}
+                  >
+                    <option value="" />
+                    {key === 'safe'
+                      ? s.safes.map((name) => (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        ))
+                      : s.counters.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.name}
+                          </option>
+                        ))}
+                  </select>
+                ) : HELP_ENTITY[key] ? (
+                  <CodeBox
+                    id={id}
+                    {...HELP_ENTITY[key]}
+                    maxLength={MAX_LENGTH[key]}
+                    value={String(filters[key])}
+                    onChange={(v) => setFilters({ [key]: v })}
+                    blankIsKnown={key === 'acCode'}
+                    onKnown={key === 'acCode' ? () => runDimension('item') : undefined}
+                  />
+                ) : (
+                  <input
+                    id={id}
+                    data-sr-field
+                    value={String(filters[key])}
+                    maxLength={MAX_LENGTH[key]}
+                    style={{ width: 110 }}
+                    onChange={(e) => setFilters({ [key]: e.target.value.toUpperCase() })}
+                  />
+                )}
+              </div>
+            ))}
           </div>
         </div>
-        <div className="row">
-          {TEXT_FILTERS.map(([key, label, id]) => (
-            <div className="field" key={key}>
-              <label htmlFor={id}>{label}</label>
-              {key === 'safe' || key === 'tblCode' ? (
-                // U146: cboSafe and cboTable are drop-downs, a blank first (RP_STOCK.cs:3641-3677); Counter shows the
-                // TABLE_MAST name and filters its code (AryTableCode, :4313-4316).
-                <select
-                  id={id}
-                  data-sr-field
-                  value={String(filters[key])}
-                  style={{ width: 120 }}
-                  onChange={(e) => setFilters({ [key]: e.target.value })}
-                >
-                  <option value="" />
-                  {key === 'safe'
-                    ? s.safes.map((name) => (
-                        <option key={name} value={name}>
-                          {name}
-                        </option>
-                      ))
-                    : s.counters.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.name}
-                        </option>
-                      ))}
-                </select>
-              ) : HELP_ENTITY[key] ? (
-                <CodeBox
-                  id={id}
-                  {...HELP_ENTITY[key]}
-                  maxLength={MAX_LENGTH[key]}
-                  value={String(filters[key])}
-                  onChange={(v) => setFilters({ [key]: v })}
-                  blankIsKnown={key === 'acCode'}
-                  onKnown={key === 'acCode' ? () => runDimension('item') : undefined}
-                />
-              ) : (
-                <input
-                  id={id}
-                  data-sr-field
-                  value={String(filters[key])}
-                  maxLength={MAX_LENGTH[key]}
-                  style={{ width: 110 }}
-                  onChange={(e) => setFilters({ [key]: e.target.value.toUpperCase() })}
-                />
-              )}
-            </div>
-          ))}
-        </div>
-        <div className="row">
+        <div className="stock-buttons">
           {DIMENSIONS.map((d) => (
             <button
               key={d.value}
@@ -393,7 +395,8 @@ export default function StockReportPage() {
               )}
             </button>
           ))}
-          <span className="spacer" />
+        </div>
+        <div className="toolbar voucher-actions">
           {/* The bottom bar: Print, Excel, Cancel, InOut, Exit (PnlBotam, RP_STOCK.cs:1939-2017), U150. Print and Excel
               work with no run (U148). */}
           <button type="button" className="ghost" onClick={() => void print()}>

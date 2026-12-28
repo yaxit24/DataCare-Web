@@ -1071,7 +1071,12 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const activeIndex = Math.min(active, rows.length - 1);
 
   return (
-    <div data-testid={id('form')} ref={screenRef} onKeyDown={onScreenKeyDown}>
+    <div
+      className="desk-form desk-tagcan"
+      data-testid={id('form')}
+      ref={screenRef}
+      onKeyDown={onScreenKeyDown}
+    >
       <h1>{cfg.title}</h1>
       {/* U231, U229: the refusal and the saved line sit under the title, where they are seen at 1366x768 (the desktop
           shows a refusal as a MsgBox in front of the form). */}
@@ -1188,6 +1193,8 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               testId={id('voucher')}
             />
           </div>
+        </div>
+        <div className="row tagcan-foot">
           <div className="field">
             <label>Employee</label>
             <LookupPicker

@@ -3186,3 +3186,16 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
 and the box shows the plain number (`web/apps/web/lib/numberTyping.ts`). The desktop's `Conversion.Val` stops at the comma and
 reads 1 (seen on the running desktop, 27 Dec 2026: GrWt 1.000, Mrp 1.00), which is not copied: it sells the line for almost
 nothing. A text such as Description keeps its commas.
+
+## The arrangement of the screens (U483)
+
+Each Lite screen stands as the desktop draws it: the same boxes in the same places, the captions beside them, the totals grid
+right or below, the report buttons in the desktop's rows and the action buttons on one bar at the foot. The Enter and Tab order
+is the desktop's and does not follow the places. The colours are the web's own. What stays different, and why:
+
+- **Heading.** The desktop writes the name of the chosen book over a voucher. The web shows the book in its own Book box, so
+  the heading is the name of the menu.
+- **More boxes than the desktop.** Book, Year, Location and Load stand on the voucher screens, because a browser page can be
+  opened by its address; Report, Account and the dates stand on the Ledger Report, which the desktop reaches by a double click.
+- **CSV and PDF** stand beside Print and Excel on the reports, because the web hands over a file and has no print preview window.
+- **Recent vouchers** is a drawer at the foot; the desktop has a help window for it, which the web has too.

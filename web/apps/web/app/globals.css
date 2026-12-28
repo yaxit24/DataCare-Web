@@ -469,21 +469,9 @@ button.danger {
   flex: 0 0 auto;
   min-width: 0;
 }
-/* The boxes of one totals row (SaleSettlementPanel) flow with the others. */
-.desk-form .row > .desk-totals-row {
-  display: contents;
-}
 .desk-form .desk-totals-row > .field {
   flex: 0 0 auto;
   min-width: 0;
-}
-/* Its caption, 28 boxes and folded rest on six lines, so the form fits 1366x768 (U02). */
-.desk-form .desk-settle > .row {
-  gap: 1px 8px;
-  align-items: center;
-}
-.desk-form .desk-settle > .row > details[open] {
-  flex: 0 0 100%;
 }
 .desk-form .field {
   flex-direction: row;
@@ -505,30 +493,6 @@ button.danger {
 }
 .desk-form .field input:not([type='checkbox']):not([type='radio']) {
   width: 92px;
-}
-.desk-form .desk-settle > .row > .desk-totals-row .field input {
-  width: 72px;
-}
-.desk-form .desk-settle > .row > [data-totals-row='8'] .field input {
-  width: 64px;
-}
-.desk-form .desk-settle > .row > .desk-totals-row .field.short input {
-  width: 40px;
-}
-.desk-form .desk-settle > .row > .desk-totals-row .field.long input {
-  width: 100px;
-}
-/* A rate, a three-digit employee code and the two free texts need less. That makes room for the TCS rupees and for
-   the wider text of other systems' fonts. */
-.desk-form .desk-settle > .row > [data-totals-row='2'] .field:nth-child(2) input {
-  width: 40px;
-}
-.desk-form .desk-settle > .row > [data-totals-row='21'] .field > div {
-  width: 46px;
-}
-.desk-form .desk-settle > .row > [data-totals-row='22'] .field.long input,
-.desk-form .desk-settle > .row > [data-totals-row='24'] .field.long input {
-  width: 58px;
 }
 .desk-form button.ghost,
 .desk-form button.danger {
@@ -757,15 +721,6 @@ button.danger {
   margin: 0;
   border: 0;
 }
-.desk-form .panel.desk-return-totals table.grid th,
-.desk-form .panel.desk-return-totals table.grid td {
-  padding: 0 4px;
-  line-height: 16px;
-}
-.desk-form .panel.desk-return-totals {
-  padding-top: 1px;
-  padding-bottom: 1px;
-}
 /* A grid that shows its desktop columns up to Fine at 1366 (Approval Isu / Rtn, U261). */
 .desk-form table.grid.tight th,
 .desk-form table.grid.tight td {
@@ -938,15 +893,6 @@ button.danger {
 .desk-form .panel > h2 {
   display: inline-block;
   margin-right: 12px;
-}
-/* Sales Return's totals: the account figures beside the Payment / Received grid, both in the right-hand column. */
-.desk-form [data-testid='sale-return-settlement'] > .row {
-  flex-wrap: nowrap !important;
-  gap: 8px !important;
-}
-.desk-form [data-testid='sale-return-settlement'] > .row > div,
-.desk-form [data-testid='sale-return-settlement'] > .row > table {
-  min-width: 0 !important;
 }
 .desk-form .desk-right .field input:not([type='checkbox']) {
   width: 72px;
@@ -1711,4 +1657,451 @@ button.danger {
 .desk-form:has(.wh-entry) .desk-items {
   height: max(94px, calc(100vh - 646px));
   max-height: max(94px, calc(100vh - 646px));
+}
+/* Report forms as the desktop lays them out; placement only, the DOM and the Enter order are unchanged.
+   Sales, Purchase, Approval and Order (RP_ALL.cs): one column of boxes, the report buttons under it. */
+.desk-report .report-form {
+  display: grid;
+  grid-template-columns: 232px 232px auto;
+  gap: 5px 8px;
+  width: 640px;
+  margin: 12px auto 0;
+}
+.desk-report .report-form > .field > label {
+  width: 88px;
+  flex: none;
+  text-align: right;
+}
+.desk-report .report-form > .field input:not([type='checkbox']),
+.desk-report .report-form > .field select {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+.desk-report
+  .report-form
+  > .field:has([data-lookup-name], #rp-lc-Code, #ar-Cust-Name, #rp-Cust-Name),
+.desk-report .report-form.lookups > .field:nth-child(n + 3):nth-child(-n + 7) {
+  grid-column: 1 / 3;
+}
+.desk-report .report-form > .field:has([data-lookup-name]) > input:not([data-lookup-name]) {
+  flex: 0 0 82px;
+}
+.desk-report .report-form > .field:has(#sr-select-book) {
+  grid-area: 3 / 3;
+}
+.desk-report .report-form > .field:has(#sr-select-book) > label {
+  width: auto;
+}
+.desk-report .report-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, 150px);
+  justify-content: center;
+  gap: 8px 24px;
+  margin: 16px 0 10px;
+}
+.desk-report .report-buttons > button,
+.desk-report [data-panel='order'] button {
+  min-width: 150px;
+  padding: 5px 8px;
+}
+.desk-report [data-panel='order'] {
+  margin-bottom: 10px;
+}
+/* PanelSale's places (RP_ALL.cs): Employ Sales, Sales Bill, Cash/Bank Bill; Emp WhSales, Wh Sales, Wh Summ; ... */
+.report-buttons[data-panel='sale'] > :nth-child(-n + 3) {
+  order: 1;
+}
+.report-buttons[data-panel='sale'] > :nth-child(6) {
+  order: 2;
+}
+.report-buttons[data-panel='sale'] > :nth-child(4) {
+  order: 3;
+}
+.report-buttons[data-panel='sale'] > :nth-child(7) {
+  order: 4;
+}
+.report-buttons[data-panel='sale'] > :nth-child(9) {
+  order: 5;
+}
+.report-buttons[data-panel='sale'] > :nth-child(5) {
+  order: 6;
+}
+.report-buttons[data-panel='sale'] > :nth-child(8) {
+  order: 7;
+}
+.report-buttons[data-panel='sale'] > :nth-child(10) {
+  order: 8;
+}
+.report-buttons[data-panel='sale'] > :nth-child(12) {
+  order: 9;
+}
+.report-buttons[data-panel='sale'] > :nth-child(11) {
+  order: 10;
+}
+.report-buttons[data-panel='sale'] > :nth-child(13) {
+  order: 11;
+  grid-column: 2;
+}
+.report-buttons[data-panel='purc'] > :nth-child(4) {
+  order: 1;
+}
+.report-buttons[data-panel='purc'] > :nth-child(n + 6) {
+  order: 2;
+}
+/* Stock Report (RP_STOCK.cs): two lines of boxes read down and across, then the eight buttons. */
+.desk-report .stock-filters {
+  display: grid;
+  grid-template-rows: auto auto;
+  grid-auto-flow: column;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.desk-report .stock-filters > .row {
+  display: contents;
+}
+.desk-report .stock-filters .field {
+  justify-content: flex-end;
+}
+.desk-report .stock-filters .field input:not([type='checkbox']) {
+  width: 88px !important;
+}
+.desk-report .stock-filters #sr-search {
+  width: 174px !important;
+}
+.desk-report .stock-filters .field select {
+  width: 90px !important;
+}
+.desk-report {
+  position: relative;
+}
+.desk-report .report-check {
+  position: absolute;
+  top: 0;
+  left: 180px;
+}
+.desk-report .stock-buttons,
+.desk-report .tag-buttons {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+.desk-report .stock-buttons > button,
+.desk-report .tag-buttons > button {
+  padding: 5px 4px;
+}
+.stock-buttons > :nth-child(3) {
+  order: 1;
+}
+.stock-buttons > :nth-child(6) {
+  order: 2;
+}
+.stock-buttons > :nth-child(2) {
+  order: 3;
+}
+.stock-buttons > :nth-child(1) {
+  order: 4;
+}
+.stock-buttons > :nth-child(4) {
+  order: 5;
+}
+.stock-buttons > :nth-child(8) {
+  order: 6;
+}
+.stock-buttons > :nth-child(5) {
+  order: 7;
+}
+.stock-buttons > :nth-child(7) {
+  order: 8;
+}
+/* Tag Stock (RP_TAG.cs): Date over Tag Search, Group over PrCode, ItCode over Size, It Type over RptType, Book No over
+   TagNo, then the six buttons. */
+.desk-report .tag-filters {
+  display: grid;
+  grid-template-columns: repeat(5, auto);
+  gap: 4px 8px;
+}
+.desk-report .tag-filters > .row:not([data-testid]) {
+  display: contents;
+}
+.desk-report .tag-filters .field {
+  justify-content: flex-end;
+}
+.desk-report .tag-filters > .tag-buttons,
+.desk-report .tag-filters > [data-testid] {
+  grid-column: 1 / -1;
+}
+.desk-report .tag-filters > .tag-buttons {
+  grid-row: 3;
+}
+.tag-filters .field:has(#ts-from) {
+  grid-area: 1 / 1;
+}
+.tag-filters .field:has(#ts-search) {
+  grid-area: 2 / 1;
+}
+.tag-filters .field:has([aria-label='Group']) {
+  grid-area: 1 / 2;
+}
+.tag-filters .field:has([aria-label='Product']) {
+  grid-area: 2 / 2;
+}
+.tag-filters .field:has([aria-label='Item']) {
+  grid-area: 1 / 3;
+}
+.tag-filters .field:has(#ts-size) {
+  grid-area: 2 / 3;
+}
+.tag-filters .field:has(#ts-ittype) {
+  grid-area: 1 / 4;
+}
+.tag-filters .field:has(#ts-rpttype) {
+  grid-area: 2 / 4;
+}
+.tag-filters .field:has([aria-label='Book']) {
+  grid-area: 1 / 5;
+}
+.tag-filters .field:has(#ts-tagno) {
+  grid-area: 2 / 5;
+}
+.desk-report .tag-filters .field input#ts-search {
+  width: 190px !important;
+}
+.desk-report .tag-filters .field select {
+  width: 100px;
+}
+/* Gst Report (RP_GST.cs): the dates and Section Type left, Book over Party Code right. */
+.desk-report .gst-form {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 5px 12px;
+  margin-bottom: 8px;
+}
+.desk-report .gst-form > .field > label {
+  min-width: 72px;
+}
+.gst-form > .field:has(#gst-section) {
+  grid-area: 2 / 1 / 3 / 3;
+}
+.gst-form > .field:has([aria-label='Book']) {
+  grid-area: 1 / 3;
+}
+.gst-form > .field:has([aria-label='Party Code']) {
+  grid-area: 2 / 3;
+}
+/* Ledger Report (RP_LEDR.cs): the check boxes on the title line, search and selectors on one line. */
+.desk-report .ledger-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.ledger-filters > * {
+  order: 3;
+}
+.ledger-filters > .ledger-search {
+  display: contents;
+}
+.ledger-search > .field {
+  order: 1;
+}
+.ledger-search > .field > label {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.ledger-search > .ledger-cursor {
+  order: 5;
+}
+.desk-report .ledger-search input#al-search,
+.desk-report .ledger-search input#al-any {
+  width: 100px !important;
+}
+.ledger-filters > .ledger-selectors {
+  order: 2;
+  flex-wrap: nowrap;
+}
+.desk-report .ledger-selectors input {
+  width: 74px !important;
+}
+.desk-report .ledger-selectors > .field {
+  width: auto !important;
+  min-width: 0 !important;
+}
+.desk-report .ledger-checks {
+  position: absolute;
+  top: 0;
+  left: 180px;
+  gap: 16px;
+}
+.desk-report .stock-filters input:is(#sr-from, #sr-to) {
+  padding: 1px 3px;
+  letter-spacing: -0.5px;
+}
+.desk-report
+  .report-form
+  > .field:has([aria-label='City'], [id$='city'], [aria-label='Item Type'], [id$='item-type']) {
+  grid-column: 1;
+}
+.desk-report .gst-form + .row > button {
+  min-width: 110px;
+}
+/* HuId Report (RP_HUID.cs): Date, Item Type, Product, TagNo, AcCode over Search, HuId Type, Group and the three buttons. */
+.desk-report .huid-filters {
+  display: grid;
+  grid-template-columns: repeat(7, auto);
+  justify-content: start;
+  gap: 4px 8px;
+}
+.huid-filters > .row {
+  display: contents;
+}
+.desk-report .huid-filters .field {
+  justify-content: flex-end;
+  grid-row: 1;
+}
+.desk-report .huid-filters .field:has(#huid-search) {
+  grid-area: 2 / 1 / 3 / 3;
+}
+.desk-report .huid-filters .field:has(#huid-search) input {
+  width: 190px;
+}
+.desk-report .huid-filters .field:has(#huid-hallmark) {
+  grid-area: 2 / 3;
+}
+.desk-report .huid-filters .field:has(#huid-group) {
+  grid-area: 2 / 4;
+}
+.desk-report .huid-filters .field:has(#huid-item-type) {
+  grid-column: 3;
+}
+.desk-report .huid-filters .field:has(#huid-product) {
+  grid-column: 4;
+}
+.huid-filters button.ghost:not(.field *) {
+  grid-row: 2;
+}
+.huid-filters .row > button:nth-child(1) {
+  grid-column: 7;
+}
+.huid-filters .row > button:nth-child(2) {
+  grid-column: 5;
+}
+.huid-filters .row > button:nth-child(3) {
+  grid-column: 6;
+}
+/* The openings and tag screens; placement only, the DOM and the Enter order are unchanged. Tag Opening and Only Tag Entry
+   (TR_TAG_OPBL.cs): Vch No and Vch Date, then It Type and the print file, the grids, Employee and Vch Desc at the foot. */
+.desk-tagop > form {
+  display: grid;
+  grid-template-columns: auto 1fr;
+}
+.desk-tagop > form > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+  order: 3;
+}
+.desk-tagop > form > .panel:first-child {
+  display: contents;
+}
+.desk-tagop .tagop-vch {
+  grid-column: 1 / -1;
+  order: 1;
+}
+.desk-tagop .tagop-type {
+  order: 2;
+  padding: 3px 0;
+}
+.desk-tagop .tagop-print {
+  order: 2;
+  justify-content: flex-end;
+}
+.desk-tagop .tagop-foot {
+  grid-column: 1 / -1;
+  order: 4;
+  padding: 4px 0;
+}
+.desk-tagop .tagop-vch .field:first-child > label,
+.desk-tagop .tagop-type .field:first-child > label {
+  min-width: 46px;
+}
+/* Tag Cancel and Stock Adjust (TR_TAG_CAN.cs): Employee and Vch Desc under the grids. */
+.desk-tagcan {
+  display: flex;
+  flex-direction: column;
+}
+.desk-tagcan > .panel:has(> .tagcan-foot) {
+  display: contents;
+}
+.desk-tagcan .tagcan-foot {
+  order: 9;
+  padding: 4px 0;
+}
+.desk-tagcan .tagcan-foot input[data-testid] {
+  width: 372px;
+}
+.desk-tagcan > .panel:has(table),
+.desk-tall > .panel:has(table),
+.desk-ordcan > form > .panel:has(table),
+.desk-ordcan > .panel:has(table) {
+  min-height: calc((100vh - 330px) / 2);
+}
+.desk-tall > .panel:has(table) {
+  min-height: calc(100vh - 230px);
+}
+/* Party Opening (TR_AC_OPBL.cs): the balances left, the three opening boxes right. */
+.desk-form .partyop-foot {
+  flex-direction: row-reverse;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.desk-form .partyop-foot > form {
+  flex: 0 0 340px;
+}
+.desk-form .partyop-foot > form .field:first-child > label {
+  min-width: 108px;
+}
+.desk-form .partyop-foot > section {
+  flex: 0 1 720px;
+}
+/* Rate Master (MS_RATE.cs): date, gold and silver rate one under the other, the grid, Employee. */
+.desk-form .rate-form {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 5px 8px;
+  padding: 10px 24px 10px 120px;
+}
+.rate-form > *,
+.rate-form > .row > .rate-employee {
+  grid-column: 1 / -1;
+}
+.rate-form > .row {
+  display: contents;
+}
+.rate-form > .row > .field {
+  grid-column: 1;
+}
+.rate-form > .row > .field:nth-child(2) {
+  grid-column: 2;
+}
+.desk-form .rate-form .field > label {
+  min-width: 96px;
+  text-align: right;
+}
+.desk-form .rate-form .field:nth-child(2) > label {
+  display: none;
+}
+.desk-form .rate-form > .row > .rate-employee {
+  grid-column: 1 / -1;
+  order: 9;
+}
+.desk-form .rate-form > table {
+  max-width: 820px;
+}
+.desk-form .rate-form > table td:nth-child(3) {
+  white-space: nowrap;
+}
+.desk-form .rate-form .field:first-child label {
+  display: inline-block;
 }

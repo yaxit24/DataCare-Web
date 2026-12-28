@@ -909,7 +909,7 @@ export default function TagOpeningPage() {
   }
 
   return (
-    <div>
+    <div className="desk-form desk-tagop">
       <FormKeyHints actions={formKeys} />
       <h1>{tagGen ? 'Only Tag Entry' : 'Tag Opening'}</h1>
       {notice && (
@@ -944,9 +944,9 @@ export default function TagOpeningPage() {
         }}
       >
         <div className="panel">
-          <div className="row">
+          <div className="row tagop-type">
             <div className="field">
-              <label>Item Type</label>
+              <label>It Type</label>
               <select
                 aria-label="Item Type"
                 value={itemType}
@@ -1033,9 +1033,9 @@ export default function TagOpeningPage() {
               </>
             )}
           </div>
-          <div className="row">
+          <div className="row tagop-vch">
             <div className="field">
-              <label>Voucher No</label>
+              <label>Vch No</label>
               <input
                 aria-label="Voucher No"
                 value={voucherLookup}
@@ -1053,7 +1053,7 @@ export default function TagOpeningPage() {
               </span>
             )}
             <div className="field">
-              <label htmlFor="tag-opening-vch-date">Date</label>
+              <label htmlFor="tag-opening-vch-date">Vch Date</label>
               <DesktopDateInput
                 bare
                 id="tag-opening-vch-date"
@@ -1135,7 +1135,7 @@ export default function TagOpeningPage() {
               </>
             )}
           </div>
-          <div className="row">
+          <div className="row tagop-foot">
             <div className="field">
               <label>Employee</label>
               <LookupPicker
@@ -1148,7 +1148,7 @@ export default function TagOpeningPage() {
               />
             </div>
             <div className="field" style={{ flex: 1 }}>
-              <label>Narration</label>
+              <label>Vch Desc</label>
               <input
                 aria-label="Narration"
                 value={vchDesc}
@@ -1158,7 +1158,7 @@ export default function TagOpeningPage() {
               />
             </div>
           </div>
-          <div className="row">
+          <div className="row tagop-print">
             <div className="field">
               <label>Print file Name</label>
               <select

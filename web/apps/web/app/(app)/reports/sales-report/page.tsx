@@ -195,7 +195,7 @@ export default function SalesReportPage() {
   const ignored = (result?.ignoredFilters ?? []).map((key) => FILTER_CAPTIONS[key] ?? key);
 
   return (
-    <div>
+    <div className="desk-form desk-report">
       <h1>Sales Report</h1>
       <form
         ref={screenRef}
@@ -204,7 +204,7 @@ export default function SalesReportPage() {
         onSubmit={(event) => event.preventDefault()}
       >
         <div className="panel">
-          <div className="row">
+          <div className="report-form">
             <div className="field">
               <DesktopDateInput
                 key={'from-' + cleared}
@@ -352,7 +352,7 @@ export default function SalesReportPage() {
               start(button);
             }}
           />
-          <div className="row" style={{ marginTop: 8 }}>
+          <div className="toolbar voucher-actions">
             <button
               type="button"
               className="ghost"
