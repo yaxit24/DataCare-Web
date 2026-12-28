@@ -1012,6 +1012,7 @@ export function ApprovalGrid({
             parentLabel={`line ${sub.activeLine + 1}`}
             desktopSource="TR_APR_ISU / MSG_IDTL"
             disabled={disabled}
+            nameFromMaster
             keysOnly
             testId={`approval-${kind}-stones`}
           />

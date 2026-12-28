@@ -100,10 +100,11 @@ export const ITEM_SIGN_REQUIRED = 'Please Insert Item Sign + or - then Try';
 
 /**
  * The stone grid's columns (`MSG_IDTL`, TR_TAG_CAN.cs:1865-1953) with the desktop caption the company's setup names
- * (`BOOK_NAME = 'TAG_IDTL'`, :1929-1945). ItName is shown beside the picker.
+ * (`BOOK_NAME = 'TAG_IDTL'`, :1929-1945).
  */
 export const STONE_COLUMNS: ReadonlyArray<{ field: SubDetailField; caption: string }> = [
   { field: 'itCode', caption: 'ItCode' },
+  { field: 'itName', caption: 'ItName' },
   { field: 'pcs', caption: 'Pcs' },
   { field: 'grossWt', caption: 'Weight' },
   { field: 'karigarWt', caption: 'KrWt' },

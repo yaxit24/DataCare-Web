@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { get } from './api';
 
 /** The name of a master code, for the label beside its box; '' while it is blank, unknown or being read. */
-export function useMasterName(entity: 'employees' | 'accounts', code: string): string {
+export function useMasterName(entity: 'employees' | 'accounts' | 'items', code: string): string {
   const [found, setFound] = useState({ code: '', name: '' });
   const wanted = code.trim();
   useEffect(() => {

@@ -11,6 +11,7 @@ import SubDetailGrid, {
 /** MSG_IDTL's columns in its order (TR_SALE_ORD.cs:4614-4686); ConWt, KrWt, KrConWt and ItType have no width there. */
 const STONE_COLUMNS: readonly SubDetailField[] = [
   'itCode',
+  'itName',
   'dmCode',
   'dmName',
   'dmSize',
@@ -122,6 +123,7 @@ export function SalesOrderStones({
         )}
         columns={STONE_COLUMNS.filter((field) => !hidden.has(SUB_DETAIL_COLUMNS[field].label))}
         parentLabel={`item ${index + 1}`}
+        nameFromMaster
         keysOnly
       />
     </div>

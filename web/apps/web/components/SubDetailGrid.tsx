@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useGridKeyboard } from './GridKeyboard';
 import { LookupPicker, type LookupRow } from './LookupPicker';
+import { useMasterName } from '../lib/useMasterName';
 
 /**
  * Shared stone / component sub-detail grid — the desktop's `*_IDTL` row set.
@@ -414,6 +415,37 @@ export interface SubDetailGridProps {
    * the × of a row and without "Add stone row".
    */
   keysOnly?: boolean;
+  /**
+   * ItName is the item master's name of the row's ItCode (TR_APR_ISU.cs:2672-2679): shown, never kept in the row nor
+   * sent. Enter stops in it, as the desktop's cursor does. Without it the form keeps the name in its rows (Purchase).
+   */
+  nameFromMaster?: boolean;
+}
+
+function StoneItemName({
+  code,
+  label,
+  disabled,
+  testId,
+}: {
+  code: string;
+  label: string;
+  disabled?: boolean;
+  testId?: string;
+}) {
+  const name = useMasterName('items', code.toUpperCase());
+  return (
+    <input
+      value={name}
+      title={name || undefined}
+      readOnly
+      disabled={disabled}
+      data-enter-stop={disabled ? undefined : true}
+      style={{ width: SUB_DETAIL_COLUMNS.itName.width }}
+      aria-label={label}
+      data-testid={testId}
+    />
+  );
 }
 
 export default function SubDetailGrid({
@@ -430,6 +462,7 @@ export default function SubDetailGrid({
   titles,
   testId,
   keysOnly = false,
+  nameFromMaster = false,
 }: SubDetailGridProps) {
   const remove = (index: number) => {
     const left = rows.length === 1 ? [blankSubDetailRow()] : rows.filter((_, i) => i !== index);
@@ -495,6 +528,13 @@ export default function SubDetailGrid({
                           style={{ width: spec.width }}
                         />
                       </span>
+                    ) : field === 'itName' && nameFromMaster ? (
+                      <StoneItemName
+                        code={row.itCode ?? ''}
+                        label={`${spec.label} row ${index + 1}`}
+                        disabled={disabled}
+                        testId={testId ? `${testId}-${field}-${index}` : undefined}
+                      />
                     ) : (
                       <input
                         value={row[field] ?? ''}

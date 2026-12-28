@@ -11,6 +11,7 @@ import type { SubDetailField, SubDetailRow } from '../components/SubDetailGrid';
 /** The columns of :2394-2496 with a width, in the grid's order (ConWt, KrConWt and ItType are carried without one). */
 export const APPROVAL_STONE_COLUMNS: readonly SubDetailField[] = [
   'itCode',
+  'itName',
   'dmCode',
   'dmName',
   'dmSize',

@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+
 /**
  * The rows of a Lite voucher grid as the desktop adds and removes them: Enter on the last cell opens the next row
  * (TR_SALE.cs:13138-13158, TR_PURC.cs:11640-11662, TR_CASH.cs:2311-2327, TR_CONTRA.cs:2044-2060) and Ctrl+D takes one
@@ -101,3 +103,23 @@ export const linkedPurchaseCell = (dialog, field) =>
   field === 'itCode'
     ? dialog.locator('table.grid tbody tr').first().locator('input').first()
     : dialog.locator(`[data-cell="${field}"]`).first();
+
+/** U484: the stone grid shows ItName right of ItCode, the item master's name, and Enter stops in it (MSG_IDTL col 2). */
+export async function stoneItemName(ctx, page, code, at = 1) {
+  const [item] = await ctx.rows(
+    `SELECT "IT_NAME" name FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+    code,
+  );
+  const want = String(item.name).trim();
+  assert.ok(want, `${code} has a name`);
+  const heads = (await stoneGrid(page).locator('thead th').allInnerTexts()).map((t) => t.trim());
+  assert.deepEqual(heads.slice(0, 3), ['Sr', 'ItCode', 'ItName'], heads.join(' '));
+  const name = stoneGrid(page).getByLabel(`ItName row ${at}`, { exact: true });
+  for (let i = 0; i < 100 && (await name.inputValue()) !== want; i++) await page.waitForTimeout(100);
+  assert.equal(await name.inputValue(), want, 'the name of the stone item');
+  await name.focus();
+  await page.keyboard.press('Enter');
+  const landed = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+  assert.notEqual(landed, `ItName row ${at}`, 'Enter goes on from ItName');
+  return name.inputValue();
+}

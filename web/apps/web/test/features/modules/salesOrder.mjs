@@ -1,6 +1,6 @@
 import { closePrintMenu, cursorInNumber, printMenu } from './printMenu.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
-import { newRow, removeRow, linkedPurchaseCell } from './gridRows.mjs';
+import { newRow, removeRow, linkedPurchaseCell, stoneItemName } from './gridRows.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
@@ -3476,6 +3476,7 @@ export const salesOrder = {
           .filter(Boolean);
         await stone('ItCode').fill(ITEMS.silver.code);
         await stone('ItCode').press('Escape');
+        await stoneItemName(ctx, page, ITEMS.silver.code);
         for (const [name, value] of [
           ['Pcs', '10'],
           ['Weight', '2.5'],
