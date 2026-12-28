@@ -513,6 +513,7 @@ export function purchaseProofCases(C, s) {
         const lines = page.getByTestId('purchase-line-grid');
         await lines.getByRole('columnheader', { name: 'Counter', exact: true }).waitFor();
         const before = await heads();
+        assert.equal(before[0], 'Sr', 'U485: the row number stands first');
         assert(before.includes('Oth Wt') && before.includes('Rate'), before.join());
         const mine = `tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='PURC_AC'`;
         const [{ n: had }] = await ctx.rows(`SELECT count(*)::int n FROM "COL_MAST" WHERE ${mine}`);
@@ -580,9 +581,9 @@ export function purchaseProofCases(C, s) {
           await enterLast(1);
           await rows.nth(1).waitFor();
           for (let i = 0; i < 50 && (await place())?.[0] !== 1; i++) await page.waitForTimeout(100);
-          assert.deepEqual(await place(), [1, 0], 'ItCode of the added row');
+          assert.deepEqual(await place(), [1, 1], 'ItCode of the added row');
           await enterLast(1);
-          assert.deepEqual(await place(), [1, 0], 'ItCode of the row that was there');
+          assert.deepEqual(await place(), [1, 1], 'ItCode of the row that was there');
           assert.equal(await rows.count(), 2, 'no third row');
           const vchNo = await savedNo(await save(page));
           await loadVoucher(page, vchNo);
@@ -1032,7 +1033,7 @@ export function purchaseProofCases(C, s) {
         await openDrill(page, 'detail', PARTIES.local.code, iso, iso);
         await page
           .locator('[data-testid="ledger-detail-grid"] tbody tr')
-          .filter({ hasText: vchNo })
+          .filter({ has: page.getByText(vchNo, { exact: true }) })
           .filter({ hasText: /PURCHASE/i })
           .first()
           .dblclick();

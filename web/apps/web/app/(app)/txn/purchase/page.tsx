@@ -285,7 +285,7 @@ function PlainPurchasePage() {
     setTimeout(() =>
       document
         .querySelector<HTMLInputElement>(
-          '[data-testid="purchase-line-grid"] tbody tr:first-child td:first-child input',
+          '[data-testid="purchase-line-grid"] tbody tr:first-child td input',
         )
         ?.focus(),
     );
@@ -924,7 +924,7 @@ function PlainPurchasePage() {
                             ? supplierNameRef.current?.focus()
                             : document
                                 .querySelector<HTMLInputElement>(
-                                  '[data-testid="purchase-line-grid"] tbody tr:first-child td:first-child input',
+                                  '[data-testid="purchase-line-grid"] tbody tr:first-child td input',
                                 )
                                 ?.focus(),
                         );

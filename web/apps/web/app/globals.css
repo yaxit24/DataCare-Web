@@ -2131,3 +2131,10 @@ button.danger {
   padding-top: 1px;
   padding-bottom: 1px;
 }
+/* U485: the row number the desktop draws in front of every item grid (column 0, "Sr"). */
+table.grid :is(th, td).sr {
+  width: 22px;
+  padding-left: 2px;
+  padding-right: 2px;
+  text-align: center;
+}

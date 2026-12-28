@@ -210,6 +210,7 @@ deleting, every filter and print, settings, users and unusual input. Section 2 i
 | Full run on `a2da8b194`, 28 Dec | clean: API 8,888, browser 2,312 of Lite and 95 beyond it, a full year of a busy shop (1,173 answers, none over its limit, no server error; runs 52335114365 and 52335134915), restore drill |
 | Full run on `9729a693b`, 29 Dec | clean, with the new arrangement of the screens (#692): API 8,889, browser 2,313 of Lite and 95 beyond it, web units 1,463, a full year of a busy shop (1,184 answers, none over its limit, no server error; runs 52385417633 and 52385420202), restore drill |
 | D6 pictures against the web, 29 Dec | the stone grid's ItName was not on Approval Isu, Approval Rtn, Sales Order, Tag Opening, Tag Cancel and Stock Adjust, though three function rows said so. Fixed as **U484**: the item master's name, shown and not saved, and Enter stops in it. The headings of every other voucher grid were compared with the desktop source at the same time |
+| Row numbers, 29 Dec | **U485**: the desktop's `Sr` (column 0) stands in front of the item grids of Purchase, Sales Order, Approval Isu, Approval Rtn and Tag Opening too; the other voucher grids had it |
 
 ### Results of the Mac lanes
 

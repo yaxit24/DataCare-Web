@@ -192,10 +192,8 @@ export const sharedLookup = {
         const cell = page
           .locator('[data-testid="purchase-line-grid"] tbody tr')
           .first()
-          .locator('td')
-          .first()
-          .locator('input')
-          .first(); // the second box is the item's name (TR_PURC.cs:6596-6599)
+          .locator('td input')
+          .first(); // behind the row number (U485); the second box is the item's name (TR_PURC.cs:6596-6599)
         await cell.waitFor();
         await cell.click();
         await cell.pressSequentially(ITEMS.gold.code.slice(0, 3));
