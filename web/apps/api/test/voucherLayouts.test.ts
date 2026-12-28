@@ -35,7 +35,7 @@ describe('B358: Report Hader = Location heads the bill with the location (@CoNam
   it('L prints the location, the company GSTIN and "For : " the company (@for)', () => {
     const html = cashBankBillHtml([{ SR_NO: 1, REC_AMT: 1 }], { company: branch });
     expect(html).toContain('<div class="co-name">BRANCH TWO</div>');
-    expect(html).toContain('RING ROAD, FLOOR 1, RAJKOT');
+    expect(html).toContain('RING ROAD<br/>FLOOR 1 , <br/>RAJKOT Mo : 9800000002 Ph : 0281');
     expect(html).not.toContain('395001');
     expect(html).toContain('GST-OF-COMPANY');
     expect(html).toContain('For : MAIN SHOP');
@@ -53,24 +53,24 @@ describe('B356: SalesBillA4 has a Labour column where SalesBillA4Gst has Amount'
       a4Labour: chooseSaleTemplate({ coBook: '032', file }).a4Labour,
     });
   const cells = (labour: string) =>
-    `<td class="r">${labour}</td><td class="r">250.00</td><td class="r">51,250.00</td>`;
+    `<td class="r">${labour}</td><td class="r">250.00</td><td class="r">51250.00</td>`;
   it('@LbrAmt: the per cent, else the rate, else the amount; Other Charg is OTH_AMT alone', () => {
     const html = print({ LBR_PRC: 2 });
     expect(html).toContain('<th>Labour</th><th>Other Charg</th>');
     expect(html).not.toContain('<th>Amount</th>');
     expect(html).toContain(cells('2.00%'));
     expect(print({ LBR_RATE: 100 })).toContain(cells('100.00'));
-    expect(print({})).toContain(cells('1,000.00'));
+    expect(print({})).toContain(cells('1000.00'));
   });
   it('a silver line leaves Labour empty (IT_TYPE = S), and the total row adds ITM_AMT (RTotal7)', () => {
     const html = print({ ITEM_TYPE: 'S' });
     expect(html).toContain(cells(''));
-    expect(html).toContain('<td class="r">50,000.00</td><td class="r">250.00</td>');
+    expect(html).toContain('<td class="r">50000.00</td><td class="r">250.00</td>');
   });
   it('SalesBillA4Gst keeps Amount, with the labour in Other Charg', () => {
     const html = print({}, 'SalesBillA4Gst');
     expect(html).toContain('<th>Amount</th>');
-    expect(html).toContain('<td class="r">50,000.00</td><td class="r">1,250.00</td>');
+    expect(html).toContain('<td class="r">50000.00</td><td class="r">1250.00</td>');
   });
 });
 

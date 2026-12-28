@@ -67,26 +67,26 @@ describe('SalesBillHz', () => {
       '1',
       '2.500',
       '2.000',
-      '5,000.00',
+      '5000.00',
       '750.00',
       '500.00',
-      '12,000.00',
+      '12000.00',
     ]);
     expect(html).not.toContain('Ruby');
   });
   it('adds up with one Tax row, leaves out what is 0 and prints the words in capitals', () => {
     expect(totals(print('hz'))).toEqual([
-      ['Net Amount :', '12,000.00'],
+      ['Net Amount :', '12000.00'],
       ['Tax : 3%', '360.00'],
-      ['Total Amount :', '12,360.00'],
-      ['Cash Amount :', '2,000.00'],
+      ['Total Amount :', '12360.00'],
+      ['Cash Amount :', '2000.00'],
       ['Scheme Amount :', '300.00'],
-      ['Bill Oustanding :', '10,060.00'],
+      ['Bill Oustanding :', '10060.00'],
     ]);
     expect(totals(print('hz', { DISC_AMT: 100, TAX_AMT: 0 })).slice(0, 3)).toEqual([
-      ['Net Amount :', '12,000.00'],
+      ['Net Amount :', '12000.00'],
       ['Discount Amt :', '100.00'],
-      ['Total Amount :', '12,360.00'],
+      ['Total Amount :', '12360.00'],
     ]);
     expect(print('hz')).toContain('TWELVE THOUSAND THREE HUNDRED SIXTY ONLY');
   });
@@ -118,9 +118,9 @@ describe('SalesBillVr', () => {
       '1',
       '2.500',
       '2.000',
-      '5,000.00',
+      '5000.00',
       '750.00',
-      '12,000.00',
+      '12000.00',
     ]);
     expect(cells(html, 1)).toEqual(['', 'Ruby', '3', '0.50', '', '', '500.00', '']);
   });
@@ -130,7 +130,7 @@ describe('SalesBillVr', () => {
     expect(html).toContain('<b>Os Bal :</b> 700.00 Cr');
     expect(html).toContain('</b> twelve thousand three hundred sixty<');
     expect(html).not.toContain('Ref No');
-    expect(totals(html)[0]).toEqual(['Net Amt :', '12,000.00']);
+    expect(totals(html)[0]).toEqual(['Net Amt :', '12000.00']);
     expect(html).toContain('Mo : 800'); // the bill has no address of its own, so its mobile is not taken
   });
 });

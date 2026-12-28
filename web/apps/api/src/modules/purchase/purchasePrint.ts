@@ -1,15 +1,8 @@
 import { formatDesktopDate, round } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import {
-  docShell,
-  esc,
-  gstBillBody,
-  money,
-  num,
-  saleBillFooter,
-  wt,
-} from '../documents/docChrome.js';
-import { crystalToWords } from '../sales/orderCancelPrint.js';
+import { docShell, esc, gstBillBody, num, saleBillFooter } from '../documents/docChrome.js';
+import { billFigures, headLines, joinedParts, partyGstLine } from '../documents/billFormats.js';
+import { crystalToWords } from '../documents/crystalWords.js';
 import {
   documentCompanyTx,
   documentHeadTx,
@@ -194,13 +187,10 @@ const gstMobile = (h: any, p: any): string =>
 export function purchaseGstBillHtml(d: PurchasePrintData, ctx: { copy?: string } = {}): string {
   const h = d.header;
   const p = d.party ?? {};
+  const foot = (value: unknown) => billFigures('gstBill')('foot', value);
   const ownAddress = String(h.ADD1 ?? '').trim() !== '';
-  const addr1 = ownAddress
-    ? `${h.ADD1 ?? ''} , ${h.ADD2 ?? ''}`
-    : `${p.AC_ADD1 ?? ''} , ${p.AC_ADD2 ?? ''}`;
-  const addr2 = ownAddress
-    ? `${h.ADD3 ?? ''} , ${h.CITY ?? ''}`
-    : `${p.AC_ADD3 ?? ''} , ${p.AC_CITY ?? ''}`;
+  const addr1 = ownAddress ? joinedParts(h.ADD1, h.ADD2) : joinedParts(p.AC_ADD1, p.AC_ADD2);
+  const addr2 = ownAddress ? joinedParts(h.ADD3, h.CITY) : joinedParts(p.AC_ADD3, p.AC_CITY);
   const refNo = String(h.BILL_NO ?? '').trim()
     ? `${d.bookSrName}-${h.VCH_NO ?? ''} / Ref No : ${h.BILL_NO}`
     : `${d.bookSrName}-${h.VCH_NO ?? ''}`;
@@ -221,8 +211,8 @@ export function purchaseGstBillHtml(d: PurchasePrintData, ctx: { copy?: string }
   ];
   const rows = sections
     .filter(([, , column]) => column !== 0)
-    .map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${money(v)}</td></tr>`)
-    .concat(`<tr><td>Bill Outstanding :</td><td class="r">${money(h.BILL_OS)}</td></tr>`);
+    .map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${foot(v)}</td></tr>`)
+    .concat(`<tr><td>Bill Outstanding :</td><td class="r">${foot(h.BILL_OS)}</td></tr>`);
   const settle =
     `<div class="lower settle"><div style="flex:1;align-self:flex-end">Ref By :</div>` +
     `<div class="tot"><table>${rows.join('')}</table></div></div>`;
@@ -232,12 +222,12 @@ export function purchaseGstBillHtml(d: PurchasePrintData, ctx: { copy?: string }
     title: d.bookName || 'Purchase Bill',
     copy: ctx.copy || PURCHASE_INVOICE_TYPES.O,
     company: d.company,
+    head: headLines(d.company, true),
     billTo: {
       cap: 'Details of Receiver (Billed to) :',
       name: String(h.AC_NAME ?? p.AC_NAME ?? h.AC_CODE ?? ''),
       addr: [addr1, addr2, `Mobile : ${gstMobile(h, p)}`],
-      gstin: p.AC_GSTNO,
-      state: p.AC_STATE,
+      extra: [partyGstLine(p)],
     },
     meta: [
       { k: 'Invoice No :', v: refNo },
@@ -254,8 +244,9 @@ export function purchaseGstBillHtml(d: PurchasePrintData, ctx: { copy?: string }
 
 // PurcBillA4 places the signed Sum(CR - DR) and, in a field of its own, Cr above zero and Dr otherwise (@OpAmtCrDr;
 // DC_Main.cs:1451-1466): -500.00 Dr.
-const amountText = (v: number): string => `${money(v)} ${num(v) > 0 ? 'Cr' : 'Dr'}`;
-const goldText = (v: number): string => `${wt(v)} ${num(v) > 0 ? 'Cr' : 'Dr'}`;
+const figure = billFigures('plainPurchase');
+const balance = (field: 'opAmt' | 'clAmt' | 'opGold' | 'clGold', b: PurchasePrintBalances) =>
+  `${figure(field, b[field])} ${num(b[field]) > 0 ? 'Cr' : 'Dr'}`;
 /** PurcBillA4: the plain bill with Touch%, West% and Fine Wt. */
 export function purchasePlainBillHtml(d: PurchasePrintData): string {
   const h = d.header;
@@ -279,10 +270,10 @@ export function purchasePlainBillHtml(d: PurchasePrintData): string {
       sNet += num(l.NET_AMT);
       const name = String(l.IT_NAME ?? '').trim() || String(l.IT_CODE ?? '');
       return (
-        `<tr><td class="c">${num(l.SR_NO)}</td><td>${esc(name)}</td>` +
-        `<td class="r">${num(l.ITM_PCS) || ''}</td><td class="r">${wt(l.ITM_GWT)}</td><td class="r">${wt(l.ITM_NWT)}</td>` +
-        `<td class="r">${money(l.ITM_TOUCH)}</td><td class="r">${money(l.ITM_WEST_PRC)}</td><td class="r">${wt(l.ITM_FINE)}</td>` +
-        `<td class="r">${money(l.ITM_RATE)}</td><td class="r">${money(l.NET_AMT)}</td></tr>`
+        `<tr><td class="c">${figure('srNo', l.SR_NO)}</td><td>${esc(name)}</td>` +
+        `<td class="r">${figure('pcs', l.ITM_PCS)}</td><td class="r">${figure('wt', l.ITM_GWT)}</td><td class="r">${figure('wt', l.ITM_NWT)}</td>` +
+        `<td class="r">${figure('touch', l.ITM_TOUCH)}</td><td class="r">${figure('west', l.ITM_WEST_PRC)}</td><td class="r">${figure('wt', l.ITM_FINE)}</td>` +
+        `<td class="r">${figure('rate', l.ITM_RATE)}</td><td class="r">${figure('amount', l.NET_AMT)}</td></tr>`
       );
     })
     .join('');
@@ -290,10 +281,10 @@ export function purchasePlainBillHtml(d: PurchasePrintData): string {
     `<table class="items"><thead><tr><th>SNO</th><th style="width:26%">Item Name</th><th>Pcs.</th><th>Gr Wt.</th>` +
     `<th>Net Wt</th><th>Touch%</th><th>West%</th><th>Fine Wt</th><th>Rate</th><th>Amount</th></tr></thead>` +
     `<tbody>${rows || '<tr><td colspan="10" class="c">No line items</td></tr>'}</tbody>` +
-    `<tfoot><tr><td></td><td class="r">Total :</td><td class="r">${sPcs || ''}</td><td class="r">${wt(sGwt)}</td>` +
-    `<td class="r">${wt(sNwt)}</td><td></td><td></td><td class="r">${wt(sFine)}</td><td></td><td class="r">${money(sNet)}</td></tr></tfoot></table>` +
+    `<tfoot><tr><td></td><td class="r">Total :</td><td class="r">${figure('sumPcs', sPcs)}</td><td class="r">${figure('sumWt', sGwt)}</td>` +
+    `<td class="r">${figure('sumWt', sNwt)}</td><td></td><td></td><td class="r">${figure('sumWt', sFine)}</td><td></td><td class="r">${figure('sumAmt', sNet)}</td></tr></tfoot></table>` +
     (num(h.TAX_AMT) !== 0
-      ? `<div class="lower"><div style="flex:1"></div><div class="tot"><table><tr><td>Tax : ${esc(num(h.TAX_PRC))}%</td><td class="r">${money(h.TAX_AMT)}</td></tr></table></div></div>`
+      ? `<div class="lower"><div style="flex:1"></div><div class="tot"><table><tr><td>Tax : ${esc(num(h.TAX_PRC))}%</td><td class="r">${figure('foot', h.TAX_AMT)}</td></tr></table></div></div>`
       : '');
   const b = d.balances;
   const received = num(h.CASH_AMT) + num(h.CARD_AMT) + num(h.CHQ_AMT);
@@ -301,18 +292,19 @@ export function purchasePlainBillHtml(d: PurchasePrintData): string {
     `<div class="lower"><div style="flex:1">` +
     `<div><b>Rupees :</b> ${num(h.TOT_AMT) !== 0 ? esc(crystalToWords(num(h.TOT_AMT))) : ''}</div>` +
     `<div><b>Vch Desc :</b> ${esc(h.VCH_DESC ?? '')}</div>` +
-    `<div><b>Opning Bal :</b> ${esc(amountText(b.opAmt))} &nbsp; <b>Opning Gold :</b> ${esc(goldText(b.opGold))}</div>` +
-    `<div><b>Closing Bal :</b> ${esc(amountText(b.clAmt))} &nbsp; <b>Closing Gold :</b> ${esc(goldText(b.clGold))}</div>` +
+    `<div><b>Opning Bal :</b> ${esc(balance('opAmt', b))} &nbsp; <b>Opning Gold :</b> ${esc(balance('opGold', b))}</div>` +
+    `<div><b>Closing Bal :</b> ${esc(balance('clAmt', b))} &nbsp; <b>Closing Gold :</b> ${esc(balance('clGold', b))}</div>` +
     `</div><div class="tot"><table>` +
-    `<tr><td>Total Amount :</td><td class="r">${money(h.TOT_AMT)}</td></tr>` +
-    `<tr><td>Receive Amt :</td><td class="r">${money(received)}</td></tr>` +
-    `<tr><td>Kasar Amt :</td><td class="r">${money(h.KASAR_AMT)}</td></tr>` +
-    `<tr><td>Oustanding Amt :</td><td class="r">${money(h.BILL_OS)}</td></tr>` +
+    `<tr><td>Total Amount :</td><td class="r">${figure('foot', h.TOT_AMT)}</td></tr>` +
+    `<tr><td>Receive Amt :</td><td class="r">${figure('foot', received)}</td></tr>` +
+    `<tr><td>Kasar Amt :</td><td class="r">${figure('foot', h.KASAR_AMT)}</td></tr>` +
+    `<tr><td>Oustanding Amt :</td><td class="r">${figure('foot', h.BILL_OS)}</td></tr>` +
     `</table></div></div>`;
   return docShell({
     title: d.bookName || 'Purchase Bill',
     copy: 'ORIGINAL', // @InVoiceTipe: the file ignores the InVoiceType the form passes
     company: d.company,
+    head: headLines(d.company),
     billTo: {
       cap: 'Party Name :',
       name: String(h.AC_NAME ?? p.AC_NAME ?? h.AC_CODE ?? ''),

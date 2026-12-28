@@ -1,9 +1,10 @@
 import { formatDesktopDate } from '@datacare/core';
-import { docShell, esc, money, num, wt } from '../documents/docChrome.js';
+import { BILL_FORMATS, billFigures, headLines } from '../documents/billFormats.js';
+import { crystalToWords } from '../documents/crystalWords.js';
+import { docShell, esc, num } from '../documents/docChrome.js';
 import { balanceText, saleSettlementRows, type SaleBalances } from '../documents/saleSettlement.js';
 import type { SaleSubItem } from '../documents/saleSubItems.js';
 import { isWalkInAccount } from '../masters/walkInParty.js';
-import { crystalToWords } from './orderCancelPrint.js';
 
 /**
  * W9 (B356): SalesBillHz.rpt and SalesBillVr.rpt, which the installer gives the Sales books of type M, Estimate and Mix
@@ -32,7 +33,6 @@ export interface SaleMemoBill {
 
 const text = (value: unknown): string => String(value ?? '').trim();
 const joined = (a: unknown, b: unknown): string => `${text(a)} , ${text(b)}`;
-const some = (value: number, format: (v: number) => string): string => (value ? format(value) : '');
 
 /** `@AcMobile`: Hz takes the bill's own mobile when it has one, Vr when the bill has its own address. */
 function contact(layout: SaleMemoLayout, h: any, p: any): string {
@@ -47,17 +47,19 @@ export function saleMemoBillHtml(
   copy?: string,
 ): string {
   const hz = layout === 'hz';
+  const figure = billFigures(hz ? 'SalesBillHz' : 'SalesBillVr');
+  const formats = BILL_FORMATS[hz ? 'SalesBillHz' : 'SalesBillVr'];
   const h = bill.header;
   const p = bill.party ?? {};
   const c = bill.company ?? {};
   const right = (value: string) => `<td class="r">${value}</td>`;
   const stone = (d: SaleSubItem) =>
     `<tr class="idtl"><td></td><td style="padding-left:16px">${esc(d.name)}</td>` +
-    right(some(d.pcs, String)) +
-    right(some(d.grossWt, (v) => v.toFixed(2))) +
+    right(figure('stonePcs', d.pcs)) +
+    right(figure('stoneGwt', d.grossWt)) +
     right('') +
-    right(some(d.rate, money)) +
-    right(money(d.netAmount)) +
+    right(figure('stoneRate', d.rate)) +
+    right(figure('stoneAmt', d.netAmount)) +
     right('') +
     '</tr>';
   const rows = bill.lines
@@ -66,13 +68,13 @@ export function saleMemoBillHtml(
       const tag = text(l.TAG_NO);
       return (
         `<tr><td class="c">${num(l.SR_NO)}</td><td>${esc(tag ? `${tag} - ${name}` : name)}</td>` +
-        right(String(num(l.ITM_PCS))) +
-        right(wt(l.ITM_GWT)) +
-        right(wt(l.ITM_NWT)) +
-        right(money(l.ITM_RATE)) +
-        right(money(l.LBR_RATE)) +
-        (hz ? right(money(l.OTH_AMT)) : '') +
-        right(money(l.NET_AMT)) +
+        right(figure('pcs', l.ITM_PCS)) +
+        right(figure('wt', l.ITM_GWT)) +
+        right(figure('wt', l.ITM_NWT)) +
+        right(figure('rate', l.ITM_RATE)) +
+        right(figure('lbrRate', l.LBR_RATE)) +
+        (hz ? right(figure('oth', l.OTH_AMT)) : '') +
+        right(figure('amount', l.NET_AMT)) +
         '</tr>' +
         (hz ? [] : ((l.SUB_ITEMS ?? []) as SaleSubItem[])).map(stone).join('')
       );
@@ -83,31 +85,34 @@ export function saleMemoBillHtml(
     'Bill Outstanding :': 'Bill Oustanding :',
   };
   const totals: Array<[string, string]> = [
-    [hz ? 'Net Amount :' : 'Net Amt :', money(h.NET_AMT)],
-    ...(num(h.DISC_AMT) ? [['Discount Amt :', money(h.DISC_AMT)] as [string, string]] : []),
-    ...(num(h.TAX_AMT) ? [[`Tax : ${num(h.TAX_PRC)}%`, money(h.TAX_AMT)] as [string, string]] : []),
-    ['Total Amount :', money(h.TOT_AMT)],
+    [hz ? 'Net Amount :' : 'Net Amt :', figure('foot', h.NET_AMT)],
+    ...(num(h.DISC_AMT)
+      ? [['Discount Amt :', figure('foot', h.DISC_AMT)] as [string, string]]
+      : []),
+    ...(num(h.TAX_AMT)
+      ? [[`Tax : ${num(h.TAX_PRC)}%`, figure('foot', h.TAX_AMT)] as [string, string]]
+      : []),
+    ['Total Amount :', figure('foot', h.TOT_AMT)],
     ...saleSettlementRows(h).map(([k, v]): [string, string] => [captions[k] ?? k, v]),
   ];
   const total = num(h.TOT_AMT);
   const words = total ? crystalToWords(total) : '';
   const b = isWalkInAccount(h.AC_CODE) ? undefined : bill.balances;
-  const balance = (caption: string, amount: number) =>
-    `<div><b>${caption}</b> ${esc(balanceText(amount))}</div>`;
+  const balance = (caption: string, amount: number, format: string) =>
+    `<div><b>${caption}</b> ${esc(balanceText(amount, format))}</div>`;
   const foot = !b
     ? ''
     : hz
-      ? balance('Ledger Opening Bal :', b.opAmt) + balance('Ledger Closing Bal :', b.clAmt)
-      : balance('Os Bal :', b.clAmt);
+      ? balance('Ledger Opening Bal :', b.opAmt, formats.opAmt) +
+        balance('Ledger Closing Bal :', b.clAmt, formats.clAmt)
+      : balance('Os Bal :', b.clAmt, formats.clAmt);
   const own = text(h.ADD1) !== '';
   const billNo = text(h.BILL_NO);
   return docShell({
     title: bill.bookName || 'Sales',
     copy: copy || 'ORIGINAL',
-    company: {
-      ...{ CO_NAME: c.CO_NAME, CO_ADD1: c.CO_ADD1, CO_ADD2: c.CO_ADD2, CO_ADD3: c.CO_ADD3 },
-      ...{ CO_CITY: c.CO_CITY, CO_MOBILE: c.CO_MOBILE, CO_PHONE: c.CO_PHONE },
-    },
+    company: { CO_NAME: c.CO_NAME },
+    head: headLines(c),
     billTo: {
       cap: 'Party Name :',
       name: text(h.AC_NAME) || text(p.AC_NAME),
@@ -121,7 +126,7 @@ export function saleMemoBillHtml(
       { k: 'Vch Date :', v: formatDesktopDate(h.VCH_DATE) },
       { k: 'Vch No :', v: text(h.VCH_NO) },
       ...(hz ? [{ k: 'Ref No :', v: billNo }] : []),
-      ...(!hz && b ? [{ k: 'Amt Bal :', v: balanceText(b.opAmt) }] : []),
+      ...(!hz && b ? [{ k: 'Amt Bal :', v: balanceText(b.opAmt, formats.opAmt) }] : []),
     ],
     body:
       `<table class="items"><thead><tr><th>SNO</th><th style="width:30%">Item Name</th><th>Pcs.</th><th>Gr Wt.</th>` +

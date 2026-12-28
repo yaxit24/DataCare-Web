@@ -1,14 +1,6 @@
 import { formatDesktopDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import {
-  docShell,
-  esc,
-  gstBillBody,
-  money,
-  num,
-  saleBillFooter,
-  wt,
-} from '../documents/docChrome.js';
+import { docShell, esc, gstBillBody, num, saleBillFooter } from '../documents/docChrome.js';
 import { balanceText } from '../documents/saleSettlement.js';
 import {
   documentCompanyTx,
@@ -20,6 +12,13 @@ import {
 } from '../documents/voucherDocument.js';
 import { salePartyBalancesTx } from './salePrintChoice.js';
 import { storedReturnAmounts } from './saleReturnHeaderAmounts.js';
+import {
+  BILL_FORMATS,
+  billFigures,
+  headLines,
+  joinedParts,
+  partyGstLine,
+} from '../documents/billFormats.js';
 
 /**
  * G10 (WP-P1, D8): the Sales Return print variants of TR_SALE_RTN.BtnPrint_Click (TR_SALE_RTN.cs:15192-15212):
@@ -153,7 +152,10 @@ export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string }
     `<div class="tot"><table>` +
     rows
       .filter(([, , shown]) => shown)
-      .map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${money(v)}</td></tr>`)
+      .map(
+        ([k, v]) =>
+          `<tr><td>${esc(k)}</td><td class="r">${billFigures('SalesRtnA4Gst')('foot', v)}</td></tr>`,
+      )
       .join('') +
     `</table></div></div>`;
   const p = d.party ?? {};
@@ -163,7 +165,9 @@ export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string }
   const mobile = typed
     ? text(h.MOBILE)
     : text(p.AC_MOBILE) || text(p.AC_PHONE) || text(p.AC_MOBILE2);
+  const head = headLines(d.company, true);
   return docShell({
+    head,
     title: d.bookName || 'Credit Note',
     copy: ctx.copy || 'ORIGINAL FOR RECIPIENT',
     company: d.company,
@@ -171,13 +175,11 @@ export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string }
       cap: 'Details of Receiver (Billed to) :',
       name: String(h.AC_NAME ?? p.AC_NAME ?? h.AC_CODE ?? ''),
       addr: [
-        ...(typed
-          ? [h.ADD1, h.ADD2, h.ADD3, h.CITY]
-          : [p.AC_ADD1, p.AC_ADD2, p.AC_ADD3, p.AC_CITY]),
-        mobile && `Mobile : ${mobile}`,
-      ].filter((line) => text(line)),
-      gstin: p.AC_GSTNO,
-      state: p.AC_STATE,
+        typed ? joinedParts(h.ADD1, h.ADD2) : joinedParts(p.AC_ADD1, p.AC_ADD2),
+        typed ? joinedParts(h.ADD3, h.CITY) : joinedParts(p.AC_ADD3, p.AC_CITY),
+        `Mobile : ${mobile}`,
+      ],
+      extra: [partyGstLine(p)],
     },
     meta: [
       { k: 'Invoice No :', v: `${d.bookSrName}-${h.VCH_NO ?? ''}` },
@@ -193,6 +195,7 @@ export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string }
         hideLineOther: true,
         hideOtherTotal: true,
         allTaxHeads: true,
+        layout: 'SalesRtnA4Gst',
       }) + settle,
     footer: saleBillFooter(d.company),
   });
@@ -201,6 +204,7 @@ export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string }
 /** SalesRtnA4: the issue and received item groups and the Paid / Received band of a non-T book. */
 export function salesRtnA4Html(d: SaleReturnPrintData, ctx: { copy?: string } = {}): string {
   const h = d.header;
+  const figure = billFigures('SalesRtnA4');
   let sr = 0;
   // Group #3 is the staged SR_NO: OLD_SRNO for an item given, SR_NO for a line taken back; one row per group (Section9).
   const bySrNo = (lines: any[], key: 'OLD_SRNO' | 'SR_NO') => {
@@ -221,10 +225,10 @@ export function salesRtnA4Html(d: SaleReturnPrintData, ctx: { copy?: string } = 
             const tag = String(l.TAG_NO ?? '').trim();
             const name = String(l.IT_NAME ?? '').trim() || String(l.IT_CODE ?? '');
             return (
-              `<tr><td class="c">${sr}</td><td>${esc(tag ? `${tag} - ${name}` : name)}</td>` +
-              `<td class="r">${num(l.ITM_PCS) || ''}</td><td class="r">${wt(l.ITM_GWT)}</td><td class="r">${wt(l.ITM_NWT)}</td>` +
-              `<td class="r">${money(l.LBR_RATE)}</td><td class="r">${money(l.LBR_AMT)}</td><td class="r">${money(l.OTH_AMT)}</td>` +
-              `<td class="r">${money(l.NET_AMT)}</td></tr>`
+              `<tr><td class="c">${figure('srNo', sr)}</td><td>${esc(tag ? `${tag} - ${name}` : name)}</td>` +
+              `<td class="r">${figure('pcs', l.ITM_PCS)}</td><td class="r">${figure('wt', l.ITM_GWT)}</td><td class="r">${figure('wt', l.ITM_NWT)}</td>` +
+              `<td class="r">${figure('lbrRate', l.LBR_RATE)}</td><td class="r">${figure('amount', l.LBR_AMT)}</td><td class="r">${figure('amount', l.OTH_AMT)}</td>` +
+              `<td class="r">${figure('amount', l.NET_AMT)}</td></tr>`
             );
           })
           .join('')
@@ -237,26 +241,28 @@ export function salesRtnA4Html(d: SaleReturnPrintData, ctx: { copy?: string } = 
     `</tbody></table>`;
   // Received tenders are hidden when `@DrTot` (NET_AMT) is 0 (SalesRtnA4.xml:1561, 1616, 1671, 1726), Paid kasar when
   // `@CrTot` (RTN_NET_AMT) is (:1738); '' is an empty cell (U438).
-  const cell = (v: unknown) => `<td class="r">${v === '' ? '' : money(v)}</td>`;
-  const row = (k: string, paid: unknown, received: unknown) =>
-    `<tr><td>${esc(k)}</td>${cell(paid)}${cell(received)}</tr>`;
+  const cell = (v: unknown, field: 'foot' | 'received' = 'foot') =>
+    `<td class="r">${v === '' ? '' : figure(field, v)}</td>`;
+  const row = (k: string, paid: unknown, received: unknown, tender = true) =>
+    `<tr><td>${esc(k)}</td>${cell(paid)}${cell(received, tender ? 'received' : 'foot')}</tr>`;
   const ifSold = (v: unknown) => (num(h.NET_AMT) ? v : '');
   const band =
     `<div class="lower"><div style="flex:1"><div><b>Vch Desc :</b> ${esc(h.VCH_DESC ?? '')}</div>` +
-    `<div><b>Amt Bal :</b> ${esc(balanceText(d.balances.opAmt))}</div>` +
-    `<div><b>Os Bal :</b> ${esc(balanceText(d.balances.clAmt))}</div>` +
+    `<div><b>Amt Bal :</b> ${esc(balanceText(d.balances.opAmt, BILL_FORMATS.SalesRtnA4.opAmt))}</div>` +
+    `<div><b>Os Bal :</b> ${esc(balanceText(d.balances.clAmt, BILL_FORMATS.SalesRtnA4.clAmt))}</div>` +
     // Section8 prints the captions "Cr Gold" and "Dr Gold" with no field under them (SalesRtnA4.xml Text14, Text20).
     `<div><span style="margin-right:4em">Cr Gold</span><span>Dr Gold</span></div></div>` +
     `<div class="tot"><table><tr><td></td><td class="r"><b>Paid Amt</b></td><td class="r"><b>Received Amt</b></td></tr>` +
-    row('Total Amount :', h.RTN_NET_AMT, h.NET_AMT) +
+    row('Total Amount :', h.RTN_NET_AMT, h.NET_AMT, false) +
     row('Cash Amount :', h.RTN_CASH_AMT, ifSold(h.CASH_AMT)) +
     row('Card Amount :', h.RTN_CARD_AMT, ifSold(h.CARD_AMT)) +
     row('Chq Amount :', h.RTN_CHQ_AMT, ifSold(h.CHQ_AMT)) +
     row('Kasar Amount :', num(h.RTN_NET_AMT) ? h.KASAR_AMT : '', ifSold(h.KASAR_AMT)) +
-    row('Bill Oustanding :', h.RTN_BILL_OS, h.BILL_OS) +
+    row('Bill Oustanding :', h.RTN_BILL_OS, h.BILL_OS, false) +
     `</table></div></div>`;
   const c = d.company ?? {};
   return docShell({
+    head: headLines(c),
     title: d.bookName || 'Sales Return',
     copy: ctx.copy || 'ORIGINAL',
     company: d.company,

@@ -665,10 +665,10 @@ describe.runIf(RUN)('a multi-line receipt is read back as one voucher of N rows'
     ]);
     const html = financeVoucherHtml('receipt', doc!.header, doc!.lines, { party: doc!.party });
     expect(html).toContain('CASH PARTY, SECOND PARTY');
-    expect(html).toContain('1,250.50');
+    expect(html).toContain('1250.50');
     expect(html).toContain('749.25');
     // Net received = Σ amount + Σ kasar = 1999.75 + 10.75.
-    expect(html).toContain('2,010.50');
+    expect(html).toContain('2010.50');
 
     // DISPLAY_DATA refills the grid from every row (TR_CASH.cs:2742-2834).
     const opened = await getReceipt(runtime, scope, vchNo);

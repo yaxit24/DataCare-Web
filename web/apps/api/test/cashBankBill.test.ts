@@ -5,7 +5,7 @@ import { cashBankBillHtml } from '../src/modules/documents/cashBankBill.js';
  * B134 (WP-P1): CashBankBill (web/apps/api/report-specs/CashBankBill.spec.json). `@VchGroup` includes SR_NO, so a
  * two-party receipt prints two receipts, each with its own party, REC_AMT, words and Vch Desc; "Amt Bal :" @OpAmt
  * (> 0 Cr else Dr) and "Net Due Amount :" @ClAmt (< 0 Dr else Cr) are row 1's party balances (TR_CASH.cs:3099-3101).
- * The QA voucher: rows of 1,000.00 and 500.00 from two parties.
+ * The QA voucher: rows of 1000.00 and 500.00 from two parties.
  */
 describe('B134: a Cash/Bank voucher prints CashBankBill, one receipt per row', () => {
   const rows = [
@@ -51,17 +51,17 @@ describe('B134: a Cash/Bank voucher prints CashBankBill, one receipt per row', (
     expect(html.match(/class="cbill"/g)).toHaveLength(2);
     expect(html).toContain('<b>Party Name :</b> FIRST PARTY');
     expect(html).toContain('<b>Party Name :</b> SECOND PARTY');
-    expect(html).toContain('<b>Rs :</b> 1,000.00');
+    expect(html).toContain('<b>Rs :</b> 1000.00');
     expect(html).toContain('<b>Rs :</b> 500.00');
     expect(html).toContain('Ruppes : ONE THOUSAND');
     expect(html).toContain('Ruppes : FIVE HUNDRED');
     expect(html).toContain('<b>Vch Desc :</b> ROW ONE');
-    expect(html).not.toContain('1,502.50');
+    expect(html).not.toContain('1502.50');
   });
 
   it('prints Amt Bal and Net Due Amount with the report Cr/Dr rules', () => {
-    expect(html).toContain('<b>Amt Bal :</b> -2,000.00 Dr');
-    expect(html).toContain('<b>Net Due Amount :</b> -1,000.00 Dr');
+    expect(html).toContain('<b>Amt Bal :</b> -2000.00 Dr');
+    expect(html).toContain('<b>Net Due Amount :</b> -1000.00 Dr');
     const credit = cashBankBillHtml([rows[0]], { balances: { opAmt: 300, clAmt: 0 } });
     expect(credit).toContain('<b>Amt Bal :</b> 300.00 Cr');
     expect(credit).toContain('<b>Net Due Amount :</b> 0.00 Cr');

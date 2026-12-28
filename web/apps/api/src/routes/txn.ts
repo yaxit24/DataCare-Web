@@ -1482,6 +1482,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
           ...{ company: data.company, party: data.party, copy },
           ...{ title: saleBillTitle(choice, data.bookName), bookSrName: data.bookSrName },
           a4Labour: choice.a4Labour,
+          huidLines: choice.template === 'huid',
           balances: data.balances,
         });
       }),

@@ -14,8 +14,7 @@ import { PARTIES } from '../fixtures/catalogue.mjs';
  */
 export function salesInvoicePrintCases(h) {
   const { C, BOOK, LINE_A } = h;
-  const money = (v) =>
-    Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = (v) => Number(v).toFixed(2); // SalesBillA4Gst: no thousands separator (U415)
   const saveNew = async (page) => {
     const response = await h.save(page);
     assert.equal(response.status(), 201, await response.text());
@@ -57,8 +56,8 @@ export function salesInvoicePrintCases(h) {
             table,
           );
         assert.ok(row, 'an HSN row');
-        assert.equal(row[2], '62,609.00', 'HSN taxable = net − discount');
-        assert.equal(row[3], '1,878.27', 'HSN tax = the bill tax');
+        assert.equal(row[2], '62609.00', 'HSN taxable = net − discount');
+        assert.equal(row[3], '1878.27', 'HSN tax = the bill tax');
         // B132: the SalesBillA4Gst line columns and page footer.
         for (const text of [
           '<th>Amount</th><th>Other Charg</th><th>Taxable Value</th>',
@@ -68,7 +67,7 @@ export function salesInvoicePrintCases(h) {
           assert.ok(html.includes(text), text);
         return {
           observation: `voucher ${vchNo}: HSN ${row[1]} taxable ${row[2]}, tax ${row[3]}`,
-          expected: { taxable: '62,609.00', tax: '1,878.27' },
+          expected: { taxable: '62609.00', tax: '1878.27' },
           output: Buffer.from(html),
         };
       },
@@ -105,13 +104,13 @@ export function salesInvoicePrintCases(h) {
           vchNo,
         );
         const html = await printed(page, vchNo);
-        const crDr = (v) => `${money(v)} ${v > 0 ? 'Cr' : 'Dr'}`;
+        const crDr = (v, zero = '0.00') => `${v === 0 ? zero : money(v)} ${v > 0 ? 'Cr' : 'Dr'}`;
         const round2 = (v) => Math.round(v * 100) / 100;
         const expected = {
           cash: money(bill.cash),
           due: money(bill.os),
           opening: crDr(round2(bal.opening)),
-          closing: crDr(round2(bal.closing)),
+          closing: crDr(round2(bal.closing), ''), // a closing balance of 0 is blank
         };
         assert.equal(bill.cash, 10000);
         assert.equal(

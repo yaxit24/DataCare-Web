@@ -88,7 +88,7 @@ describe('PurcBillA4Gst', () => {
     expect(html).toContain('GOLD RING');
     expect(html).not.toContain('T0001 - GOLD RING');
     expect(html).toMatch(
-      /<td class="r">9,000\.00<\/td><td class="r"><\/td><td class="r">10,000\.00<\/td>/,
+      /<td class="r">9000\.00<\/td><td class="r"><\/td><td class="r">10000\.00<\/td>/,
     );
   });
   it('prints no ledger balances and no advance rows; Ref By and Bill Outstanding always', () => {
@@ -103,7 +103,7 @@ describe('PurcBillA4Gst', () => {
     const d = data('PurcBillA4Gst');
     d.header.AC_CODE = '00050';
     d.header.KASAR_AMT = 10;
-    expect(purchasePrintHtml(d)).toContain('10,290.00');
+    expect(purchasePrintHtml(d)).toContain('10290.00');
   });
 });
 
@@ -118,7 +118,7 @@ describe('PurcBillA4', () => {
       expect(html).toContain('Receive Amt :');
       expect(html).toContain('Oustanding Amt :');
       expect(html).toContain('-500.00 Dr');
-      expect(html).toContain('5,800.00 Cr');
+      expect(html).toContain('5800.00 Cr');
       expect(html).toContain('1.250 Cr');
       expect(html).toContain('-2.500 Dr');
       expect(html).toContain('>ORIGINAL<');

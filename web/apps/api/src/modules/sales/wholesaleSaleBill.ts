@@ -1,5 +1,6 @@
 import { formatDesktopDate } from '@datacare/core';
 import { docShell } from '../documents/docChrome.js';
+import { billFigures } from '../documents/billFormats.js';
 
 const esc = (value: unknown): string =>
   String(value ?? '').replace(
@@ -7,11 +8,7 @@ const esc = (value: unknown): string =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!,
   );
 const n = (value: unknown): number => Number(value ?? 0) || 0;
-const wt = (value: unknown): string => n(value).toFixed(3);
-const money = (value: unknown): string =>
-  n(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const blankZero = (value: unknown, format: (x: unknown) => string): string =>
-  n(value) === 0 ? '' : format(value);
+const figure = billFigures('WhSalesBill');
 
 export interface WholesaleBalances {
   opening: { amount: number; gold: number; silver: number };
@@ -58,10 +55,10 @@ const fineSide = (fine: number): string => (fine > 0 ? 'Cr' : 'Dr');
 const balanceRow = (
   label: string,
   value: number,
-  format: (x: unknown) => string,
+  field: 'bal' | 'gold' | 'opSilver' | 'clSilver',
   side: (x: number) => string,
 ): string =>
-  `<tr><td>${esc(label)}</td><td class="r">${format(Math.abs(value))}</td><td>${side(value)}</td></tr>`;
+  `<tr><td>${esc(label)}</td><td class="r">${figure(field, Math.abs(value))}</td><td>${side(value)}</td></tr>`;
 
 /**
  * Issue rows then receive rows. RATE_CUT_ISU_REC is grouped by ENTRY_TYPE: a group header (`@Issue_Rec_Type`, "Issue
@@ -70,13 +67,13 @@ const balanceRow = (
  */
 const grid = (lines: any[], receivedLines: any[], groupWeight = true): string => {
   const row = (line: any, serial: number) => `<tr>
-      <td>${serial}</td>
+      <td>${figure('srNo', serial)}</td>
       <td>${esc(line.itemName || line.itCode)}</td>
-      <td class="r">${n(line.pcs) || ''}</td><td class="r">${wt(line.grossWt)}</td><td class="r">${wt(line.netWt)}</td>
-      <td class="r">${blankZero(line.touch, (x) => n(x).toFixed(2))}</td>
-      <td class="r">${blankZero(line.westPct, (x) => n(x).toFixed(2))}</td>
-      <td class="r">${wt(line.fine)}</td><td class="r">${blankZero(line.lbrAmt, money)}</td>
-      <td class="r">${blankZero(line.netAmount ?? line.totalAmount, money)}</td>
+      <td class="r">${figure('pcs', line.pcs)}</td><td class="r">${figure('wt', line.grossWt)}</td><td class="r">${figure('wt', line.netWt)}</td>
+      <td class="r">${figure('touch', line.touch)}</td>
+      <td class="r">${figure('west', line.westPct)}</td>
+      <td class="r">${figure('fine', line.fine)}</td><td class="r">${figure('amount', line.lbrAmt)}</td>
+      <td class="r">${figure('amount', line.netAmount ?? line.totalAmount)}</td>
     </tr>`;
   let serial = 0;
   const group = (title: string, group: any[]): string =>
@@ -85,7 +82,8 @@ const grid = (lines: any[], receivedLines: any[], groupWeight = true): string =>
       : `<tr class="grp"><td colspan="10"><b>${esc(title)}</b></td></tr>` +
         group.map((line) => row(line, ++serial)).join('') +
         (groupWeight
-          ? `<tr class="sub"><td colspan="3"></td><td class="r"><b>${wt(
+          ? `<tr class="sub"><td colspan="3"></td><td class="r"><b>${figure(
+              'groupGwt',
               group.reduce((sum, line) => sum + n(line.grossWt), 0),
             )}</b></td><td colspan="6"></td></tr>`
           : '');
@@ -140,12 +138,12 @@ export function wholesaleSaleBillHtml(
     ],
     extra = '',
   ) => {
-    const cell = (value: number | null, format: (x: unknown) => string) =>
-      `<td class="r">${value === null ? '' : format(value)}</td>`;
-    return `<tr><td>${esc(label)}${extra}</td>${cell(purchaseFine, wt)}${cell(salesFine, wt)}${cell(
+    const cell = (value: number | null, field: 'footFine' | 'footAmt') =>
+      `<td class="r">${value === null ? '' : figure(field, value)}</td>`;
+    return `<tr><td>${esc(label)}${extra}</td>${cell(purchaseFine, 'footFine')}${cell(salesFine, 'footFine')}${cell(
       purchaseAmt,
-      money,
-    )}${cell(salesAmt, money)}</tr>`;
+      'footAmt',
+    )}${cell(salesAmt, 'footAmt')}</tr>`;
   };
   /** The report leaves out a section whose two cells add to 0 (`EnableSuppress`, U341). */
   const whenUsed = (cr: number, dr: number, html: string) => (n(cr) + n(dr) === 0 ? '' : html);
@@ -165,7 +163,7 @@ export function wholesaleSaleBillHtml(
         cells(
           'Rate Cut Rate :',
           [n(band.CR_FINE), n(band.DR_FINE), n(band.CR_AMT), n(band.DR_AMT)],
-          ` ${money(band.FINE_RATE)}`,
+          ` ${figure('rate', band.FINE_RATE)}`,
         ),
       )}
       ${whenUsed(
@@ -190,15 +188,14 @@ export function wholesaleSaleBillHtml(
         n(band.SL_BILL_OS),
       ]).replace('<tr>', '<tr class="grand">')}
     </tbody></table>`;
-  const silverWt = (value: unknown) => n(value).toFixed(context.balances?.silverDigits ?? 3);
   const balances = context.balances
     ? `<table class="tot"><tbody>
-        ${balanceRow('Oppning Bal :', context.balances.opening.amount, money, amountSide)}
-        ${balanceRow('Closing Bal :', context.balances.closing.amount, money, amountSide)}
-        ${balanceRow('OppningGold :', context.balances.opening.gold, wt, fineSide)}
-        ${balanceRow('Closing Gold :', context.balances.closing.gold, wt, fineSide)}
-        ${balanceRow('Oppning Silver :', context.balances.opening.silver, silverWt, fineSide)}
-        ${balanceRow('Closing Silver :', context.balances.closing.silver, silverWt, fineSide)}
+        ${balanceRow('Oppning Bal :', context.balances.opening.amount, 'bal', amountSide)}
+        ${balanceRow('Closing Bal :', context.balances.closing.amount, 'bal', amountSide)}
+        ${balanceRow('OppningGold :', context.balances.opening.gold, 'gold', fineSide)}
+        ${balanceRow('Closing Gold :', context.balances.closing.gold, 'gold', fineSide)}
+        ${balanceRow('Oppning Silver :', context.balances.opening.silver, 'opSilver', fineSide)}
+        ${balanceRow('Closing Silver :', context.balances.closing.silver, 'clSilver', fineSide)}
       </tbody></table>`
     : '';
   const body =

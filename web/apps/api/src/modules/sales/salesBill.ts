@@ -24,6 +24,7 @@ import {
   voucherKeyWhere,
   type VoucherDocumentScope,
 } from '../documents/voucherDocument.js';
+import { headLines } from '../documents/billFormats.js';
 
 /**
  * Sales-bill document (G125): SL_DATA header + SL_DETL lines (joined CO_MAST seller + AC_MAST customer
@@ -106,6 +107,8 @@ export interface SalesBillCtx {
   a4gstFooter?: boolean;
   /** The bill is SalesBillA4: its Labour column (B356). */
   a4Labour?: boolean;
+  /** The HUID print: each line's HUID under its product (U417). */
+  huidLines?: boolean;
 }
 
 export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {}): string {
@@ -125,17 +128,16 @@ export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {})
     title: ctx.title ?? 'Tax Invoice',
     copy: ctx.copy,
     company: ctx.company,
+    head: headLines(ctx.company, true),
     fallbackName: ctx.fallbackName,
     billTo: {
       cap: ctx.partyCaption ?? 'Customer',
       ...saleBillParty(h, p),
-      gstin: p.AC_GSTNO,
-      state: p.AC_STATE,
     },
     meta,
     // G106: the SalesBillA4Gst settlement rows below the totals.
     body:
-      gstBillBody(h, lines, { sale: true, a4Labour: ctx.a4Labour }) +
+      gstBillBody(h, lines, { sale: true, a4Labour: ctx.a4Labour, huidLines: ctx.huidLines }) +
       saleSettlementHtml(h, { a4gst: ctx.a4gstFooter !== false }),
     // B132: the SalesBillA4Gst page footer unless the caller names its own wording.
     footer: ctx.footerText

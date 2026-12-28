@@ -1,5 +1,7 @@
 import { round } from '@datacare/core';
 import { escapeHtml } from '../reports/render.js';
+import { billFigures } from './billFormats.js';
+import { rupeesLine } from './crystalWords.js';
 /** Shared A4 print-document chrome for faithful customer/vendor/karigar-facing
  *  documents (GST tax invoice, purchase bill, karigar issue voucher…), mirroring
  *  the desktop Crystal bills (company GSTIN header, bill-to w/ GSTIN + state,
@@ -111,7 +113,7 @@ export interface DocMeta {
   v: string;
 }
 
-function companyBlock(company: any, fallbackName: string): string {
+function companyBlock(company: any, fallbackName: string, head?: string[]): string {
   const c = company ?? {};
   const addr = [c.CO_ADD1, c.CO_ADD2, c.CO_ADD3, [c.CO_CITY, c.CO_PIN].filter(Boolean).join(' ')]
     .filter(Boolean)
@@ -126,7 +128,7 @@ function companyBlock(company: any, fallbackName: string): string {
     .map(esc)
     .join(' · ');
   const reg = [
-    c.CO_GST_NO && `<b>GSTIN:</b> ${esc(c.CO_GST_NO)}`,
+    c.CO_GST_NO && !head?.some((l) => l.startsWith('GSTIN')) && `<b>GSTIN:</b> ${esc(c.CO_GST_NO)}`,
     c.CO_PAN_NO && `<b>PAN:</b> ${esc(c.CO_PAN_NO)}`,
     c.CO_STATE &&
       `<b>State:</b> ${esc(c.CO_STATE)}${c.CO_STATE_CODE ? ` (${esc(c.CO_STATE_CODE)})` : ''}`,
@@ -134,7 +136,9 @@ function companyBlock(company: any, fallbackName: string): string {
     .filter(Boolean)
     .join('<br/>');
   return `<div class="co-hdr">
-    <div><div class="co-name">${esc(c.CO_NAME ?? fallbackName)}</div><div class="co-sub">${addr}${contact ? `<br/>${contact}` : ''}</div></div>
+    <div><div class="co-name">${esc(c.CO_NAME ?? fallbackName)}</div><div class="co-sub">${
+      head ? head.map(esc).join('<br/>') : addr + (contact ? `<br/>${contact}` : '')
+    }</div></div>
     <div class="co-reg">${reg || ''}</div>
   </div>`;
 }
@@ -160,6 +164,8 @@ export function docShell(opts: {
   title: string;
   copy?: string;
   company?: any;
+  /** The lines under the company's name as the layout prints them (`headLines`), in place of the web's own. */
+  head?: string[];
   fallbackName?: string;
   billTo?: DocParty;
   shipTo?: DocParty;
@@ -173,7 +179,7 @@ export function docShell(opts: {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(opts.title)}</title><style>${DOC_CSS}</style></head><body>
     <div class="noprint" style="max-width:210mm;margin:8px auto 0;"><button onclick="window.print()">🖨 Print</button></div>
     <div class="page">
-      ${companyBlock(opts.company, opts.fallbackName ?? 'COMPANY')}
+      ${companyBlock(opts.company, opts.fallbackName ?? 'COMPANY', opts.head)}
       <div class="doc-title">${esc(opts.title)}${opts.copy ? `<span class="copy">${esc(opts.copy)}</span>` : ''}</div>
       <div class="parties">
         ${partyBox(opts.billTo)}
@@ -267,19 +273,15 @@ export function gstBillBody(
     hideLineOther?: boolean;
     /** SalesRtnA4Gst suppresses the Other Charg total too (`@LbrPrint` = 'N'), which SalesBillA4Gst prints. */
     hideOtherTotal?: boolean;
-    /** SalesRtnA4Gst prints IGST, CGST and SGST at 0 too; the other bills hide each at 0. */
+    /** SalesRtnA4Gst prints IGST, CGST and SGST at 0 too (as a dash); the other bills hide each at 0. */
     allTaxHeads?: boolean;
+    /** The number formats of the file (U415). */
+    layout?: 'gstBill' | 'SalesRtnA4Gst';
+    /** The HUID print lists each line's HUID; no bill does (U417). */
+    huidLines?: boolean;
   } = {},
 ): string {
-  if (opts.sale)
-    return saleBillBody(
-      header,
-      lines,
-      opts.hideLineOther === true,
-      opts.hideOtherTotal === true,
-      opts.a4Labour === true,
-      opts.allTaxHeads === true,
-    );
+  if (opts.sale) return saleBillBody(header, lines, opts);
   const h = header;
   let sPcs = 0,
     sGwt = 0,
@@ -331,7 +333,10 @@ function billLowerHtml(
   h: any,
   hsn: Record<string, { taxable: number; cgst: number; sgst: number; igst: number }>,
   allTaxHeads = false,
+  layout: 'gstBill' | 'SalesRtnA4Gst' = 'gstBill',
 ): string {
+  const figure = billFigures(layout);
+  const money = (v: unknown) => figure('foot', v);
   const inter = num(h.IGST_TAX) > 0;
   allocateHeaderDiscountToHsn(hsn, h);
   allocateHeaderTaxToHsn(hsn, h);
@@ -352,16 +357,19 @@ function billLowerHtml(
     `<tbody>${hsnRows || `<tr><td colspan="${inter ? 4 : 5}">—</td></tr>`}</tbody></table></div>`;
   // SalesBillA4Gst, SalesRtnA4Gst and PurcBillA4Gst caption this row "Net Amount :": NET_AMT is before the discount.
   const t: string[] = [`<tr><td>Net Amount :</td><td class="r">${money(h.NET_AMT)}</td></tr>`];
-  if (num(h.DISC_AMT) > 0)
-    t.push(`<tr><td>Discount</td><td class="r">-${money(h.DISC_AMT)}</td></tr>`);
+  if (num(h.DISC_AMT) !== 0)
+    t.push(`<tr><td>Discount Amt :</td><td class="r">${money(h.DISC_AMT)}</td></tr>`);
   // Each head is a section of its own, hidden by its own figure at 0 (SalesBillA4Gst.xml:2194, 2236, 2278;
   // PurcBillA4Gst.xml:2021, 2063, 2105); SalesRtnA4Gst places them without a condition (U447, U449).
   const heads = (['IGST', 'CGST', 'SGST'] as const).filter(
     (head) => allTaxHeads || num(h[`${head}_TAX`]) !== 0,
   );
+  // `@TaxIGST` 'IGST : ' & TAX_PRC & '% :', `@TaxCGST` and `@TaxSGST` with half of it (U416).
+  const percent = (head: string) => num(h.TAX_PRC) / (head === 'IGST' ? 1 : 2);
   heads.forEach((head, i) =>
     t.push(
-      `<tr${i ? '' : ' class="sub"'}><td>${head}</td><td class="r">${money(h[`${head}_TAX`])}</td></tr>`,
+      `<tr${i ? '' : ' class="sub"'}><td>${head} : ${percent(head)}% :</td>` +
+        `<td class="r">${figure('tax', h[`${head}_TAX`])}</td></tr>`,
     ),
   );
   if (num(h.HM_TAX_AMT) > 0)
@@ -370,10 +378,10 @@ function billLowerHtml(
     );
   if (num(h.TCS_AMT) > 0) t.push(`<tr><td>TCS</td><td class="r">${money(h.TCS_AMT)}</td></tr>`);
   if (num(h.ROF_AMT)) t.push(`<tr><td>Round Off</td><td class="r">${money(h.ROF_AMT)}</td></tr>`);
-  t.push(`<tr class="grand"><td>Grand Total</td><td class="r">₹ ${money(h.TOT_AMT)}</td></tr>`);
+  t.push(`<tr class="grand"><td>Total Amount :</td><td class="r">${money(h.TOT_AMT)}</td></tr>`);
   return (
     `<div class="lower">${hsnTable}<div class="tot"><table>${t.join('')}</table></div></div>` +
-    `<div class="words"><b>Amount in words:</b> ${esc(rupeesInWords(num(h.TOT_AMT)))} only.</div>`
+    `<div class="words"><b>${esc(rupeesLine(num(h.TOT_AMT)))}</b></div>`
   );
 }
 
@@ -387,16 +395,15 @@ function billLowerHtml(
 function saleBillBody(
   h: any,
   lines: any[],
-  hideLineOther = false,
-  hideOtherTotal = false,
-  a4Labour = false,
-  allTaxHeads = false,
+  opts: NonNullable<Parameters<typeof gstBillBody>[2]>,
 ): string {
+  const { a4Labour, hideLineOther, hideOtherTotal } = opts;
+  const figure = billFigures(opts.layout ?? 'gstBill');
   /** SalesBillA4 `@LbrAmt`: the per cent, else the rate, else the amount; suppressed for a silver item. */
   const labour = (l: any): string => {
     if (String(l.ITEM_TYPE ?? '').trim() === 'S') return '';
-    if (num(l.LBR_PRC)) return `${money(l.LBR_PRC)}%`;
-    return money(num(l.LBR_RATE) || l.LBR_AMT);
+    if (num(l.LBR_PRC)) return `${figure('amount', l.LBR_PRC)}%`;
+    return figure('amount', num(l.LBR_RATE) || l.LBR_AMT);
   };
   /**
    * SalesBillA4Gst Section5 (Detail): one row per SL_IDTL record under its line, the stone's name under Product and its
@@ -407,8 +414,8 @@ function saleBillBody(
       .map(
         (d: any) =>
           `<tr class="idtl"><td></td><td style="padding-left:16px">${esc(d.name)}</td><td></td>` +
-          `<td class="r">${num(d.pcs) || ''}</td><td class="r">${wt(d.grossWt)}</td><td></td>` +
-          `<td class="r">${money(d.rate)}</td><td class="r">${money(d.amount)}</td><td></td><td></td></tr>`,
+          `<td class="r">${figure('stonePcs', d.pcs)}</td><td class="r">${figure('stoneGwt', d.grossWt)}</td><td></td>` +
+          `<td class="r">${figure('stoneRate', d.rate)}</td><td class="r">${figure('stoneAmt', d.amount)}</td><td></td><td></td></tr>`,
       )
       .join('');
   let sPcs = 0,
@@ -440,16 +447,12 @@ function saleBillBody(
       const tag = String(l.TAG_NO ?? '').trim();
       const desc =
         esc(tag ? `${tag} - ${name}` : name) +
-        (l.DESIGN_NO
-          ? `<span class="hu">Design: ${esc(l.DESIGN_NO)}${l.ITM_SIZE ? ' · Size ' + esc(l.ITM_SIZE) : ''}</span>`
-          : '') +
-        (l.HM_ID ? `<span class="hu">HUID: ${esc(l.HM_ID)}</span>` : '') +
-        (l.ITM_REMARK ? `<span class="hu">${esc(l.ITM_REMARK)}</span>` : '');
+        (opts.huidLines && l.HM_ID ? `<span class="hu">HUID: ${esc(l.HM_ID)}</span>` : '');
       return (
-        `<tr><td class="c">${num(l.SR_NO) || i + 1}</td><td>${desc}</td><td class="c">${esc(key)}</td>` +
-        `<td class="r">${num(l.ITM_PCS) || ''}</td><td class="r">${wt(l.ITM_GWT)}</td><td class="r">${wt(l.ITM_NWT)}</td>` +
-        `<td class="r">${money(l.ITM_RATE)}</td><td class="r">${a4Labour ? labour(l) : money(l.ITM_AMT)}</td><td class="r">${hideLineOther ? '' : money(other)}</td>` +
-        `<td class="r">${money(taxable)}</td></tr>` +
+        `<tr><td class="c">${figure('srNo', num(l.SR_NO) || i + 1)}</td><td>${desc}</td><td class="c">${esc(key)}</td>` +
+        `<td class="r">${figure('pcs', l.ITM_PCS)}</td><td class="r">${figure('gwt', l.ITM_GWT)}</td><td class="r">${figure('nwt', l.ITM_NWT)}</td>` +
+        `<td class="r">${figure('rate', l.ITM_RATE)}</td><td class="r">${a4Labour ? labour(l) : figure('amount', l.ITM_AMT)}</td><td class="r">${hideLineOther ? '' : figure('other', other)}</td>` +
+        `<td class="r">${figure('taxable', taxable)}</td></tr>` +
         saleSubItemRows(l.SUB_ITEMS)
       );
     })
@@ -457,8 +460,8 @@ function saleBillBody(
   const itemsTable = `<table class="items"><thead><tr>
       <th>SNo</th><th style="width:30%">Product</th><th>HSN Code</th><th>Pcs</th><th>Gr Wt.</th><th>Net Wt</th><th>Rate</th><th>${a4Labour ? 'Labour' : 'Amount'}</th><th>Other Charg</th><th>Taxable Value</th>
     </tr></thead><tbody>${rows || '<tr><td colspan="10" class="c">No line items</td></tr>'}</tbody>
-    <tfoot><tr><td class="c" colspan="3">Total</td><td class="r">${sPcs || ''}</td><td class="r">${wt(sGwt)}</td><td class="r">${wt(sNwt)}</td><td></td><td class="r">${money(sAmt)}</td><td class="r">${hideOtherTotal ? '' : money(sOther)}</td><td class="r">${money(sTaxable)}</td></tr></tfoot></table>`;
-  return itemsTable + billLowerHtml(h, hsn, allTaxHeads);
+    <tfoot><tr><td class="c" colspan="3">Total</td><td class="r">${figure('sumPcs', sPcs)}</td><td class="r">${figure('sumWt', sGwt)}</td><td class="r">${figure('sumWt', sNwt)}</td><td></td><td class="r">${figure('sumAmt', sAmt)}</td><td class="r">${hideOtherTotal ? '' : figure('sumOther', sOther)}</td><td class="r">${figure('sumAmt', sTaxable)}</td></tr></tfoot></table>`;
+  return itemsTable + billLowerHtml(h, hsn, opts.allTaxHeads, opts.layout);
 }
 
 /**

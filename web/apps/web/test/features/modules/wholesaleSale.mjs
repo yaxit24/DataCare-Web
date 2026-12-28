@@ -2863,7 +2863,7 @@ export const wholesaleSale = {
         assert.equal(template, 'rate-cut-bill; file=RateCutBill');
         assert.ok(html.includes('Issue (Udhar) Fine :'), 'the fine cut prints');
         assert.ok(!html.includes('Receive (Jama) Fine :'), 'U359: a row that is 0 is left out');
-        assert.ok(html.includes('14,965.00'), 'the cut amount prints');
+        assert.ok(html.includes('14965.00'), 'the cut amount prints');
         await ctx.shot(page, 'rate-cut-print-bar');
         return {
           observation: `rate cut ${no}: Print file RateCutItmBill offered; the no-line voucher printed ${template}`,

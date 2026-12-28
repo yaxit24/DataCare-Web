@@ -1,6 +1,7 @@
 import { formatDesktopDate } from '@datacare/core';
 import { docShell } from '../documents/docChrome.js';
 import type { WholesaleBalances, WholesaleBillBand } from './wholesaleSaleBill.js';
+import { billFigures, headLines, joinedParts } from '../documents/billFormats.js';
 
 /**
  * G14 (WP-W1): the two other layouts TR_WH_SALE prints, kept beside WhSalesBill (wholesaleSaleBill.ts).
@@ -16,9 +17,8 @@ const esc = (value: unknown): string =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!,
   );
 const n = (value: unknown): number => Number(value ?? 0) || 0;
-const wt = (value: unknown): string => n(value).toFixed(3);
-const money = (value: unknown): string =>
-  n(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const summ = billFigures('WhSalesBillSumm');
+const cut = billFigures('RateCutBill');
 
 interface Context {
   company?: any;
@@ -53,9 +53,11 @@ export function wholesaleBillSummHtml(voucher: any, context: Context = {}): stri
     fine: lines.reduce((s, l) => s + n(l.fine), 0),
     amt: lines.reduce((s, l) => s + n(l.netAmount ?? l.totalAmount), 0),
   });
-  const sumCells = (s: ReturnType<typeof sums>) =>
-    `<td class="r">${s.pcs || ''}</td><td class="r">${wt(s.gwt)}</td><td class="r">${wt(s.nwt)}</td>
-     <td></td><td></td><td class="r">${wt(s.fine)}</td><td class="r">${money(s.amt)}</td>`;
+  // The last total, of the whole Issue or Received part, prints pieces and fine with 2 decimals (Section13).
+  const sumCells = (s: ReturnType<typeof sums>, last = false) =>
+    `<td class="r">${summ(last ? 'totalPcs' : 'pcs', s.pcs)}</td><td class="r">${summ('wt', s.gwt)}</td>
+     <td class="r">${summ('wt', s.nwt)}</td><td></td><td></td>
+     <td class="r">${summ(last ? 'totalFine' : 'fine', s.fine)}</td><td class="r">${summ('amount', s.amt)}</td>`;
   const head = `<thead><tr><th>Vch No</th><th>Date</th><th>Item Name</th><th class="r">Pcs.</th>
       <th class="r">Gr Wt.</th><th class="r">Net Wt</th><th class="r">Touch</th><th class="r">West</th>
       <th class="r">FineWt.</th><th class="r">Net Amount</th></tr></thead>`;
@@ -71,7 +73,7 @@ export function wholesaleBillSummHtml(voucher: any, context: Context = {}): stri
       .join('');
     return `<table class="items" style="page-break-before:${first ? 'auto' : 'always'}">${head}<tbody>
         <tr class="grp"><td colspan="10"><b>${esc(title)}</b></td></tr>${rows}
-        <tr class="grand"><td colspan="3"></td>${sumCells(sums(lines))}</tr>
+        <tr class="grand"><td colspan="3"></td>${sumCells(sums(lines), true)}</tr>
       </tbody></table>`;
   };
   const issued: any[] = voucher.lines ?? [];
@@ -105,11 +107,6 @@ export function rateCutBillHtml(
 ): string {
   const party = context.party ?? {};
   const c = context.company ?? {};
-  const join = (...parts: unknown[]) =>
-    parts
-      .map((p) => String(p ?? '').trim())
-      .filter(Boolean)
-      .join(' , ');
   const mobile = String(party.AC_MOBILE ?? '').trim();
   const phone = String(party.AC_PHONE ?? '').trim();
   const contact = mobile
@@ -119,21 +116,23 @@ export function rateCutBillHtml(
       : `Mo : ${String(party.AC_MOBILE2 ?? '').trim()}`;
   // Every row of the file is a section of its own, suppressed when its column is 0 (U359).
   const row = (label: string, value: unknown) =>
-    n(value) ? `<tr><td class="r">${esc(label)}</td><td class="r">${money(value)}</td></tr>` : '';
+    n(value)
+      ? `<tr><td class="r">${esc(label)}</td><td class="r">${cut('amount', value)}</td></tr>`
+      : '';
   const fineRow = (label: string, value: unknown) =>
     n(value)
-      ? `<tr><td>${label}</td><td class="r">${wt(value)}</td>
-        <td>10 Gm Rate :</td><td class="r">${money(band.FINE_RATE)}</td></tr>`
+      ? `<tr><td>${label}</td><td class="r">${cut('fine', value)}</td>
+        <td>10 Gm Rate :</td><td class="r">${cut('rate', band.FINE_RATE)}</td></tr>`
       : '';
   const side = (amount: number) => (amount > 0 ? 'Dr' : amount < 0 ? 'Cr' : 'Dr');
   const fineSide = (fine: number) => (fine > 0 ? 'Cr' : 'Dr');
   const b = context.balances;
-  const silverWt = (value: unknown) => Number(value ?? 0).toFixed(b?.silverDigits ?? 3);
-  const balance = (label: string, value: number, format: (x: unknown) => string, s: string) =>
-    `<tr><td>${esc(label)}</td><td class="r">${format(Math.abs(value))}</td><td>${s}</td></tr>`;
+  // A balance of 0 is blank and its Dr stands alone; silver has 3 decimals whatever the company's own are (U418).
+  const balance = (label: string, value: number, field: 'bal' | 'gold' | 'silver', s: string) =>
+    `<tr><td>${esc(label)}</td><td class="r">${cut(field, Math.abs(value))}</td><td>${s}</td></tr>`;
   const body = `<div style="display:flex;justify-content:space-between">
       <div><div>Party Name : <b>${esc(voucher.acName ?? party.AC_NAME ?? '')}</b></div>
-        <div>${esc(join(party.AC_ADD1, party.AC_ADD2))}</div><div>${esc(join(party.AC_ADD3, party.AC_CITY))}</div>
+        <div>${esc(joinedParts(party.AC_ADD1, party.AC_ADD2))}</div><div>${esc(joinedParts(party.AC_ADD3, party.AC_CITY))}</div>
         <div>${esc(contact)}</div></div>
       <div><div>Vch Date : ${esc(formatDesktopDate(voucher.vchDate))}</div><div>Vch No : ${esc(
         String(voucher.voucherNo ?? ''),
@@ -158,12 +157,12 @@ export function rateCutBillHtml(
     ${
       b
         ? `<table class="tot"><tbody>
-        ${balance('Oppning Bal :', b.opening.amount, money, side(b.opening.amount))}
-        ${balance('Closing Bal :', b.closing.amount, money, side(b.closing.amount))}
-        ${balance('OppningGold :', b.opening.gold, wt, fineSide(b.opening.gold))}
-        ${balance('Closing Gold :', b.closing.gold, wt, fineSide(b.closing.gold))}
-        ${balance('Oppning Silver :', b.opening.silver, silverWt, fineSide(b.opening.silver))}
-        ${balance('Closing Silver :', b.closing.silver, silverWt, fineSide(b.closing.silver))}
+        ${balance('Oppning Bal :', b.opening.amount, 'bal', side(b.opening.amount))}
+        ${balance('Closing Bal :', b.closing.amount, 'bal', side(b.closing.amount))}
+        ${balance('OppningGold :', b.opening.gold, 'gold', fineSide(b.opening.gold))}
+        ${balance('Closing Gold :', b.closing.gold, 'gold', fineSide(b.closing.gold))}
+        ${balance('Oppning Silver :', b.opening.silver, 'silver', fineSide(b.opening.silver))}
+        ${balance('Closing Silver :', b.closing.silver, 'silver', fineSide(b.closing.silver))}
       </tbody></table>`
         : ''
     }
@@ -172,6 +171,7 @@ export function rateCutBillHtml(
   return docShell({
     title: context.bookName || 'Rate Cut',
     company: context.company,
+    head: headLines(c),
     fallbackName: 'Company',
     copy: context.invoiceType || 'ORIGINAL',
     body,

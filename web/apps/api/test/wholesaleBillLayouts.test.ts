@@ -70,8 +70,8 @@ describe('WhSalesBillSumm print', () => {
     expect(t).toContain(
       '|Silver|Wholesale Customer|1|100.000|100.000|80.000|0.00|Silver|Total :|1|100.000|100.000|80.000|0.00|',
     );
-    // The entry type's own total: pcs 4, 115.5, 115, 93.74, 150.
-    expect(t).toContain('|4|115.500|115.000|93.740|150.00|');
+    // The entry type's own total: pcs 4, 115.5, 115, 93.74, 150; pieces and fine with 2 decimals (Section13).
+    expect(t).toContain('|4.00|115.500|115.000|93.74|150.00|');
     expect(t).toContain('|Received Item|Gold|Wholesale Customer|1|3.000|3.000|2.700|0.00|');
     expect(t).not.toContain('GC');
     // A new page before each entry type (Area13 EnableNewPageBefore).
@@ -95,18 +95,18 @@ describe('RateCutBill print', () => {
   );
   const t = text(html);
   it('prints the fine rows with the 10 Gm rate and both settlement stacks', () => {
-    expect(t).toContain('|Receive (Jama) Fine :|2.500|10 Gm Rate :|6,500.00|');
-    expect(t).toContain('|Issue (Udhar) Fine :|10.000|10 Gm Rate :|6,500.00|');
+    expect(t).toContain('|Receive (Jama) Fine :|2.500|10 Gm Rate :|6500.00|');
+    expect(t).toContain('|Issue (Udhar) Fine :|10.000|10 Gm Rate :|6500.00|');
     expect(t).toContain(
-      '|Total amount :|65,000.00|Cash Rec Amt :|50,000.00|Cheque Rec Amt :|10,000.00|Os Amt :|5,000.00|',
+      '|Total amount :|65000.00|Cash Rec Amt :|50000.00|Cheque Rec Amt :|10000.00|Os Amt :|5000.00|',
     );
-    expect(t).toContain('|Total amount :|16,250.00|Cash Pay Amt :|16,250.00|');
+    expect(t).toContain('|Total amount :|16250.00|Cash Pay Amt :|16250.00|');
   });
   it('prints the party, the voucher, Vch Desc, balances and the copy word', () => {
     expect(t).toContain('Party Name :|Wholesale Customer|');
     expect(t).toContain('Vch No : 00003');
     expect(t).toContain('Vch Desc : cut');
-    expect(t).toContain('|Oppning Bal :|1,000.00|Dr|Closing Bal :|500.00|Cr|');
+    expect(t).toContain('|Oppning Bal :|1000.00|Dr|Closing Bal :|500.00|Cr|');
     expect(t).toContain('|OppningGold :|2.000|Cr|Closing Gold :|1.000|Dr|');
     expect(t).toContain('DUPLICATE');
     expect(t).toContain('For : Demo Jewellers');

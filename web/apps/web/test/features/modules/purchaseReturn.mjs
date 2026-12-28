@@ -1219,7 +1219,7 @@ export const purchaseReturn = {
         // T (tax invoice) book, so it prints the GST bill, PrRtnBillGst, with its HSN summary and the total.
         const html = await printRow();
         assert.match(html, /Purchase Return/);
-        assert.match(html, /6,386/);
+        assert.match(html, /6386\.00/);
         assert.ok(html.includes('class="hsn"'), 'a T book prints the HSN summary (PrRtnBillGst)');
         assert.ok(!html.includes('Item Name'), 'a T book does not print the PrRtnBill columns');
         // B357: the head and foot of PrRtnBillGst.
@@ -1243,7 +1243,7 @@ export const purchaseReturn = {
           await setType(book?.t ?? null);
         }
         assert.match(plain, /Purchase Return/);
-        assert.match(plain, /6,386/);
+        assert.match(plain, /6386\.00/);
         for (const text of [
           'Item Name',
           'Touch%',
@@ -1278,7 +1278,7 @@ export const purchaseReturn = {
         }));
         assert(
           table.includes(
-            `<td>${hsn}</td><td>6,200.00</td><td>93.00</td><td>93.00</td><td>186.00</td>`,
+            `<td>${hsn}</td><td>6200.00</td><td>93.00</td><td>93.00</td><td>186.00</td>`,
           ),
           `HSN row for ${hsn}: ${table}`,
         );
@@ -1304,7 +1304,7 @@ export const purchaseReturn = {
           table: await printedHsnTable(page, vchNo),
         }));
         assert(
-          table.includes(`<td>${hsn}</td><td>6,200.00</td><td>186.00</td><td>186.00</td>`),
+          table.includes(`<td>${hsn}</td><td>6200.00</td><td>186.00</td><td>186.00</td>`),
           `HSN row for ${hsn}: ${table}`,
         );
         assert(!table.includes('CGST'), 'an inter-state return has no CGST column');

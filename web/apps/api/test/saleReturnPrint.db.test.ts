@@ -26,7 +26,7 @@ const EXPECTED_HEADER = {
   sgst: 954.135,
 };
 const EXPECTED_HSN_ROW =
-  '<td>7113</td><td>63,609.00</td><td>954.14</td><td>954.14</td><td>1,908.27</td>';
+  '<td>7113</td><td>63609.00</td><td>954.14</td><td>954.14</td><td>1908.27</td>';
 const RUN = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const databaseDescribe = RUN ? describe : describe.skip;
 const TENANT = 'p1-return-print';
@@ -218,16 +218,16 @@ databaseDescribe('Sales Return credit note of a taxed return (writer to print)',
     const { html } = await save(0, 65517);
     expect(html).toContain(EXPECTED_HSN_ROW);
     // The summary of the footer keeps the desktop's order: the net, then the tax heads and the total.
-    expect(html).toContain('<td>Net Amount :</td><td class="r">63,609.00</td>');
-    expect(html).not.toContain('<td>Discount</td>');
-    expect(html).toContain('<td class="r">₹ 65,517.00</td>');
+    expect(html).toContain('<td>Net Amount :</td><td class="r">63609.00</td>');
+    expect(html).not.toContain('Discount Amt :');
+    expect(html).toContain('<td class="r">65517.00</td>');
     // The returned line prints at its own net.
-    expect(html).toContain('<td class="r">63,609.00</td>');
+    expect(html).toContain('<td class="r">63609.00</td>');
   });
 
   it('a return without a discount keeps the whole line as the taxable value', async () => {
     const { html } = await save(0, 65517);
-    expect(html).toContain('<td>7113</td><td>63,609.00</td>');
-    expect(html).not.toContain('<td>Discount</td>');
+    expect(html).toContain('<td>7113</td><td>63609.00</td>');
+    expect(html).not.toContain('Discount Amt :');
   });
 });

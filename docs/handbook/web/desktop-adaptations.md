@@ -2214,6 +2214,11 @@ for the same content in a web layout. What the web does and where it differs:
   same Section34 (`SalesQuotation.xml`), so it prints the same footer. The HUID print (`RtlHuidPrint`) is a plain list
   of HUIDs on the desktop; the web prints the bill with its HUID lines under the same footer and no balances
   (`TR_SALE.cs:16503-16507` passes none for it).
+- **What the voucher bills keep of the web (U415-U419).** Figures, captions and address lines are the files' own
+  (`web/apps/api/src/modules/documents/billFormats.ts`). The HSN summary under the lines is a web addition and stays; its
+  figures have no separator, as the rest of the bill. The words of a GST bill (`@WordRuppes`) keep the count of the crores
+  as lakhs when no lakh follows, so the desktop writes 2,00,50,000 as TWO CRORES TWO LAKHS ONLY; the web writes TWO CRORES
+  FIFTY THOUSAND ONLY.
 - **Voucher prints from Mac QA K5 (B132-B136).** The sale bill, Purchase Return (non-T book), Cash/Bank and Contra
   prints follow the field lists and formulas of SalesBillA4Gst, PrRtnBill, CashBankBill and ContraBill
   (`web/apps/api/report-specs/`). The sale bill prints each line's `SL_IDTL` rows under it (`ITEM_MAST_IDTL.IT_NAME`,

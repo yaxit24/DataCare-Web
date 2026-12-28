@@ -465,7 +465,7 @@ const CHARGES_AC = 'BCHG';
       expect(html).toContain('SECOND CUSTOMER');
       expect(html).toContain('ONE THOUSAND RUPEES ONLY');
       expect(html).toContain('TWO THOUSAND FIVE HUNDRED RUPEES AND FIFTY PAISE ONLY');
-      expect(html).toContain('2,500.50');
+      expect(html).toContain('2500.50');
       const [y, m, d] = DAY.split('-');
       expect(html).toContain(`${d}${m}${y}`);
       expect(html).toContain('Chq: 100001');

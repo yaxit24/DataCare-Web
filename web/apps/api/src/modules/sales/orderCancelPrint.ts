@@ -2,6 +2,7 @@ import { formatDesktopDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { esc, money, num } from '../documents/docChrome.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
+import { crystalToWords } from '../documents/crystalWords.js';
 
 /**
  * OrderCancelVch (TR_SL_ORD_ADJ.BtnPrint_Click, TR_SL_ORD_ADJ.cs:3794-3849; report-specs/OrderCancelVch.spec.json),
@@ -31,56 +32,6 @@ export class OrderCancelPrintNotFoundError extends Error {
 type Row = Record<string, any>;
 const text = (value: unknown): string => String(value ?? '').trim();
 const joined = (...parts: unknown[]) => parts.map(text).join(' , ');
-
-const ONES = [
-  '',
-  'one',
-  'two',
-  'three',
-  'four',
-  'five',
-  'six',
-  'seven',
-  'eight',
-  'nine',
-  'ten',
-  'eleven',
-  'twelve',
-  'thirteen',
-  'fourteen',
-  'fifteen',
-  'sixteen',
-  'seventeen',
-  'eighteen',
-  'nineteen',
-];
-const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
-
-/** Crystal `ToWords(x, 0)`: the whole number in English words, thousand/million grouping. */
-export function crystalToWords(value: number): string {
-  const n = Math.floor(Math.abs(value));
-  if (n === 0) return 'zero';
-  const below100 = (k: number) =>
-    k < 20 ? ONES[k]! : `${TENS[Math.floor(k / 10)]}${k % 10 ? `-${ONES[k % 10]}` : ''}`;
-  const below1000 = (k: number) =>
-    k >= 100
-      ? `${ONES[Math.floor(k / 100)]} hundred${k % 100 ? ` ${below100(k % 100)}` : ''}`
-      : below100(k);
-  const scales: Array<[number, string]> = [
-    [1e9, 'billion'],
-    [1e6, 'million'],
-    [1e3, 'thousand'],
-  ];
-  let rest = n;
-  const parts: string[] = [];
-  for (const [size, name] of scales) {
-    const count = Math.floor(rest / size);
-    if (count) parts.push(`${below1000(count)} ${name}`);
-    rest %= size;
-  }
-  if (rest) parts.push(below1000(rest));
-  return parts.join(' ');
-}
 
 export async function orderCancelVoucherHtml(
   prisma: any,
