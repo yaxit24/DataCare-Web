@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { seedApprovalTag } from './approvalHelpers.mjs';
+import { openShopSettings, saveShopSettings } from './shopSettings.mjs';
 
 /**
  * B386, CO_SET_NEW.SL_NWT_LOCK on Sales (TR_SALE.cs:9261-9278, :9297-9306): under 'Y' GrWt, LsWt, NetWt, Mrp, LDisc% and
@@ -22,24 +23,13 @@ export function salesInvoiceNwtLockCases(h) {
   });
   const box = (page, name) => page.getByLabel(name, { exact: true });
 
-  /** The setting through the Settings screen, as settingsEffects.mjs does it. */
+  /** The setting through Lite's Company / Settings page (O1). */
   async function setLock(page, value) {
-    await page.goto('/settings');
-    await page.getByRole('heading', { name: 'Company Settings', exact: true }).waitFor();
-    const control = page.locator('[id="CO_SET_NEW.SL_NWT_LOCK"]');
-    const tabs = page.getByRole('tab');
-    const n = await tabs.count();
-    for (let i = 0; i < n && !(await control.count()); i++) await tabs.nth(i).click();
-    assert(await control.count(), 'SL_NWT_LOCK is not on any Settings tab');
+    await openShopSettings(page);
+    const control = page.getByLabel('Net weight on Sales is locked', { exact: true });
     if ((await control.inputValue()) === value) return;
     await control.selectOption(value);
-    const [response] = await Promise.all([
-      page.waitForResponse(
-        (r) => new URL(r.url()).pathname === '/api/settings' && r.request().method() === 'POST',
-      ),
-      page.getByRole('button', { name: /^Save \d+ change\(s\)$/ }).click(),
-    ]);
-    assert.equal(response.status(), 200, `SL_NWT_LOCK=${value}: ${await response.text()}`);
+    await saveShopSettings(page);
   }
 
   const WEIGHTS = ['Gross', 'Ls Wt', 'Net Wt'];
