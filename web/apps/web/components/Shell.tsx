@@ -19,6 +19,7 @@ import {
   type RoundingFlagValues,
 } from '@datacare/core';
 import { abandonEntries, mayClosePage, waitingMenus, waitingWords } from '../lib/keptScreens';
+import { MenuRights } from './MenuRights';
 import { KeptScreens, useKeptState } from './KeptScreens';
 import { backupTaken, setBackupTaken, TAKE_BACKUP_QUESTION } from '../lib/takeBackup';
 import { CarriedYearNotice } from './CarriedYearNotice';
@@ -86,6 +87,9 @@ export default function Shell({
   const editionMenus = editionNav(NAV, edition);
   const menuGroups =
     edition?.code === 'L' ? arrangeLiteMenu(editionMenus.groups) : editionMenus.groups;
+  const openMenus = menuGroups.flatMap((g) =>
+    g.items.map((it) => ({ href: it.href, form: navItemForm(g.label, it) })),
+  );
   /** O3: the menus where a half-made entry waits carry a mark. */
   const waiting = new Set(waitingMenus(useKeptState()).map((menu) => menu.href));
   const pageAvailability = edition ? routeAvailability(pathname, edition) : 'available';
@@ -454,7 +458,11 @@ export default function Shell({
                     </p>
                   </div>
                 )}
-                {children}
+                <Suspense fallback={null}>
+                  <MenuRights allowed={session.allowedForms} menus={openMenus}>
+                    {children}
+                  </MenuRights>
+                </Suspense>
               </>
             )}
             <KeptScreens />

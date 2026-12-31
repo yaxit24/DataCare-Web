@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { tenantFingerprint, changedTables } from '../faults.mjs';
+import { newUserPermissionCases } from './newUserPermissions.mjs';
 
 /**
  * Feature: Company → User Create (desktop MS_USER, 5,312 lines; web /admin/users).
@@ -181,7 +182,10 @@ export const usersRights = {
     'web/apps/api/src/modules/rbac/userMaster.ts',
     'web/apps/api/src/routes/userMaster.ts',
     'web/apps/api/src/modules/auth/password.ts',
+    'web/packages/core/src/rightsChoices.ts',
+    'web/apps/web/components/MenuRights.tsx',
     'web/apps/web/test/features/modules/usersRights.mjs',
+    'web/apps/web/test/features/modules/newUserPermissions.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
@@ -208,12 +212,15 @@ export const usersRights = {
             l.textContent?.trim(),
           ),
         );
-        assert.deepEqual(order.slice(0, 6), [
+        // O12 (owner decision, 1 Jan 2027): Permissions of a new user under User Type, in Lite.
+        const lite = (process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() || 'L') === 'L';
+        assert.deepEqual(order.slice(0, lite ? 7 : 6), [
           'Create New User',
           'Old Password',
           'New Password',
           'Confirm Password',
           'User Type',
+          ...(lite ? ['Permissions'] : []),
           'User Name',
         ]);
         assert.equal(await box(page, 'User Type').inputValue(), 'User');
@@ -725,7 +732,10 @@ export const usersRights = {
             return response.status();
           };
           const address = await opens('/masters/address-master', '/masters/addresses');
-          const product = await opens('/masters/product-master', '/masters/products');
+          // O12: the typed address asks for the right before the screen opens; the API refuses for itself.
+          await user.page.goto('/masters/products');
+          await user.page.getByTestId('menu-refused').waitFor();
+          const product = (await user.page.request.get('/api/masters/product-master')).status();
           assert.deepEqual({ address, product }, { address: 200, product: 403 });
           const kept = await ctx.rows(
             `SELECT "SUB_MENU" menu,"FRM_VIEW" v FROM "USER_SET"
@@ -1017,6 +1027,7 @@ export const usersRights = {
         };
       },
     ),
+    ...newUserPermissionCases(C),
     C(
       'history.moved-over-login-reset',
       'T15',
@@ -1144,6 +1155,11 @@ export const usersRights = {
           await page.keyboard.press('Enter');
           assert.equal(await focused(page), 'user-userType');
           await page.keyboard.press('Enter');
+          // O12: Permissions stands between User Type and Save in Lite.
+          if ((process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() || 'L') === 'L') {
+            assert.equal(await focused(page), 'user-permissions');
+            await page.keyboard.press('Enter');
+          }
           assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Save');
           const response = page.waitForResponse((r) => isApi(r, 'POST', '/admin/users'));
           await page.keyboard.press('Enter');
@@ -1167,6 +1183,44 @@ export const usersRights = {
             downstream: { left: new URL(page.url()).pathname },
           };
         }),
+    ),
+    C(
+      'keyboard.reset-box-esc-returns',
+      'T17',
+      'read-only',
+      'Z11 (B392), web addition (the temporary password replaces the desktop F1 in Old Password): Reset password puts the cursor in the temporary password box; Enter there on a blank box sends nothing; Esc closes the box, not User Create, and Close does the same, each with the cursor back on the Reset password button that opened it. Before, the box took no cursor, Esc left the whole screen and Close dropped the cursor',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openUsers(page);
+        const opener = page.getByRole('button', { name: 'Reset password', exact: true }).first();
+        const sent = [];
+        page.on('request', (r) => {
+          if (r.url().includes('/password-reset')) sent.push(r.url());
+        });
+        const onOpener = () => opener.evaluate((el) => el === document.activeElement);
+        await opener.focus();
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => document.activeElement?.id === 'user-reset');
+        await page.keyboard.press('Enter');
+        const keptOpen = await page.locator('#user-reset').count();
+        await page.keyboard.press('Escape');
+        await page.locator('#user-reset').waitFor({ state: 'detached' });
+        await page.waitForFunction(() => document.activeElement?.textContent === 'Reset password');
+        const afterEsc = await onOpener();
+        const onScreen = page.url().includes('/admin/users');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => document.activeElement?.id === 'user-reset');
+        await page.getByRole('button', { name: 'Close', exact: true }).click();
+        await page.locator('#user-reset').waitFor({ state: 'detached' });
+        await page.waitForFunction(() => document.activeElement?.textContent === 'Reset password');
+        const afterClose = await onOpener();
+        const observation = `blank Enter kept the box ${keptOpen === 1}, sent ${sent.length}; Esc back on the button ${afterEsc}, still on User Create ${onScreen}; Close back on the button ${afterClose}`;
+        const expected =
+          'blank Enter kept the box true, sent 0; Esc back on the button true, still on User Create true; Close back on the button true';
+        assert.equal(observation, expected);
+        return { observation, expected };
+      },
     ),
     C(
       'journey.delete-then-recreate',

@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { confirmVoucherDelete, voucherDeleteRefusal } from '../lib/voucherRefusal';
+import {
+  NO_DELETE_FACTS,
+  confirmVoucherDelete,
+  deleteFactsFor,
+  deleteFactsOf,
+  voucherDeleteRefusal,
+} from '../lib/voucherRefusal';
 import {
   BAR_REFUSAL_ACTION_SELECTOR,
   REFUSAL_SELECTOR,
@@ -54,24 +60,29 @@ describe('B377: Delete refuses before it asks (TR_SALE.cs:16124-16130)', () => {
   });
 
   it('every Lite voucher Delete that asked first now passes the check before its question', () => {
+    // B393: each passes its read's facts (deleteFactsOf) and whether the rights are known.
     const sales = read('app/(app)/txn/sales/page.tsx');
-    expect(sales).toContain('confirmVoucherDelete({ canDelete }, setErr)');
+    expect(sales).toContain('const facts = { canDelete, rightsKnown, vchDate, ...loadedFacts };');
+    expect(sales).toContain('confirmVoucherDelete(facts, setErr)');
+    expect(sales).toContain('setLoadedFacts(deleteFactsOf(view));');
     expect(sales).not.toContain("window.confirm('Are You Sure To Delete This Voucher now?')");
     const purchase = read('app/(app)/txn/purchase/page.tsx');
-    expect(purchase.indexOf('voucherDeleteRefusal({ canDelete })')).toBeLessThan(
+    expect(purchase.indexOf('...deleteFactsOf(loadedView),')).toBeGreaterThan(0);
+    expect(purchase.indexOf('voucherDeleteRefusal({')).toBeLessThan(
       purchase.indexOf('loadedView?.tagUsedInSale) {'),
     );
-    expect(read('app/(app)/txn/sale-return/page.tsx')).toContain(
-      'confirmVoucherDelete({ canDelete: printGate.canDelete }, setErr)',
-    );
+    const ret = read('app/(app)/txn/sale-return/page.tsx');
+    expect(ret).toContain('facts: deleteFactsOf(d),');
+    expect(ret).toContain('rightsKnown: printGate.rightsKnown,');
     const order = read('app/(app)/txn/sales-order/page.tsx');
-    expect(order).toContain('confirmVoucherDelete({ canDelete: printGate.canDelete }');
+    expect(order).toContain('deleteFactsFor(printGate, f.vchDate, selected.original)');
     expect(order).not.toContain("!confirm('Are You Sure To Delete This Voucher now?')");
     const wh = read('components/WholesaleVoucherForm.tsx');
+    expect(wh).toContain('setLoadedFacts(deleteFactsOf(view));');
     expect(wh).toContain('confirmVoucherDelete(facts, setError)');
     expect(wh).not.toContain("window.confirm('Are You Sure To Delete This Voucher now?')");
     expect(read('app/(app)/txn/daily-rate/page.tsx')).toContain(
-      'confirmVoucherDelete({ canDelete }, refuse, undefined, DELETE_DAY_QUESTION)',
+      'confirmVoucherDelete({ canDelete, rightsKnown }, refuse, undefined, DELETE_DAY_QUESTION)',
     );
   });
 });
@@ -121,5 +132,56 @@ describe('B378: Wh Sales puts the cursor back in Vch No once the Print Menu clos
     expect(read('app/(app)/txn/sales/page.tsx')).toContain(
       'useNumberAfterSave(voucherNoRef, busy || !!billPrint.menu)',
     );
+  });
+});
+
+describe('B393: Delete refuses only what the route refuses', () => {
+  it('a voucher granted to the user (its own USER_DELETE) asks the question without the right, and goes on', () => {
+    const refuse = vi.fn();
+    const ask = vi.fn(() => true);
+    const facts = { canDelete: false, rightsKnown: true, ...deleteFactsOf({ userDelete: true }) };
+    expect(confirmVoucherDelete(facts, refuse, ask)).toBe(true);
+    expect(ask).toHaveBeenCalledWith(QUESTION);
+    expect(refuse).not.toHaveBeenCalled();
+  });
+  it('while the rights are not known (a failed /me) the question is asked: the route decides', () => {
+    const refuse = vi.fn();
+    const ask = vi.fn(() => true);
+    expect(confirmVoucherDelete({ canDelete: false, rightsKnown: false }, refuse, ask)).toBe(true);
+    expect(refuse).not.toHaveBeenCalled();
+    // The Lock Date still comes first: the server would refuse it too.
+    expect(
+      voucherDeleteRefusal({
+        canDelete: false,
+        rightsKnown: false,
+        lockDate: '2026-12-31',
+        vchDate: '2026-12-01',
+      }),
+    ).toMatch(/Lock Date is = /);
+  });
+  it('known rights without the right and without the grant still refuse', () => {
+    expect(voucherDeleteRefusal({ canDelete: false, rightsKnown: true, ...NO_DELETE_FACTS })).toBe(
+      NO_RIGHTS,
+    );
+  });
+  it('deleteFactsFor takes the form rights of either hook, the date box and the read', () => {
+    expect(
+      deleteFactsFor({ canDelete: false, rightsKnown: true }, '2026-12-01', { userDelete: true }),
+    ).toEqual({
+      canDelete: false,
+      rightsKnown: true,
+      vchDate: '2026-12-01',
+      lockDate: '',
+      userDelete: true,
+    });
+    expect(deleteFactsFor({ canDelete: true, known: false }, '', null).rightsKnown).toBe(false);
+  });
+  it('deleteFactsOf reads lockDate and userDelete of a voucher read, and nothing else', () => {
+    expect(deleteFactsOf({ lockDate: '2026-03-31', userDelete: true, other: 1 })).toEqual({
+      lockDate: '2026-03-31',
+      userDelete: true,
+    });
+    expect(deleteFactsOf({ userDelete: 'Y' })).toEqual({ lockDate: '', userDelete: false });
+    expect(deleteFactsOf(null)).toEqual(NO_DELETE_FACTS);
   });
 });

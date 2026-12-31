@@ -126,9 +126,7 @@ async function cancelToNew(page) {
     );
   });
 }
-// A login without the Company FRM_VIEW right never opens the form on the desktop (MDI_FORM.cs:7032-7049 shows
-// "You Have No Rights....." and returns), so the web page stays blank with that message while the list still loads.
-async function open(page, { noRights = false } = {}) {
+async function open(page) {
   const response = page.waitForResponse(
     (item) =>
       item.request().method() === 'GET' &&
@@ -137,11 +135,6 @@ async function open(page, { noRights = false } = {}) {
   await page.goto('/masters/companies');
   await page.getByRole('heading', { name: 'Company Master', exact: true }).waitFor();
   assert.equal((await response).status(), 200);
-  if (noRights) {
-    await page.getByRole('status').filter({ hasText: 'You Have No Rights.....' }).waitFor();
-    assert.equal(await page.locator('#company-code').inputValue(), '');
-    return;
-  }
   await recordShown(page);
 }
 // tCoType is disabled until Ctrl+O (MS_COMPANY.cs:4253,6471-6476), which also disables Save until Enter on it
@@ -1302,11 +1295,16 @@ export const companyMaster = {
           const { page: restrictedPage } = await ctx.session(
             as(USERS.clerk.user, 'company-master-scoped-clerk'),
           );
-          await open(restrictedPage, { noRights: true });
-          const restrictedCodes = await restrictedPage
-            .getByTestId('company-list')
-            .locator('tbody tr[data-code]')
-            .evaluateAll((items) => items.map((item) => item.getAttribute('data-code')));
+          // O12: without the View right the screen does not open; the companies this login may choose are the header's.
+          await restrictedPage.goto('/masters/companies');
+          await restrictedPage
+            .getByTestId('menu-refused')
+            .filter({ hasText: 'You Have No Rights.....' })
+            .waitFor();
+          const answer = await restrictedPage.request.get('/api/context/companies');
+          assert.equal(answer.status(), 200);
+          const listed = await answer.json();
+          const restrictedCodes = listed.map((c) => c.CO_CODE);
           assert.deepEqual(restrictedCodes, ['01']);
           return {
             observation:
@@ -1629,6 +1627,71 @@ export const companyMaster = {
             expected: { code: EXTRA_COMPANY.code, name: EXTRA_COMPANY.name },
           };
         }),
+    ),
+    C(
+      'keyboard.print-list-esc-returns-to-print',
+      'T17',
+      'read-only',
+      'Z11 (B390): MS_COMPANY.cs:6776-6790 Print shows Company.RPT; on the web the list takes the cursor on its Print now button, and Esc (or Close) shuts the list, not the form, with the cursor back on Print. Before, Esc did nothing while the list was open and the cursor was on no control',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await open(page);
+        await page.getByRole('button', { name: 'Print', exact: true }).click();
+        const sheet = page.getByTestId('company-print');
+        await sheet.waitFor();
+        const label = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+        await page.waitForFunction(() => document.activeElement?.textContent === 'Print now');
+        const opened = await label();
+        await page.keyboard.press('Escape');
+        await sheet.waitFor({ state: 'detached' });
+        const after = await label();
+        const stillOpen = await page.getByRole('heading', { name: 'Company Master' }).count();
+        await page.keyboard.press('Enter');
+        await sheet.waitFor();
+        await page.getByRole('button', { name: 'Close', exact: true }).click();
+        await sheet.waitFor({ state: 'detached' });
+        const afterClose = await label();
+        const observation = `list opened on ${opened}; Esc left the form open ${stillOpen === 1} with the cursor on ${after}; Enter on it printed again; Close left it on ${afterClose}`;
+        const expected =
+          'list opened on Print now; Esc left the form open true with the cursor on Print; Enter on it printed again; Close left it on Print';
+        assert.equal(observation, expected);
+        return { observation, expected };
+      },
+    ),
+    C(
+      'keyboard.detail-tabs-arrows',
+      'T17',
+      'read-only',
+      'Z11 (B391): TabMenu Company / Tax / Bank Detail (MS_COMPANY.cs:4051-4069) reached from the keyboard: the selected tab is a Tab stop before Co Code, Right / Left choose the next or previous tab (wrapping) and show its boxes, End the last one. Before, every tab had tabIndex -1',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await open(page);
+        const tab = (name) => page.getByRole('tab', { name, exact: true });
+        await tab('Company Detail').focus();
+        const selected = () =>
+          page.evaluate(() =>
+            document.activeElement?.getAttribute('aria-selected') === 'true'
+              ? document.activeElement.textContent
+              : '',
+          );
+        const stop = await tab('Company Detail').getAttribute('tabindex');
+        await page.keyboard.press('ArrowRight');
+        const right = await selected();
+        const gstShown = await page.getByLabel('Gst No', { exact: true }).isVisible();
+        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('ArrowLeft');
+        const wrapped = await selected();
+        await page.keyboard.press('Home');
+        const home = await selected();
+        await page.keyboard.press('Tab');
+        const next = await page.evaluate(() => document.activeElement?.id ?? '');
+        const observation = `stop ${stop}; Right ${right} (Gst No shown ${gstShown}); Left twice ${wrapped}; Home ${home}; Tab to ${next}`;
+        const expected =
+          'stop 0; Right Tax Detail (Gst No shown true); Left twice Bank Detail; Home Company Detail; Tab to company-code';
+        assert.equal(observation, expected);
+        return { observation, expected };
+      },
     ),
     C(
       'duplicate.group-name',

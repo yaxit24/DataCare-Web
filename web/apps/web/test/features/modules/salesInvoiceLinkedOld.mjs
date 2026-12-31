@@ -781,6 +781,62 @@ export function salesInvoiceLinkedOldCases(h) {
     ),
 
     C(
+      'linked-old.sales-counter-choice',
+      'T18',
+      'mutation',
+      'O12 with B389: a user made with the choice "Sales counter" saves a new bill with old gold, and no call of it is refused',
+      async (ctx) =>
+        withUrdBook(ctx, async () => {
+          // The users module reads this one's screen, so it is asked for here and not at the top.
+          const { forget, userWithChoice } = await import('./newUserPermissions.mjs');
+          const name = 'QT12GOLD';
+          await forget(ctx, name, [], []);
+          try {
+            const { page, requests } = await userWithChoice(ctx, name, 'Sales counter');
+            await h.openSales(page);
+            await h.pickParty(page, PARTIES.local.code);
+            await h.fillLine(page, 0, SALE_LINE);
+            await openOldGold(page);
+            await enterOldGold(page);
+            await dialog(page)
+              .getByTestId('purchase-item-stock')
+              .filter({ hasText: `Item Wt ${ITEMS.gold.code}` })
+              .waitFor();
+            await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
+            await dialog(page).waitFor({ state: 'detached' });
+            const created = await h.save(page);
+            assert.equal(created.status(), 201, await created.text());
+            await answerOldPurchasePrint(page);
+            const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+            const saved = await sale(ctx, vchNo);
+            const purchases = (await linkedPurchases(ctx, vchNo)).map((p) => [
+              p.CO_BOOK,
+              p.AC_CODE,
+              p.tot,
+            ]);
+            assert.deepEqual(
+              [saved.tot, saved.old_amt, saved.old_wt, saved.os],
+              [24720, 9000, 2, 15720],
+            );
+            assert.deepEqual(purchases, [[URD, PARTIES.local.code, 9000]]);
+            await page.waitForLoadState('networkidle');
+            const refused = requests
+              .filter((r) => r.status === 403)
+              .map((r) => `${r.method} ${r.path}`);
+            assert.deepEqual([...new Set(refused)], [], 'a call the bill needs was refused');
+            return {
+              observation: `bill ${vchNo} with old gold saved by a Sales counter user; no call refused`,
+              expected: { sale: [24720, 9000, 2, 15720], purchase: [URD, 9000], refused: [] },
+              database: { saved, purchases },
+              downstream: { refused },
+            };
+          } finally {
+            await forget(ctx, name, [], []);
+          }
+        }),
+    ),
+
+    C(
       'linked-old.inter-state-party',
       'T06',
       'mutation',

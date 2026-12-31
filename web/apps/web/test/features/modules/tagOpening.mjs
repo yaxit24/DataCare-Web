@@ -279,6 +279,8 @@ const c5Cases = tagOpeningC5Cases({
   GOLD,
 });
 
+export const tagOpeningSetup = Object.freeze({ BOOK: OPEN_BOOK, enter, reopen, save, grid });
+
 export const tagOpening = {
   feature: 'tag-opening',
   title: 'Master → Tag Opening and Other → Only Tag Entry (TR_TAG_OPBL)',

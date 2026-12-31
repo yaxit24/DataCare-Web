@@ -282,20 +282,31 @@ export const companyResetCases = [
     }),
   ),
   C('reset.non-admin-sees-note-only', 'T05', 'refusal', SOURCE, async (ctx) => {
-    const { page } = await ctx.session(as(USERS.clerk.user, 'company-master-reset-clerk'));
-    await page.goto('/masters/companies');
-    await page.getByRole('heading', { name: 'Company Master', exact: true }).waitFor();
-    await page.keyboard.press('Control+r');
-    const panel = page.getByRole('dialog', { name: 'Reset Company' });
-    await panel.getByText('Only an administrator can reset a company.').waitFor();
-    assert.equal(await panel.getByRole('button', { name: 'Reset company…' }).count(), 0);
-    assert.equal(await panel.getByRole('list').count(), 0);
-    await panel.getByRole('button', { name: 'Close', exact: true }).click();
-    return {
-      observation:
-        'a non-admin Ctrl+R showed only the administrator note, no counts and no reset button',
-      expected: { note: 'Only an administrator can reset a company.' },
-      database: { unchanged: true },
-    };
+    // O12: the Company menu opens with its View right only; the note is for a user who may open it.
+    await ctx.owner.$executeRaw`
+      INSERT INTO "USER_SET" (tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU",
+        "FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+      VALUES (${ctx.tenantId},'01','01',${USERS.clerk.user},'Company','Company','Y','N','N','N')`;
+    try {
+      const { page } = await ctx.session(as(USERS.clerk.user, 'company-master-reset-clerk'));
+      await page.goto('/masters/companies');
+      await page.getByRole('heading', { name: 'Company Master', exact: true }).waitFor();
+      await page.keyboard.press('Control+r');
+      const panel = page.getByRole('dialog', { name: 'Reset Company' });
+      await panel.getByText('Only an administrator can reset a company.').waitFor();
+      assert.equal(await panel.getByRole('button', { name: 'Reset company…' }).count(), 0);
+      assert.equal(await panel.getByRole('list').count(), 0);
+      await panel.getByRole('button', { name: 'Close', exact: true }).click();
+      return {
+        observation:
+          'a non-admin Ctrl+R showed only the administrator note, no counts and no reset button',
+        expected: { note: 'Only an administrator can reset a company.' },
+        database: { unchanged: true },
+      };
+    } finally {
+      await ctx.owner.$executeRaw`
+        DELETE FROM "USER_SET" WHERE tenant_id=${ctx.tenantId} AND "USER_NAME"=${USERS.clerk.user}
+          AND "SUB_MENU"='Company'`;
+    }
   }),
 ];

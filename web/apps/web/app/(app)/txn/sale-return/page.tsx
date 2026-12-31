@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { get, ApiError } from '../../../../lib/api';
 import { useScreenApi } from '../../../../lib/screenApi';
 import { usePrintGate } from '../../../../lib/formRights';
-import { confirmVoucherDelete } from '../../../../lib/voucherRefusal';
+import { confirmVoucherDelete, deleteFactsOf } from '../../../../lib/voucherRefusal';
 import { useNoFirstQuestion } from '../../../../components/useNoFirstQuestion';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import {
@@ -195,6 +195,8 @@ function LegacySaleReturnForm() {
     vchNo: string;
     version: string;
     hdVchNo: string;
+    /** B393: the Lock Date and the return's own USER_DELETE, as the read returns them. */
+    facts: ReturnType<typeof deleteFactsOf>;
   } | null>(null);
   // lblBook_DoubleClick shows the hidden voucher number (TR_SALE_RTN.cs:15690-15694).
   const [hiddenShown, setHiddenShown] = useState(false);
@@ -444,6 +446,7 @@ function LegacySaleReturnForm() {
         vchNo: String(d.voucherNo),
         version: String(d.version),
         hdVchNo: String(d.hdVchNo ?? ''),
+        facts: deleteFactsOf(d),
       });
       setOpenVch(String(d.voucherNo));
       return true;
@@ -611,7 +614,14 @@ function LegacySaleReturnForm() {
   /** U254, TR_SALE_RTN.cs:15059-15112: the Yes/No, the delete (SRNO_MAST per issued row, :14959 area), "Delete Success.", CLEAR_DATA. */
   async function removeLoadedReturn() {
     // B377: the delete right refuses before the question (TR_SALE_RTN.cs:14941-14949).
-    if (!editing || !confirmVoucherDelete({ canDelete: printGate.canDelete }, setErr)) return;
+    // B393: the return's own USER_DELETE stands in for the right; with the rights unknown the route decides.
+    const facts = editing && {
+      canDelete: printGate.canDelete,
+      rightsKnown: printGate.rightsKnown,
+      vchDate,
+      ...editing.facts,
+    };
+    if (!facts || !confirmVoucherDelete(facts, setErr)) return;
     setBusy(true);
     setErr('');
     try {

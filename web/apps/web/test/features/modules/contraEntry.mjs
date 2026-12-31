@@ -68,7 +68,7 @@ export const contraEntry = {
   cases: [
     settingsClerkReadCase({
       ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Contra' },
-      open: openContra,
+      ...{ open: openContra, grant: ['Cash / Bank', 'Contra'] },
     }),
     blankEnterHelpCase(C, {
       source: 'TR_CONTRA.cs:3366 tEmpCode_KeyDown',

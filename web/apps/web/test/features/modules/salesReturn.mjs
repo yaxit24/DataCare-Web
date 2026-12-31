@@ -1,4 +1,9 @@
-import { collectQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
+import {
+  acceptQuestions,
+  collectQuestions,
+  grantVoucherDelete,
+  readablePinnedRefusal,
+} from './pinnedRefusal.mjs';
 import { newRow } from './gridRows.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { closePrintMenu } from './printMenu.mjs';
@@ -350,7 +355,7 @@ export const salesReturn = {
   cases: [
     settingsClerkReadCase({
       ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Sales Return' },
-      open: openReturn,
+      ...{ open: openReturn, grant: ['Sales', 'Sales Return'] },
     }),
     cancelNumberCase(C, {
       ...{ source: 'TR_SALE_RTN.cs:15115-15123, :9980-9991', open: openReturn, label: 'Vch No' },
@@ -1995,6 +2000,43 @@ export const salesReturn = {
           observation: `"${seen.text}" at y ${seen.top}-${seen.bottom}; questions ${asked.length}; deletes ${deletes.length}`,
           expected: 'You Have No Rights..... in view, no question, no request; rows unchanged',
           database: { before, after },
+        };
+      },
+    ),
+    C(
+      'delete.granted-return-without-right',
+      'T11',
+      'mutation',
+      "B393, TR_SALE_RTN.cs:14941-14949 (`UsDelete != Y and UserDelete != Y`): a return whose own USER_DELETE is 'Y' is granted to a user without FRM_DELETE. The read returns it, so the bar's Delete asks \"Are You Sure To Delete This Voucher now?\" and the delete goes through, as the route allows it (G22)",
+      async (ctx) => {
+        const admin = await ctx.session();
+        const vchNo = await createReturn(ctx, admin.page);
+        const granted = await grantVoucherDelete(ctx, BOOK, vchNo);
+        // e2eprint may open Sales Return and edit, never delete (catalogue.mjs).
+        const viewer = await ctx.session(as(USERS.printViewer.user));
+        await viewer.page.setViewportSize({ width: 1366, height: 768 });
+        const asked = acceptQuestions(viewer.page);
+        await openReturn(viewer.page);
+        await openSaved(viewer.page, vchNo);
+        const [answer] = await Promise.all([
+          viewer.page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && r.url().includes('/api/sales-returns/'),
+          ),
+          viewer.page.locator('.voucher-actions [data-mnemonic="delete"]').click(),
+        ]);
+        const left = await ctx.rows(
+          `SELECT count(*)::int n FROM "${granted.table}" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const observation = `asked ${JSON.stringify(asked.slice(0, 1))}; delete ${answer.status()}; rows left ${left[0].n}`;
+        const expected =
+          'asked ["Are You Sure To Delete This Voucher now?"]; delete 200; rows left 0';
+        assert.equal(observation, expected);
+        return {
+          observation,
+          expected,
+          database: { left: left[0].n },
+          downstream: { deleteStatus: answer.status(), counts: await counts(ctx) },
         };
       },
     ),
