@@ -112,4 +112,88 @@ describe.runIf(RUN)('RP_BALANCE final reports', () => {
     expect(final.totals?.netProfit).toBe(700);
     expect(final.detail.profitAndLoss).toMatchObject({ totals: { netProfit: 700 } });
   });
+
+  // B375 (Z5): a company made on the web before O7 sells on SALES A/C and buys on PURCHASE A/C, which seedCompany.ts
+  // writes with no AC_MAIN_GR, and has the two empty gold accounts of migration 20261231174860_gold_accounts. A new
+  // company sells on 00003 SALES GOLD A/C and buys on 00008 PURCHASE GOLD A/C. Both list the trading accounts that moved
+  // (their group's main group 3 / 4) and no empty row.
+  it('places SALES / PURCHASE by their group and leaves the empty gold accounts out (B375)', async () => {
+    const tenantId = TENANT;
+    for (const [gr, name, main] of [
+      ['25', 'SALES ACCOUNTS', '3'],
+      ['30', 'PURCHASE ACCOUNTS', '4'],
+    ]) {
+      await exec(
+        `INSERT INTO "AC_GROUP"(tenant_id,"CO_CODE","AC_GR","AC_GR_NAME","AC_MAIN_GR") VALUES ($1,$2,$3,$4,$5)`,
+        tenantId,
+        CO,
+        gr,
+        name,
+        main,
+      );
+    }
+    for (const [code, name, main, group] of [
+      ['SALES', 'SALES A/C', null, '25'],
+      ['PURCHASE', 'PURCHASE A/C', null, '30'],
+      ['00003', 'SALES GOLD A/C', '3', '25'],
+    ]) {
+      await exec(
+        `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_MAIN_GR","AC_GR","AC_GST_TYPE")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'L')`,
+        tenantId,
+        CO,
+        LC,
+        code,
+        name,
+        main,
+        group,
+      );
+    }
+    const post = async (legs: Array<[string, number, number]>) => {
+      await exec(`DELETE FROM "AC_DATA" WHERE tenant_id=$1`, tenantId);
+      let i = 0;
+      for (const [ac, dr, cr] of legs) {
+        i += 1;
+        await exec(
+          `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_TYPE","VCH_DATE","LEDR_KEY","BOOK_NAME","AC_CODE","DR_AMT","CR_AMT","IT_TYPE","SIGN","FINE_WT","DATA_TYPE")
+           VALUES ($1,$2,$3,$4,'026','00001','GST','2024-04-10',$5,'SALES',$6,$7,$8,'A','',0,'A')`,
+          tenantId,
+          CO,
+          LC,
+          YEAR,
+          `${CO}${LC}${YEAR}02600001${String(i).padStart(2, '0')}`,
+          ac,
+          dr,
+          cr,
+        );
+      }
+    };
+    const scope = { tenantId, coCode: CO, lcCode: LC, coYear: YEAR };
+    const lines = async () =>
+      (await profitAndLoss(runtime, scope)).rows.map((r) => [r.acCode, r.mainGroup, r.income, r.expense]);
+
+    // Older company: the postings stay on SALES / PURCHASE; 00003 / 00008 hold nothing.
+    await post([
+      ['00001', 1000, 0],
+      ['SALES', 0, 1000],
+      ['PURCHASE', 400, 0],
+      ['00001', 0, 400],
+    ]);
+    expect(await lines()).toEqual([
+      ['SALES', '3', 1000, 0],
+      ['PURCHASE', '4', 0, 400],
+    ]);
+
+    // New company: the same sale and purchase on 00003 / 00008; SALES / PURCHASE hold nothing.
+    await post([
+      ['00001', 1000, 0],
+      ['00003', 0, 1000],
+      ['00008', 400, 0],
+      ['00001', 0, 400],
+    ]);
+    expect(await lines()).toEqual([
+      ['00003', '3', 1000, 0],
+      ['00008', '4', 0, 400],
+    ]);
+  });
 });
