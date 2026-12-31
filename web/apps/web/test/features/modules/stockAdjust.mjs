@@ -1259,7 +1259,6 @@ export const stockAdjust = {
             { lot, it: ITEMS.gold.code, sign: '-', et: 'L', vt: 'STADJ', nwt: 6.2 },
           ]);
           // MSG_EnterCell cols 2 and 3 (TR_TAG_CAN.cs:2969-2987): the lots of a saved voucher are read-only (STA-021).
-          await page.keyboard.press('Escape');
           await reopen(page, voucherNo);
           assert.equal(await cell(page, 'TagLot', 1).inputValue(), lot);
           assert.equal(await cell(page, 'TagLot', 1).isEditable(), false);

@@ -1,3 +1,4 @@
+import { closePrintMenu } from './printMenu.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
@@ -132,6 +133,7 @@ export const oldYearCases = [
           await switchYear(page, current);
           saved.push(await postPayment(page, PARTY.code, 50, businessToday()));
           await notice.waitFor();
+          await closePrintMenu(page);
           await page.getByRole('link', { name: 'Balance TrFr', exact: true }).first().click();
           await page.getByRole('heading', { name: 'Balance TrFr', exact: true }).waitFor();
           await notice.waitFor({ state: 'detached' });
