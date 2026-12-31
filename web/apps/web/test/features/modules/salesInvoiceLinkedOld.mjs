@@ -675,8 +675,23 @@ export function salesInvoiceLinkedOldCases(h) {
       'Owner 2B rights: the linked purchase needs the Purchase create right; a user without it is refused 403 naming Purchase and nothing is saved',
       async (ctx) =>
         withUrdBook(ctx, async () => {
-          // Without the Settings read the purchase amount cannot be computed: Done is disabled, with the reason.
-          let page = await newSale(ctx, h.as(USERS.clerk.user), PARTIES.local.code);
+          // B407: every signed-in user reads the settings now, so a failed read stands in for the missing right. When
+          // the read fails (both tries) the purchase amount cannot be computed: Done is disabled, with the reason.
+          let { page } = await ctx.session(h.as(USERS.clerk.user));
+          const failSettings = (route) =>
+            new URL(route.request().url()).pathname === '/api/settings' &&
+            route.request().method() === 'GET'
+              ? // a 4xx: the harness lets 4xx answers through; any failed read counts (both tries)
+                route.fulfill({
+                  status: 400,
+                  contentType: 'application/json',
+                  body: '{"error":"x"}',
+                })
+              : route.fallback();
+          await page.route('**/api/settings*', failSettings);
+          await h.openSales(page);
+          await h.pickParty(page, PARTIES.local.code);
+          await h.fillLine(page, 0, SALE_LINE);
           await openOldGold(page);
           await enterOldGold(page);
           await dialog(page).getByTestId('linked-old-settings-error').waitFor();
@@ -689,25 +704,12 @@ export function salesInvoiceLinkedOldCases(h) {
           await page.keyboard.press('Escape'); // Cancel, since Done is disabled
           await page.keyboard.press('Escape');
           await dialog(page).waitFor({ state: 'detached' });
-          // With the Settings view (synthetic USER_SET row for this case) Done works; the save needs Purchase.
-          await exec(
-            ctx,
-            `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
-             VALUES ($1,'01','01',$2,'Utilities','Setting Main','Y','N','N','N')`,
-            USERS.clerk.user,
-          );
-          try {
-            page = await newSale(ctx, h.as(USERS.clerk.user), PARTIES.local.code);
-            await openOldGold(page);
-            await enterOldGold(page);
-            await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
-          } finally {
-            await exec(
-              ctx,
-              `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Setting Main'`,
-              USERS.clerk.user,
-            );
-          }
+          await page.unroute('**/api/settings*', failSettings);
+          // With the settings read (B407: no Utilities/Settings row needed) Done works; the save needs Purchase.
+          page = await newSale(ctx, h.as(USERS.clerk.user), PARTIES.local.code);
+          await openOldGold(page);
+          await enterOldGold(page);
+          await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
           const before = await saleCount(ctx);
           // The same user name may buy in company 02; that says nothing about this company.
           await exec(

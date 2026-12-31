@@ -15,6 +15,7 @@ import { fillVoucherNo } from './voucherBox.mjs';
 import { blankGstTypeCase, cancelNumberCase } from './returnFormProofs.mjs';
 import { salesReturnFormCases } from './salesReturnForm.mjs';
 import { salesReturnProofCases } from './salesReturnProofs.mjs';
+import { settingsClerkReadCase } from './settingsClerkRead.mjs';
 
 /**
  * Feature: Sales → Sales Return, "New return" form (desktop TR_SALE_RTN, CurBookHelp("SALES RETURNE")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -346,6 +347,10 @@ export const salesReturn = {
     RETURN_AMOUNTS: 'whole-rupee half-even regardless of TOT_AMT_ROF',
   },
   cases: [
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Sales Return' },
+      open: openReturn,
+    }),
     cancelNumberCase(C, {
       ...{ source: 'TR_SALE_RTN.cs:15115-15123, :9980-9991', open: openReturn, label: 'Vch No' },
       ...{ table: 'SL_DATA', book: BOOK },

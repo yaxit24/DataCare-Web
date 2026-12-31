@@ -32,10 +32,30 @@ export interface CompanySettingsState {
 const asError = (error: unknown): Error =>
   error instanceof Error ? error : new Error('Company settings could not be loaded');
 
+/**
+ * B407: a failed read is tried once more before it counts as failed, so one dropped request does not leave a screen
+ * without its settings. A failure is never turned into "nothing is set": the state hook answers `error`, the screen says
+ * so in words (`CompanySettingsAlert`) and its Save waits (`companySettingsSaveBlock`), as on Purchase.
+ */
+const fetchSettings = () => get<{ values: CompanySettingValues }>('/settings');
+
+/** What Save says while the settings are not there; null once they are. */
+export const COMPANY_SETTINGS_LOADING = 'Company settings are still loading. Wait before saving.';
+export const COMPANY_SETTINGS_FAILED =
+  'Company settings could not be loaded. Reload this page before saving.';
+
+export function companySettingsSaveBlock(
+  state: Pick<CompanySettingsState, 'status'>,
+): string | null {
+  if (state.status === 'ready') return null;
+  return state.status === 'error' ? COMPANY_SETTINGS_FAILED : COMPANY_SETTINGS_LOADING;
+}
+
 const load = async (): Promise<CompanySettingValues> => {
   if (cached) return cached;
   if (!inFlight) {
-    inFlight = get<{ values: CompanySettingValues }>('/settings')
+    inFlight = fetchSettings()
+      .catch(() => fetchSettings())
       .then((response) => {
         cached = response.values ?? {};
         return cached;
@@ -46,6 +66,9 @@ const load = async (): Promise<CompanySettingValues> => {
   }
   return inFlight;
 };
+
+/** The read every hook shares: the cached values, or `GET /settings` with its one second try. */
+export const loadCompanySettings = (): Promise<CompanySettingValues> => load();
 
 /** After a save on the Settings page: the next screen reads the values again. */
 export function forgetCompanySettings(): void {
@@ -107,7 +130,8 @@ export function useCompanySettings(): CompanySettingValues | null {
         if (alive) setValues(next);
       })
       .catch(() => {
-        // Preserve the legacy hook contract: callers still receive an empty value map after failure.
+        // The legacy contract of the screens not yet on useCompanySettingsState: an empty value map after the read and
+        // its second try failed. Sales, both returns, Approval and Contra use the state hook and wait instead (B407).
         if (alive) setValues({});
       });
     return () => {

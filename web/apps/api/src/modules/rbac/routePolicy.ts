@@ -12,6 +12,7 @@ import { CRYSTAL_PRINT_ROUTES } from './routePolicyCrystalPrints.js';
 import { SALES_INVOICE_ROUTES } from './routePolicySales.js';
 import { EXTRA_FORM_ROUTES } from './routePolicyTables.js';
 import { BACKUP_POLICY } from './routePolicyBackup.js';
+import { SIGNED_IN_SCOPED } from './routePolicySignedIn.js';
 import { SALES_ORDER_ROUTES } from './salesOrderRoutes.js';
 
 export type RouteAction = 'read' | 'create' | 'update' | 'delete' | 'print';
@@ -158,12 +159,10 @@ route('Utilities/Estimate Reset', [
   'POST /utilities/estimate-reset/apply',
 ]);
 route('Utilities/Settings', [
-  'GET /settings',
   'POST /settings',
   // Linked old-gold purchase (owner decision 2B): the per-company Gold/Silver URD purchase book.
   'GET /settings/urd-books',
   'POST /settings/urd-books',
-  'GET /integrations/device-settings',
   'POST /integrations/scale-reading',
   'GET /integrations/readiness',
   'POST /integrations/verify-credentials',
@@ -1440,6 +1439,7 @@ export function routePolicyFor(methodInput: string, path: string): RoutePolicy |
   const key = `${method} ${path}`;
   if (PUBLIC.has(key)) return { kind: 'public', businessScope: false };
   if (SYSTEM.has(key)) return { kind: 'system', businessScope: false };
+  if (SIGNED_IN_SCOPED.has(key)) return { kind: 'system', businessScope: true };
 
   if (
     path === '/masters/:name' ||
