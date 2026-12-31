@@ -223,7 +223,7 @@ function TagOpeningPage() {
   // MS_PRINT (:11330). The label report prints once, whichever copies are ticked.
   const [printMenu, setPrintMenu] = useState<string | null>(null);
   const printedFor = useRef('');
-  const { canPrint, canDelete, known: rightsKnown } = useFormRights('Inventory/Tag Opening');
+  const { canPrint, canDelete } = useFormRights('Inventory/Tag Opening');
   const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
   const companyValues = settingsState.values;
   // The menu decides the book family: Tag Opening lists OPSTK books, Only Tag Entry (?mode=TAG GEN) TAG GEN books.
@@ -784,9 +784,7 @@ function TagOpeningPage() {
     if (!loadedVchNo) return;
     // TOP-083: the Lock Date, the right and a sold tag are said before the question (:11171-11194).
     const refused =
-      // B393: rights not known (a lost /me answer): the route decides.
-      deleteRefusal({ ...facts, vchDate, canDelete: canDelete || !rightsKnown }) ??
-      (facts.sold ? DELETE_SOLD : null);
+      deleteRefusal({ ...facts, vchDate, canDelete }) ?? (facts.sold ? DELETE_SOLD : null);
     if (refused) return setErr(refused);
     if (!window.confirm(DELETE_CONFIRM)) return;
     setBusy(true);

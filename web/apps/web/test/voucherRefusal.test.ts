@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   NO_DELETE_FACTS,
   confirmVoucherDelete,
+  deleteFactsFor,
   deleteFactsOf,
   voucherDeleteRefusal,
 } from '../lib/voucherRefusal';
@@ -74,8 +75,7 @@ describe('B377: Delete refuses before it asks (TR_SALE.cs:16124-16130)', () => {
     expect(ret).toContain('facts: deleteFactsOf(d),');
     expect(ret).toContain('rightsKnown: printGate.rightsKnown,');
     const order = read('app/(app)/txn/sales-order/page.tsx');
-    expect(order).toContain('...deleteFactsOf(selected.original),');
-    expect(order).toContain('rightsKnown: printGate.rightsKnown,');
+    expect(order).toContain('deleteFactsFor(printGate, f.vchDate, selected.original)');
     expect(order).not.toContain("!confirm('Are You Sure To Delete This Voucher now?')");
     const wh = read('components/WholesaleVoucherForm.tsx');
     expect(wh).toContain('setLoadedFacts(deleteFactsOf(view));');
@@ -163,6 +163,18 @@ describe('B393: Delete refuses only what the route refuses', () => {
     expect(voucherDeleteRefusal({ canDelete: false, rightsKnown: true, ...NO_DELETE_FACTS })).toBe(
       NO_RIGHTS,
     );
+  });
+  it('deleteFactsFor takes the form rights of either hook, the date box and the read', () => {
+    expect(
+      deleteFactsFor({ canDelete: false, rightsKnown: true }, '2026-12-01', { userDelete: true }),
+    ).toEqual({
+      canDelete: false,
+      rightsKnown: true,
+      vchDate: '2026-12-01',
+      lockDate: '',
+      userDelete: true,
+    });
+    expect(deleteFactsFor({ canDelete: true, known: false }, '', null).rightsKnown).toBe(false);
   });
   it('deleteFactsOf reads lockDate and userDelete of a voucher read, and nothing else', () => {
     expect(deleteFactsOf({ lockDate: '2026-03-31', userDelete: true, other: 1 })).toEqual({

@@ -47,6 +47,23 @@ export function deleteFactsOf(view: unknown): { lockDate: string; userDelete: bo
   };
 }
 
+/**
+ * The facts of a loaded voucher's Delete from the form's rights (`usePrintGate` or `useFormRights`), the date box and the
+ * voucher read.
+ */
+export function deleteFactsFor(
+  rights: { canDelete: boolean; rightsKnown?: boolean; known?: boolean },
+  vchDate: string,
+  view: unknown,
+): DeleteFacts {
+  return {
+    canDelete: rights.canDelete,
+    rightsKnown: rights.rightsKnown ?? rights.known,
+    vchDate,
+    ...deleteFactsOf(view),
+  };
+}
+
 /** No voucher is loaded: nothing to check but the right. */
 export const NO_DELETE_FACTS = { lockDate: '', userDelete: false } as const;
 
