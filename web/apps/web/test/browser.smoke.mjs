@@ -765,7 +765,7 @@ try {
   });
 
   await page.goto(`${origin}/login`, { waitUntil: 'domcontentloaded' });
-  assert.equal(await page.locator('h1').textContent(), 'DataCareNext');
+  assert.equal(await page.locator('h1').textContent(), 'HemaCloud');
   const inputs = page.locator('input');
   assert.equal(await inputs.count(), 3);
   await expectFocused(inputs.nth(0), 'inputs.nth(0)');

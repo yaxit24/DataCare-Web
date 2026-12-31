@@ -170,11 +170,11 @@ function FieldGroups({
             style={{
               padding: '5px 12px',
               border: 'none',
-              borderBottom: g === cur ? '2px solid var(--accent,#0b5cab)' : '2px solid transparent',
+              borderBottom: g === cur ? '2px solid var(--accent)' : '2px solid transparent',
               background: 'transparent',
               cursor: 'pointer',
               fontWeight: g === cur ? 700 : 400,
-              color: g === cur ? 'var(--accent,#0b5cab)' : 'inherit',
+              color: g === cur ? 'var(--accent)' : 'inherit',
             }}
           >
             {g}{' '}

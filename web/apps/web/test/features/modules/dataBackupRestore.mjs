@@ -110,7 +110,7 @@ export const restoreRefusalCases = [
         mimeType: 'text/plain',
         buffer: Buffer.from('x'),
       });
-      await page.getByText(/is not a DataCare company backup/).waitFor();
+      await page.getByText(/is not a HemaCloud company backup/).waitFor();
       assert.equal(restoreCalls().length + uploadCalls(requests).length, 0);
       // 3. A backup changed after it was made: the server refuses its checksum; no preview, no Restore button.
       const changed = structuredClone(artifact.document);
@@ -335,7 +335,7 @@ export const restoreJourneyCases = [
           await held;
           return route.abort().catch(() => undefined);
         });
-        await checkFile(page, backupFile('backup.json.gz', artifact.bytes));
+        await checkFile(page, backupFile(artifact.artifact.suggestedFilename(), artifact.bytes));
         const progress = page.getByRole('progressbar', { name: 'Restore progress' });
         await page.getByText('Sending the file… 0%', { exact: true }).waitFor();
         assert.equal(await progress.getAttribute('aria-valuetext'), 'Sending the file: 0%');
@@ -519,7 +519,10 @@ export const restoreJourneyCases = [
           const archivedBefore = await archivedRows(ctx);
 
           // Check the file: what it is, and what it would replace.
-          await checkFile(page, backupFile(artifact.artifact.suggestedFilename(), artifact.bytes));
+          // A backup made before the web app had its own name (O11): the mark inside the file counts, not its name.
+          const oldName = artifact.artifact.suggestedFilename().replace(/^HemaCloud/, 'Next');
+          assert.match(oldName, /^Next\d{2}_/);
+          await checkFile(page, backupFile(oldName, artifact.bytes));
           const preview = page.getByTestId('backup-restore-preview');
           await preview.waitFor();
           const shown = (await preview.innerText()).replace(/\s+/g, ' ');

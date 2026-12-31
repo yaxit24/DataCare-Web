@@ -1280,7 +1280,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
                 key={row.id}
                 data-testid={id(`row-${index}`)}
                 onClick={() => setActive(index)}
-                style={index === activeIndex ? { outline: '1px solid #9bb4d6' } : undefined}
+                style={index === activeIndex ? { outline: '1px solid var(--accent)' } : undefined}
               >
                 {columns.map((column, position) => renderCell(column, row, index, position))}
               </tr>

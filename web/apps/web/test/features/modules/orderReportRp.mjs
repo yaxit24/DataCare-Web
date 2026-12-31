@@ -543,7 +543,7 @@ async function runMode(page, mode, { from = FROM, to = TO, onlySummary = false, 
   await panelButton(page, BUTTONS[mode]).click();
   if (mode === 'summary')
     await page
-      .getByRole('dialog', { name: 'DataCareNext' })
+      .getByRole('dialog', { name: 'HemaCloud' })
       .getByRole('button', { name: onlySummary ? 'Yes' : 'No', exact: true })
       .click();
   const response = await received;
@@ -2009,7 +2009,7 @@ export const orderReportRp = {
       `RP_ALL.cs:11889 {{Only Design Summery Report..}}; DC_Main.cs:851 {{public static string MsgTitle = "DataCareNext";}}; RP_ALL.cs:11892 {{DC_Main.MsCrForStr1 = "'Y'";}}; RP_ALL.cs:11897 {{DC_Main.MsCrForStr1 = "'N'";}}`,
       {
         prompt: 'Only Design Summery Report..',
-        title: 'DataCareNext',
+        title: 'HemaCloud',
         yes: { onlySumm: 'Y', detailSuppressed: true },
         no: { onlySumm: 'N', detailSuppressed: false },
         totalsIdentical: true,

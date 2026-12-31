@@ -66,7 +66,7 @@ export function DataTypeBadge({ type, allowed = [] }: { type?: string; allowed?:
           data-testid="data-type-badge"
           disabled={busy || !allowed.includes('A')}
           title={`Current data type: ${type === 'C' ? 'All' : 'B'}. Ctrl+A selects A, Ctrl+B selects B, Ctrl+C selects All. Click to return to A when permitted.`}
-          style={{ color: type === 'B' ? '#b91c1c' : '#15803d' }}
+          style={{ background: 'var(--panel)', color: type === 'B' ? 'var(--err)' : 'var(--ok)' }}
           onClick={() => void change('A')}
         >
           {type === 'C' ? 'All' : 'B'}
