@@ -16,7 +16,7 @@ const DAY4 = '2026-04-02';
 const NAME: Record<string, string> = {
   CASH: 'CASH ON HAND',
   BANK: 'BANK A/C',
-  SALES: 'SALES A/C',
+  '00003': 'SALES GOLD A/C',
   CUST1: 'Retail One',
   CUST2: 'Retail Two',
   SUPP1: 'Supplier One',
@@ -63,7 +63,7 @@ const ENTRIES: Entry[] = [
   entry([YEAR, DAY1, 'SL', '00001'], 'BANK', 'CUST2', 3000, ''),
   entry([YEAR, DAY1, 'SL', '00001'], 'BANK', 'CUST2', 2000, ''),
   // Bill 2: 8 g x 6600 and 3%.
-  entry([YEAR, DAY1, 'SL', '00002'], 'CUST1', 'SALES', 54384, ''),
+  entry([YEAR, DAY1, 'SL', '00002'], 'CUST1', '00003', 54384, ''),
   entry([YEAR, DAY1, 'SL', '00002'], 'CASH', 'CUST1', 30000, ''),
   entry([YEAR, DAY1, 'RCT', '00001'], 'CASH', 'CUST2', 5000),
   entry([YEAR, DAY1, 'BKR', '00001'], 'BANK', 'CUST2', 7000),
@@ -74,8 +74,8 @@ const ENTRIES: Entry[] = [
   entry([YEAR, DAY1, 'ORC', '00001'], 'CUST2', 'CASH', 2800),
   entry([YEAR, DAY2, 'WHS', '00001'], 'CASH', 'WHOL1', 2000),
   // The new year: 3 g and 1 g x 6700 with 3%.
-  entry([NEXT, DAY3, 'SL', '00001'], 'CUST1', 'SALES', 20703, ''),
-  entry([NEXT, DAY3, 'SL', '00002'], 'CUST1', 'SALES', 6901, 'Asha'),
+  entry([NEXT, DAY3, 'SL', '00001'], 'CUST1', '00003', 20703, ''),
+  entry([NEXT, DAY3, 'SL', '00002'], 'CUST1', '00003', 6901, 'Asha'),
   entry([NEXT, DAY3, 'SL', '00002'], 'CASH', 'CUST1', 6000, 'Asha'),
   entry([NEXT, DAY3, 'SL', '00002'], 'BANK', 'CUST1', 901, 'Asha'),
   entry([NEXT, DAY3, 'RCT', '00001'], 'CASH', 'CUST1', 5000),

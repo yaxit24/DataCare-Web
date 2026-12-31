@@ -212,7 +212,11 @@ d('Old Field on a freshly provisioned company (G48)', () => {
       [24454, 'RTC', 6, '00041'],
     ] as const) {
       expect(verdicts.get(line)?.basis).toBe('role-account');
-      expect(at(b, s), `MS_UPDATE.cs:${line}`).toBe(DESKTOP_DEFAULT_ACCOUNT_ROLES[code]);
+      // O7: the gold pair 00003 / 00008 is in every company under its own number, so the slot names the number itself.
+      const own = code === '00003' || code === '00008';
+      expect(at(b, s), `MS_UPDATE.cs:${line}`).toBe(
+        own ? code : DESKTOP_DEFAULT_ACCOUNT_ROLES[code],
+      );
     }
   });
 

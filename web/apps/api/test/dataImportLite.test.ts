@@ -88,8 +88,9 @@ describe('Wh_Item, Lite branches (UT_IMPORT.cs:4241-4328)', () => {
       GR_PURC_TOUCH: 0,
       MELTING_PRC: 99.5,
       GR_RATE: 6000,
-      SALE_AC: 'SALES',
-      PURC_AC: 'PURCHASE',
+      // O7: the installer's gold pair keeps its codes, which every web company has.
+      SALE_AC: '00003',
+      PURC_AC: '00008',
     });
     expect(slv).toMatchObject({ GR_TOUCH: 0, SALE_AC: 'SLVSALE', PURC_AC: '' });
     expect(p.warnings.some((w) => w.table === 'GROUP_MAST' && /00021/.test(w.reason))).toBe(true);

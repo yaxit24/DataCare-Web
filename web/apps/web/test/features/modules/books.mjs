@@ -86,7 +86,7 @@ const ACCOUNTS = [
   ['00002', 'BANK OF TEST', '02'],
   ['00003', 'SALES GOLD A/C', '25'],
   ['00004', 'SALES SILVER A/C', '25'],
-  ['00008', 'PURCHASE A/C', '30'],
+  ['00008', 'PURCHASE GOLD A/C', '30'],
   ['00020', 'ORDER ADVANCE', '04'],
   ['00041', 'LABOUR INCOM. A/C', '23'],
   ['00042', 'KASAR AVAK A/C', '31'],
@@ -2924,10 +2924,25 @@ export const books = {
             rows.map((r) => [r.b, r.m, r.t, r.d]),
             ['041', '042', '043', '044'].map((b) => [b, 'Purchase', 'PR_DATA', 'PR_DETL']),
           );
+          // O7: slot 1 is the installer's account of the metal (BOOK_DETL.json 041 -> 00008 PURCHASE GOLD A/C, 042 -> 00009,
+          // 043 -> 00010, 044 -> 00011), on the web 00008 itself and the silver and old metal accounts' web codes.
+          const slotOne = await ctx.rows(
+            `SELECT "CO_BOOK" b,btrim("AC_CODE") ac,"AC_NAME" n FROM "BOOK_DETL"
+              WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK" IN ('041','042','043','044') AND "SR_NO"=1 ORDER BY 1`,
+          );
+          assert.deepEqual(
+            slotOne.map((r) => [r.b, r.ac, r.n]),
+            [
+              ['041', '00008', 'PURCHASE GOLD A/C'],
+              ['042', 'SLVPURC', 'PURCHASE SILVER A/C'],
+              ['043', 'OLDGOLD', 'OLD GOLD EXCHANGE'],
+              ['044', 'OLDSLVPR', 'PURCHASE OLD SILVER A/C'],
+            ],
+          );
           return {
             observation: `041-044 reopened: ${JSON.stringify(shown)}`,
             expected: 'four template purchase books of type T',
-            database: { rows },
+            database: { rows, slotOne },
           };
         }),
     ),
@@ -3039,7 +3054,7 @@ export const books = {
                   resetBook: 'N',
                   trfrBook: 'N',
                   mobileEntry: 'N',
-                  slots: ['SALES', 'CASH', 'ROUNDOFF', 'ORDADV', 'DISCOUNT'],
+                  slots: ['00003', 'CASH', 'ROUNDOFF', 'ORDADV', 'DISCOUNT'],
                 },
               ],
               [
@@ -3056,7 +3071,7 @@ export const books = {
                   resetBook: 'N',
                   trfrBook: 'N',
                   mobileEntry: 'N',
-                  slots: ['SALES', 'CASH', 'ROUNDOFF'],
+                  slots: ['00003', 'CASH', 'ROUNDOFF'],
                 },
               ],
             ]) {

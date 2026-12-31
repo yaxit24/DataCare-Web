@@ -30,7 +30,7 @@ const BUTTONS = [
   'item-lot',
 ];
 /** Balance TrFr carries the accounts of main groups below 3 (BtmSchm.cs:2724-2812); the rest start at zero. */
-const TRADING = new Set(['SALES', 'PURCHASE', 'KASAR', 'OLDGOLD', 'SLVSALE']);
+const TRADING = new Set(['00003', '00008', 'KASAR', 'OLDGOLD', 'SLVSALE']);
 
 (enabled ? describe : describe.skip)('whole day 3: the new year', () => {
   let shop: Shop;
@@ -287,8 +287,8 @@ const TRADING = new Set(['SALES', 'PURCHASE', 'KASAR', 'OLDGOLD', 'SLVSALE']);
       '346/00001',
       {
         legs: [
-          ['SALES', 'CUST2', 46200],
-          ['CUST2', 'SALES', -46200],
+          ['00003', 'CUST2', 46200],
+          ['CUST2', '00003', -46200],
           ['GST', 'CUST2', 1386],
           ['CUST2', 'GST', -1386],
         ],
@@ -313,7 +313,7 @@ const TRADING = new Set(['SALES', 'PURCHASE', 'KASAR', 'OLDGOLD', 'SLVSALE']);
       },
       'WHS/00001',
       {
-        fine: [['WHOL1', 'PURCHASE', 'G', 1.27]],
+        fine: [['WHOL1', '00008', 'G', 1.27]],
         stock: [['999', 'N', 0, '+', 0, 1.27, 1.27, 1.27, 'P']],
       },
     );

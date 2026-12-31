@@ -83,7 +83,7 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     await seedCompany(runtime, tenantId, '01');
     await exec(
       `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","GR_NAME","SALE_AC","PURC_AC")
-       VALUES ($1,'01','T1','WPT1 GOLD','SALES','PURCHASE')`,
+       VALUES ($1,'01','T1','WPT1 GOLD','00003','00008')`, // the gold pair a new company's gold groups name (O7)
       tenantId,
     );
     await exec(
@@ -670,12 +670,12 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
       ];
     };
     // Ac_Ledr.cs:377 key 01: party Cr TOT_AMT + DISC_AMT, LD_CODE the book slot 1.
-    expect(leg('01')).toEqual(['SUPT1', 'PURCHASE', 0, tot + 1000]);
+    expect(leg('01')).toEqual(['SUPT1', '00008', 0, tot + 1000]);
     // Ac_Ledr.cs:462 key 27: party Dr DISC_AMT against slot 5; :464 key 28: slot 5 Cr DISC_AMT.
     expect(leg('27')).toEqual(['SUPT1', 'DISCOUNT', 1000, 0]);
     expect(leg('28')).toEqual(['DISCOUNT', 'SUPT1', 0, 1000]);
     const purchaseDr = ledger
-      .filter((r) => String(r.AC_CODE).trim() === 'PURCHASE')
+      .filter((r) => String(r.AC_CODE).trim() === '00008')
       .reduce((n, r) => n + Number(r.DR_AMT), 0);
     expect(purchaseDr).toBe(45000);
     const dr = ledger.reduce((n, r) => n + Number(r.DR_AMT), 0);

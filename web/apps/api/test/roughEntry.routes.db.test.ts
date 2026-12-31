@@ -56,7 +56,7 @@ const NET = lines.reduce((sum, l) => sum + Math.round(l.netWt * 6600), 0);
         WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2`,
       vchNo,
     );
-    const sales = legs.filter((l) => l.ac === 'SALES').map((l) => l.amt);
+    const sales = legs.filter((l) => l.ac === '00003').map((l) => l.amt);
     expect({ legs: sales.length, sum: sales.reduce((a, b) => a + b, 0) }).toEqual({
       legs: LINES,
       sum: -NET,
