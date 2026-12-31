@@ -1,3 +1,4 @@
+import { codeNotInCompanyTx, notInCompanyMessage } from '../shared/codesInCompany.js';
 import { contraTyped, formatDesktopDate, round, toIsoDate } from '@datacare/core';
 import {
   requiredVersion,
@@ -292,6 +293,14 @@ async function resolveGridTx(
   lines: Line[],
   saved?: FineJvGridLine[],
 ): Promise<{ grid: FineJvGridLine[]; masterNames: Map<string, string | null> }> {
+  const gone = await codeNotInCompanyTx(
+    tx,
+    scope,
+    'Account',
+    lines.map((line) => line.acCode),
+    saved?.map((row) => row.acCode),
+  );
+  if (gone) throw new FineJvValidationError(gone);
   const masterNames = new Map<string, string | null>();
   for (const code of new Set(lines.map((line) => line.acCode)))
     masterNames.set(code, await accountNameTx(tx, scope, code));
@@ -308,7 +317,7 @@ async function resolveGridTx(
     }
     const master = masterNames.get(line.acCode);
     if (!prior && master == null)
-      throw new FineJvValidationError(`fine-jv account not found: ${line.acCode}`);
+      throw new FineJvValidationError(notInCompanyMessage('Account', line.acCode));
     return {
       crdr: line.crdr,
       acCode: line.acCode,

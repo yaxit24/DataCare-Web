@@ -2,6 +2,7 @@ import { companyLimitRefusal, isEditionCode } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { requiredVersion, versionOf } from '../vouchers/version.js';
 import { CLONE_TEMPLATE_CO_CODE, cloneCompanyTx } from './companyClone.js';
+import { mendTemplateGoldLinksTx } from './companyGoldLinks.js';
 import { provisionCompanyTx } from '../ops/seedCompany.js';
 import { resolveYearDates } from './year.js';
 
@@ -114,7 +115,7 @@ async function webShopLocationTx(tx: any, tenant: string): Promise<string | null
 }
 /**
  * The new company of such a shop stands at that location, and gets what a company provisioned there has and the copy does
- * not bring (the program's own accounts, books it lacks, the serial row); what the copy wrote stays.
+ * not bring (the program's own accounts, 00003 / 00008 among them, books it lacks, the serial row); what the copy wrote stays.
  */
 async function provisionWebShopCompanyTx(tx: any, tenant: string, code: string, lcCode: string) {
   await tx.$executeRawUnsafe(
@@ -124,6 +125,24 @@ async function provisionWebShopCompanyTx(tx: any, tenant: string, code: string, 
     lcCode,
   );
   await provisionCompanyTx(tx, tenant, code, { lcCode });
+}
+/**
+ * The repair B376, for a new company copied from 01 with no old company chosen (MS_YEAR.cs:1557-1591): the gold links the
+ * installer's template has on 00003 / 00008 and the copy brought as the web's old default SALES / PURCHASE take the
+ * template's account (companyGoldLinks.ts); and the location the copy brought without its branch account (MS_YEAR copies
+ * LOCT_MAST without AC_CODE, companyClone.ts) takes 01's, else the BRANCH account provisioning gives a location.
+ */
+async function mendNewWebShopCompanyTx(tx: any, tenant: string, code: string, lcCode: string) {
+  await mendTemplateGoldLinksTx(tx, tenant, code);
+  await tx.$executeRawUnsafe(
+    `UPDATE "LOCT_MAST" l SET "AC_CODE"=coalesce((SELECT nullif(btrim(s."AC_CODE"),'') FROM "LOCT_MAST" s
+        WHERE s.tenant_id=$1 AND s."CO_CODE"=$4 AND s."LC_CODE"=$3 ORDER BY s.row_id LIMIT 1),'BRANCH')
+      WHERE l.tenant_id=$1 AND l."CO_CODE"=$2 AND l."LC_CODE"=$3 AND coalesce(btrim(l."AC_CODE"),'')=''`,
+    tenant,
+    code,
+    lcCode,
+    CLONE_TEMPLATE_CO_CODE,
+  );
 }
 export async function saveCompanyIdentity(
   prisma: any,
@@ -220,7 +239,12 @@ export async function saveCompanyIdentity(
         dates.yearMonth,
         user,
       );
-      if (webLocation) await provisionWebShopCompanyTx(tx, tenant, row.CO_CODE!, webLocation);
+      if (webLocation) {
+        await provisionWebShopCompanyTx(tx, tenant, row.CO_CODE!, webLocation);
+        // The repair B376: 01's rows came across as they are; only the gold links still on the web's old default are mended.
+        if (!input.sourceCoCode && source !== row.CO_CODE)
+          await mendNewWebShopCompanyTx(tx, tenant, row.CO_CODE!, webLocation);
+      }
     }
     // MS_COMPANY.cs:6183-6191: A/B companies use transfer books; only the
     // OPBL_TRFR_BTN=N branch clears reset flags for the desktop book families.

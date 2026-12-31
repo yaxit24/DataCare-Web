@@ -1053,6 +1053,72 @@ export const companyMaster = {
         }),
     ),
     C(
+      'create.no-source-installer-gold.pending',
+      'T07',
+      'mutation',
+      "The repair B376: in a shop made on the web (no location 00) a new company with no old company chosen copies 01's rows as MS_YEAR.cs:1557-1591 does, its settings among them, and the gold links the installer template has on 00003 / 00008 (GROUP_MAST.json 916, FGL, GO, ORD; BOOK_DETL.json 026/032 -> 00003, 035/041 -> 00008) are 00003 / 00008 where 01 has the web's old default SALES / PURCHASE; company 01 is not touched",
+      async (ctx) => {
+        await purgeCompany(ctx.owner, TENANT, NEW_COMPANY.code);
+        const [{ n: headOffice }] = await ctx.rows(
+          `SELECT count(*)::int n FROM "LOCT_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='00'`,
+        );
+        assert.equal(headOffice, 0, 'the fixture shop is one made on the web');
+        const links = (coCode) =>
+          ctx.rows(
+            `SELECT 'G '||btrim("GR_CODE") k,btrim("SALE_AC")||'/'||btrim("PURC_AC") v FROM "GROUP_MAST"
+              WHERE tenant_id=$1 AND "CO_CODE"=$2 AND btrim("GR_CODE") IN ('916','FGL','GO','ORD')
+             UNION ALL
+             SELECT 'B '||btrim("CO_BOOK"),btrim("AC_CODE") FROM "BOOK_DETL"
+              WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "SR_NO"=1 AND btrim("CO_BOOK") IN ('SL','032','PR','041','035')
+             ORDER BY 1`,
+            coCode,
+          );
+        const company01 = await links('01');
+        const settings = (coCode) =>
+          ctx.rows(
+            `SELECT "EMP_CODE_MANDATORY" emp,"DUP_PRINT" dup FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+            coCode,
+          );
+        // Only the template's gold accounts or the web's old default are mended; a shop's own account would stay.
+        const own = company01.filter(
+          (r) => !/^(00003|00008|SALES|PURCHASE)(\/(00008|PURCHASE))?$/.test(r.v),
+        );
+        assert.deepEqual(own, [], 'the fixture 01 has no gold link of its own');
+        try {
+          const { page } = await ctx.session();
+          await open(page);
+          await createOnScreen(page);
+          const database = await links(NEW_COMPANY.code);
+          assert.deepEqual(database, [
+            { k: 'B 032', v: '00003' },
+            { k: 'B 035', v: '00008' },
+            { k: 'B 041', v: '00008' },
+            { k: 'B PR', v: '00008' },
+            { k: 'B SL', v: '00003' },
+            { k: 'G 916', v: '00003/00008' },
+            { k: 'G FGL', v: '00003/00008' },
+            { k: 'G GO', v: '00003/00008' },
+            { k: 'G ORD', v: '00003/00008' },
+          ]);
+          assert.deepEqual(
+            await settings(NEW_COMPANY.code),
+            await settings('01'),
+            "01's settings come along, as on the desktop",
+          );
+          const after01 = await links('01');
+          assert.deepEqual(after01, company01, "company 01's links are not touched");
+          return {
+            observation: `company ${NEW_COMPANY.code} saved with no old company: ${database.map((r) => `${r.k}=${r.v}`).join(', ')}`,
+            expected: 'gold groups 00003/00008, gold sales books 00003, gold purchase books 00008',
+            database,
+            downstream: { company01: after01 },
+          };
+        } finally {
+          await purgeCompany(ctx.owner, TENANT, NEW_COMPANY.code);
+        }
+      },
+    ),
+    C(
       'reopen-no-op.pending',
       'T08',
       'mutation',

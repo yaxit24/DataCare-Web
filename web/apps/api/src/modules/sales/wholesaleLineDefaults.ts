@@ -2,7 +2,11 @@ import { companyLabourType, type ItemInfo } from './rateCutMasters.js';
 import type { LineMath, RateCutBookGuard, RateCutLine } from './rateCut.js';
 import { readRowChangeTx } from './saleRowChange.js';
 import { whSaleForm, withTagCells } from './wholesaleCarriedCells.js';
-import { readWhIsuHiddenColumnsTx, walkHiddenIssueCells } from './wholesaleHiddenCells.js';
+import {
+  readWhIsuHiddenColumnsTx,
+  STONE_RETURN_COL,
+  walkHiddenIssueCells,
+} from './wholesaleHiddenCells.js';
 
 const num = (v: unknown): number => (v == null || v === '' ? 0 : Number(v));
 const hasValue = (v: unknown): boolean => v != null && String(v).trim() !== '';
@@ -119,12 +123,15 @@ export async function issueLineDefaultsTx(
   // A row the save writes as it came (`detailsCopied`: the bulk approval import, which ends on tAcCode.Focus() at
   // :16997, the quotation import :17709, or the reopened voucher, :12448) fills the grid without the Enter walk, so
   // its hidden cells keep their values (the approval's ghat weight, :16721-16725 of the NextDm build).
+  // G357: such a row whose stones the operator then edits was walked only from OthWt on (the stone grid closes onto
+  // col 16, TR_WH_SALE.cs:7398-7405), so Style, Color and BagWt keep their stored values (`stonesEdited`).
   return (line, tag, item) => {
     const plain = withDesktopDefaults(line, 'issue', tag, item);
     const filled = whSaleForm(bookGuard) ? withTagCells(line, plain, tag) : plain;
-    return line.detailsCopied || (rowChange && tag)
-      ? filled
-      : walkHiddenIssueCells(filled, hidden, itemAmountOf);
+    if (line.detailsCopied) return filled;
+    if (line.stonesEdited)
+      return walkHiddenIssueCells(filled, hidden, itemAmountOf, STONE_RETURN_COL);
+    return rowChange && tag ? filled : walkHiddenIssueCells(filled, hidden, itemAmountOf);
   };
 }
 

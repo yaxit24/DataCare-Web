@@ -14,6 +14,14 @@ export function purgeDeletedCompanies(prisma: any, tenant: string) {
     const tables = await tx.$queryRawUnsafe(
       `SELECT c.table_name FROM information_schema.columns c JOIN information_schema.tables t USING(table_schema,table_name) WHERE c.table_schema='public' AND t.table_type='BASE TABLE' AND c.column_name IN ('tenant_id','CO_CODE') GROUP BY c.table_name HAVING count(*)=2 ORDER BY c.table_name='CO_MAST',c.table_name`,
     );
+    // This table names its column in small letters. A later company may get the code again (nextCompanyCode) and must not
+    // inherit the row. `company_backup_run` stays on purpose: its rows are immutable and let a deleted company be restored.
+    for (const company of due)
+      await tx.$executeRawUnsafe(
+        `DELETE FROM "daily_rate_copy_entitlement" WHERE tenant_id=$1 AND co_code=$2`,
+        tenant,
+        company.CO_CODE,
+      );
     for (const company of due)
       for (const { table_name } of tables) {
         const table = String(table_name).replace(/"/g, '""');
