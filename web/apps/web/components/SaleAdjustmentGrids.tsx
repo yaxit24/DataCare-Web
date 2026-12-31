@@ -196,9 +196,9 @@ export function SaleOrderGrid({
         {rows.length > 0 && (
           <thead>
             <tr>
-              <th>Order No</th>
-              <th>Order Book</th>
-              <th className="num">Order Amt</th>
+              <th>Ord No</th>
+              <th>Ord Book</th>
+              <th className="num">Ord Amt</th>
             </tr>
           </thead>
         )}
