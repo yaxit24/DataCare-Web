@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
   type ComponentType,
 } from 'react';
+import { ScreenFaultBoundary } from './ScreenFault';
 import { keptScreens, type KeptMenu, type KeptScreen } from '../lib/keptScreens';
 
 export const useKeptState = () =>
@@ -66,9 +67,11 @@ const Frame = memo(function Frame({ screen }: { screen: KeptScreen }) {
     <div style={NO_BOX} ref={(element) => keptScreens.place(key, element)}>
       <div style={NO_BOX} ref={(element) => keptScreens.body(key, element)}>
         <WindowsOf.Provider value={windows}>
-          <Suspense fallback={null}>
-            <Screen />
-          </Suspense>
+          <ScreenFaultBoundary>
+            <Suspense fallback={null}>
+              <Screen />
+            </Suspense>
+          </ScreenFaultBoundary>
         </WindowsOf.Provider>
       </div>
     </div>
@@ -80,7 +83,11 @@ export function KeptScreens() {
   useEffect(() => {
     const focused = (event: FocusEvent) => keptScreens.focused(event.target);
     document.addEventListener('focusin', focused);
-    return () => document.removeEventListener('focusin', focused);
+    return () => {
+      document.removeEventListener('focusin', focused);
+      // The program's frame was left (login, Open Company): React's memory of the entries is gone, so none is shown as one.
+      keptScreens.clear();
+    };
   }, []);
   return (
     <>

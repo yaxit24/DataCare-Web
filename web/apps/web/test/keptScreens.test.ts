@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createKeptScreens, unsavedLabels, waitingMenus } from '../lib/keptScreens';
 import { createSaveLedger } from '../lib/saveCommand';
@@ -151,4 +153,18 @@ describe('the entry that waits while another screen is open', () => {
     await lost(contra);
     expect(sent).toEqual(['key-1', 'key-2', 'key-1', 'key-3']);
   });
+});
+
+it('no screen goes to `/`: that address takes the frame down with every waiting entry (START_PAGE)', () => {
+  const root = join(import.meta.dirname, '..');
+  const files = ['app/(app)', 'components', 'lib'].flatMap((folder) =>
+    readdirSync(join(root, folder), { recursive: true, encoding: 'utf8' })
+      .filter((name) => /\.tsx?$/.test(name))
+      .map((name) => join(root, folder, name)),
+  );
+  expect(files.length).toBeGreaterThan(300);
+  const away = files.filter((file) =>
+    /\.(push|replace)\(\s*['"`]\/['"`]|href=["']\/["']/.test(readFileSync(file, 'utf8')),
+  );
+  expect(away).toEqual([]);
 });

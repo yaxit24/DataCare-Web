@@ -223,6 +223,72 @@ export const keptEntryCases = (C) => [
     },
   ),
   C(
+    'kept.exit-of-another-form-leaves-it',
+    'T18',
+    'read-only',
+    'O3: Exit of a form that closes to the start page (Contra, Cash Received) leaves the waiting Sales as it is, and nothing of it shows on the start page',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const { sales } = SCREENS;
+      await page.goto('/dashboard');
+      await go(page, sales.href, sales.heading);
+      await sales.type(page);
+      await settled(page);
+      const typed = await boxes(page);
+      for (const href of ['/txn/contra', '/txn/receipt']) {
+        await menu(page, href).click();
+        await page.waitForURL((url) => url.pathname === href);
+        await settled(page);
+        await button(page, 'Exit').click();
+        await page.waitForURL((url) => url.pathname === '/dashboard');
+        await settled(page);
+        assert.equal(
+          await form(page).getByRole('heading', { name: 'Sales', exact: true }).count(),
+          0,
+        );
+        await mark(page, sales.href).waitFor();
+        await go(page, sales.href, sales.heading);
+        await settled(page);
+        assert.deepEqual(await boxes(page), typed, `after Exit of ${href}`);
+      }
+      return {
+        observation: 'Sales came back box for box after Exit of Contra and of Cash Received',
+        expected: { boxes: 'the same' },
+      };
+    },
+  ),
+  C(
+    'kept.a-fault-on-another-screen-leaves-it',
+    'T18',
+    'read-only',
+    'O3: a screen that fails shows its message inside the program: the menu stays and the waiting Sales comes back box for box',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const { sales } = SCREENS;
+      await page.goto('/dashboard');
+      await go(page, sales.href, sales.heading);
+      await sales.type(page);
+      await settled(page);
+      const typed = await boxes(page);
+      // An answer no screen can draw: the page fails, as with a fault in the program.
+      await page.route(
+        (url) => url.pathname.startsWith('/api/masters/') && !url.pathname.includes('party'),
+        (route) => route.fulfill({ json: { rows: 7, groups: 7, items: 7, taxes: 7 } }),
+      );
+      await menu(page, '/masters/groups').click();
+      await page.getByRole('alert').filter({ hasText: 'Something went wrong' }).waitFor();
+      await ctx.shot(page, 'the-fault');
+      await mark(page, sales.href).waitFor();
+      await go(page, sales.href, sales.heading);
+      await settled(page);
+      assert.deepEqual(await boxes(page), typed);
+      return {
+        observation: 'the message stood inside the program and Sales came back',
+        expected: { boxes: 'the same' },
+      };
+    },
+  ),
+  C(
     'kept.open-help-leaves-and-returns-with-its-screen',
     'T18',
     'read-only',

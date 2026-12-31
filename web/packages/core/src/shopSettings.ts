@@ -38,8 +38,9 @@ export const SHOP_GRIDS: readonly ShopGrid[] = [
     book: 'SALES',
     title: 'Sales, and the items given on Sales Return',
     columns: [
-      ...['Counter', 'BagWt', 'Ght%', 'GhtWt', 'Touch', 'West%', 'Fine', 'RtWith', 'Lbr%'],
-      ...['GhtAmt', 'LDisc%', 'LDiscAmt', 'PrCost'],
+      ...['Counter', 'Design', 'Size', 'HuId', 'BagWt', 'Ght%', 'GhtWt', 'Touch', 'West%', 'Fine'],
+      ...['RtWith', 'Lbr%', 'LType', 'LbrRate', 'LbrAmt', 'GhtAmt', 'OthAmt', 'LDisc%'],
+      ...['LDiscAmt', 'PrCost'],
     ],
   },
   {

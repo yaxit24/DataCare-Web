@@ -359,7 +359,7 @@ const cases = [
       await ctx.shot(page, 'back-kept-the-entry');
       await page.evaluate(() => window.history.go(-1));
       await page.waitForURL(/\/dashboard/);
-      await fromMenu(page, '/txn/contra');
+      await page.locator('nav a[href="/txn/contra"]').first().click();
       await label(page, 'Amount row 1').waitFor();
       assert.equal(await amountShown(page), 699, 'the entry waited');
       await page.getByRole('button', { name: 'Cancel', exact: true }).click();

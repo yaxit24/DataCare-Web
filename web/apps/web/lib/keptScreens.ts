@@ -211,6 +211,12 @@ export function createKeptScreens() {
   };
 }
 
+/**
+ * Where Exit of a form goes that was not opened by a report. Not `/`: that address lies outside the program's frame, which
+ * would be taken down with every entry that waits in it.
+ */
+export const START_PAGE = '/dashboard';
+
 /** A waiting screen is open again: what the server alone knows (the book's next number) is read anew. */
 export const SCREEN_RETURNED = 'datacare:screen-returned';
 
@@ -242,7 +248,7 @@ export function mayClosePage(what: string): boolean {
 /** Exit of a form that closes to the start page: its entry is given up, not kept. */
 export function closeToHome(router: { push(href: string): void }): void {
   clearUnsavedEntry();
-  router.push('/');
+  router.push(START_PAGE);
 }
 
 /** The page closes on the operator's word: the browser asks nothing more. */

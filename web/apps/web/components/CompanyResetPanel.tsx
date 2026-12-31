@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { get, post, ApiError } from '../lib/api';
+import { mayClosePage } from '../lib/keptScreens';
+import { useBusinessScope } from './BusinessScope';
 
 /**
  * Company → Company, Ctrl+R "Reset Compnay" (MS_COMPANY.cs:6477-6480). The desktop ticks a box that wipes the company
@@ -207,6 +209,7 @@ export function CompanyResetPanel(props: {
   const [admin, setAdmin] = useState<boolean | null>(null);
   const [preview, setPreview] = useState<Plan | null>(null);
   const [error, setError] = useState('');
+  const scope = useBusinessScope();
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [stale, setStale] = useState('');
@@ -282,7 +285,14 @@ export function CompanyResetPanel(props: {
           <p data-testid="company-reset-archive">
             This cannot be undone from this screen. {ARCHIVE_NOTE} Other companies are not touched.
           </p>
-          <button type="button" className="danger" onClick={() => setConfirming(true)}>
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              // The open company's data goes, and the page is loaded anew after it.
+              if (preview.coCode !== scope.coCode || mayClosePage('The reset')) setConfirming(true);
+            }}
+          >
             Reset company…
           </button>
         </>
