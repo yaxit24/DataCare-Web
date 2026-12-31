@@ -158,7 +158,11 @@ export default function CompanyPage() {
     setForm(newCompanyForm(blank(), local));
     setSource('');
     setImportAllParties(true);
-    typeYear(openYear(todayLocal())); // Year Create opens on the April to March year of today (MS_YEAR.cs:1033-1047).
+// Year Create opens on the April to March year of today (MS_YEAR.cs:1033-1047).
+    const firstYear = openYear(todayLocal());
+    setYear(firstYear);
+    setOpDate(datesOfYear(firstYear).opDate);
+    setClDate(datesOfYear(firstYear).clDate);
     setTab(0); // CLEAR_DATA: TabMenu.SelectedTab = Tab1 (:5684).
     setMode('new');
     void get<{ code: string }>('/company-identity/next-code')
