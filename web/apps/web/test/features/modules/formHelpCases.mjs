@@ -43,7 +43,10 @@ export const newAccountCase = (C) =>
           await box.focus();
           await page.keyboard.press('F1');
           await page.getByLabel('Help search', { exact: true }).waitFor();
-          await page.keyboard.press('F1');
+          // The button in the help does what F1 does (owner decision, 31 Dec).
+          if (row === 'SAL-426')
+            await page.getByRole('button', { name: 'New Account (F1)', exact: true }).click();
+          else await page.keyboard.press('F1');
           const dialog = page.getByRole('dialog', { name: 'New Account' });
           await dialog.waitFor();
           const groupBox = dialog.getByLabel('Account Group', { exact: true });

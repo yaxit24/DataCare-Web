@@ -980,6 +980,7 @@ export default function SalesOrderPage() {
           <div className="field">
             <label>Book</label>
             <BookSelect
+              askOnOpen
               key={`${scope.coCode}/${scope.lcCode}/${scope.coYear}`}
               value={coBook}
               onChange={setCoBook}

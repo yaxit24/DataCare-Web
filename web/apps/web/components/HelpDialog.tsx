@@ -318,6 +318,19 @@ export function HelpDialog<T extends Record<string, unknown>>({
             </tbody>
           </table>
         </div>
+        {onF1 && (
+          // Owner decision, 31 Dec: the desktop's F1 in the help has no sign on the screen; the button does the same.
+          <button
+            type="button"
+            className="ghost"
+            tabIndex={-1}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onF1}
+            style={{ alignSelf: 'flex-start' }}
+          >
+            New Account (F1)
+          </button>
+        )}
         <input
           ref={searchRef}
           aria-label="Help search"
