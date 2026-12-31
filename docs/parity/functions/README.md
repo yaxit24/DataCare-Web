@@ -151,6 +151,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 19 | 12 | 0 | 0 | 0 | 0 | 31 |
 | [Wh Sales](wh-sales.md) | 393 | 26 | 0 | 0 | 0 | 0 | 419 |
 | [Year Create](year-create.md) | 18 | 9 | 0 | 0 | 0 | 0 | 27 |
-| **Total** | 3895 | 445 | 0 | 2 | 1 | 0 | 4343 |
+| **Total** | 3896 | 445 | 0 | 2 | 1 | 0 | 4344 |
 
 <!-- totals:end -->
