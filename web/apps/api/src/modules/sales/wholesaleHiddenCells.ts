@@ -95,10 +95,23 @@ export const WALKED_CELLS: Readonly<Record<string, number>> = {
   MRP: 40,
 };
 
-/** Whether a row walked by Enter from the tag to NetAmt comes out with this cell blank: hidden and on the way. */
-export function blankedByWalk(hidden: ReadonlySet<string>, name: string): boolean {
+/**
+ * G357: the column the Enter walk starts from once the stone grid (MSG_IDTL) closes. GrWt Enter (col 15) opens the stone
+ * grid (TR_WH_SALE.cs:11259-11285); an empty ItCode Enter there closes it with `MSG.Col = 16` and `MSG_EnterCell`
+ * (:7398-7405), so only the cells from OthWt on are walked again. A reopened row (DISPLAY_DATA puts Style, Color and BagWt
+ * back, :12439-12443) whose stones are edited keeps the cells before GrWt, and the save writes them as they stand
+ * (:13067-13071). The csharp copy has the same code at :11283-11309, :7404-7411, :12463-12467 and :13091-13095.
+ */
+export const STONE_RETURN_COL = 16;
+
+/**
+ * Whether a row walked by Enter from the tag to NetAmt (or, with `fromCol`, from that column on) comes out with this
+ * cell blank: hidden and on the way.
+ */
+export function blankedByWalk(hidden: ReadonlySet<string>, name: string, fromCol = 0): boolean {
   const key = name.trim().toUpperCase();
-  return hidden.has(key) && WALKED_CELLS[key] != null;
+  const col = WALKED_CELLS[key];
+  return hidden.has(key) && col != null && col >= fromCol;
 }
 
 /** The original names of the WH_ISU columns the company hides (`YES_NO = 'N'`), upper-cased. */
@@ -139,21 +152,24 @@ const num = (v: unknown): number => (v == null || v === '' ? 0 : Number(v) || 0)
  *   is the Mrp, with no labour or other amount.
  *
  * `itemAmountOf` is the row's item amount as the grid works it out (rateCut.ts `computeLine`), taken before the walk.
+ * `fromCol` starts the walk later (G357: `STONE_RETURN_COL` for a reopened row whose stones were edited); the cells
+ * before it keep what the row holds.
  */
 export function walkHiddenIssueCells(
   line: RateCutLine,
   hidden: ReadonlySet<string>,
   itemAmountOf: (line: RateCutLine) => number,
+  fromCol = 0,
 ): RateCutLine {
   if (!hidden.size) return line;
   const out: Record<string, unknown> = { ...line };
   for (const [name, field] of CELL_FIELDS) {
-    if (blankedByWalk(hidden, name)) out[field] = TEXT_CELLS.has(field) ? '' : 0;
+    if (blankedByWalk(hidden, name, fromCol)) out[field] = TEXT_CELLS.has(field) ? '' : 0;
   }
   const hadGhat = num(line.ghtPct) !== 0 || num(line.ghtWt) !== 0;
   const hasGhat = num(out.ghtPct) !== 0 || num(out.ghtWt) !== 0;
   const ghatGone = hadGhat && !hasGhat && line.fine != null;
-  const pricedAtMrp = blankedByWalk(hidden, 'MRP') && num(line.mrp) !== 0;
+  const pricedAtMrp = blankedByWalk(hidden, 'MRP', fromCol) && num(line.mrp) !== 0;
   if ((ghatGone || pricedAtMrp) && line.itemAmount == null) out.itemAmount = itemAmountOf(line);
   if (ghatGone) delete out.fine;
   if (pricedAtMrp) {
