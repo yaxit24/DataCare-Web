@@ -386,10 +386,10 @@ const SRNO = 100319000001;
       tenantId,
     );
     // Legs 03/04: SPLITAC Dr and the slot-6 Cr mirror; slot 6 is the TAG SPLIT template's sales gold account
-    // (MS_UPDATE.cs:32098), provisioned as SALES since N240 (G252).
+    // (MS_UPDATE.cs:32098), provisioned since N240 (G252), the installer's 00003 since O7.
     expect(legs).toEqual([
       { ac: 'SPLITAC', sign: '-' },
-      { ac: 'SALES', sign: '+' },
+      { ac: '00003', sign: '+' },
     ]);
     // Clean up so the deadlock test starts from a single live parent.
     const removed = await request('splitter', 'DELETE', '/stock/tag-split/00001?coBook=TSP');

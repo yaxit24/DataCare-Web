@@ -7,6 +7,8 @@ import { seedDesktopStates } from './desktopStates.js';
 import {
   addLateSlots,
   BANK_BOOK_SLOTS,
+  GOLD_PURCHASE,
+  GOLD_SALES,
   PURCHASE_BOOK_SLOTS,
   SALE_BOOK_SLOTS,
   WHOLESALE_SLOTS,
@@ -108,6 +110,22 @@ const SYSTEM_ACCOUNTS: {
   },
   { code: 'SALES', name: 'SALES A/C', gr: '25' },
   { code: 'PURCHASE', name: 'PURCHASE A/C', gr: '30' },
+  // O7 (owner decision, 31 Dec): the installer's 00003 SALES GOLD A/C and 00008 PURCHASE GOLD A/C under their own codes,
+  // beside the silver ones (AC_MAST.json: groups 25 / 30, main groups 3 / 4). The installer's gold groups and the gold
+  // books link them (GROUP_MAST SALE_AC / PURC_AC, BOOK_DETL SR_NO 1; seedBookSlots.ts GOLD_SALES / GOLD_PURCHASE), and the
+  // Group master's Sales Ac / Purchase Ac helps list them (MS_GROUP.cs:2195-2290). Migration 20261231174860_gold_accounts
+  // adds them to a company provisioned before; SALES and PURCHASE stay, with every link and posting made to them.
+  ...[
+    { code: '00003', name: 'SALES GOLD A/C', gr: '25', mainGr: '3' },
+    { code: '00008', name: 'PURCHASE GOLD A/C', gr: '30', mainGr: '4' },
+  ].map(({ mainGr, ...a }) => ({
+    ...a,
+    gstType: 'L',
+    columns: {
+      ...{ AC_SHORT: '', AC_MAIN_GR: mainGr, AC_TYPE: 'A' },
+      ...{ DATA_TRFR: 'N', VISIT_TRAN: 'AC', APP_TRFR: 'N' },
+    },
+  })),
   { code: 'GST', name: 'GST OUTPUT (PAYABLE)', gr: '12' },
   { code: 'GSTINPUT', name: 'GST INPUT CREDIT', gr: '12' },
   { code: 'ROUNDOFF', name: 'ROUND OFF', gr: '45' },
@@ -288,7 +306,7 @@ const BOOKS: {
     book: 'SL',
     name: 'Sales',
     workflow: 'SALES',
-    acCode: 'SALES',
+    acCode: GOLD_SALES,
     slots: SALE_BOOK_SLOTS,
     bookType: 'T',
     itmType: 'A',
@@ -300,7 +318,7 @@ const BOOKS: {
     book: 'PR',
     name: 'Purchase',
     workflow: 'PURCHASE',
-    acCode: 'PURCHASE',
+    acCode: GOLD_PURCHASE,
     slots: PURCHASE_BOOK_SLOTS,
     // A book over every metal, like the desktop 'Other Purchase' book: each line posts to its group's PURC_AC
     // (Ac_Ledr.cs:410-421); a G or S book posts to BOOK_DETL slot 1.
@@ -315,7 +333,7 @@ const BOOKS: {
     name: 'Hallmark Purchase',
     mainBook: 'TAG PURCHASE',
     inout: 'I',
-    acCode: 'PURCHASE',
+    acCode: GOLD_PURCHASE,
     slots: PURCHASE_BOOK_SLOTS,
     // A book over every metal, like the desktop 'Other Purchase' book: each line posts to its group's PURC_AC
     // (Ac_Ledr.cs:410-421); a G or S book posts to BOOK_DETL slot 1.
@@ -354,7 +372,7 @@ const BOOKS: {
       { srNo: 3, acCode: 'KASAR' },
     ],
   },
-  { book: 'SRT', name: 'Sales Return', workflow: 'SALES RETURN', acCode: 'SALES' },
+  { book: 'SRT', name: 'Sales Return', workflow: 'SALES RETURN', acCode: GOLD_SALES },
   // G104: the desktop template's tax purchase books 041 / 042 and URD purchase books 043 / 044 (BOOK_DATA template rows,
   // web/apps/api/test/fixtures/desktop-template/BOOK_DATA.json: MAIN_BOOK PURCHASE, BOOK_TYPE 'T', ITM_TYPE G / S, short
   // names TGLPR / TSLPR / GLURD / SLURD). MS_UPDATE.cs:24507-24519 keeps 043 / 044 named and in use (CUR_USE 'Y') on
@@ -362,7 +380,7 @@ const BOOKS: {
   // Slot 1 is the purchase account of the metal; old metal posts to the template's 00010 PURCHASE OLD GOLD A/C role.
   ...(
     [
-      ['041', 'Gold Purchase Tax', 'TGLPR', 'G', 'PURCHASE'],
+      ['041', 'Gold Purchase Tax', 'TGLPR', 'G', GOLD_PURCHASE],
       ['042', 'Silver Purchase Tax', 'TSLPR', 'S', 'SLVPURC'],
       ['043', 'Gold URD Purchase', 'GLURD', 'G', 'OLDGOLD'],
       ['044', 'Silver URD Purchase', 'SLURD', 'S', 'OLDSLVPR'],
@@ -387,7 +405,7 @@ const BOOKS: {
     book: 'PRT',
     name: 'Purchase Return',
     workflow: 'PURCHASE RETURN',
-    acCode: 'PURCHASE',
+    acCode: GOLD_PURCHASE,
     bookType: 'F',
   },
   // Cash books: slot 1 is the cash account and slot 2 the kasar write-off account
@@ -617,8 +635,8 @@ const BOOKS: {
       { srNo: 3, acCode: 'KASAR' },
       { srNo: 4, acCode: 'LBRINC' },
       { srNo: 5, acCode: 'LBREXP' },
-      { srNo: 6, acCode: 'SALES' },
-      { srNo: 7, acCode: 'PURCHASE' },
+      { srNo: 6, acCode: GOLD_SALES },
+      { srNo: 7, acCode: GOLD_PURCHASE },
       { srNo: 8, acCode: 'SLVSALE' },
       { srNo: 9, acCode: 'SLVPURC' },
     ],
@@ -642,7 +660,7 @@ const BOOKS: {
     name: 'Karigar Receipt',
     mainBook: 'KARIGAR RECEIPT',
     inout: 'I',
-    acCode: 'PURCHASE',
+    acCode: GOLD_PURCHASE,
     shortName: 'KRREC',
     table: 'KR_DATA',
   },
@@ -715,10 +733,10 @@ const BOOKS: {
     // (G115 / P0-04) instead of a literal.
     // Slots 8 to 11 of the LABOUR WORK template (MS_UPDATE.cs:23749-23761; N240, G252): sales silver, purchase
     // silver, sales old gold and sales old silver.
-    // WP-D6 (G48): slot 1, the metal the labour bill sells, is SALES, the web's account for 00003 SALES GOLD A/C, as the
+    // WP-D6 (G48): slot 1, the metal the labour bill sells, is 00003 SALES GOLD A/C (O7; SALES before it), as the
     // desktop's Old Field sets it (MS_UPDATE.cs:23741) and the installer's LABOUR WORK books hold it (BOOK_DETL 088/388).
     slots: [
-      { srNo: 1, acCode: 'SALES' },
+      { srNo: 1, acCode: GOLD_SALES },
       { srNo: 6, acCode: 'LBRINC' },
       { srNo: 8, acCode: 'SLVSALE' },
       { srNo: 9, acCode: 'SLVPURC' },
@@ -795,7 +813,7 @@ const BOOKS: {
     name: 'Wholesale Sale',
     mainBook: 'WH SALES',
     inout: 'O',
-    acCode: 'SALES',
+    acCode: GOLD_SALES,
     slots: WHOLESALE_SLOTS,
     shortName: 'WSALE',
     table: 'RATE_CUT_DATA',
@@ -808,7 +826,7 @@ const BOOKS: {
     name: 'Tour Sales',
     mainBook: 'TOUR SALES',
     inout: 'O',
-    acCode: 'SALES',
+    acCode: GOLD_SALES,
     slots: WHOLESALE_SLOTS,
     shortName: 'TSALE',
     table: 'RATE_CUT_DATA',
@@ -830,7 +848,7 @@ const BOOKS: {
     name: 'Rate Cut',
     mainBook: 'RATE CUT',
     inout: 'O',
-    acCode: 'SALES',
+    acCode: GOLD_SALES,
     slots: WHOLESALE_SLOTS,
     shortName: 'RCUT',
     table: 'RATE_CUT_DATA',

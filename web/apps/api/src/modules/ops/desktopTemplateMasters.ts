@@ -1280,12 +1280,13 @@ const DESKTOP_COMPANY_MASTERS: ReadonlyArray<{
 export const DESKTOP_ACCOUNT_ROLES: Readonly<
   Record<string, { installerName: string; webCode: string | null }>
 > = {
-  '00003': { installerName: 'SALES GOLD A/C', webCode: 'SALES' },
+  // O7 (owner decision, 31 Dec): the gold pair keeps the installer's codes; seedCompany.ts SYSTEM_ACCOUNTS creates both.
+  '00003': { installerName: 'SALES GOLD A/C', webCode: '00003' },
   '00004': { installerName: 'SALES SILVER A/C', webCode: 'SLVSALE' },
   '00005': { installerName: 'SALES OLD GOLD A/C', webCode: 'OG' },
   '00006': { installerName: 'SALES OLD SILVER A/C', webCode: 'OS' },
   '00007': { installerName: 'SALES OTHER A/C', webCode: 'OTHSALE' },
-  '00008': { installerName: 'PURCHASE GOLD A/C', webCode: 'PURCHASE' },
+  '00008': { installerName: 'PURCHASE GOLD A/C', webCode: '00008' },
   '00009': { installerName: 'PURCHASE SILVER A/C', webCode: 'SLVPURC' },
   '00010': { installerName: 'PURCHASE OLD GOLD A/C', webCode: 'OLDGOLD' },
   '00011': { installerName: 'PURCHASE OLD SILVER A/C', webCode: 'OLDSLVPR' },

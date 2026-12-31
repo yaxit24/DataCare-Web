@@ -177,7 +177,7 @@ describe.skipIf(!RUN)('Data Import (Lite Soft) write set', () => {
         CO,
       ),
     ).toEqual([
-      { GR_CODE: 'GLD', SALE_AC: 'SALES', PURC_AC: 'PURCHASE' },
+      { GR_CODE: 'GLD', SALE_AC: '00003', PURC_AC: '00008' }, // O7: the installer's gold pair
       { GR_CODE: 'SLV', SALE_AC: 'SLVSALE', PURC_AC: '' },
     ]);
     // Step 3: OP_DATA and AcOp_Ledr's legs, dated the day before the new opening date

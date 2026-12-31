@@ -23,16 +23,16 @@ export const wholesaleGoldBody = (extra: Json = {}) => ({
  */
 export const wholesaleGoldEntry = (): Entry => ({
   legs: [
-    ['WHOL1', 'SALES', 7200], // 01, Ac_Ledr.cs:615
-    ['SALES', 'WHOL1', -7200], // 02, :617
+    ['WHOL1', '00003', 7200], // 01, Ac_Ledr.cs:615
+    ['00003', 'WHOL1', -7200], // 02, :617
     ['WHOL1', 'CASH', -2000], // 43/44, :723-725
     ['CASH', 'WHOL1', 2000],
   ],
   // The party's side only: the counter legs 03, 24 and 30 are for MsTradFine 'Y' (:619, :673, :691).
   fine: [
-    ['WHOL1', 'SALES', 'G', 1], // 01, CR_FINE
-    ['WHOL1', 'SALES', 'G', -5.52], // 23, :671
-    ['WHOL1', 'PURCHASE', 'G', 3], // 29, :689
+    ['WHOL1', '00003', 'G', 1], // 01, CR_FINE
+    ['WHOL1', '00003', 'G', -5.52], // 23, :671
+    ['WHOL1', '00008', 'G', 3], // 29, :689
   ],
   stock: [
     ['ORG', 'DAY2', 4, '-', 1, 6.5, 6, 5.52, 'S'], // Wh_Sale_Stk, Ac_Stock.cs:144

@@ -118,12 +118,12 @@ export const skippedTotal = (skipped: SkippedOpening[]): number =>
 export const INSTALLER_ACCOUNTS: Readonly<Record<string, string>> = {
   '00001': 'CASH',
   '00002': 'CAPITAL',
-  '00003': 'SALES',
+  '00003': '00003', // SALES GOLD A/C keeps its code, as on a company made on the web (O7, seedCompany.ts)
   '00004': 'SLVSALE',
   '00005': 'OG',
   '00006': 'OS',
   '00007': 'OTHSALE',
-  '00008': 'PURCHASE',
+  '00008': '00008', // PURCHASE GOLD A/C, likewise
   '00009': 'SLVPURC',
   '00010': 'OLDGOLD',
   '00011': 'OLDSLVPR',

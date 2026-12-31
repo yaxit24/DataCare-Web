@@ -405,7 +405,7 @@ class RolledBack extends Error {
       '4 ORDADV',
       '5 DISCOUNT',
     ]);
-    expect(await slotsOf(A, '02', '346')).toEqual(['1 SALES', '2 CASH', '3 ROUNDOFF']);
+    expect(await slotsOf(A, '02', '346')).toEqual(['1 00003', '2 CASH', '3 ROUNDOFF']);
 
     // Company 03: the operator's own estimate and credit note stand alone; no second book of the same name.
     expect(await booksOf(A, '03')).toEqual([]);
@@ -437,7 +437,7 @@ class RolledBack extends Error {
     // Company 11: no Estimate from unusable sale slots; the Credit Note, from the good return slots, is added.
     expect((await booksOf(A, '11')).map((r) => r.CO_BOOK)).toEqual(['346']);
     expect(await slotsOf(A, '11', '032')).toEqual([]);
-    expect(await slotsOf(A, '11', '346')).toEqual(['1 SALES', '2 CASH', '3 ROUNDOFF']);
+    expect(await slotsOf(A, '11', '346')).toEqual(['1 00003', '2 CASH', '3 ROUNDOFF']);
 
     // Company 12: location 02's SL has no slot rows, so nothing there is completed; location 01 is.
     expect(
@@ -451,7 +451,7 @@ class RolledBack extends Error {
     ).toEqual(['01/032', '01/346']);
     // Company 13: the Estimate has the five usable slots and not the stale sixth.
     expect(await slotsOf(A, '13', '032')).toEqual([
-      '1 SALES',
+      '1 00003',
       '2 CASH',
       '3 ROUNDOFF',
       '4 ORDADV',

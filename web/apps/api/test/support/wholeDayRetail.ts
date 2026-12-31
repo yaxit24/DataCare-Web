@@ -35,8 +35,8 @@ export function saleEntry(
       : [];
   return {
     legs: [
-      [party, 'SALES', bill.net + bill.tax], // 01, :62
-      ['SALES', party, -bill.net], // 07, :90
+      [party, '00003', bill.net + bill.tax], // 01, :62
+      ['00003', party, -bill.net], // 07, :90
       ...(bill.tax ? [['GST', party, -bill.tax] as Leg] : []), // 09, :94
       ...pair(paid.card, 'BANK'), // 17/18, :120-122
       ...pair(paid.oldGold, 'OLDGOLD'), // 23/24, :135-137
@@ -99,8 +99,8 @@ export const bill1 = {
     ),
     // Sales_Rojmel 02, 03, 05, 17, 24 (Ac_Rojmel.cs:49-106). Outstanding 36565 - 9600 - 5000 - 3000 - 2000 = 16965.
     dayBook: [
-      ['SALES', 'CUST2', -35500],
-      ['CUST2', 'SALES', 16965],
+      ['00003', 'CUST2', -35500],
+      ['CUST2', '00003', 16965],
       ['GST', 'CUST2', -1065],
       ['BANK', 'CUST2', 3000],
       ['BANK', 'CUST2', 2000],
@@ -222,9 +222,9 @@ export const purchase1 = {
   // Net 388400, GST 11652, total 400052.
   entry: (): Entry => ({
     legs: [
-      ['SUPP1', 'PURCHASE', -400052], // 01, Ac_Ledr.cs:377
-      ['PURCHASE', 'SUPP1', 112400], // 08 for each line, :410
-      ['PURCHASE', 'SUPP1', 276000],
+      ['SUPP1', '00008', -400052], // 01, Ac_Ledr.cs:377
+      ['00008', 'SUPP1', 112400], // 08 for each line, :410
+      ['00008', 'SUPP1', 276000],
       ['GSTINPUT', 'SUPP1', 11652], // 12, :431
       ['SUPP1', 'CASH', 10000], // 22/23, :452-454
       ['CASH', 'SUPP1', -10000],
@@ -255,8 +255,8 @@ export const debitNoteBody = () => ({
 /** 10 g x 92 = 9.2 fine x 6000 = 55200, GST 1656, total 56856. */
 export const debitNoteEntry = (): Entry => ({
   legs: [
-    ['SUPP1', 'PURCHASE', 56856], // Purc_Rtn_Ledr 01, Ac_Ledr.cs:485
-    ['PURCHASE', 'SUPP1', -55200], // 11, :522
+    ['SUPP1', '00008', 56856], // Purc_Rtn_Ledr 01, Ac_Ledr.cs:485
+    ['00008', 'SUPP1', -55200], // 11, :522
     ['GSTINPUT', 'SUPP1', -1656], // 15, :534
   ],
   stock: [['ORG', 'N', 0, '-', 1, 10, 10, 9.2, 'O']], // Ac_Stock.cs:322
@@ -465,7 +465,7 @@ export function retailDay(shop: Shop, books: DayBooks): Step[] {
         });
         books.set('PRT/00001', {
           // Purc_Rtn_Ledr 01 and 11 (Ac_Ledr.cs:485, :522): 10 fine x 6000 (TR_KR_ISU.cs:3956-3958).
-          legs: cancel.party('SUPP1', 'PURCHASE', 60000),
+          legs: cancel.party('SUPP1', '00008', 60000),
           stock: [['ORG', 'ORG100002', 2, '-', 1, 10, 10, 10, 'O']], // Ac_Stock.cs:322
           purchase: { net: 60000, tax: 0, total: 60000 },
         });
@@ -681,7 +681,7 @@ export const creditNoteBody = () => ({
 /** The tag comes back under an id of its own (TR_SALE_RTN.cs:3801, :16644). */
 export const creditNoteEntry = (serial: number): Entry => ({
   legs: [
-    ...cancel.party('SALES', 'CUST2', 35500), // SaleReturn_Ledr 01/02, Ac_Ledr.cs:1322-1330
+    ...cancel.party('00003', 'CUST2', 35500), // SaleReturn_Ledr 01/02, Ac_Ledr.cs:1322-1330
     ...cancel.party('GST', 'CUST2', 1065), // 12/13
   ],
   stock: [['ORG', 'DAY1', serial, '+', 1, 5.5, 5, 4.6, 'I']], // Ac_Stock.cs:238
@@ -743,8 +743,8 @@ export function unevenDay(shop: Shop, books: DayBooks): Step[] {
         // 10.5 x 91.6 = 9.618 fine x 6111 = 58775.60 -> 58776 (TR_PURC.cs:7167-7192); IGST 1763.28; 60539.28 -> 60539.
         books.set('PR/00002', {
           legs: [
-            ['SUPP2', 'PURCHASE', -60539],
-            ['PURCHASE', 'SUPP2', 58776],
+            ['SUPP2', '00008', -60539],
+            ['00008', 'SUPP2', 58776],
             ['GSTINPUT', 'SUPP2', 1763.28],
           ],
           paise: 0.28, // no leg 26: nothing was typed as round-off (Ac_Ledr.cs:460)
@@ -807,7 +807,7 @@ export function unevenDay(shop: Shop, books: DayBooks): Step[] {
         books.set('SL/00004', {
           ...entry,
           legs: [
-            ['CUST1', 'SALES', 22768], // 01: total and discount
+            ['CUST1', '00003', 22768], // 01: total and discount
             ...entry.legs!.slice(1),
             ...cancel.party('BANK', 'CUST1', 10000), // 15/16, Ac_Ledr.cs:116-118
             ...cancel.party('CASH', 'CUST1', 6868),
@@ -862,7 +862,7 @@ export function unevenDay(shop: Shop, books: DayBooks): Step[] {
           gst: undefined,
           // Sales_Rojmel 02, 17, 21 (Ac_Rojmel.cs:49, :92, :100); nothing is outstanding.
           dayBook: [
-            ['SALES', 'WALKIN', -13200],
+            ['00003', 'WALKIN', -13200],
             ['BANK', 'WALKIN', 3000],
             ['OLDGOLD', 'WALKIN', 4800],
           ],
@@ -967,9 +967,9 @@ export function mrpDay(shop: Shop, books: DayBooks): Step[] {
         books.set(`SL/${shown}`, {
           ...entry,
           legs: [
-            ['CUST2', 'SALES', 42450],
-            ['SALES', 'CUST2', -26214], // 07 for each line, Ac_Ledr.cs:90
-            ['SALES', 'CUST2', -15000],
+            ['CUST2', '00003', 42450],
+            ['00003', 'CUST2', -26214], // 07 for each line, Ac_Ledr.cs:90
+            ['00003', 'CUST2', -15000],
             ...entry.legs!.slice(2),
           ],
           paise: -0.42,
@@ -993,7 +993,7 @@ export function mrpDay(shop: Shop, books: DayBooks): Step[] {
             lines: [{ itCode: 'ORG', ...line }],
           });
         const entry = (net: number, tax: number, move: Move): Entry => ({
-          legs: [...cancel.party('SALES', 'CUST2', net), ...cancel.party('GST', 'CUST2', tax)],
+          legs: [...cancel.party('00003', 'CUST2', net), ...cancel.party('GST', 'CUST2', tax)],
           stock: [move],
           saleReturn: { net, tax, total: net + tax },
           gst: ['S', '-', net, tax],

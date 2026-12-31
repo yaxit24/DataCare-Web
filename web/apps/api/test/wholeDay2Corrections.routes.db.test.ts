@@ -160,9 +160,9 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
     });
     // 5.52 - 3 = 2.52 fine x 7200 = 18144.
     const entry = wholesaleGoldEntry();
-    entry.legs![0] = ['WHOL1', 'SALES', 18144];
-    entry.legs![1] = ['SALES', 'WHOL1', -18144];
-    entry.fine![0] = ['WHOL1', 'SALES', 'G', 2.52];
+    entry.legs![0] = ['WHOL1', '00003', 18144];
+    entry.legs![1] = ['00003', 'WHOL1', -18144];
+    entry.fine![0] = ['WHOL1', '00003', 'G', 2.52];
     books.set('WHS/00001', entry);
     await books.check('edited wholesale bill');
     expect(books.balances().gold.get('WHOL1')).toBe(0.25); // the Fine Jv alone
@@ -294,9 +294,9 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
     books.set('PR/00001', {
       ...purchase1.entry(),
       legs: [
-        ['SUPP1', 'PURCHASE', -406685],
-        ['PURCHASE', 'SUPP1', 114240],
-        ['PURCHASE', 'SUPP1', 280600],
+        ['SUPP1', '00008', -406685],
+        ['00008', 'SUPP1', 114240],
+        ['00008', 'SUPP1', 280600],
         ['GSTINPUT', 'SUPP1', 11845.2],
         ['SUPP1', 'CASH', 10000],
         ['CASH', 'SUPP1', -10000],

@@ -174,8 +174,8 @@ const headOf = (vchNo: string) => `0101${YEAR}${BOOK}${vchNo}`;
         cr: r.cr,
       })),
     ).toEqual([
-      // Party leg: the measured 2-character tail 01; its contra is the book's slot-1 account (Ac_Ledr.cs:64).
-      { tail: '01', tailLength: 2, ac: 'CUST01', ld: 'SALES', dr: 69920.52, cr: 0 },
+      // Party leg: the measured 2-character tail 01; its contra is the book's slot-1 account (Ac_Ledr.cs:64), the installer's 00003 (O7).
+      { tail: '01', tailLength: 2, ac: 'CUST01', ld: '00003', dr: 69920.52, cr: 0 },
       // Tax leg 09 (Ac_Ledr.cs:94; account: the documented GST default while TAX_MAST.TAX_AC is unset).
       { tail: '09', tailLength: 2, ac: 'GST', ld: 'CUST01', dr: 0, cr: 2036.52 },
       // Per-line revenue legs: STR(SR_NO) right-aligned in 10, then the line code 07 (Ac_Ledr.cs:90).

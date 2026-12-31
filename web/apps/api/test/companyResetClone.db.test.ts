@@ -28,10 +28,13 @@ const now = new Date();
 const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
 const YEAR = `${startYear}-${startYear + 1}`;
 const DAY = `${startYear}-06-15`;
-/** Web book accounts of SL/PR renamed to desktop numeric codes; PURCHASE becomes 00100, kept only as a reference. */
+/**
+ * Web book accounts of SL/PR renamed to other desktop numeric codes; the purchase account becomes 00100, kept only as a
+ * reference. Slot 1 of SL / PR is the installer's 00003 / 00008 on a company provisioned since O7.
+ */
 const NUMERIC: Record<string, string> = {
-  SALES: '00075',
-  PURCHASE: '00100',
+  '00003': '00075',
+  '00008': '00100',
   CASH: '00021',
   ROUNDOFF: '00060',
   KASAR: '00061',
