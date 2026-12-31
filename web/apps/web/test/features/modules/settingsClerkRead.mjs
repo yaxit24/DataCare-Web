@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { USERS } from '../fixtures/catalogue.mjs';
 
 /**
- * B407: the fixture's clerk has no row of Utilities/Settings (catalogue.mjs gives Sales, Purchase, Sales Return and a
- * few more), the case of a user Lite's rights table cannot give that row. The desktop loads CO_SET for every user when
+ * B407: the fixture's clerk has no row of Utilities/Settings (catalogue.mjs gives it Sales / Sales Invoice; a case
+ * gives the clerk its own screen's right through `grant`), the case of a user Lite's rights table cannot give that row. The desktop loads CO_SET for every user when
  * a company opens (`MS_OPNCOMP.cs:657-684`), so the clerk's screen must read the same settings as the administrator's:
  * `GET /settings` answers 200, the three settings set away from their blank defaults arrive as set, and the screen shows
  * no "could not be loaded" alert. Screen only: nothing is saved, and the settings are put back by SQL.
@@ -23,12 +23,15 @@ const as = (user) => ({
 
 /** What one user's screen read: the status and the three values of `GET /settings`, the alert, and the figures. */
 async function readOn(page, open, figures) {
+  // The page a session opens (the dashboard) reads the settings too: let its answers finish first, so the answer
+  // caught below is the screen's own read after `open` navigates.
+  await page.waitForLoadState('networkidle');
   const answer = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/settings' && r.request().method() === 'GET',
   );
   await open(page);
   const response = await answer;
-  const body = await response.json().catch(() => ({}));
+  const body = await response.json();
   const values = Object.fromEntries(
     SET.map(([table, key]) => [key, body.values?.[`${table}.${key}`] ?? null]),
   );

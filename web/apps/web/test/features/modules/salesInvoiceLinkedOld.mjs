@@ -681,8 +681,9 @@ export function salesInvoiceLinkedOldCases(h) {
           const failSettings = (route) =>
             new URL(route.request().url()).pathname === '/api/settings' &&
             route.request().method() === 'GET'
-              ? route.fulfill({
-                  status: 500,
+              ? // a 4xx: the harness lets 4xx answers through; any failed read counts (both tries)
+                route.fulfill({
+                  status: 400,
                   contentType: 'application/json',
                   body: '{"error":"x"}',
                 })
