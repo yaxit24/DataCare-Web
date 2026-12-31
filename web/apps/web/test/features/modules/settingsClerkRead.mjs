@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { USERS } from '../fixtures/catalogue.mjs';
-import { mustSet } from './settingsEffects.mjs';
 
 /**
  * B407: the fixture's clerk has no row of Utilities/Settings (catalogue.mjs gives Sales, Purchase, Sales Return and a
@@ -70,7 +69,14 @@ export function settingsClerkReadCase({ C, id, group, screen, open, figures, gra
           )[0]?.v ?? null;
       let granted = [];
       try {
-        for (const [table, key, value] of SET) await mustSet(admin, `${table}.${key}`, value);
+        // Set by SQL as the owner role (the finally puts them back the same way): what is tested is the reading, not
+        // the Settings page, which Lite has as Company / Settings without LBR_WITH_GHT.
+        for (const [table, key, value] of SET)
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "${table}" SET "${key}"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+            ctx.tenantId,
+            value,
+          );
         if (grant)
           granted = await ctx.rows(
             `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
