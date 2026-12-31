@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openShop, no5, type Json, type Shop } from './support/wholeDay.js';
 import { DayBooks } from './support/wholeDayBooks.js';
 import { addParties, approvalBody, orderBody, retailDay, YEAR } from './support/wholeDayRetail.js';
-import { DAY2 } from './support/wholeDayWholesale.js';
+import { DAY2, fineJvBody } from './support/wholeDayWholesale.js';
 
 /**
  * B359: an entry waits on the screen while another user deletes its party or item. Cash and Bank, Sales Order and Wh Sales
@@ -22,7 +22,33 @@ interface Form {
   /** The table of its header, and the first table its save writes. */
   table: string;
   body: (party: string, item?: string) => Json;
+  /** B360: the form reads the party from the master at every save (its Gst Type, its name), so an edit needs it too. */
+  needsMaster?: boolean;
 }
+
+/** One loose line of gold with Gst, in a book of its own form. */
+const priced = (
+  name: string,
+  url: string,
+  coBook: string,
+  table: string,
+  extra: Json = {},
+): Form => ({
+  name,
+  url: `/${url}`,
+  one: (no) => `/${url}/${no}?coBook=${coBook}`,
+  table,
+  needsMaster: true,
+  body: (acCode) => ({
+    coBook,
+    vchDate: DAY2,
+    acCode,
+    taxRatePct: 3,
+    taxCode: '10',
+    interState: false,
+    lines: [{ itCode: 'ORG', pcs: 1, grossWt: 1, netWt: 1, touch: 92, rate: 6000, ...extra }],
+  }),
+});
 
 const cash = (url: string, coBook: string, multi = false): Omit<Form, 'name'> => ({
   url: multi ? `${url}/multi` : url,
@@ -66,6 +92,43 @@ const FORMS: Form[] = [
       lines: [],
       receivedLines: [{ itCode, grossWt: 3, netWt: 3, touch: 100 }],
     }),
+  },
+  priced('Sales', 'sales', 'SL', 'SL_DATA'),
+  priced('Sales Return', 'sales-returns', '346', 'SL_DATA'),
+  priced('Purchase', 'purchases', 'PR', 'PR_DATA', { withStock: 'Y' }),
+  priced('Purchase Return', 'purchase-returns', '348', 'KR_DATA'),
+  {
+    name: 'Contra',
+    url: '/contra',
+    one: (no) => `/contra/${no}?coBook=CON`,
+    table: 'CONTRA_DATA',
+    needsMaster: true,
+    body: (party) => ({
+      coBook: 'CON',
+      vchDate: DAY2,
+      lines: [
+        { crdr: 'CR', acCode: 'CASH', amount: 50 },
+        { crdr: 'DR', acCode: party, amount: 50 },
+      ],
+    }),
+  },
+  {
+    name: 'Fine Jv',
+    url: '/fine-jv',
+    one: (no) => `/fine-jv/${no}?coBook=FJV`,
+    table: 'CONTRA_DATA',
+    body: (party) => {
+      const body = fineJvBody();
+      return { ...body, lines: [body.lines[0], { ...body.lines[1], acCode: party }] };
+    },
+  },
+  {
+    name: 'Approval Isu',
+    url: '/tour/issue',
+    one: (no) => `/tour/${no}?coBook=TUR`,
+    table: 'APR_DATA',
+    needsMaster: true,
+    body: (partyAc) => ({ ...approvalBody(), vchDate: DAY2, partyAc }),
   },
 ];
 
@@ -137,6 +200,11 @@ const FORMS: Form[] = [
         const read = await shop.ok('GET', form.one(no).replace('/multi', ''));
         const body = { ...form.body(GONE), expectedVersion: read.version };
         const kept = await shop.call('PUT', form.one(no), body);
+        if (form.needsMaster) {
+          expect(answer(kept)).toEqual([400, `Account code ${GONE} is not in this company`]);
+          expect(await vouchersOf(form)).toBe(1);
+          return;
+        }
         expect(kept.status, kept.body).toBe(200);
         const again = await shop.ok('GET', form.one(no).replace('/multi', ''));
         const other = { ...form.body('GONE02'), expectedVersion: again.version };
@@ -228,7 +296,7 @@ const FORMS: Form[] = [
     }
   }, 60_000);
 
-  for (const form of FORMS.slice(3))
+  for (const form of FORMS.slice(3, 5))
     it(`${form.name}: an item that is gone is refused, and an item on it is not deleted`, async () => {
       expect(answer(await shop.call('POST', form.url, form.body('CUST1', GONE_ITEM)))).toEqual([
         400,

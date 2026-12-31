@@ -1,3 +1,4 @@
+import { codeNotInCompanyTx } from '../shared/codesInCompany.js';
 import { builtInAccountTx } from '../masters/builtInAccounts.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
@@ -357,6 +358,8 @@ export async function writePurchaseReturnTx(
   const gstRegister = await bookWritesGstRegisterTx(tx, input.scope, PURC_RTN_GST_MAIN_BOOKS);
   const roundingPolicy = await resolveRoundingPolicyTx(tx, input.scope);
   const returnRoundingPolicy = purchaseReturnRoundingPolicy(roundingPolicy);
+  const partyGone = await codeNotInCompanyTx(tx, input.scope, 'Account', [input.acCode]);
+  if (partyGone) throw new PurchaseValidationError(partyGone);
   const taxPolicy = await resolveTaxPolicyTx(tx, input.scope, {
     acCode: input.acCode,
     taxPct: input.taxRatePct,
