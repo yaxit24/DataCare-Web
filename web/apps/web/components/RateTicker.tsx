@@ -36,8 +36,8 @@ export function RateTicker() {
         alignItems: 'center',
         padding: '6px 12px',
         margin: '0 0 10px',
-        background: 'var(--panel, #161a22)',
-        border: '1px solid var(--border,#2a2f3a)',
+        background: 'var(--panel)',
+        border: '1px solid var(--line)',
         borderRadius: 6,
         fontSize: 12,
       }}

@@ -251,14 +251,12 @@ function PlainPurchasePage() {
   useEffect(() => {
     void get<{
       rateUnfixOffered?: boolean;
-      duplicatePrint?: boolean;
       columns?: PurchaseColumnSetup;
       tagColumns?: PurchaseColumnSetup;
       tagStoneColumns?: PurchaseColumnSetup;
     }>('/purchases/entry-helps')
       .then((helps) => {
         setRateUnfixOffered(!!helps.rateUnfixOffered);
-        setDuplicateCopy(!!helps.duplicatePrint);
         setColumns(helps.columns);
         setTagSetup({ tags: helps.tagColumns ?? {}, stones: helps.tagStoneColumns ?? {} });
       })
@@ -270,7 +268,6 @@ function PlainPurchasePage() {
   const [noRights, setNoRights] = useState(false); // no FRM_VIEW: MDI_FORM.cs:6974-6980 opens no form
   const [busy, setBusy] = useState(false);
   const [printMenu, setPrintMenu] = useState(''); // the voucher the Print Menu is open for
-  const [duplicateCopy, setDuplicateCopy] = useState(false); // CO_SET.DUP_PRINT
 
   const setLine = pricing.lineSetter(setLines);
   const supplierRef = useRef<HTMLDivElement>(null);
@@ -1354,7 +1351,6 @@ function PlainPurchasePage() {
               documentUrl={`/api${billPath(String(result.vchNo))}`}
               canPrint={printGate.canPrint}
               onDenied={setErr}
-              duplicateHelpsPath="/purchases/entry-helps"
             />
           </div>
           {result.totals && (
@@ -1371,7 +1367,8 @@ function PlainPurchasePage() {
       )}
       {printMenu && (
         <PrintMenu
-          duplicate={duplicateCopy}
+          // G355: the Lite desktop Purchase never ticks Duplicate, whatever CO_SET.DUP_PRINT holds (TR_PURC.cs:13541-13551).
+          duplicate={false}
           onPrint={(copies) => openDocument(`/api${billPath(printMenu)}&copies=${copies}`)}
           onExit={() => setPrintMenu('')}
         />

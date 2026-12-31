@@ -1,4 +1,5 @@
 'use client';
+import { BrandMark } from './BrandMark';
 import Link from 'next/link';
 import { DataTypesFeature, DataTypeBadge } from './DataTypeControls';
 import type { TenantFeatureFlags } from './BusinessScope';
@@ -11,7 +12,12 @@ import { MenuGroup } from './MenuGroup';
 import { editionNav, navItemForm } from '../lib/editionNav';
 import { get, post } from '../lib/api';
 import type { BrowserSessionContext } from '../lib/pageContext';
-import { routeAvailability, type EditionCode, type RoundingFlagValues } from '@datacare/core';
+import {
+  APP_NAME,
+  routeAvailability,
+  type EditionCode,
+  type RoundingFlagValues,
+} from '@datacare/core';
 import { abandonEntries, mayClosePage, waitingMenus, waitingWords } from '../lib/keptScreens';
 import { KeptScreens, useKeptState } from './KeptScreens';
 import { backupTaken, setBackupTaken, TAKE_BACKUP_QUESTION } from '../lib/takeBackup';
@@ -248,7 +254,10 @@ export default function Shell({
     <DataTypesFeature.Provider value={session.features?.dataTypes !== false}>
       <div className="app">
         <header className="topbar">
-          <span className="brand">DataCareNext</span>
+          <span className="brand">
+            <BrandMark size={30} />
+            {APP_NAME}
+          </span>
           <DataTypeBadge type={session.dataType} allowed={session.allowedDataTypes} />
           {session.edition && (
             <span className="chip" data-testid="edition">

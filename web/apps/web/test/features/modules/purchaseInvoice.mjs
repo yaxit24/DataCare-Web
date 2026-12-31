@@ -1869,6 +1869,65 @@ export const purchaseInvoice = {
     }),
 
     C(
+      'print.dup-print-leaves-duplicate',
+      'T16',
+      'mutation',
+      'G355 (Mac, 31 Dec): the Lite desktop Purchase opens MS_PRINT without MsDupPrintStatus (TR_PURC.cs:13541-13551 of the NextDm copy), so CO_SET.DUP_PRINT = Y does not tick Duplicate there, after a save or on a reopened bill',
+      async (ctx) => {
+        const [{ v: was }] = await ctx.rows(
+          `SELECT "DUP_PRINT" v FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        const setDup = (value) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "CO_SET" SET "DUP_PRINT"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+            ctx.tenantId,
+            value,
+          );
+        await setDup('Y');
+        try {
+          const { page } = await ctx.session();
+          const vchNo = await createOne(ctx, page);
+          const menu = page.getByRole('dialog', { name: 'Print Menu' });
+          await page.getByRole('button', { name: 'View Purchase Bill', exact: true }).click();
+          await menu.waitFor();
+          assert.equal(await menu.getByLabel('Duplicate').isChecked(), false, 'after the save');
+          await menu.getByRole('button', { name: 'Exit', exact: true }).click();
+          await openPurchase(page);
+          await loadVoucher(page, vchNo);
+          await page.getByRole('button', { name: 'Print', exact: true }).first().click();
+          await menu.waitFor();
+          assert.equal(await menu.getByLabel('Original').isChecked(), true);
+          assert.equal(
+            await menu.getByLabel('Duplicate').isChecked(),
+            false,
+            'on the reopened bill',
+          );
+          // What the operator gets from Print as the menu stands: the Original only.
+          const [printed] = await Promise.all([
+            page
+              .context()
+              .waitForEvent('request', (r) => /\/api\/purchases\/invoice\?/.test(r.url())),
+            menu.getByRole('button', { name: 'Print', exact: true }).click(),
+          ]);
+          const copies = new URL(printed.url()).searchParams.get('copies');
+          assert.equal(copies, 'O');
+          const [{ v: dup }] = await ctx.rows(
+            `SELECT "DUP_PRINT" v FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+          );
+          assert.equal(dup, 'Y');
+          return {
+            observation: `voucher ${vchNo}: DUP_PRINT Y, Duplicate not ticked after the save or on the reopened bill; Print asks for copies=${copies}`,
+            expected: 'Original only, as the Lite desktop Purchase',
+            database: { voucher: vchNo, dupPrint: dup },
+            downstream: { copies },
+          };
+        } finally {
+          await setDup(was);
+        }
+      },
+    ),
+
+    C(
       'print.copies',
       'T16',
       'output',

@@ -19,7 +19,7 @@ interface Bal {
 /** How long the party code must stay unchanged before its balance is fetched. */
 export const BALANCE_DELAY_MS = 300;
 
-const TONE = { dr: '#f87171', cr: '#34d399', nil: undefined } as const;
+const TONE = { dr: 'var(--err)', cr: 'var(--ok)', nil: undefined } as const;
 const creditOf = (b: Bal) => (b.sign === 'Dr' ? -b.amount : b.amount);
 const weight = (x: number) =>
   Number(x || 0).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -86,8 +86,8 @@ export function PartyBalance({
         alignItems: 'center',
         padding: '5px 12px',
         margin: '0 0 10px',
-        background: 'var(--panel,#161a22)',
-        border: '1px solid var(--border,#2a2f3a)',
+        background: 'var(--panel)',
+        border: '1px solid var(--line)',
         borderRadius: 6,
         fontSize: 12,
       }}

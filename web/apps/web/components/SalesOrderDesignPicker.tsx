@@ -211,7 +211,7 @@ export function SalesOrderDesignPicker({
         border: '1px solid #cbd5e1',
         borderRadius: 8,
         background: '#fff',
-        color: '#0f172a',
+        color: 'var(--ink)',
       }}
     >
       <style>{'.sales-design-picker::backdrop { background: rgb(15 23 42 / 50%); }'}</style>
