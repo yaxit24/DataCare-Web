@@ -2197,6 +2197,8 @@ export const wholesaleSale = {
             observation: `voucher ${vchNo}: stone Pcs 2 → 3 on the reopened line; Style ${line.style}, Color ${line.color}, BagWt ${line.bag}`,
             expected: { style: 'ST1', color: 'RED', bag: 0.25 },
             database: { line, stones },
+            // What the screen sent: the line marked as having its stones edited, so the server walks from col 16 only.
+            downstream: { stonesEdited: response.request().postDataJSON().lines[0].stonesEdited },
           };
         } finally {
           await ctx.owner.$executeRawUnsafe(
