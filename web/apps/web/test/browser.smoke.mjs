@@ -7,6 +7,20 @@ import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 import { IS_WIN, killTree } from '../../../scripts/proc.mjs';
 
+/**
+ * The rights the real `/me` sends a non-administrator who may do everything (app.ts `/me`, `formActions` from
+ * `resolveFormActions`): every form of the catalogue, Delete and Print. The screens read them through
+ * `useFormRights` (lib/formRights.ts), which refuses a form the answer does not name (B377: Delete is refused
+ * before its question).
+ */
+const { FORM_CATALOG } = await import('../../api/dist/modules/rbac/formCatalog.js');
+const smokeFormActions = Object.fromEntries(
+  FORM_CATALOG.map(({ mainMenu, subMenu }) => [
+    `${mainMenu}/${subMenu}`,
+    { canDelete: true, canPrint: true },
+  ]),
+);
+
 const port = Number(process.env.BROWSER_TEST_PORT || 4111);
 const origin = `http://127.0.0.1:${port}`;
 const root = new URL('../../..', import.meta.url).pathname;
@@ -238,7 +252,9 @@ try {
         coYear: '2024-2025',
         passwordResetRequired: false,
         rights: { view: true, edit: true, delete: true, print: true },
+        isAdmin: false,
         allowedForms: null,
+        formActions: smokeFormActions,
       });
     if (path === '/context/companies')
       return json(route, 200, [{ CO_CODE: '01', CO_NAME: 'Browser Test Company' }]);
