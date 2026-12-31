@@ -988,7 +988,7 @@ export const usersRights = {
           assert.ok(own.scrollHeight > own.clientHeight, `the box scrolls: ${JSON.stringify(own)}`);
           assert.ok(own.scrolled > 0);
           const menusInView = await menuRowsInView(page);
-          assert.ok(menusInView >= 10, `${menusInView} menus are in view (U470)`);
+          assert.ok(menusInView >= 10, `${menusInView} menus are in view (U469)`);
           const gridBox = await grid.boundingBox();
           const header = await page.getByRole('columnheader', { name: 'Sub Menu' }).boundingBox();
           assert.ok(

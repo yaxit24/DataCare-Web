@@ -28,7 +28,7 @@ const COLUMNS: ReadonlyArray<readonly [field: keyof MenuRightCell, title: string
  * The grid's own scrolling box (Mac on #480, 31 Dec): the desktop DGV scrolls inside the form under a fixed header, so
  * the 49 Lite rows must not push the answer of Update and the Save … Exit row below a 1366x768 screen. The header
  * cells stay in view through `table.grid th { position: sticky }` (globals.css). This is the box of UserRightsGrid, under
- * the entry boxes; the Lite table stands beside them (U470) and takes the height of the window, `boxHeight`.
+ * the entry boxes; the Lite table stands beside them (U469) and takes the height of the window, `boxHeight`.
  */
 export const RIGHTS_SCROLL_BOX: React.CSSProperties = {
   overflow: 'auto',

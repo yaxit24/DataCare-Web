@@ -329,7 +329,7 @@ export default function UserCreatePage() {
     </div>
   );
 
-  // U470: in Lite the rights table stands beside the boxes, not under them, so that it has the height of the window.
+  // U469: in Lite the rights table stands beside the boxes, not under them, so that it has the height of the window.
   const beside = isAdmin && edition === 'L';
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>

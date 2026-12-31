@@ -322,7 +322,7 @@ const WORK = {
 };
 
 /** A user with one of the choices, made on the screen, and his own session; forget() takes him away again. */
-/** U470: the menus whose row is whole in the box, under its heading. */
+/** U469: the menus whose row is whole in the box, under its heading. */
 export const menuRowsInView = (page) =>
   page.getByTestId('user-rights-scroll').evaluate((el) => {
     const from = el.querySelector('thead').getBoundingClientRect().bottom;
