@@ -178,7 +178,7 @@ export const keptEntryCases = (C) => [
     'kept.every-other-form-stays',
     'T18',
     'read-only',
-    'O3: an entry in each of the other nineteen menus waits at the same time and comes back box for box; Cash and Bank Received wait apart; Exit gives each one up; nothing is written',
+    'O3: an entry in each of the other nineteen menus waits at the same time and comes back box for box; Cash and Bank Received wait apart; Exit gives each one up; nothing is saved',
     async (ctx) => {
       const { page, requests } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });
@@ -213,13 +213,12 @@ export const keptEntryCases = (C) => [
       const written = requests.filter(
         (r) => r.method !== 'GET' && /^\/api\/(?!me|auth)/.test(r.path),
       );
-      assert.deepEqual(
-        written.map((r) => `${r.method} ${r.path}`),
-        [],
-      );
+      const sent = written.map((r) => `${r.method} ${r.path}`);
+      // Party Opening moves the closing stock to the opening when it opens, as the desktop (TR_AC_OPBL.cs:2246); once only.
+      assert.deepEqual(sent, ['POST /api/ac-opbl/contra-opening'], sent.join('; '));
       return {
         observation: [...typed].map(([href, { name }]) => `${href}: ${name}`).join('; '),
-        expected: { menus: OTHERS.length, writes: 0 },
+        expected: { menus: OTHERS.length, saves: 0 },
       };
     },
   ),
@@ -264,7 +263,8 @@ export const keptEntryCases = (C) => [
     'read-only',
     'O3: a screen that fails shows its message inside the program: the menu stays and the waiting Sales comes back box for box',
     async (ctx) => {
-      const { page } = await ctx.session();
+      const session = await ctx.session();
+      const { page } = session;
       const { sales } = SCREENS;
       await page.goto('/dashboard');
       await go(page, sales.href, sales.heading);
@@ -277,12 +277,18 @@ export const keptEntryCases = (C) => [
         (route) => route.fulfill({ json: { rows: 7, groups: 7, items: 7, taxes: 7 } }),
       );
       await menu(page, '/masters/groups').click();
-      await page.getByRole('alert').filter({ hasText: 'Something went wrong' }).waitFor();
+      const alert = page.getByRole('alert').filter({ hasText: 'Something went wrong' });
+      await alert.waitFor();
+      const fault = (await alert.innerText()).split('wrong: ')[1].trim();
       await ctx.shot(page, 'the-fault');
       await mark(page, sales.href).waitFor();
       await go(page, sales.href, sales.heading);
       await settled(page);
       assert.deepEqual(await boxes(page), typed);
+      // The console names this fault and no other.
+      assert.ok(session.consoleErrors.length > 0);
+      for (const text of session.consoleErrors) assert.ok(text.includes(fault), text);
+      session.consoleErrors.length = 0;
       return {
         observation: 'the message stood inside the program and Sales came back',
         expected: { boxes: 'the same' },
@@ -392,6 +398,8 @@ export const keptEntryCases = (C) => [
         await settled(page);
         await pickParty(page, PARTIES.local.code);
         await page.getByLabel('Line 1 amount', { exact: true }).fill(amount);
+        // Leaving the cell writes it with its decimals.
+        await page.getByLabel('Line 1 amount', { exact: true }).blur();
         await settled(page);
       };
       const before = await receipts();
@@ -405,7 +413,15 @@ export const keptEntryCases = (C) => [
       assert.equal(banked.status(), 201, await banked.text());
       await mark(page, cash).waitFor();
       await openMenu(page, cash);
-      assert.deepEqual(await boxes(page), typed);
+      const back = await boxes(page);
+      assert.deepEqual(
+        back,
+        typed,
+        back
+          .map((box, at) => (box === typed[at] ? '' : `${typed[at]} -> ${box}`))
+          .filter(Boolean)
+          .join('; '),
+      );
       assert.equal(await mark(page, bank).count(), 0, 'a saved bank receipt does not wait');
       const cashed = await save(page, 'Save');
       assert.equal(cashed.status(), 201, await cashed.text());
