@@ -399,7 +399,11 @@ const clone = <T>(value: T): T => structuredClone(value);
     // As the Backup button made it before the migration: the same company without the two accounts.
     const old = await madeHere({ ...archive.rows, AC_MAST: parties.filter((row) => !isGold(row)) });
     const before = await gold();
-    const response = await post('/backup/restore', adminCookie, await restoreBody(old));
+    const response = await post(
+      '/backup/restore',
+      adminCookie,
+      await restoreBody(old, { password: ADMIN_PW }),
+    );
     expect(response.statusCode, response.body).toBe(200);
     expect(await gold()).toEqual(before);
   }, 240_000);
