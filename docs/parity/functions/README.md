@@ -140,7 +140,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Sales Order](sales-order.md) | 263 | 10 | 0 | 1 | 0 | 0 | 274 |
 | [Sales Report](sales-report.md) | 52 | 6 | 0 | 0 | 0 | 0 | 58 |
 | [Sales Return](sales-return.md) | 256 | 25 | 0 | 0 | 0 | 0 | 281 |
-| [Sales](sales.md) | 467 | 41 | 0 | 0 | 0 | 0 | 508 |
+| [Sales](sales.md) | 468 | 41 | 0 | 0 | 0 | 0 | 509 |
 | [Stock Adjust](stock-adjust.md) | 42 | 4 | 0 | 0 | 0 | 0 | 46 |
 | [Stock Report](stock-report.md) | 81 | 3 | 0 | 0 | 0 | 0 | 84 |
 | [Tag Cancel](tag-cancel.md) | 73 | 6 | 0 | 0 | 0 | 0 | 79 |
@@ -149,8 +149,8 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Tag Stock](tag-stock.md) | 44 | 5 | 0 | 0 | 0 | 0 | 49 |
 | [Tax](tax.md) | 19 | 4 | 0 | 0 | 0 | 0 | 23 |
 | [User Create](user-create.md) | 19 | 12 | 0 | 0 | 0 | 0 | 31 |
-| [Wh Sales](wh-sales.md) | 392 | 26 | 0 | 0 | 0 | 0 | 418 |
+| [Wh Sales](wh-sales.md) | 393 | 26 | 0 | 0 | 0 | 0 | 419 |
 | [Year Create](year-create.md) | 18 | 9 | 0 | 0 | 0 | 0 | 27 |
-| **Total** | 3894 | 445 | 0 | 2 | 1 | 0 | 4342 |
+| **Total** | 3896 | 445 | 0 | 2 | 1 | 0 | 4344 |
 
 <!-- totals:end -->

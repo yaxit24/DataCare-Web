@@ -1,4 +1,5 @@
 'use client';
+import { APP_NAME } from '@datacare/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useBusinessScope } from '../../../../components/BusinessScope';
@@ -428,8 +429,8 @@ export default function SalesReportPage() {
           </div>
         )}
         {prompt?.button.prompt && (
-          <div role="dialog" aria-label="DataCareNext">
-            <h2>DataCareNext</h2>
+          <div role="dialog" aria-label={APP_NAME}>
+            <h2>{APP_NAME}</h2>
             <p>{SALES_PROMPTS[prompt.button.prompt].text}</p>
             {(['Yes', 'No'] as const).map((choice) => (
               <button

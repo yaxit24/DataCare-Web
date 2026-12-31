@@ -142,7 +142,7 @@ const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
     expect(counted[0]?.n).toBeGreaterThanOrEqual(2);
     await expect(
       saveCompanyIdentity(runtime, tenant, 'TEST', { CO_CODE: '', CO_NAME: '' }, false, 'B'),
-    ).rejects.toThrow('You Cant Creat More Then 2 New Company For DataCare Next Basic Version...');
+    ).rejects.toThrow('You Cant Creat More Then 2 New Company For HemaCloud Basic Version...');
     expect(() => deleteCompanyIdentity(runtime, tenant, '01', '')).toThrow(
       'You cant Delete Defoult company...',
     );

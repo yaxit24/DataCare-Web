@@ -36,6 +36,7 @@ import { salesInvoiceWpT3gCases } from './salesInvoiceWpT3g.mjs';
 import { salesInvoiceLiteMrpCases } from './salesInvoiceLiteMrp.mjs';
 import { salesInvoiceFx4Cases } from './salesInvoiceFx4.mjs';
 import { salesInvoiceFx12Cases } from './salesInvoiceFx12.mjs';
+import { salesInvoiceNwtLockCases } from './salesInvoiceNwtLock.mjs';
 import { salesInvoiceC8Cases } from './salesInvoiceC8.mjs';
 import { salesInvoiceRoughCases } from './salesInvoiceRough.mjs';
 import { salesInvoiceFx15Cases } from './salesInvoiceFx15.mjs';
@@ -326,6 +327,9 @@ export const salesInvoice = {
     'web/apps/web/test/features/modules/salesInvoice.mjs',
     'web/apps/web/test/features/modules/salesInvoiceResiduals.mjs',
     'web/apps/web/test/features/modules/salesInvoiceFx14.mjs',
+    'web/apps/web/test/features/modules/salesInvoiceNwtLock.mjs',
+    'web/apps/web/components/SaleItemsGrid.tsx',
+    'web/apps/web/lib/saleWeightLock.ts',
     'web/apps/web/test/features/modules/salesProofs.mjs',
     'web/apps/web/app/(app)/txn/sales/SaleSettlementPanel.tsx',
     'web/apps/web/app/(app)/txn/sales/SaleVoucherNo.tsx',
@@ -2373,6 +2377,7 @@ export const salesInvoice = {
       ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
       ...{ save, field, cell, loadVoucher },
     }),
+    ...salesInvoiceNwtLockCases({ C, LINE_A, openSales, pickParty, fillLine }),
     ...salesInvoiceRoughCases({
       ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
       ...{ save, field, cell, loadVoucher },
