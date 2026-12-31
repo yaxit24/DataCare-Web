@@ -634,7 +634,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
     const lockWaived = // G07: the desktop's flag (salesOrderSaveChecks.ts)
       mode.mainBook === 'SALES ORDER' &&
       (await assertOrderSaveTx(tx, input, book.coBook, tender.cash, requestedDate, !lifecycle));
-    const acName = await orderAcNameTx(tx, input.scope, input.acCode, input.acName); // B212
+    const acName = await orderAcNameTx(tx, input, lifecycle); // B212, B359
     const mobile = salesOrderForm
       ? await lineDefaults.orderMobileTx(
           tx,

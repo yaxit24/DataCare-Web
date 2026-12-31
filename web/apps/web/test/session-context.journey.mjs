@@ -627,6 +627,13 @@ export async function exerciseSessionContext(
         requestDocumentPath(response.request()) === '/select' &&
         response.status() === 200,
     );
+    // No stays on the page with the draft.
+    const stay = confirmNext(page, false);
+    await page.getByRole('button', { name: 'Check company change', exact: true }).click();
+    await stay();
+    await page.waitForTimeout(500);
+    assert.notEqual(new URL(page.url()).pathname, '/select', 'No leaves the page where it is');
+    await expectValue(style(page), 'RETAIN UNCERTAIN');
     const leave = confirmNext(page, true);
     await page.getByRole('button', { name: 'Check company change', exact: true }).click();
     await leave();

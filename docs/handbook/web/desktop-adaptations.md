@@ -3210,6 +3210,12 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
   (`TR_SALE.cs:14095`) and saves it so, but writes its Gst register rows by the party's type of today (`Ac_Tax.cs`), so bill and
   register disagree. The web does not save that: it asks for the party again, which sets the type of today on both.
 
+- **A party or item deleted while an entry waits (B359).** The desktop looks no party up at Save (`TR_CASH.cs:2995-3069`), and its
+  delete counts ledger rows only (`MS_ACCT.cs:7983`), so with a second user a voucher can stand on a code no master has. On the
+  web Cash and Bank, Sales Order and Wh Sales refuse the save with Contra's words; a voucher may keep a code it was saved with, so
+  old and imported vouchers stay open to edit. The delete of a party or item also counts these vouchers when they have no ledger
+  or stock row, for example an order without an advance.
+
 ## A grouped number in a number box (B402)
 
 `1,000.00` typed or pasted into a number box is 1000.00: the grouping, blanks and the rupee sign are left out as they go in,
