@@ -1847,6 +1847,8 @@ export const salesInvoice = {
           clerk.page.locator('.voucher-actions [data-mnemonic="delete"]').click(),
         ]);
         const status = answer.status();
+        // 'Delete Success.' comes after the route's answer.
+        for (let i = 0; i < 50 && asked.length < 2; i++) await clerk.page.waitForTimeout(100);
         const after = await header(ctx, vchNo);
         const observation = `asked ${JSON.stringify(asked)}; delete ${status}; header rows left ${after.length}`;
         const expected =
