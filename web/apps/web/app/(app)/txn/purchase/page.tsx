@@ -13,6 +13,7 @@ import {
 import { get, ApiError } from '../../../../lib/api';
 import { useScreenApi } from '../../../../lib/screenApi';
 import { useFormRights, usePrintGate } from '../../../../lib/formRights';
+import { voucherDeleteRefusal } from '../../../../lib/voucherRefusal';
 import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import { VoucherPrintMenuButton } from '../../../../components/VoucherPrintMenuButton';
 import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
@@ -657,7 +658,13 @@ function PlainPurchasePage() {
 
   async function removeLoadedPurchase() {
     if (!loadedVchNo) return;
-    // U286: the sold-tag check comes first, with no Yes/No (NextDm TR_PURC.cs:13434-13442); the API repeats it under lock.
+    // B377: the delete right refuses first, before the tag and link checks and the question (TR_PURC.cs:13424-13431).
+    const refused = voucherDeleteRefusal({ canDelete });
+    if (refused) {
+      setErr(refused);
+      return;
+    }
+    // U286: the sold-tag check comes next, with no Yes/No (NextDm TR_PURC.cs:13434-13442); the API repeats it under lock.
     if (loadedView?.tagUsedInSale) {
       setErr(DELETE_TAG_SOLD);
       return;

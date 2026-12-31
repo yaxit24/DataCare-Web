@@ -1,3 +1,4 @@
+import { openByHeading, settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { closePrintMenu, leavePrintMenuByEnter } from './printMenu.mjs';
 import { newRow } from './gridRows.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
@@ -352,6 +353,14 @@ export const orderCancel = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    // B407: a failed settings read is no longer "nothing is set" here; the clerk without the Settings row reads them.
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Order Cancel' },
+      ...{
+        open: openByHeading('/txn/order-cancel', 'Order Cancel'),
+        grant: ['Other', 'Order Cancel'],
+      },
+    }),
     cancelNumberCase(C, {
       ...{ source: 'TR_SL_ORD_ADJ.cs:3851-3856, :3155-3165', open: openCancel, label: 'Vch No' },
       ...{ table: 'SL_ORD_ADJ', book: BOOK },

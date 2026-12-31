@@ -1,3 +1,4 @@
+import { openByHeading, settingsClerkReadCase } from './settingsClerkRead.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { rollbackMatrix, tenantFingerprint, changedTables, withWriteFault } from '../faults.mjs';
@@ -75,6 +76,14 @@ export const fineJv = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    // B407: a failed settings read is no longer "nothing is set" here; the clerk without the Settings row reads them.
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Fine Jv Entry' },
+      ...{
+        open: openByHeading('/txn/fine-jv', 'Fine Jv Entry'),
+        grant: ['ExtraTran', 'Fine Jv Entry'],
+      },
+    }),
     blankEnterHelpCase(C, {
       source: 'TR_CONTRA.cs:3366 tEmpCode_KeyDown',
       boxes: [['/txn/fine-jv', 'Employee', 'label']],

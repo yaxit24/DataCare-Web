@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import {
   REFUSAL_SELECTOR,
   REFUSAL_WAIT_MS,
-  isSaveAction,
+  isRefusalAction,
   messageSnapshot,
   newRefusal,
   stillRefusal,
@@ -19,8 +19,8 @@ const ROOM_PROPERTY = '--shell-message-space';
  * (`Interaction.MsgBox`, e.g. "Please Insert Party and try", TR_SALE.cs:15076-15081). A web screen draws its refusal as
  * a `.msg.err` box, often under the items grid and so below the fold at 1366x768.
  *
- * After a save (lib/shellMessage.ts `isSaveAction`), the first refusal box that appears or changes is pinned to the top
- * of the work area. It is the screen's own box (the text stays exactly the screen's), and the work area makes room for
+ * After a save, or a press of the bar's Print or Delete (lib/shellMessage.ts `isRefusalAction`, B377), the first refusal
+ * box that appears or changes is pinned to the top of the work area. It is the screen's own box (the text stays exactly the screen's), and the work area makes room for
  * it, so it covers nothing that was on screen. It goes back to its place as soon as it is no longer a refusal on the
  * screen (removed, emptied, hidden or turned into another kind of message), on Esc, or on a click on it. Visual only:
  * the focus stays where it was and the form is not blocked.
@@ -87,7 +87,7 @@ export function useShellMessage(): void {
         release();
         return;
       }
-      if (!isSaveAction(event.type, target)) return;
+      if (!isRefusalAction(event.type, target)) return;
       waitUntil = Date.now() + REFUSAL_WAIT_MS;
       waitPath = window.location.pathname;
       before = messageSnapshot(boxes());

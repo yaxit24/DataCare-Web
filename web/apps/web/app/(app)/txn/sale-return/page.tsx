@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { get, ApiError } from '../../../../lib/api';
 import { useScreenApi } from '../../../../lib/screenApi';
 import { usePrintGate } from '../../../../lib/formRights';
+import { confirmVoucherDelete } from '../../../../lib/voucherRefusal';
 import { useNoFirstQuestion } from '../../../../components/useNoFirstQuestion';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import {
@@ -609,7 +610,8 @@ function LegacySaleReturnForm() {
 
   /** U254, TR_SALE_RTN.cs:15059-15112: the Yes/No, the delete (SRNO_MAST per issued row, :14959 area), "Delete Success.", CLEAR_DATA. */
   async function removeLoadedReturn() {
-    if (!editing || !window.confirm('Are You Sure To Delete This Voucher now?')) return;
+    // B377: the delete right refuses before the question (TR_SALE_RTN.cs:14941-14949).
+    if (!editing || !confirmVoucherDelete({ canDelete: printGate.canDelete }, setErr)) return;
     setBusy(true);
     setErr('');
     try {
