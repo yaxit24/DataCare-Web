@@ -18,7 +18,11 @@ import { useRouter } from 'next/navigation';
 import { get, ApiError } from '../../../../lib/api';
 import { useScreenApi } from '../../../../lib/screenApi';
 import { useFormRights } from '../../../../lib/formRights';
-import { confirmVoucherDelete } from '../../../../lib/voucherRefusal';
+import {
+  NO_DELETE_FACTS,
+  confirmVoucherDelete,
+  deleteFactsOf,
+} from '../../../../lib/voucherRefusal';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { keptScreen } from '../../../../components/KeptScreens';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -291,7 +295,9 @@ function SalesEntryPage() {
   const [typedTax, setTypedTax] = useState<HeldSaleTax | null>(null);
   const [typedTcs, setTypedTcs] = useState<HeldSaleTax | null>(null);
   const orderAdvance = useOrderAdvanceConfirm(); // owner decision 3B
-  const { canDelete } = useFormRights('Sales/Sales Invoice');
+  const { canDelete, known: rightsKnown } = useFormRights('Sales/Sales Invoice');
+  // B393: the loaded bill's Lock Date and own USER_DELETE (the read returns them, as the delete route honours them).
+  const [loadedFacts, setLoadedFacts] = useState<ReturnType<typeof deleteFactsOf>>(NO_DELETE_FACTS);
   // Ctrl+D (TR_SALE.cs:11827-11870): any row of an old bill needs the delete right; its row goes when the bill is saved.
   function removeRow(row: number): boolean {
     if (loadedVchNo && !canDelete) {
@@ -567,6 +573,7 @@ function SalesEntryPage() {
     walkIn.reset();
     setLoadedVchNo('');
     setLoadedVersion('');
+    setLoadedFacts(NO_DELETE_FACTS);
     // B38: back to the book's next number (written again by the effect when it is read anew).
     next.reset(loadedVchNo ? '' : nextNo);
     setResult(null);
@@ -658,6 +665,7 @@ function SalesEntryPage() {
       );
       setLoadedVchNo(String(view.voucherNo));
       setLoadedVersion(String(view.version ?? ''));
+      setLoadedFacts(deleteFactsOf(view));
       setVoucherLookup(String(view.voucherNo));
       setResult(null);
       setVchTime(String(view.vchTime ?? ''));
@@ -755,7 +763,8 @@ function SalesEntryPage() {
   async function removeLoadedSale() {
     // B377: the delete right refuses before the question (TR_SALE.cs:16124-16130); then U119, TR_SALE.cs:16299-16392: the
     // desktop's Yes/No, then "Delete Success." and CLEAR_DATA, Voucher No focused.
-    if (!loadedVchNo || !confirmVoucherDelete({ canDelete }, setErr)) return;
+    const facts = { canDelete, rightsKnown, vchDate, ...loadedFacts };
+    if (!loadedVchNo || !confirmVoucherDelete(facts, setErr)) return;
     setBusy(true);
     setErr('');
     try {

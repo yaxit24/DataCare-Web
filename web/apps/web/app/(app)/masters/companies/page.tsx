@@ -11,6 +11,7 @@ import {
   companyEnterAction,
   companyFieldId,
   companyFieldKey,
+  companyTabStep,
 } from '../../../../lib/companyMasterKeys';
 import { HelpDialog } from '../../../../components/HelpDialog';
 import { companyTakenMessage } from '../../../../lib/companyTaken';
@@ -118,6 +119,7 @@ export default function CompanyPage() {
   const saveRef = useRef<HTMLButtonElement>(null);
   const listBox = useRef<HTMLTableElement>(null);
   const searchBox = useRef<HTMLInputElement>(null);
+  const printNow = useRef<HTMLButtonElement>(null);
   /** TabMenu (MS_COMPANY.cs:4051-4069): Company Detail, Tax Detail and Bank Detail are three tabs (CMP-019). */
   const [tab, setTab] = useState(0);
   /** The cursor goes to a box of another tab as SelectNextTab does (:6512, :6600): its tab opens first. */
@@ -342,10 +344,25 @@ export default function CompanyPage() {
       </div>
     );
   };
+  // Z11 (B390): the print list takes the cursor when it shows (Print is disabled while it loads, which drops the focus),
+  // and Esc or Close shuts it and gives the cursor back to Print.
+  useEffect(() => {
+    if (printRows) printNow.current?.focus();
+  }, [printRows]);
+  const closePrint = () => {
+    flushSync(() => setPrintRows(null));
+    screenRef.current?.querySelector<HTMLElement>('[data-mnemonic="print"]')?.focus();
+  };
   // MS_COMPANY_KeyDown (NextDm MS_COMPANY.cs:6313-6316, KeyPreview :5251): Esc closes the form from any control. The
-  // Reset Company panel and the print list own their Esc while they are open.
+  // Reset Company panel owns its Esc while it is open; Esc on the print list closes the list, not the form.
   const onScreenKeyDown = (event: ScreenKeyEvent) => {
-    if (event.defaultPrevented || resetOpen || printRows || stateHelp) return;
+    if (event.defaultPrevented || resetOpen || stateHelp) return;
+    if (printRows) {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      closePrint();
+      return;
+    }
     // :6317-6320: Up and Down go to the company list from any box (a combo list keeps its own arrows).
     const from = event.target as HTMLElement;
     if (
@@ -486,10 +503,10 @@ export default function CompanyPage() {
               {new Date().toLocaleDateString('en-GB').replace(/-/g, '/')}
             </span>
             <div className="row" style={{ gap: 8 }}>
-              <button type="button" className="ghost" onClick={() => window.print()}>
+              <button type="button" className="ghost" ref={printNow} onClick={() => window.print()}>
                 Print now
               </button>
-              <button type="button" className="ghost" onClick={() => setPrintRows(null)}>
+              <button type="button" className="ghost" onClick={closePrint}>
                 Close
               </button>
             </div>
@@ -581,7 +598,20 @@ export default function CompanyPage() {
               </option>
             ))}
           </datalist>
-          <div role="tablist" aria-label="Company details" className="row" style={{ gap: 4 }}>
+          <div
+            role="tablist"
+            aria-label="Company details"
+            className="row"
+            style={{ gap: 4 }}
+            // Z11 (B391): the selected tab is a Tab stop; Left / Right, Home and End choose another (companyTabStep).
+            onKeyDown={(event) => {
+              const next = companyTabStep(event.key, tab, COMPANY_SECTIONS.length);
+              if (next === null || event.altKey || event.ctrlKey || event.metaKey) return;
+              event.preventDefault();
+              flushSync(() => setTab(next));
+              event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+            }}
+          >
             {COMPANY_SECTIONS.map((section, index) => (
               <button
                 key={section.legend}
@@ -594,7 +624,7 @@ export default function CompanyPage() {
                     ? { borderColor: 'var(--accent)', color: 'var(--accent)', fontWeight: 600 }
                     : undefined
                 }
-                tabIndex={-1}
+                tabIndex={tab === index ? 0 : -1}
                 onClick={() => setTab(index)}
               >
                 {section.legend}

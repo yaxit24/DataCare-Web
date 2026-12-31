@@ -2,6 +2,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, get, post } from '../../../../lib/api';
 import { forgetCompanySettings } from '../../../../lib/companySettings';
+import { settingsEnterWalks } from '../../../../lib/settingsEnter';
+import { focusNext } from '../../../../components/focus';
 
 /**
  * Company → Settings (O1, owner decision, 31 Dec): the columns of each voucher grid (COL_MAST YES_NO) and the few company
@@ -90,11 +92,19 @@ export default function ShopSettingsPage() {
   const grid = data?.grids.find((candidate) => candidate.book === book);
   const groups = [...new Set(data?.settings.map((setting) => setting.group))];
   return (
-    <form onSubmit={save}>
+    <form
+      onSubmit={save}
+      // G349: Enter goes to the next box; only Save (or Alt+S) saves (lib/settingsEnter.ts).
+      onKeyDown={(event) => {
+        if (!settingsEnterWalks(event)) return;
+        event.preventDefault();
+        focusNext(event.target as HTMLElement, event.currentTarget);
+      }}
+    >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <h1>Settings</h1>
         {/* Beside the title: in sight at 1366x768 while the columns are ticked. */}
-        <button className="primary" disabled={busy || !changes}>
+        <button className="primary" data-mnemonic="save" disabled={busy || !changes}>
           {busy ? 'Saving…' : 'Save'}
         </button>
       </div>

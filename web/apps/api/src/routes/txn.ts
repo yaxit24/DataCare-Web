@@ -1,4 +1,5 @@
 import { voucherZoomAuthorizer } from '../modules/reports/voucherZoom.js';
+import { withVoucherDeleteFacts } from '../modules/shared/voucherDeleteFacts.js';
 import { saleResidualInput } from '../modules/sales/saleResiduals.js';
 import { chooseSaleTemplate, saleBillTitle } from '../modules/sales/salePrintChoice.js';
 import { SessionReadSnapshotError } from '../modules/auth/sessionContextReadSnapshot.js';
@@ -7074,7 +7075,12 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   });
   app.get('/wholesale-sales/:vchNo', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, () => getWholesaleSale(prisma, scopeOf(req), (req.params as any).vchNo));
+    // B393: with the Lock Date and the voucher's own USER_DELETE, as the delete route honours it.
+    return run(reply, 200, () =>
+      withVoucherDeleteFacts(prisma, scopeOf(req), (req.params as any).vchNo, () =>
+        getWholesaleSale(prisma, scopeOf(req), (req.params as any).vchNo),
+      ),
+    );
   });
   app.put('/wholesale-sales/:vchNo', auth, async (req, reply) => {
     if (!guard(req, reply, 'update')) return;
@@ -7323,7 +7329,12 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   });
   app.get('/sales-orders/:vchNo', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, () => orderLink.get(req, scopeOf(req), (req.params as any).vchNo));
+    // B393: with the Lock Date and the voucher's own USER_DELETE, as the delete route honours it.
+    return run(reply, 200, () =>
+      withVoucherDeleteFacts(prisma, scopeOf(req), (req.params as any).vchNo, () =>
+        orderLink.get(req, scopeOf(req), (req.params as any).vchNo),
+      ),
+    );
   });
   /**
    * The order-cancel / order-adjustment voucher is a SEPARATE family from the order itself (desktop

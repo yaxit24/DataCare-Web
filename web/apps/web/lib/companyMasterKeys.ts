@@ -143,3 +143,18 @@ export function companyEnterAction(input: {
   const next = TAB_NEXT[key];
   return next ? { kind: 'focus', key: next } : { kind: 'none' };
 }
+
+/**
+ * Z11: the Company / Tax / Bank Detail tab strip from the keyboard. The selected tab is a Tab stop and Left / Right
+ * (wrapping), Home and End choose another tab, so a section is reached without the mouse and without walking the Enter
+ * chain to it (a web addition: the desktop's SuperTabControl strip takes Ctrl+Tab, which the browser keeps). Null: the
+ * key is not the strip's.
+ */
+export function companyTabStep(key: string, at: number, count: number): number | null {
+  if (count <= 0) return null;
+  if (key === 'ArrowRight') return (at + 1) % count;
+  if (key === 'ArrowLeft') return (at - 1 + count) % count;
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  return null;
+}
