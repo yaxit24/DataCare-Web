@@ -122,6 +122,39 @@ export const keptEntryCases = (C) => [
   stays(C, SCREENS.sales, SCREENS.purchase),
   stays(C, SCREENS.purchase, SCREENS.sales),
   C(
+    'kept.open-help-leaves-and-returns-with-its-screen',
+    'T18',
+    'read-only',
+    'O3: a help that is open when the operator leaves does not hang over the next screen and holds none of its keys; it is there again on the way back and Esc closes it',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const { sales, purchase } = SCREENS;
+      await sales.open(page);
+      await sales.type(page);
+      await settled(page);
+      const party = page.getByPlaceholder('search accounts… (F1)').first();
+      await party.focus();
+      await page.keyboard.press('F1');
+      const help = page.locator('main.content [data-lookup-open]');
+      await help.waitFor();
+      await go(page, purchase.href, purchase.heading);
+      await settled(page);
+      assert.equal(await page.locator('[role="dialog"],[data-lookup-open]').count(), 0);
+      await ctx.shot(page, 'no-help-over-the-next-screen');
+      await purchase.type(page);
+      assert.equal(await P.cell(page, 0, P.COL.gross).inputValue(), P.LINE_G.gross);
+      await go(page, sales.href, sales.heading);
+      await help.waitFor();
+      await page.keyboard.press('Escape');
+      await help.waitFor({ state: 'detached' });
+      assert.equal(await party.inputValue(), PARTIES.local.code);
+      return {
+        observation: 'the help left with Sales, came back with it and closed with Esc',
+        expected: { overPurchase: 0 },
+      };
+    },
+  ),
+  C(
     'kept.save-on-one-screen-never-saves-the-other',
     'T07',
     'mutation',
