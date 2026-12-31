@@ -1,4 +1,6 @@
 'use client';
+import { BrandMark } from '../../components/BrandMark';
+import { APP_NAME } from '@datacare/core';
 import { useRef, useState } from 'react';
 import { post, ApiError } from '../../lib/api';
 import { setBackupTaken } from '../../lib/takeBackup';
@@ -45,7 +47,8 @@ export default function LoginPage() {
   return (
     <div className="login-wrap">
       <form className="login-card" onSubmit={submit}>
-        <h1>DataCareNext</h1>
+        <BrandMark size={56} />
+        <h1>{APP_NAME}</h1>
         <p className="muted" style={{ textAlign: 'center', marginTop: -8 }}>
           Jewellery ERP — sign in
         </p>

@@ -186,7 +186,10 @@ export const dataBackup = {
         await select(page);
         const result = await download(page);
         const integrity = verifyArchive(result.document);
-        assert.match(result.artifact.suggestedFilename(), /^Next\d{2}_R_\d{6}_\d{2}\.json\.gz$/);
+        assert.match(
+          result.artifact.suggestedFilename(),
+          /^HemaCloud\d{2}_R_\d{6}_\d{2}\.json\.gz$/,
+        );
         assert.match(result.document.checksum, /^[a-f0-9]{64}$/);
         assert.equal(countRequests(requests, 'GET', '/api/backup'), 1);
         const after = await backupRuns(ctx);
@@ -515,10 +518,10 @@ export const dataBackup = {
         const stamp = (d) =>
           `${two(d.getDate())}${two(d.getMonth() + 1)}${two(d.getFullYear() % 100)}_${two(d.getHours())}`;
         const hours = new Set([stamp(started), stamp(new Date())]);
-        const match = /^Next\d{2}_R_(\d{6}_\d{2})\.json\.gz$/.exec(named[1]);
+        const match = /^HemaCloud\d{2}_R_(\d{6}_\d{2})\.json\.gz$/.exec(named[1]);
         assert(
           match && hours.has(match[1]),
-          `${named[1]} follows Next<YY>_R_ddMMyy_HH for this hour`,
+          `${named[1]} follows HemaCloud<YY>_R_ddMMyy_HH for this hour`,
         );
         assert.equal(
           result.artifact.suggestedFilename(),
@@ -537,7 +540,7 @@ export const dataBackup = {
           observation: `GET /api/backup → 200 ${headers['content-type']}, attachment "${named[1]}", the saved file verifies and carries the checksum the server recorded, "Backup Process Complete." shown, one company_backup_run recorded`,
           expected: {
             contentType: 'application/gzip',
-            disposition: 'attachment; filename="Next<YY>_R_ddMMyy_HH.json.gz"',
+            disposition: 'attachment; filename="HemaCloud<YY>_R_ddMMyy_HH.json.gz"',
             message: 'Backup Process Complete.',
             serverRecord: 1,
           },
