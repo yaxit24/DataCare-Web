@@ -51,6 +51,8 @@ const saleHeads = async (page) => {
   await page.goto('/txn/sales');
   const heads = page.locator('table:has([data-testid="sales-items-grid"]) thead th');
   await heads.filter({ hasText: 'NetAmt' }).first().waitFor();
+  // The company's columns join the grid once its setup has been read.
+  await page.waitForLoadState('networkidle');
   return (await heads.allInnerTexts()).map((head) => head.trim());
 };
 export const shopSettingsCases = (C) => [

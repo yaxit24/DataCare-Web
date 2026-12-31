@@ -2073,6 +2073,7 @@ export const partyOpening = {
         await openScreen(page);
         await pickParty(page, PARTY.code);
         const cell = (label) => page.getByLabel(`${label} row 1`, { exact: true });
+        await cell('VchNo').fill('00010');
         await cell('BillNo').fill('C10');
         await cell('Item Name').fill('C10 ITEM');
         await cell('ItType').selectOption('A');

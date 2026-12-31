@@ -101,16 +101,16 @@ export default function ShopSettingsPage() {
         <>
           <div className="panel">
             <h2 style={{ marginTop: 0 }}>Columns of the voucher screens</h2>
-            <label>
-              Screen{' '}
-              <select value={book} onChange={(e) => setBook(e.target.value)}>
+            <div>
+              <label htmlFor="setting-screen">Screen</label>{' '}
+              <select id="setting-screen" value={book} onChange={(e) => setBook(e.target.value)}>
                 {data.grids.map((option) => (
                   <option key={option.book} value={option.book}>
                     {option.title}
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
             <div
               data-testid="setting-columns"
               style={{

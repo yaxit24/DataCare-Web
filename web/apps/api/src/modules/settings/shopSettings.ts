@@ -91,10 +91,11 @@ export async function saveShopColumns(prisma: any, scope: Scope, source: unknown
       if (!updated)
         await tx.$executeRawUnsafe(
           `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_RPT","COL_NEW_NAME","YES_NO")
-           VALUES ($1,$2,$3,$4,'N',$4,$5)`,
+           VALUES ($1,$2,$3,$4,'N',$5,$6)`,
           scope.tenantId,
           scope.coCode,
           book,
+          name,
           name,
           flag,
         );
