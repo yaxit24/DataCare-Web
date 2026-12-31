@@ -15,7 +15,6 @@ describe('the entry that waits while another screen is open', () => {
     kept.arrive(SALES, Screen, '');
     markUnsavedEntry();
     kept.leave(SALES);
-    clearUnsavedEntry(); // the guard, for the next screen
     return kept;
   };
   const waits = (kept: ReturnType<typeof createKeptScreens>) =>
@@ -31,6 +30,14 @@ describe('the entry that waits while another screen is open', () => {
     expect(kept.read().screens.map((screen) => screen.key)).toEqual([sale!.key]);
     expect(waits(kept)).toEqual([]);
     expect(hasUnsavedEntry()).toBe(true);
+  });
+
+  it('does not count the next screen, opened and left empty, as an entry', () => {
+    const kept = typedAndLeft();
+    kept.arrive(PURCHASE, Screen, '');
+    expect(hasUnsavedEntry()).toBe(false);
+    kept.leave(PURCHASE);
+    expect(waits(kept)).toEqual(['Sales']);
   });
 
   it('closes a screen in which nothing was typed, or whose entry was saved, cancelled or left by Exit', () => {

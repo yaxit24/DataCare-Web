@@ -150,6 +150,8 @@ export function createKeptScreens() {
       }
       shown = null;
       if (!hasUnsavedEntry()) return set({ screens: drop(screen.key) });
+      // The mark goes with the entry: the screen that opens next starts without one.
+      clearUnsavedEntry();
       const its = nodesOf(screen.key);
       its.scrolled = its.body
         ? [...its.body.querySelectorAll('*')]
