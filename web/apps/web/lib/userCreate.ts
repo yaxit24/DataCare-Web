@@ -35,6 +35,18 @@ export function rightsScreenVisible(edition: { code?: string | null } | null | u
   return code !== '' && code !== 'L';
 }
 
+/**
+ * Which rights grid the User Create screen shows: none to a non-administrator; in Lite (and the Lite default, D33)
+ * the grid per Lite menu of the owner addition of 31 Dec 2026; in the other editions the desktop's grid (D36).
+ */
+export function rightsGridKind(
+  edition: { code?: string | null } | null | undefined,
+  isAdmin: boolean,
+): 'none' | 'menus' | 'forms' {
+  if (!isAdmin) return 'none';
+  return rightsScreenVisible(edition) ? 'forms' : 'menus';
+}
+
 /** Web texts for the D34 password rule (the desktop accepts any password, so it has none). */
 const REASON_TEXT: Record<string, string> = {
   'min-8': 'Password must have at least 8 characters.',
