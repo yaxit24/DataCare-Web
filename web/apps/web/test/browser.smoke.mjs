@@ -1013,6 +1013,7 @@ try {
   await expectFocused(discount, 'discount amount');
   await page.keyboard.press('Control+Enter');
   await page.getByText('Saved — Voucher #1').waitFor();
+  await closePrintMenu(page);
 
   // Desktop TR_SALE lifecycle: open the saved voucher by number, edit it in place, then delete it.
   // SAL-404, TR_SALE.cs:16834: a double click unlocks the number box.
