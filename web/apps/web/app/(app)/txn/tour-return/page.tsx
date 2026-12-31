@@ -1,3 +1,4 @@
+'use client';
 import { keptScreen } from '../../../../components/KeptScreens';
 import ApprovalVoucherForm from '../../../../components/ApprovalVoucherForm';
 

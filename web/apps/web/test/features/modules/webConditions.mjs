@@ -344,7 +344,7 @@ const cases = [
     'leave.back-reload-close',
     'T18',
     'read-only',
-    'condition 8: the first Back keeps the entry and says so, the second leaves; reload is asked by the browser',
+    'condition 8: the first Back keeps the entry and says so, the second leaves and the entry waits in its menu (O3); reload is asked by the browser',
     async (ctx) => {
       const { page } = await ctx.session();
       await fromMenu(page, '/txn/contra');
@@ -359,6 +359,10 @@ const cases = [
       await ctx.shot(page, 'back-kept-the-entry');
       await page.evaluate(() => window.history.go(-1));
       await page.waitForURL(/\/dashboard/);
+      await fromMenu(page, '/txn/contra');
+      await label(page, 'Amount row 1').waitFor();
+      assert.equal(await amountShown(page), 699, 'the entry waited');
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
       await page.goto('/txn/contra');
       await label(page, 'Amount row 1').waitFor();
       await page.reload();
@@ -369,8 +373,8 @@ const cases = [
       assert.deepEqual(asked, ['beforeunload']);
       return {
         observation:
-          'Back once: the entry and a message; Back twice: left; reload: the browser asked',
-        expected: { firstBack: 'stays', secondBack: 'leaves', reload: 'asked' },
+          'Back once: the entry and a message; Back twice: left, and the entry waited; reload: the browser asked',
+        expected: { firstBack: 'stays', secondBack: 'leaves, the entry waits', reload: 'asked' },
       };
     },
   ),

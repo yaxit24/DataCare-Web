@@ -1,5 +1,5 @@
 'use client';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   createContext,
   memo,
@@ -22,14 +22,24 @@ export function keptScreen(
   of: KeptMenu | ((search: URLSearchParams) => KeptMenu),
   Screen: ComponentType,
 ) {
-  return function KeptScreenPage() {
+  // Two menus can share a page (Cash and Bank Received): the address says which one is open, and going from one to the
+  // other does not open the page anew.
+  const menuOf = typeof of === 'function' ? of : () => of;
+  function Menu() {
+    const { href } = menuOf(new URLSearchParams(useSearchParams()?.toString()));
     useLayoutEffect(() => {
-      // Two menus can share a page (Cash and Bank Received): the address says which one is open.
-      const menu = typeof of === 'function' ? of(new URLSearchParams(window.location.search)) : of;
+      const menu = menuOf(new URLSearchParams(window.location.search));
       keptScreens.arrive(menu, Screen, window.location.search);
       return () => keptScreens.leave(menu);
-    }, []);
+    }, [href]);
     return null;
+  }
+  return function KeptScreenPage() {
+    return (
+      <Suspense fallback={null}>
+        <Menu />
+      </Suspense>
+    );
   };
 }
 
