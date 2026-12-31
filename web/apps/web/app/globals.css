@@ -99,12 +99,13 @@ h2 {
   text-align: left;
   cursor: pointer;
 }
+/* The empty text after the slash keeps the arrow out of the button's name. */
 .sidebar button.group::after {
-  content: '▾';
+  content: '▾' / '';
   float: right;
 }
 .sidebar button.group[aria-expanded='false']::after {
-  content: '▸';
+  content: '▸' / '';
 }
 .sidebar a {
   display: block;
