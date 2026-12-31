@@ -1,4 +1,6 @@
 'use client';
+import { keptScreen } from '../../../../components/KeptScreens';
+import { closeToHome } from '../../../../lib/keptScreens';
 import { toIsoDate, vbVal } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from '../../../../components/ActionBar';
@@ -58,7 +60,7 @@ const NO_FACTS = { lockDate: '', userDelete: false, hiddenNo: '' };
  * (:2349-2418; U242). Every key typed in a description is upper-cased and the apostrophe refused (TR_CONTRA_KeyPress,
  * :2621-2633). The arrows move from cell to cell (:1842-1916) and Ctrl+D blanks a row (:1814-1828). A saved voucher is printed at once (:2897-2903, G101).
  */
-export default function FineJvPage() {
+function FineJvPage() {
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const [coBook, setCoBook] = useState('');
@@ -451,7 +453,7 @@ export default function FineJvPage() {
   function formKey(e: React.KeyboardEvent<HTMLFormElement>) {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     e.preventDefault();
-    if (!touched) router.push('/');
+    if (!touched) closeToHome(router);
     else focusLabel('Employee');
   }
 
@@ -742,7 +744,7 @@ export default function FineJvPage() {
             onPrint={loadedVch ? () => void openPrintMenu(loadedVch) : undefined}
             onCancel={resetForm}
             onDelete={loadedVch ? () => void removeVoucher() : undefined}
-            onExit={() => router.push('/')}
+            onExit={() => closeToHome(router)}
           />
         </div>
       </form>
@@ -800,3 +802,8 @@ export default function FineJvPage() {
     </div>
   );
 }
+
+export default keptScreen(
+  { href: '/txn/fine-jv', label: 'Fine Jv Entry', api: '/fine-jv' },
+  FineJvPage,
+);

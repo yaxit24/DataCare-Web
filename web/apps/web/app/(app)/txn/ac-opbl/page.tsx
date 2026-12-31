@@ -1,4 +1,5 @@
 'use client';
+import { keptScreen } from '../../../../components/KeptScreens';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { del, get, postCommand, ApiError } from '../../../../lib/api';
@@ -140,7 +141,7 @@ function SignSelect({
   );
 }
 
-export default function PartyOpeningPage() {
+function PartyOpeningPage() {
   const command = useIdempotencyKey();
   const [acCode, setAcCode] = useState('');
   const [loaded, setLoaded] = useState<Opening | null>(null);
@@ -507,3 +508,8 @@ export default function PartyOpeningPage() {
     </div>
   );
 }
+
+export default keptScreen(
+  { href: '/txn/ac-opbl', label: 'Party Opening', api: '/ac-opbl' },
+  PartyOpeningPage,
+);

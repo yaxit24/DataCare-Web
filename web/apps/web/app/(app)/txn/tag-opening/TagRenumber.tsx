@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useWindowHome } from '../../../../components/KeptScreens';
 import type { Line } from './tagOpeningLine';
 
 /** BtnTagReNumber_Click's question (TR_TAG_OPBL.cs:13092). */
@@ -34,6 +35,7 @@ export function TagRenumber({
   say: (message: string) => void;
   fail: (error: unknown) => void;
 }) {
+  const home = useWindowHome();
   const [listed, setListed] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!vchNo) return null;
@@ -141,7 +143,7 @@ export function TagRenumber({
               </div>
             </section>
           </div>,
-          document.body,
+          home,
         )}
     </>
   );

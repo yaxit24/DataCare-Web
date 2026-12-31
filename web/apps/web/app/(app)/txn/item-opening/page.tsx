@@ -1,4 +1,5 @@
 'use client';
+import { keptScreen } from '../../../../components/KeptScreens';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ITEM_OPENING_TYPES, itemOpeningRow, round } from '@datacare/core';
@@ -227,7 +228,7 @@ const messageOf = (e: unknown) =>
 /** Desktop typing (TR_ITM_OPBL_KeyPress): upper case, no apostrophe. */
 const typed = (text: string) => text.toUpperCase().replace(/'/g, '');
 
-export default function ItemOpeningPage() {
+function ItemOpeningPage() {
   const router = useRouter();
   const formKeys = desktopGlobalFormKeyActions((href) => router.push(href));
   const [type, setType] = useState('');
@@ -557,3 +558,8 @@ export default function ItemOpeningPage() {
     </div>
   );
 }
+
+export default keptScreen(
+  { href: '/txn/item-opening', label: 'Item Opening', api: '/stock/item-opening' },
+  ItemOpeningPage,
+);

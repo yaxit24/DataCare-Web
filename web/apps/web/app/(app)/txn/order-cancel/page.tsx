@@ -1,4 +1,5 @@
 'use client';
+import { keptScreen } from '../../../../components/KeptScreens';
 import { toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from '../../../../components/ActionBar';
@@ -91,7 +92,7 @@ const errorText = (e: unknown, fallback: string) =>
 /** `emptied`: an opened voucher was saved with every row taken off and is deleted. */
 type SaveAnswer = { vchNo: number; emptied?: boolean };
 
-export default function OrderCancelPage() {
+function OrderCancelPage() {
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const [coBook, setCoBook] = useState('');
@@ -798,3 +799,8 @@ export default function OrderCancelPage() {
     </div>
   );
 }
+
+export default keptScreen(
+  { href: '/txn/order-cancel', label: 'Order Cancel', api: '/order-cancel' },
+  OrderCancelPage,
+);
