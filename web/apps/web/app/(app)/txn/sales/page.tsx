@@ -31,7 +31,13 @@ import { VoucherList, type VoucherIdentity } from '../../../../components/Vouche
 import { VoucherDayTime } from '../../../../components/VoucherDayTime';
 import { useVoucherNumberKeys } from '../../../../components/VoucherNumberKeys';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
-import { companyFlag, useCompanySettings, companySetting } from '../../../../lib/companySettings';
+import {
+  companyFlag,
+  companySetting,
+  companySettingsSaveBlock,
+  useCompanySettingsState,
+} from '../../../../lib/companySettings';
+import { CompanySettingsAlert } from '../../../../components/CompanySettingsAlert';
 import {
   editSaleGridRow,
   recalcSaleGridRow,
@@ -216,7 +222,8 @@ function SalesEntryPage() {
    * (the same idiom as TR_PURC.cs:7145-7148 `TEXT_PR.ReadOnly = true` for the fine cell).
    * Blank default is 'N' per MS_OPNCOMP.cs, i.e. unlocked.
    */
-  const companySettings = useCompanySettings();
+  const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
+  const companySettings = settingsState.values;
   const netWeightLocked = companyFlag(companySettings, 'SL_NWT_LOCK', 'N');
   // G205: ESTMATE_BANK_LOCK (MS_OPNCOMP.cs:953, :1028-1030, blank = 'N').
   const bankLocked = estimateBankLocked(
@@ -787,6 +794,8 @@ function SalesEntryPage() {
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const settingsBlock = companySettingsSaveBlock(settingsState);
+    if (settingsBlock) return setErr(settingsBlock);
     setErr('');
     setResult(null);
     setBusy(true);
@@ -1368,6 +1377,7 @@ function SalesEntryPage() {
         </div>
       </form>
 
+      <CompanySettingsAlert status={settingsState.status} />
       {err && <div className="msg err">{err}</div>}
       {pan.node}
       {rowHelps.dialog}
