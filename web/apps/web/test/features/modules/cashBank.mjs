@@ -35,6 +35,7 @@ import { desktopRuleCases } from './cashBankDesktopRules.mjs';
 import { desktopFormCases } from './cashBankDesktopForm.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { printedFromMenu } from './printMenu.mjs';
+import { acceptQuestions, withoutRights } from './pinnedRefusal.mjs';
 
 /**
  * Feature: Transaction → Cash Received, Cash Payment, Bank Received and Bank Payment (desktop TR_CASH; web
@@ -1628,6 +1629,45 @@ export const cashBank = {
           };
         } finally {
           await page.setViewportSize({ width: 1600, height: 1000 });
+        }
+      },
+    ),
+    C(
+      'delete.unknown-rights-ask',
+      'T10',
+      'refusal',
+      'B394 (as B393 on the voucher screens): when the read of the session rights (/me) fails, the Cash/Bank Delete does not say "You Have No Rights....." on its own; it asks "Are You Sure To Delete This Voucher now?" (TR_CASH.cs:3207-3215) and the route decides: for a clerk without FRM_DELETE it refuses 403 and the voucher and its legs stay',
+      async (ctx) => {
+        const admin = await ctx.session();
+        const vchNo = await receipt(admin.page, 432);
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+           VALUES ($1,'01','01',$2,'Transaction','Cash Received','Y','Y','N','Y')`,
+          ctx.tenantId,
+          USERS.clerk.user,
+        );
+        try {
+          const before = await legs(ctx, RECEIPT_BOOK, vchNo);
+          const clerk = await ctx.session(as(USERS.clerk.user));
+          const answer = await withoutRights(clerk.page, async () => {
+            await openForm(clerk.page, '/txn/receipt');
+            await loadReceipt(clerk.page, vchNo);
+            const asked = acceptQuestions(clerk.page);
+            const { response } = await deleteLoaded(clerk.page, vchNo);
+            return { asked, status: response.status() };
+          });
+          const after = await legs(ctx, RECEIPT_BOOK, vchNo);
+          const observation = `asked ${JSON.stringify(answer.asked.slice(0, 1))}; route ${answer.status}; legs ${before.length} -> ${after.length}`;
+          const expected = `asked ["Are You Sure To Delete This Voucher now?"]; route 403; legs ${before.length} -> ${before.length}`;
+          assert.equal(observation, expected);
+          assert.deepEqual(after, before);
+          return { observation, expected, database: { before, after } };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Cash Received'`,
+            ctx.tenantId,
+            USERS.clerk.user,
+          );
         }
       },
     ),

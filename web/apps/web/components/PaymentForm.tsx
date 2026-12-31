@@ -203,7 +203,9 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
    * place and the numbers of the rows below it stay, and the change takes effect with the save.
    */
   function blankRow(row: number) {
-    if (loadedVch && !deletion.canDelete) return window.alert(DELETE_RIGHTS_MESSAGE);
+    // B394: rights not known (a lost /me answer): the question, and the save's route decides.
+    if (loadedVch && deletion.rightsKnown && !deletion.canDelete)
+      return window.alert(DELETE_RIGHTS_MESSAGE);
     if (!window.confirm(BLANK_ROW_QUESTION)) return;
     setMlines((rows) => rows.map((l, i) => (i === row ? mblank() : l)));
     window.alert(BLANK_ROW_DONE);

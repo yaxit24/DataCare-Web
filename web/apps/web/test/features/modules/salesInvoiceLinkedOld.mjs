@@ -781,6 +781,95 @@ export function salesInvoiceLinkedOldCases(h) {
     ),
 
     C(
+      'linked-old.reopened-adds-a-new-purchase',
+      'T11',
+      'mutation',
+      "B394 (TR_SALE.cs:18762 opens TR_PURC for a changed Old Gold amount; TR_PURC.cs:12439-12441 asks Edit only in edit mode): a counter user without Purchase View reopens the administrator's bill; the Old Gold window opens a NEW purchase (the stored one is not shown); the save says action 'add' and writes a second purchase, the stored one untouched; the bill's Old Gold follows billOldMetalCell (the open point on the lab desktop)",
+      async (ctx) =>
+        withUrdBook(ctx, async () => {
+          const admin = await newSale(ctx, undefined, PARTIES.local.code);
+          await openOldGold(admin);
+          await enterOldGold(admin);
+          await dialog(admin).getByRole('button', { name: 'Done', exact: true }).click();
+          const created = await h.save(admin);
+          assert.equal(created.status(), 201, await created.text());
+          await answerOldPurchasePrint(admin);
+          const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+          const [stored] = await linkedPurchases(ctx, vchNo);
+          const stamp = async () =>
+            ctx.rows(
+              `SELECT xmin::text x,row_id::text id FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${URD}' AND "VCH_NO"=$2
+               UNION ALL SELECT xmin::text,row_id::text FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${URD}' AND "VCH_NO"=$2
+               ORDER BY 2`,
+              stored.VCH_NO,
+            );
+          const before = await stamp();
+
+          const { page } = await ctx.session(h.as(USERS.clerk.user));
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await h.openSales(page);
+          await h.loadVoucher(page, vchNo);
+          assert.equal(await rowAmount(page), 9000);
+          await openOldGold(page);
+          const opened = await purchaseCell(page, 'itCode').inputValue();
+          await enterOldGold(page, '5500');
+          await ctx.shot(page, 'b394-new-purchase-window');
+          await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
+          await dialog(page).waitFor({ state: 'detached' });
+          const [request, again] = await Promise.all([
+            page.waitForRequest(
+              (r) => r.method() === 'PUT' && /\/api\/sales\/\d+/.test(new URL(r.url()).pathname),
+            ),
+            h.save(page, 'Save'),
+          ]);
+          assert.equal(again.status(), 200, await again.text());
+          await answerOldPurchasePrint(page);
+          const sent = request.postDataJSON().linkedOldPurchase;
+          const after = {
+            purchases: await linkedPurchases(ctx, vchNo),
+            sale: await sale(ctx, vchNo),
+          };
+          const newNo = after.purchases[1]?.VCH_NO;
+          const newLegs = await ctx.rows(
+            `SELECT btrim("AC_CODE") ac,coalesce("DR_AMT",0)::float dr,coalesce("CR_AMT",0)::float cr
+               FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${URD}' AND "VCH_NO"=$2 ORDER BY 1,2,3`,
+            newNo,
+          );
+          const observation = {
+            windowOpenedBlank: opened === '',
+            sent: {
+              action: sent?.action,
+              gold: sent?.gold?.length,
+              numbers: sent?.gold?.map((g) => g.vchNo ?? null),
+            },
+            purchases: after.purchases.map((p) => [p.VCH_NO === stored.VCH_NO, p.tot]),
+            storedUntouched: JSON.stringify(await stamp()) === JSON.stringify(before),
+            // billOldMetalCell: the last purchase taken (9,900); a desktop showing the sum would make this 18,900.
+            oldGold: after.sale.old_amt,
+            newLegs: newLegs.length > 0,
+          };
+          const expected = {
+            windowOpenedBlank: true,
+            sent: { action: 'add', gold: 1, numbers: [null] },
+            purchases: [
+              [true, 9000],
+              [false, 9900],
+            ],
+            storedUntouched: true,
+            oldGold: 9900,
+            newLegs: true,
+          };
+          assert.deepEqual(observation, expected);
+          return {
+            observation: JSON.stringify(observation),
+            expected,
+            database: { ...after, before, newLegs },
+            downstream: { newPurchase: newNo, legs: newLegs },
+          };
+        }),
+    ),
+
+    C(
       'linked-old.inter-state-party',
       'T06',
       'mutation',

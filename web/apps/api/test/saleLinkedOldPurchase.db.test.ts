@@ -589,9 +589,19 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
     );
     expect((await purchases('043')).map((p) => p.os)).toEqual([20000, 8000]);
 
-    // Each sent with its number: the first edited to 21,000, the second left out and deleted.
-    await edit(saved.vchNo, saved.version, sale({ cashAmt: 1000 }), {
+    // Each sent with its number: the first edited to 21,000; the second left out stays (B394), and the sale still takes
+    // the last one taken.
+    const kept = await edit(saved.vchNo, saved.version, sale({ cashAmt: 1000 }), {
       gold: [{ ...goldPurchase(21000), vchNo: prs[0].VCH_NO }] as any,
+    });
+    expect((await purchases('043')).map((p) => [p.VCH_NO, p.os])).toEqual([
+      [prs[0].VCH_NO, 21000],
+      [prs[1].VCH_NO, 8000],
+    ]);
+    expect((await header(saved.vchNo)).gl_amt).toBe(8000);
+    // Named in `remove`, the second is deleted.
+    await edit(saved.vchNo, kept.version, sale({ cashAmt: 1000 }), {
+      remove: [{ coBook: '043', vchNo: prs[1].VCH_NO }],
     });
     const after = await purchases('043');
     expect(after.map((p) => [p.VCH_NO, p.os])).toEqual([[prs[0].VCH_NO, 21000]]);
@@ -651,9 +661,12 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
     expect(await header(saved.vchNo)).toEqual(was);
   });
 
-  it('an edit without the metal deletes its purchase through the purchase delete path', async () => {
+  it('B394: an edit that names the purchase in remove deletes it through the purchase delete path', async () => {
     const saved = await create(sale({ cashAmt: 1000 }), { gold: goldPurchase() as any });
-    await edit(saved.vchNo, saved.version, sale({ cashAmt: 1000 }), {});
+    const [pr] = await purchases('043');
+    await edit(saved.vchNo, saved.version, sale({ cashAmt: 1000 }), {
+      remove: [{ coBook: '043', vchNo: pr.VCH_NO }],
+    });
     for (const table of PURCHASE_TABLES) expect(await count(table, '043'), table).toBe(0);
     const h = await header(saved.vchNo);
     expect(h.gl_amt).toBe(0);
@@ -759,7 +772,7 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
     ]);
     expect({ stamp: await stamp(), legs: await count('AC_DATA', '043') }).toEqual(before);
     expect((await header(saved.vchNo)).cash).toBe(1500);
-    // A changed amount needs Edit; leaving it out needs Delete. Neither is written.
+    // A changed amount needs Edit; removing it (named in `remove`, B394) needs Delete. Neither is written.
     await expect(
       edit(
         saved.vchNo,
@@ -770,7 +783,13 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
       ),
     ).rejects.toThrow('no purchase update right');
     await expect(
-      edit(saved.vchNo, again.version, sale({ cashAmt: 1500 }), {}, deny),
+      edit(
+        saved.vchNo,
+        again.version,
+        sale({ cashAmt: 1500 }),
+        { remove: [{ coBook: '043', vchNo: pr.VCH_NO }] },
+        deny,
+      ),
     ).rejects.toThrow('no purchase delete right');
     expect(asked).toEqual(['update', 'delete']);
     expect(await purchases('043')).toEqual([pr]);
@@ -957,7 +976,7 @@ d('Sale with a linked old-gold purchase through HTTP: rights, idempotency, read'
       { metal: 'G', coBook: '043', vchNo: await purchaseOf(c), amount: sc.header.gl_amt, netWt: 5 },
     ]);
 
-    // Saved again with the purchase as it is: no Purchase right needed. Changed: Edit; left out: Delete.
+    // Saved again with the purchase as it is: no Purchase right needed. Changed: Edit; removed (B394: named): Delete.
     const again = await call('og2sale', 'PUT', `/sales/${c}`, {
       ...body({ cashAmt: 1200 }),
       expectedVersion: read.json().version,
@@ -978,7 +997,10 @@ d('Sale with a linked old-gold purchase through HTTP: rights, idempotency, read'
       message: 'You need the Purchase Edit right to change the Old Gold purchase of this bill',
     });
     const removed = await call('og2sale', 'PUT', `/sales/${c}`, {
-      ...body({ cashAmt: 1200, linkedOldPurchase: {} }),
+      ...body({
+        cashAmt: 1200,
+        linkedOldPurchase: { remove: [{ coBook: '043', vchNo: await purchaseOf(c) }] },
+      }),
       expectedVersion: version,
     });
     expect(removed.statusCode, removed.body).toBe(403);

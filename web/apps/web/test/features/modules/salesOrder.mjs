@@ -3336,6 +3336,175 @@ export const salesOrder = {
         }
       },
     ),
+    C(
+      'linked-old.reopened-adds-a-new-purchase',
+      'T11',
+      'mutation',
+      "B394 (TR_SALE_ORD.cs:11127-11175 opens TR_PURC for a changed Old Gold amount; TR_PURC.cs:12439-12441 asks Edit only in edit mode): a clerk with the Sales Order right and no Purchase View reopens the administrator's T order; the Old Gold window opens a NEW purchase (the stored one is not shown); the update says action 'add' and writes a second purchase, the stored one untouched; Old Gold and the advance follow billOldMetalCell (the open point on the lab desktop)",
+      async (ctx) => {
+        const exec = (sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
+        for (const [from, to, set] of [
+          [BOOK, '320', { BOOK_NAME: 'Order Booking', BOOK_TYPE: 'T', CUR_USE: 'Y' }],
+          [
+            'PR',
+            '043',
+            { BOOK_NAME: 'Gold URD Purchase', BOOK_SNAME: 'GLURD', BOOK_TYPE: 'T', CUR_USE: 'Y' },
+          ],
+        ])
+          for (const table of ['BOOK_DATA', 'BOOK_DETL']) {
+            const cols = (
+              await ctx.owner.$queryRawUnsafe(
+                `SELECT column_name c FROM information_schema.columns
+                  WHERE table_schema='public' AND table_name=$1 AND column_name<>'row_id' ORDER BY ordinal_position`,
+                table,
+              )
+            ).map((r) => r.c);
+            const select = cols
+              .map((c) =>
+                c === 'CO_BOOK'
+                  ? '$3::text'
+                  : table === 'BOOK_DATA' && c in set
+                    ? `'${set[c]}'`
+                    : `"${c}"`,
+              )
+              .join(',');
+            await exec(
+              `INSERT INTO "${table}"(${cols.map((c) => `"${c}"`).join(',')})
+               SELECT ${select} FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"=$2::text
+                  AND NOT EXISTS (SELECT 1 FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"=$3::text)`,
+              from,
+              to,
+            );
+          }
+        await exec(
+          `UPDATE "BOOK_DATA" SET "CUR_USE"='Y' WHERE tenant_id=$1 AND "CO_BOOK" IN ('320','043')`,
+        );
+        const granted = await ctx.rows(
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+           VALUES ($1,'01','01',$2,'Transaction','Sales Order','Y','Y','N','Y') RETURNING row_id::text id`,
+          USERS.clerk.user,
+        );
+        const openOn320 = async (page) => {
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await page.goto('/txn/sales-order');
+          await page.getByRole('heading', { name: 'Sales Order', exact: true }).waitFor();
+          await page
+            .getByRole('combobox', { name: 'Configured book', exact: true })
+            .first()
+            .selectOption('320');
+          await page.waitForFunction(() => {
+            const input = document.querySelector('[aria-label="Labour rate item 1"]');
+            return input && !input.matches(':disabled');
+          });
+        };
+        const oldGold = async (page, rate) => {
+          await page.getByRole('button', { name: 'Old Gold purchase…', exact: true }).click();
+          const dialog = page.getByRole('dialog', { name: 'Old Gold purchase' });
+          await dialog.waitFor();
+          const cell = (field) => linkedPurchaseCell(dialog, field);
+          const blank = (await cell('itCode').inputValue()) === '';
+          await cell('itCode').fill(ITEMS.gold.code);
+          for (const [field, value] of [
+            ['pcs', '1'],
+            ['grossWt', '2.1'],
+            ['lessWt', '0.1'],
+            ['touch', '90'],
+            ['rate', rate],
+          ])
+            await cell(field).fill(value);
+          await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+          await dialog.waitFor({ state: 'detached' });
+          return blank;
+        };
+        const purchases = (vchNo) =>
+          ctx.rows(
+            `SELECT "VCH_NO" v,"BILL_OS"::float os FROM "PR_DATA"
+              WHERE tenant_id=$1 AND "SL_BILL_DBCD"='320' AND "SL_BILL_NO"=$2 ORDER BY "VCH_NO"`,
+            vchNo,
+          );
+        try {
+          const admin = (await ctx.session()).page;
+          await openOn320(admin);
+          await pickCustomer(admin, PARTIES.local.code);
+          await fillLine(admin, 1, LINE_W);
+          await oldGold(admin, '5000');
+          const created = await save(admin);
+          assert.equal(created.status(), 201, await created.text());
+          await answerOldPurchasePrint(admin);
+          const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+          const [stored] = await purchases(vchNo);
+          const stamp = () =>
+            ctx.rows(
+              `SELECT xmin::text x,row_id::text id FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='043' AND "VCH_NO"=$2
+               UNION ALL SELECT xmin::text,row_id::text FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='043' AND "VCH_NO"=$2
+               ORDER BY 2`,
+              stored.v,
+            );
+          const before = await stamp();
+
+          const clerk = (await ctx.session(as(USERS.clerk.user))).page;
+          await openOn320(clerk);
+          await loadOrder(clerk, vchNo);
+          const blank = await oldGold(clerk, '5500');
+          await ctx.shot(clerk, 'b394-order-new-purchase');
+          const updated = await save(clerk, 'Update');
+          assert.equal(updated.status(), 200, await updated.text());
+          await answerOldPurchasePrint(clerk);
+          const sent = updated.request().postDataJSON().linkedOldPurchase;
+          const after = await purchases(vchNo);
+          const [h] = await ctx.rows(
+            `SELECT "OLD_GL_AMT"::float amt,"ADV_AMT"::float adv FROM "SL_ORD_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"='320' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          const newLegs = await ctx.rows(
+            `SELECT count(*)::int n FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='043' AND "VCH_NO"=$2`,
+            after[1]?.v,
+          );
+          // PR_AMT_TYPE F: 1.8 x 5,000 = 9,000 stored; 1.8 x 5,500 = 9,900 added. billOldMetalCell: the last one taken.
+          const observation = {
+            windowOpenedBlank: blank,
+            sent: { action: sent?.action, numbers: sent?.gold?.map((g) => g.vchNo ?? null) },
+            purchases: after.map((p) => [p.v === stored.v, p.os]),
+            storedUntouched: JSON.stringify(await stamp()) === JSON.stringify(before),
+            order: h,
+            newLegs: newLegs[0].n > 0,
+          };
+          const expected = {
+            windowOpenedBlank: true,
+            sent: { action: 'add', numbers: [null] },
+            purchases: [
+              [true, 9000],
+              [false, 9900],
+            ],
+            storedUntouched: true,
+            order: { amt: 9900, adv: 9900 },
+            newLegs: true,
+          };
+          assert.deepEqual(observation, expected);
+          // The order goes with its purchases (:9708-9716), so the modules that follow see the stock as before.
+          await loadOrder(admin, vchNo);
+          const deleted = await deleteLoaded(admin, vchNo);
+          assert.equal(deleted.status(), 200, await deleted.text());
+          return {
+            observation: JSON.stringify(observation),
+            expected,
+            database: { purchases: after, order: h, before },
+            downstream: { newPurchase: after[1]?.v, legs: newLegs[0].n },
+          };
+        } finally {
+          for (const { id } of granted)
+            await ctx.owner.$executeRawUnsafe(
+              `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND row_id::text=$2`,
+              ctx.tenantId,
+              id,
+            );
+          await exec(
+            `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_BOOK" IN ('320','043')`,
+          );
+        }
+      },
+    ),
     // B369: a blank ItCode opens the item help, so no line is saved without an item by an Enter too many.
     blankEnterHelpCase(C, {
       source: 'TR_SALE_ORD.cs:7764-7790',

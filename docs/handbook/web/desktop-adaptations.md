@@ -2384,9 +2384,15 @@ for the same content in a web layout. What the web does and where it differs:
   comes in through a sale's right gets only what the window draws: the tax help, the Column Setup, the item and the
   day's fine rates, without the party details or the narration list. That answer says `oldGoldWindowOnly`, and the
   Purchase screen, which opens on it, then shows "You Have No Rights....." and no form. The Purchase vouchers, their
-  print and their save stay on the Purchase right (`web/apps/api/src/modules/rbac/oldGoldWindowReads.ts`). Still different: a user
-  without Purchase View reopens a bill with its old gold amount and weight but cannot open the stored purchase or add
-  another one, where the desktop's changed Old Gold amount opens a new purchase (`TR_SALE.cs:18762`).
+  print and their save stay on the Purchase right (`web/apps/api/src/modules/rbac/oldGoldWindowReads.ts`). A user without Purchase
+  View reopens a bill with its old gold amount and weight; the Old Gold window then opens a NEW purchase, as the
+  desktop's changed Old Gold amount does (`TR_SALE.cs:18762`, `TR_SALE_ORD.cs:11127-11175`), and the stored one is not
+  shown or sent (B394). The save says `action: 'add'` in words of its own: the new purchase is written and the stored
+  ones stay exactly as stored. A request that leaves a stored purchase out never removes it; only `remove`, which names
+  each one, deletes, and that needs Purchase Delete. The bill's Old Gold after the add is the new purchase's figure, as
+  TR_PURC's save assigns it to the cell (`TR_SALE.cs:16491-16496`); one function holds this rule
+  (`billOldMetalCell`, `web/apps/api/src/modules/sales/linkedOldPurchaseSale.ts`). Open point: Win(2) checks on the lab
+  desktop whether the cell then shows the new purchase alone or the sum.
 - **Ledger Report voucher-wise Gold and Silver summaries and the With Weight print (WP-R1J, G111, G52).** With "Vch Summ"
   ticked the desktop walks the voucher grid and runs twelve (Gold, `Gold_Summ` `RP_LEDR.cs:8437-8658`) or eleven (Silver,
   `Silver_Summ` `:8659-8870`) `INSERT` sources per voucher into the shared `FINE_DATA` table before Crystal opens
