@@ -5,6 +5,7 @@ import { LookupPicker, type LookupRow } from './LookupPicker';
 import { atTextEnd, atTextStart } from '../lib/gridCaret';
 import { saleRowBasis } from '../lib/lineRecalc';
 import { saleRowTagged } from '../lib/saleLineEdit';
+import { saleWeightLockProps } from '../lib/saleWeightLock';
 
 /**
  * The Sales item grid in the desktop's column and Enter order (U209; TR_SALE.cs MSG columns :8733-8970, Enter walk
@@ -344,7 +345,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   onGrossEnter,
   onRowFocus,
   onLbrPctBlur,
-  netWeightLocked,
+  weightLock,
   hidden = NO_COLUMNS,
   captions = NO_CAPTIONS,
   companyLabourType,
@@ -374,7 +375,8 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   /** The row the cursor is in (the Print Name box and the stone grid follow it). */
   onRowFocus: (row: number) => void;
   onLbrPctBlur: (line: T) => void;
-  netWeightLocked: boolean;
+  /** B386: SL_NWT_LOCK 'Y' and the user is not an administrator; locks the six cells of tagged rows (lib/saleWeightLock). */
+  weightLock: boolean;
   /** SAL-018, SAL-019: the columns the company hides (COL_MAST 'SALES', TR_SALE.cs:8963-8979), upper case. */
   hidden?: ReadonlySet<string>;
   /** SAL-022: the company's own names of the columns (COL_NEW_NAME, :8963-8979), by the desktop caption in upper case. */
@@ -474,6 +476,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
         maxLength={MAX_LENGTH[key] ?? 10}
         value={l[key]}
         onChange={(e) => setLine(i, key, e.target.value)}
+        {...saleWeightLockProps(weightLock, l, key)}
         {...extra}
       />
     </td>
@@ -529,6 +532,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
           value={l[key] ?? ''}
           placeholder={key === 'fineWt' && fine ? fine.toFixed(3) : undefined}
           onChange={(e) => setLine(i, key, e.target.value)}
+          {...saleWeightLockProps(weightLock, l, key)}
         />
       </td>
     );
@@ -616,14 +620,6 @@ export function SaleItemsGrid<T extends SaleGridLine>({
                 );
               case 'pcs':
                 return input(l, i, 'pcs', { readOnly: locked(l, i, 'pcs') });
-              case 'netWt':
-                return input(l, i, 'netWt', {
-                  readOnly: netWeightLocked,
-                  'aria-readonly': netWeightLocked,
-                  title: netWeightLocked
-                    ? 'Net weight is locked by company setting SL_NWT_LOCK'
-                    : undefined,
-                });
               case 'metalAmount':
                 // Column 23, ITM_AMT: worked out, or typed over and then the rate follows (SAL-012, SAL-202).
                 return input(l, i, 'metalAmount', {
