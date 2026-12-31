@@ -13,6 +13,8 @@ import {
 } from '../../../../lib/companyMasterKeys';
 import { HelpDialog } from '../../../../components/HelpDialog';
 import { companyTakenMessage } from '../../../../lib/companyTaken';
+import { datesOfYear, newCompanyForm, openYear } from '../../../../lib/newCompany';
+import { todayLocal } from '../../../../lib/localDate';
 import { CompanyResetPanel } from '../../../../components/CompanyResetPanel';
 import { ActionBar } from '../../../../components/ActionBar';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
@@ -133,26 +135,41 @@ export default function CompanyPage() {
     // DISPLAY_DATA leaves the boxes open for typing (:5759-5846; CMP-005).
     setMode('edit');
   };
+  /** The dates follow the year; a year in another form leaves them to the operator. */
+  const typeYear = (value: string) => {
+    const dates = datesOfYear(value);
+    setYear(value);
+    setOpDate(dates.opDate);
+    setClDate(dates.clDate);
+  };
   /**
    * CLEAR_DATA (NextDm MS_COMPANY.cs:5633-5700): every box blank, Report Hader Company, Work Type Retail, Metal Type
-   * Gold, and Co Code the next one after the highest CO_MAST code (`Format(max + 1, "00")`, "01" when there is none).
-   * The desktop runs it on open (Load ends with BtnCancel_Click and the cursor in Co Name, :5627-5628) and on Cancel
-   * (:6641-6650), so the form stands ready for a new company; a company of the list opens with a click (MSG_DoubleClick,
-   * :6294-6299) and can be typed in at once.
+   * Gold, and Co Code the next one after the highest CO_MAST code (`Format(max + 1, "00")`, "01" when there is none);
+   * the API counts a deleted company's code too (D38). State Code 24 and State Gujarat are filled (owner decision,
+   * 31 Dec, O5; lib/newCompany.ts). The desktop runs it on open (Load ends with BtnCancel_Click and the cursor in Co
+   * Name, :5627-5628) and on Cancel (:6641-6650), so the form stands ready for a new company; a company of the list
+   * opens with a click (MSG_DoubleClick, :6294-6299) and can be typed in at once.
    */
   const startNew = (list: { CO_CODE: string }[]) => {
+    // The list gives the code at once, as the desktop's New does; the API's answer (which also counts a deleted
+    // company's code) replaces it unless the box has changed in the meantime, so the boxes never wait for it.
     const codes = list.map((c) => Number(c.CO_CODE)).filter((n) => Number.isFinite(n));
-    setForm({
-      ...blank(),
-      CO_CODE: String(codes.length ? Math.max(...codes) + 1 : 1).padStart(2, '0'),
-    });
+    const local = String(codes.length ? Math.max(...codes) + 1 : 1).padStart(2, '0');
+    setForm(newCompanyForm(blank(), local));
     setSource('');
     setImportAllParties(true);
-    setYear('');
-    setOpDate('');
-    setClDate('');
+    // Year Create opens on the April to March year of today (MS_YEAR.cs:1033-1047).
+    const firstYear = openYear(todayLocal());
+    setYear(firstYear);
+    setOpDate(datesOfYear(firstYear).opDate);
+    setClDate(datesOfYear(firstYear).clDate);
     setTab(0); // CLEAR_DATA: TabMenu.SelectedTab = Tab1 (:5684).
     setMode('new');
+    void get<{ code: string }>('/company-identity/next-code')
+      .then(({ code }) =>
+        setForm((current) => (current.CO_CODE === local ? { ...current, CO_CODE: code } : current)),
+      )
+      .catch(() => undefined);
   };
   useEffect(() => {
     void get<StateRow[]>('/company-identity/states')
@@ -644,7 +661,7 @@ export default function CompanyPage() {
                 id="company-year"
                 value={year}
                 placeholder="2026-2027"
-                onChange={(e) => setYear(e.target.value)}
+                onChange={(e) => typeYear(e.target.value)}
               />
               {/* The first year's dates are the year form's masked boxes (MS_YEAR.cs mOpDate / mClDate, SetDate on
                   Enter), not a native date picker (U08, U102). */}

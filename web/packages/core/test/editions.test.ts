@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  COMPANY_LIMIT,
+  companyLimitRefusal,
   EDITION_ORDER,
   FORM_EDITION,
   ROUTE_EDITION,
@@ -88,5 +90,22 @@ describe('the generated table', () => {
   });
   it('gives no route the Ultra tier: no MENU_DATA row carries U, so Ultra shows the Standard menus', () => {
     expect(Object.values(ROUTE_EDITION).filter((tier) => tier === 'U')).toEqual([]);
+  });
+});
+
+describe('the company limit of each edition (O5)', () => {
+  it('Basic keeps two companies (MS_COMPANY.cs:5916-5925)', () => {
+    expect(COMPANY_LIMIT.B).toBe(2);
+    expect(companyLimitRefusal('B', 1)).toBeNull();
+    expect(companyLimitRefusal('B', 2)).toBe(
+      'You Cant Creat More Then 2 New Company For DataCare Next Basic Version...',
+    );
+  });
+  it('Lite (owner decision, 31 Dec) and the editions above Basic have no limit', () => {
+    for (const code of ['L', 'S', 'U', 'P', 'A', 'E'] as const) {
+      expect(COMPANY_LIMIT[code]).toBeNull();
+      expect(companyLimitRefusal(code, 99)).toBeNull();
+    }
+    expect(Object.isFrozen(COMPANY_LIMIT)).toBe(true);
   });
 });

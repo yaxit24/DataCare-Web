@@ -8,6 +8,7 @@ import {
   CompanyIdentityError,
   getCompanyIdentity,
   companyPrintRows,
+  nextCompanyCode,
   saveCompanyIdentity,
   deleteCompanyIdentity,
 } from '../modules/masters/companyIdentity.js';
@@ -120,6 +121,10 @@ export function registerCompanyIdentityRoutes(
         ),
       ),
   );
+  // CLEAR_DATA's next Co Code (MS_COMPANY.cs:5691-5699), deleted companies included (D38).
+  app.get('/company-identity/next-code', auth as any, async (req) =>
+    nextCompanyCode(prisma, scopeOf(req).tenantId),
+  );
   app.get('/company-identity/:code', auth as any, async (req, reply) => {
     return run(reply, async () => {
       await accessible(req, (req.params as any).code);
@@ -173,6 +178,7 @@ export function registerCompanyIdentityRoutes(
           scopeOf(req).tenantId,
           (req.params as any).code,
           (req.query as any).expectedVersion,
+          scopeOf(req).coCode,
         );
       }),
   );

@@ -420,6 +420,11 @@ export interface CloneCompanyOptions {
   desktopDefaults?: boolean;
   /** Apply the selected-company branch, including its optional party copy. */
   importAllParties?: boolean;
+  /**
+   * The location whose books, accounts and location row the desktop copy takes: '00', the installer's. A shop made on the
+   * web keeps them under its own location (companyIdentity.ts, webShopLocationTx).
+   */
+  location?: string;
   /** Desktop copy-company behaviour: clear the target company's rows first. Default false. */
   replace?: boolean;
   /** Restrict to these tables (used by tests and partial re-provisioning). */
@@ -446,6 +451,9 @@ export async function cloneCompanyTx(
   const q = (c: string): string => `"${c}"`;
   const written: Record<string, number> = {};
   const skipped: string[] = [];
+  const location = options.location ?? '00';
+  if (!/^[A-Za-z0-9]{1,5}$/.test(location)) throw new Error('company clone location is not a code');
+  const atLocation = ` AND "LC_CODE"='${location}'`;
 
   for (const spec of COMPANY_CLONE_TABLES) {
     if (options.only && !options.only.includes(spec.table)) continue;
@@ -469,13 +477,13 @@ export async function cloneCompanyTx(
     }
 
     const defaultFilters: Record<string, string> = {
-      AC_MAST: ` AND "LC_CODE"='00' AND CASE WHEN "AC_CODE" ~ '^[0-9]+$' THEN "AC_CODE"::numeric < 101 ELSE false END`,
-      BOOK_DATA: ` AND "LC_CODE"='00'`,
-      BOOK_DETL: ` AND "LC_CODE"='00'`,
+      AC_MAST: `${atLocation} AND CASE WHEN "AC_CODE" ~ '^[0-9]+$' THEN "AC_CODE"::numeric < 101 ELSE false END`,
+      BOOK_DATA: atLocation,
+      BOOK_DETL: atLocation,
       EMP_MAST: ` AND "EMP_CODE"='001'`,
       GROUP_MAST: ` AND "GR_CODE" IN ('916','DM','EM','FGL','FSL','GO','OG','ORD','OS','OT','SL','SN')`,
       ITEM_MAST: ` AND "IT_CODE" IN ('999','DM','EM','FSL','HM','OG','ORG','ORS','OS','OT','RD','SN')`,
-      LOCT_MAST: ` AND "LC_CODE"='00'`,
+      LOCT_MAST: atLocation,
       PRODUCT_MAST: ` AND "PR_CODE" IN ('DM','EM','FN','HM','OD','OG','OR','OS','OT','RD','SN')`,
       TABLE_MAST: ` AND "TABLE_CODE"='001'`,
     };
@@ -490,7 +498,7 @@ export async function cloneCompanyTx(
       : desktop && ['AC_MAST', 'BOOK_DATA', 'BOOK_DETL', 'LOCT_MAST'].includes(spec.table)
         ? spec.table === 'AC_MAST' && defaultAccounts
           ? defaultFilters.AC_MAST!
-          : ` AND "LC_CODE"='00'`
+          : atLocation
         : '';
     // Default account copy omits personal/contact columns and always resets DATA_TRFR (MS_YEAR:1515,1520,1560).
     const defaultAccountColumns = [

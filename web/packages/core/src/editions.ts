@@ -80,3 +80,29 @@ export function routeTier(path: string): EditionTier | undefined {
 export function routeAvailability(path: string, policy: EditionPolicy): EditionAvailability {
   return availability(routeTier(path), policy);
 }
+
+/**
+ * How many companies (live CO_MAST rows of a tenant) each edition keeps: the one number a plan changes, `null` for no
+ * limit. The desktop refuses any code but 01 in Lite (`MS_COMPANY.cs:5911-5915` of the unified NextDm copy) and a third
+ * company in Basic (`:5916-5925`); the editions above have no limit. Lite: the owner allowed more than one
+ * company, for now without a limit; a plan will set one (owner decision, 31 Dec, O5).
+ */
+export const COMPANY_LIMIT: Readonly<Record<EditionCode, number | null>> = Object.freeze({
+  L: null,
+  B: 2,
+  S: null,
+  U: null,
+  P: null,
+  A: null,
+  E: null,
+});
+
+/**
+ * The desktop's refusal when an edition's companies are all in use, in the words of its Basic text (`MS_COMPANY.cs:5921`)
+ * with the edition's own limit and name; null when another company may be added.
+ */
+export function companyLimitRefusal(edition: EditionCode, companies: number): string | null {
+  const limit = COMPANY_LIMIT[edition];
+  if (limit === null || companies < limit) return null;
+  return `You Cant Creat More Then ${limit} New Company For DataCare Next ${EDITION_NAMES[edition]} Version...`;
+}

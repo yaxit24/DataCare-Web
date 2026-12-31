@@ -1,6 +1,8 @@
+import { companyLimitRefusal, isEditionCode } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { requiredVersion, versionOf } from '../vouchers/version.js';
-import { cloneCompanyTx } from './companyClone.js';
+import { CLONE_TEMPLATE_CO_CODE, cloneCompanyTx } from './companyClone.js';
+import { provisionCompanyTx } from '../ops/seedCompany.js';
 import { resolveYearDates } from './year.js';
 
 // MS_COMPANY.cs:5882-5980 and :6074-6189. Hidden integration credentials are deliberately not exposed.
@@ -76,8 +78,52 @@ async function readTx(tx: any, tenant: string, code: string) {
   );
   return row ? { ...row, version: versionOf(row) } : null;
 }
+/**
+ * CLEAR_DATA's Co Code (MS_COMPANY.cs:5691-5699 of the unified NextDm copy): the highest CO_MAST code plus one, "01" when
+ * there is none. Every row counts, a deleted one too: D38 keeps it 30 days, its code stays taken until the purge, and the
+ * save refuses a taken code (MS_COMPANY.cs:5877-5897).
+ */
+export function nextCompanyCode(prisma: any, tenant: string) {
+  return withTxBudget(prisma, tenant, 'read', async (tx: any) => {
+    const [{ top }] = await tx.$queryRawUnsafe(
+      `SELECT max(CASE WHEN btrim("CO_CODE") ~ '^[0-9]+$' THEN btrim("CO_CODE")::int END) top
+         FROM "CO_MAST" WHERE tenant_id=$1`,
+      tenant,
+    );
+    return { code: String(Number(top ?? 0) + 1).padStart(2, '0') };
+  });
+}
 export function getCompanyIdentity(prisma: any, tenant: string, code: string) {
   return withTxBudget(prisma, tenant, 'read', (tx) => readTx(tx, tenant, code));
+}
+/**
+ * O5: the copy of MS_YEAR.cs:1511-1553 takes the location, books, slots and parties from LC_CODE '00', the installer's. A
+ * shop made on the web keeps them under its own location (seedCompany.ts, '01'), so there the copy takes that one: without
+ * it the new company had no location, no books and no party, and could not save a bill. Null for a shop moved with its
+ * database, which has the '00' rows and is copied as the desktop copies.
+ */
+async function webShopLocationTx(tx: any, tenant: string): Promise<string | null> {
+  const places: Array<{ LC_CODE: string }> = await tx.$queryRawUnsafe(
+    `SELECT "LC_CODE" FROM "LOCT_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND coalesce("LC_CODE",'')<>''
+      ORDER BY "LC_CODE"`,
+    tenant,
+    CLONE_TEMPLATE_CO_CODE,
+  );
+  if (places.some((place) => place.LC_CODE === '00')) return null;
+  return places[0]?.LC_CODE ?? '01';
+}
+/**
+ * The new company of such a shop stands at that location, and gets what a company provisioned there has and the copy does
+ * not bring (the program's own accounts, books it lacks, the serial row); what the copy wrote stays.
+ */
+async function provisionWebShopCompanyTx(tx: any, tenant: string, code: string, lcCode: string) {
+  await tx.$executeRawUnsafe(
+    'UPDATE "CO_MAST" SET "LC_CODE"=$3 WHERE tenant_id=$1 AND "CO_CODE"=$2',
+    tenant,
+    code,
+    lcCode,
+  );
+  await provisionCompanyTx(tx, tenant, code, { lcCode });
 }
 export async function saveCompanyIdentity(
   prisma: any,
@@ -87,27 +133,18 @@ export async function saveCompanyIdentity(
   edit: boolean,
   edition?: string,
 ) {
-  // MS_COMPANY.cs:6054-6057 refuses Lite before the blank check at :6069-6072, so a blank code in Lite gets the
-  // Lite text, not "Enter Company Detail".
-  if (
-    edition === 'L' &&
-    String(input.CO_CODE ?? '')
-      .trim()
-      .toUpperCase() !== '01'
-  )
-    throw new CompanyIdentityError('You Cant Creat New Company For DataCare Next Lite Version');
   return withTxBudget(prisma, tenant, 'heavy', async (tx: any) => {
     await lock(tx, tenant);
-    if (!edit && edition === 'B') {
+    // MS_COMPANY.cs:6059-6067 (Basic, before the blank check at :6069-6072) with the limit of each edition
+    // (core COMPANY_LIMIT). The desktop refuses any code but 01 in Lite (:6054-6057); the owner allowed more
+    // than one in Lite (owner decision, 31 Dec, O5), for now without a limit.
+    if (!edit && isEditionCode(edition)) {
       const [{ n }] = await tx.$queryRawUnsafe(
         'SELECT count(*)::int n FROM "CO_MAST" WHERE tenant_id=$1 AND deleted_at IS NULL',
         tenant,
       );
-      // MS_COMPANY.cs:6059-6067, before the blank check at :6069-6072.
-      if (n >= 2)
-        throw new CompanyIdentityError(
-          'You Cant Creat More Then 2 New Company For DataCare Next Basic Version...',
-        );
+      const refusal = companyLimitRefusal(edition, n);
+      if (refusal) throw new CompanyIdentityError(refusal);
     }
     const row = normalizeCompanyIdentity(input);
     const current = await readTx(tx, tenant, row.CO_CODE!);
@@ -162,6 +199,7 @@ export async function saveCompanyIdentity(
         user,
       );
       const source = String(input.sourceCoCode || '01');
+      const webLocation = await webShopLocationTx(tx, tenant);
       if (source !== row.CO_CODE) {
         if (!(await readTx(tx, tenant, source)))
           throw new CompanyIdentityError('Source company is unavailable');
@@ -169,6 +207,7 @@ export async function saveCompanyIdentity(
           sourceCoCode: source,
           desktopDefaults: !input.sourceCoCode,
           importAllParties: input.importAllParties !== false,
+          ...(webLocation ? { location: webLocation } : {}),
         });
       }
       await tx.$executeRawUnsafe(
@@ -181,6 +220,7 @@ export async function saveCompanyIdentity(
         dates.yearMonth,
         user,
       );
+      if (webLocation) await provisionWebShopCompanyTx(tx, tenant, row.CO_CODE!, webLocation);
     }
     // MS_COMPANY.cs:6183-6191: A/B companies use transfer books; only the
     // OPBL_TRFR_BTN=N branch clears reset flags for the desktop book families.
@@ -213,9 +253,21 @@ export function companyPrintRows(prisma: any, tenant: string, code: string) {
     ),
   );
 }
-export function deleteCompanyIdentity(prisma: any, tenant: string, code: string, version: unknown) {
+export function deleteCompanyIdentity(
+  prisma: any,
+  tenant: string,
+  code: string,
+  version: unknown,
+  openCoCode?: string,
+) {
   if (code === '01') throw new CompanyIdentityError('You cant Delete Defoult company...');
   if (!code) throw new CompanyIdentityError('Please Select Company Code For Delete.');
+  // D38: the company of the current session is not deleted; the session would stand on a company that is gone. The
+  // desktop deletes from the company that is open (MS_COMPANY.cs:6104-6125) without asking.
+  if (openCoCode && code === openCoCode)
+    throw new CompanyIdentityError(
+      'You cant Delete the company that is open. Open another company first.',
+    );
   return withTxBudget(prisma, tenant, 'voucher', async (tx: any) => {
     await lock(tx, tenant);
     const current = await readTx(tx, tenant, code);
