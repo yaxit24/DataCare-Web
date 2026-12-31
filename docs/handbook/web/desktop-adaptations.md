@@ -3199,3 +3199,21 @@ is the desktop's and does not follow the places. The colours are the web's own. 
   opened by its address; Report, Account and the dates stand on the Ledger Report, which the desktop reaches by a double click.
 - **CSV and PDF** stand beside Print and Excel on the reports, because the web hands over a file and has no print preview window.
 - **Recent vouchers** is a drawer at the foot; the desktop has a help window for it, which the web has too.
+
+## More than one company in Lite (O5)
+
+Owner decision, 31 Dec (board #568). Money, stock and postings work as the desktop has them; each company keeps its own.
+
+| What | Desktop | Web | Why |
+|---|---|---|---|
+| A second company in Lite | Save refuses any code but 01: "You Cant Creat New Company For DataCare Next Lite Version" (`MS_COMPANY.cs:5911-5915`); Basic refuses a third company (`:5916-5925`) | Lite keeps up to **2** companies. One constant, `COMPANY_LIMIT` in `web/packages/core/src/editions.ts`, holds the limit of every edition (Lite 2, Basic 2, the others none), so a plan can change it later. A third company is refused in the desktop's Basic words with Lite's name: "You Cant Creat More Then 2 New Company For DataCare Next Lite Version..." | Owner decision, 31 Dec. The owner named a second company; 2 keeps Lite no larger than Basic and is one number to change |
+| State of a new company | CLEAR_DATA leaves State Code and State blank (`MS_COMPANY.cs:5633-5700`) | A new company opens with State Code 24 and State GUJARAT (STATE_MAST 24 GJ Gujarat); both can be changed and are saved as typed (CO_MAST.CO_STATE_CODE, CO_MAST.CO_STATE) | Owner decision, 31 Dec |
+| Masters of a new company in a shop made on the web | The new company copies company 01's location, books and accounts of location 00 (`MS_YEAR.cs:1511-1591`) | The same copy. A shop made on the web keeps those rows under its own location (01), so the copy finds none; then the new company is provisioned as company 01 was, under 01's location: location, books and their slots, the program's own accounts and the serial row, only where missing. A shop moved with its database has location 00 and is copied as on the desktop | The web needs it: without it the new company opens on a location it does not have and cannot save a bill |
+| Code of the next new company | Highest CO_MAST code plus one (`MS_COMPANY.cs:5691-5699`); a deleted company's code is free at once | The same, counting a deleted company too: D38 keeps its rows 30 days, so its code stays taken until the purge | D38 (soft delete) |
+| Deleting the company that is open | Deletes it (`MS_COMPANY.cs:6104-6267`) | Refused: "You cant Delete the company that is open. Open another company first." | D38: the session would stand on a company that is gone |
+
+Opening the second company is the web's company box at the top and the Select page after sign-in, as for every edition. Each
+company keeps its own users: a user of company 01 opens company 02 only when User Create in company 02 made that user
+(`LOGIN_MAST` per company, `businessScope.ts`); the administrator opens every company. Bills are numbered per company and
+book, the reports read the open company, and Data Backup writes the open company only
+(`web/apps/api/test/liteSecondCompany.routes.db.test.ts`).

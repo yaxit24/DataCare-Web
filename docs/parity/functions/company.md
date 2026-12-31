@@ -1,8 +1,8 @@
 # Company
 
 Desktop form `MS_COMPANY.cs` (`MDI_FORM.cs:7328-7335`), menu Company; web screen `/masters/companies`, routes
-`/company-identity`. In Lite only company 01 can be saved, so the form is the shop's own name, address, tax and bank card and the
-Lock Date.
+`/company-identity`. In Lite the desktop saves only company 01; the web keeps up to two companies there (owner decision, 31 Dec, O5), so
+the form is the card of each of the shop's companies and the Lock Date.
 
 ## Open and list
 
@@ -43,7 +43,7 @@ Lock Date.
 | ID | Function | Desktop | Web | Verdict | Proof | Note |
 |---|---|---|---|---|---|---|
 | CMP-025 | "You Have No Rights....." without the Edit right | MS_COMPANY.cs:5906-5910 | `apps/api/src/routes/companyIdentity.ts:147-154` | SAME | apps/web/test/features/modules/companyMaster.mjs (rights.caption-admin-tenant) | - |
-| CMP-026 | "You Cant Creat New Company For DataCare Next Lite Version" | MS_COMPANY.cs:5911-5915 | `apps/api/src/modules/masters/companyIdentity.ts:90-98` | SAME | apps/api/test/companyIdentity.db.test.ts (applies Lite and default deletion refusals) | - |
+| CMP-026 | A second company in Lite; a third is refused: "You Cant Creat More Then 2 New Company For DataCare Next Lite Version..." | MS_COMPANY.cs:5911-5925 | `apps/api/src/modules/masters/companyIdentity.ts:139-149`; `packages/core/src/editions.ts:90-109` | WEB-CHANGE | apps/api/test/liteSecondCompany.routes.db.test.ts; apps/api/test/companyIdentity.db.test.ts (applies the edition company limits); packages/core/test/editions.test.ts | Owner decision, 31 Dec (O5): the desktop refuses any code but 01 in Lite; one constant (core COMPANY_LIMIT) holds each edition's limit. desktop-adaptations.md "More than one company in Lite (O5)". |
 | CMP-027 | "Enter Company Detail" | MS_COMPANY.cs:5926-5930 | `apps/api/src/modules/masters/companyIdentity.ts:55` | SAME | apps/api/test/companyIdentity.test.ts (requires identity) | - |
 | CMP-028 | Company row is written with all boxes | MS_COMPANY.cs:5931-6021 | `apps/api/src/modules/masters/companyIdentity.ts:144-155` | SAME | apps/api/test/companyIdentity.db.test.ts (round trips identity) | - |
 | CMP-029 | MAIN_USER of the company row | MS_COMPANY.cs:5826; MS_COMPANY.cs:5967 | `apps/api/src/modules/masters/companyIdentity.ts:144-155` | SAME | apps/api/test/companyIdentity.db.test.ts (round trips identity) | Kept as it was on both. |
@@ -52,7 +52,7 @@ Lock Date.
 | CMP-032 | "Data Are Saved." | MS_COMPANY.cs:6043 | `apps/web/app/(app)/masters/companies/page.tsx:416` | SAME | apps/web/test/features/modules/companyMaster.mjs (fields.complete-round-trip) | - |
 | CMP-033 | After Save the form is empty for a new company | MS_COMPANY.cs:6063-6072; MS_COMPANY.cs:5676-5705 | `apps/web/app/(app)/masters/companies/page.tsx:412-417` | SAME | apps/web/test/features/modules/companyMasterBox.mjs (save.clears-for-a-new-company) | Empty form with the next code, the cursor in Co Name. |
 | CMP-034 | Company saved by another user in between | MS_COMPANY.cs:5931-5975 | `apps/api/src/modules/masters/companyIdentity.ts:114-119` | WEB-CHANGE | - | The desktop overwrites the other user's save; the web refuses with "Company changed. Open it again before saving or deleting." (desktop-adaptations.md, WP-FX11). |
-| CMP-035 | New company: Year Create opens, then the masters are copied | MS_COMPANY.cs:6044-6060 | `apps/api/src/modules/masters/companyIdentity.ts:156-183`; `apps/web/app/(app)/masters/companies/page.tsx:628-666` | SAME | apps/api/test/companyIdentity.db.test.ts (round trips identity, copies the selected master set; derives alternate year) | Not reachable in Lite. |
+| CMP-035 | New company: Year Create opens, then the masters are copied | MS_COMPANY.cs:6044-6060 | `apps/api/src/modules/masters/companyIdentity.ts:156-183`; `apps/web/app/(app)/masters/companies/page.tsx:628-666` | SAME | apps/api/test/companyIdentity.db.test.ts (round trips identity, copies the selected master set; derives alternate year); apps/api/test/liteSecondCompany.routes.db.test.ts | Reachable in Lite since O5. A shop made on the web has no location 00 to copy, so the new company is provisioned as 01 was (desktop-adaptations.md, O5). |
 
 ## Lock Date
 
@@ -68,11 +68,12 @@ Lock Date.
 |---|---|---|---|---|---|---|
 | CMP-039 | Print: Company.RPT of the open company; "You Have No Print Rights....." | MS_COMPANY.cs:6626-6639 | `apps/web/app/(app)/masters/companies/page.tsx:449-455`; `apps/web/app/(app)/masters/companies/page.tsx:460-495`; `apps/api/src/modules/masters/companyIdentity.ts:206-214` | SAME | apps/web/test/features/modules/companyMaster.mjs (print.company-rpt.pending) | The case runs in spite of its name. |
 | CMP-040 | Cancel: new company again | MS_COMPANY.cs:6641-6658 | `apps/web/app/(app)/masters/companies/page.tsx:421-428` | SAME | apps/web/test/features/modules/companyMaster.mjs (cancel.pending) | - |
-| CMP-041 | "You cant Delete Defoult company..." for 01 | MS_COMPANY.cs:6116-6119 | `apps/web/app/(app)/masters/companies/page.tsx:431-434`; `apps/api/src/modules/masters/companyIdentity.ts:217` | SAME | apps/api/test/companyIdentity.db.test.ts (applies Lite and default deletion refusals) | Company 01 is the only one in Lite. |
-| CMP-042 | Delete of another company removes its rows at once | MS_COMPANY.cs:6124-6267 | `apps/web/app/(app)/masters/companies/page.tsx:395-403`; `apps/api/src/modules/masters/companyIdentity.ts:216-233` | WEB-CHANGE | - | The web hides the company and purges it after 30 days (desktop-adaptations.md, WP-FX11). Not reachable in Lite. |
+| CMP-041 | "You cant Delete Defoult company..." for 01 | MS_COMPANY.cs:6116-6119 | `apps/web/app/(app)/masters/companies/page.tsx:431-434`; `apps/api/src/modules/masters/companyIdentity.ts:217` | SAME | apps/api/test/companyIdentity.db.test.ts (applies the edition company limits and default deletion refusals) | - |
+| CMP-042 | Delete of another company removes its rows at once | MS_COMPANY.cs:6124-6267 | `apps/web/app/(app)/masters/companies/page.tsx:395-403`; `apps/api/src/modules/masters/companyIdentity.ts:216-233` | WEB-CHANGE | - | The web hides the company and purges it after 30 days (desktop-adaptations.md, WP-FX11); the open company is refused (D38). Reachable in Lite since O5 (apps/api/test/liteSecondCompany.routes.db.test.ts). |
 | CMP-043 | Delete with no company chosen: "Please Select Company Code For Delete." | MS_COMPANY.cs:6120-6123 | `apps/web/app/(app)/masters/companies/page.tsx:434-438` | SAME | apps/web/test/features/modules/companyMasterBox.mjs (delete.none-chosen) | The button is always live. |
 | CMP-044 | Exit and Esc | MS_COMPANY.cs:5848-5852; MS_COMPANY.cs:6313-6316 | `apps/web/app/(app)/masters/companies/page.tsx:326-344`; `apps/web/app/(app)/masters/companies/page.tsx:456-458` | SAME | apps/web/test/features/modules/companyMasterExit.mjs (bar.exit-leaves, keys.escape-leaves-and-captions) | - |
 | CMP-045 | Company reset: double-click on the title, "Data Is Reset ok...." | MS_COMPANY.cs:7046-7049; MS_COMPANY.cs:6826-7022 | `apps/web/app/(app)/masters/companies/page.tsx:357-375` | WEB-CHANGE | - | desktop-adaptations.md "Company reset"; apps/web/test/features/modules/companyMasterReset.mjs. Deletes money and stock on both. |
+| CMP-046 | A new company opens with State Code 24 and State Gujarat, which can be changed | MS_COMPANY.cs:5633-5700 | `apps/web/lib/newCompany.ts:1-17`; `apps/web/app/(app)/masters/companies/page.tsx:145-147` | WEB-CHANGE | apps/web/test/newCompany.test.ts; apps/web/test/features/modules/companyMaster.mjs (focus.opens-in-company-name) | Owner decision, 31 Dec (O5): the desktop leaves both boxes blank. desktop-adaptations.md "More than one company in Lite (O5)". |
 
 Not reachable in Lite: 5 branches, the UAE labels and panel, the Basic limit of two companies, the Fan and AppScheme copies
 (`:6068-6102`), "Reset Compnay" on Ctrl+R (six licences) and the hidden Mail Api box (`:4125-4134`).

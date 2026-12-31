@@ -114,7 +114,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Cash Bank](cash-bank.md) | 27 | 1 | 0 | 0 | 0 | 0 | 28 |
 | [Cash Payment](cash-payment.md) | 111 | 13 | 0 | 0 | 0 | 0 | 124 |
 | [Cash Received](cash-received.md) | 114 | 13 | 0 | 0 | 0 | 0 | 127 |
-| [Company](company.md) | 36 | 9 | 0 | 0 | 0 | 0 | 45 |
+| [Company](company.md) | 35 | 11 | 0 | 0 | 0 | 0 | 46 |
 | [Contra Entry](contra-entry.md) | 87 | 12 | 0 | 0 | 0 | 0 | 99 |
 | [Daily Rate](daily-rate.md) | 36 | 2 | 0 | 0 | 0 | 0 | 38 |
 | [Data Backup](data-backup.md) | 8 | 7 | 0 | 0 | 0 | 0 | 15 |
@@ -151,6 +151,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 9 | 0 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 392 | 26 | 0 | 0 | 0 | 0 | 418 |
 | [Year Create](year-create.md) | 18 | 9 | 0 | 0 | 0 | 0 | 27 |
-| **Total** | 3895 | 439 | 0 | 2 | 1 | 0 | 4337 |
+| **Total** | 3894 | 441 | 0 | 2 | 1 | 0 | 4338 |
 
 <!-- totals:end -->
