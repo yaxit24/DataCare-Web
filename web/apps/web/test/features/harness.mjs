@@ -413,6 +413,31 @@ const pageState = async (session) => {
   return `${seen}; unanswered ${session.waiting().join(', ') || 'none'}; last ${last.join(', ')}`;
 };
 
+const USERS_ADMIN = 'e2eadmin';
+let walkMade;
+async function walkUser(stack) {
+  const name = 'WALKER';
+  walkMade ??= (async () => {
+    const { rightsOfChoice } = await import('../../../../packages/core/dist/index.js');
+    const { FORM_CATALOG, formKey } = await import('../../../api/dist/modules/rbac/formCatalog.js');
+    const cells = rightsOfChoice(process.env.WALK_AS, FORM_CATALOG.map((f) => formKey(f.mainMenu, f.subMenu)));
+    await stack.owner.$executeRawUnsafe(
+      `INSERT INTO "LOGIN_MAST"(tenant_id,"CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG","USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED")
+       SELECT tenant_id,"CO_CODE",$2,"LOGIN_PWD",'U','Y','Y','Y','N' FROM "LOGIN_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LOGIN_NAME"=$3`,
+      TENANT, name, USERS_ADMIN);
+    const yn = (b) => (b ? 'Y' : 'N');
+    for (const lc of (await stack.owner.$queryRawUnsafe(`SELECT DISTINCT "LC_CODE" lc FROM "LOCT_MAST" WHERE tenant_id=$1`, TENANT)).map((r) => r.lc))
+      for (const f of FORM_CATALOG) {
+        const c = cells[formKey(f.mainMenu, f.subMenu)];
+        await stack.owner.$executeRawUnsafe(
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT") VALUES ($1,'01',$2,$3,$4,$5,$6,$7,$8,$9)`,
+          TENANT, lc, name, f.mainMenu, f.subMenu, yn(c.view), yn(c.edit), yn(c.del), yn(c.print));
+      }
+  })();
+  await walkMade;
+  return name;
+}
+
 /** Run every case of a module; never stop on a failed case. */
 export async function runModule(stack, module, { onlyCases } = {}) {
   const moduleDir = resolve(stack.artifacts, module.feature);
@@ -477,7 +502,10 @@ export async function runModule(stack, module, { onlyCases } = {}) {
       module,
       /** Log in a new independent session (own browser context and cookie). */
       session: async (credentials = module.defaultUser) => {
+        const walk = process.env.WALK_AS && credentials.user === USERS_ADMIN;
+        if (walk) credentials = { ...credentials, get password() { return process.env.FEATURE_E2E_PASSWORD; }, user: await walkUser(stack), slot: `walk-${credentials.slot ?? ''}` };
         const s = await openSession(stack, credentials);
+        s.walk = walk;
         sessions.push(s);
         return s;
       },
@@ -530,6 +558,10 @@ export async function runModule(stack, module, { onlyCases } = {}) {
           testCase.kind === 'output' ? Buffer.from(String(error?.message ?? error)) : undefined,
       };
     }
+    for (const s of sessions)
+      if (s.walk)
+        for (const r of s.requests)
+          if (r.status === 403) console.log(`WALK403 ${r.method} ${r.path.replace(/\/\d+(?=\/|$)/g, '/N')} @ ${testCase.id}`);
     for (const s of sessions) {
       interceptions += s.interceptions();
       await within(30_000, s.close(), 'the session does not close').catch(() => {});
