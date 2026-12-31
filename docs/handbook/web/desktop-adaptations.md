@@ -3172,6 +3172,19 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
   the centre (`MS_PRINT.cs:255-372`, `CenterScreen`, 332 x 190, `ShowDialog`), the cursor on the button `PRINT_FORM_BTN` names
   (`:398-411`), and the form behind it out of reach of the mouse and Tab until it closes. The desktop's window has no key that
   closes it; on the web Esc does what Exit does (owner decision, 31 Dec).
+- **Settings in Lite (O1).** The Company group has a line Settings that is not a desktop menu (owner decision, 31 Dec). The
+  desktop's Lite reads `CO_SET`, `CO_SET_NEW` and `COL_MAST` as the installer wrote them (`MS_OPNCOMP.cs:657-684`; `TR_SALE.cs:8963-8979`
+  and the same loop on every voucher grid) and has no screen that changes them: `UT_SETTING` is a Basic menu. The page is for
+  administrators only, on the server too, and changes two things:
+  - **The columns of a voucher grid.** Only `COL_MAST.YES_NO` of the open company changes. The list holds the columns the web grid
+    draws (`web/packages/core/src/shopSettings.ts`); item, tag, weights, rate and amounts are always there. A hidden column keeps
+    its figures on a saved voucher (C10). A tag picked on a new row loses the figure of a hidden cell the Enter walk passes, as on
+    the desktop (B148, B157). Three columns are not offered, because hiding them changes a saved voucher when it is saved
+    again: Mrp of Sales and Fine of the received items (both on Sales Return), and RtFix of Sales Order, which a hidden column sets
+    to Y (`TR_SALE_ORD.cs:9235-9245`).
+  - **Ten settings:** `PRINT_FORM_BTN`, `DUP_PRINT`, `EMP_CODE_MANDATORY`, `NEGATIVE_STK_SALE`, `SL_NWT_LOCK`, `RATE_MAST_OPEN`,
+    `CASH_LIMIT`, `PAN_CARD_VAL`, `SILVER_THREE_DIGIT` and `LEDR_BILL_COL`. Rounding, labour and tax settings are left out: a
+    saved bill would be worked out differently when it is opened and saved again.
 
 ## A master changed while vouchers use it (E4)
 

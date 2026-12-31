@@ -47,6 +47,11 @@ const load = async (): Promise<CompanySettingValues> => {
   return inFlight;
 };
 
+/** After a save on the Settings page: the next screen reads the values again. */
+export function forgetCompanySettings(): void {
+  cached = null;
+}
+
 /**
  * Read a Y/N company flag.
  *
