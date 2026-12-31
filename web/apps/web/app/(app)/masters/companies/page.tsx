@@ -158,7 +158,7 @@ export default function CompanyPage() {
     setForm(newCompanyForm(blank(), local));
     setSource('');
     setImportAllParties(true);
-// Year Create opens on the April to March year of today (MS_YEAR.cs:1033-1047).
+    // Year Create opens on the April to March year of today (MS_YEAR.cs:1033-1047).
     const firstYear = openYear(todayLocal());
     setYear(firstYear);
     setOpDate(datesOfYear(firstYear).opDate);
