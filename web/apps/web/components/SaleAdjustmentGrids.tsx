@@ -62,6 +62,14 @@ export function SaleCreditNoteGrid({
         }}
       >
         <caption>Credit notes</caption>
+        {rows.length > 0 && (
+          <thead>
+            <tr>
+              <th>Crnt No</th>
+              <th className="num">Crnt Amt</th>
+            </tr>
+          </thead>
+        )}
         <tbody>
           {rows.map((r, i) => (
             <tr key={`crnt-${i}`}>
@@ -185,6 +193,15 @@ export function SaleOrderGrid({
         }
       >
         <caption>Order advance</caption>
+        {rows.length > 0 && (
+          <thead>
+            <tr>
+              <th>Ord No</th>
+              <th>Ord Book</th>
+              <th className="num">Ord Amt</th>
+            </tr>
+          </thead>
+        )}
         <tbody>
           {rows.map((r, i) => (
             <tr key={`ord-${i}`}>

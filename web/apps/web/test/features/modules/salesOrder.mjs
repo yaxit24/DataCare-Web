@@ -3159,7 +3159,6 @@ export const salesOrder = {
           await dialog.waitFor();
           const cell = (field) => linkedPurchaseCell(dialog, field);
           await cell('itCode').fill(ITEMS.gold.code);
-          await cell('itCode').press('Escape');
           for (const [field, value] of [
             ['pcs', '1'],
             ['grossWt', '2.1'],

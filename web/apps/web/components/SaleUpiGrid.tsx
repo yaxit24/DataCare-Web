@@ -19,13 +19,13 @@ const ACCOUNT_HELP: HelpColumn[] = [
 ];
 const TYPE_HELP: HelpColumn[] = [{ key: 'type', name: 'UpiTypeL', width: 250 }];
 
-/** The columns with their MaxLength (:6734-6752). */
+/** The columns with their MaxLength (:6734-6752); the widths keep the grid clear of the totals (U486). */
 const COLUMNS = [
-  { column: 1, key: 'acCode', label: 'AcCode', title: 'AcCode', max: 10 },
-  { column: 2, key: 'acName', label: 'Name', title: 'Upi Bank Name', max: 50 },
-  { column: 3, key: 'type', label: 'Type', title: 'UpiType', max: 25 },
-  { column: 4, key: 'upiId', label: 'Id', title: 'Upi Id', max: 25 },
-  { column: 5, key: 'amount', label: 'Amt', title: 'UpiAmt', max: 10 },
+  { column: 1, key: 'acCode', label: 'AcCode', title: 'AcCode', max: 10, width: 90 },
+  { column: 2, key: 'acName', label: 'Name', title: 'Upi Bank Name', max: 50, width: 170 },
+  { column: 3, key: 'type', label: 'Type', title: 'UpiType', max: 25, width: 110 },
+  { column: 4, key: 'upiId', label: 'Id', title: 'Upi Id', max: 25, width: 130 },
+  { column: 5, key: 'amount', label: 'Amt', title: 'UpiAmt', max: 10, width: 90 },
 ] as const;
 
 /**
@@ -137,6 +137,7 @@ export function SaleUpiGrid({
                     aria-label={`UPI ${c.label} line ${i + 1}`}
                     value={r[c.key]}
                     maxLength={c.max}
+                    style={{ width: c.width }}
                     onChange={(e) =>
                       set(i, {
                         [c.key]: c.key === 'acCode' ? e.target.value.toUpperCase() : e.target.value,
