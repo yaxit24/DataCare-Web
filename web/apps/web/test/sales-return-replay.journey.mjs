@@ -1,3 +1,4 @@
+import { answerBookList } from './bookList.mjs';
 import assert from 'node:assert/strict';
 import { request as requestFactory } from 'playwright';
 import { expectRows } from './journeySql.mjs';
@@ -633,6 +634,7 @@ export async function exerciseSalesReturnReplay(
     });
     assert.equal(login.status(), 200, await login.text());
     const viewPage = await restricted.newPage();
+    await answerBookList(viewPage);
     viewPage.on('pageerror', onError);
     await viewPage.goto('/txn/sale-return');
     await viewPage.getByRole('button', { name: 'Saved returns', exact: true }).click();

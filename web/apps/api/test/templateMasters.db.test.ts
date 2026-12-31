@@ -409,7 +409,13 @@ function companyFixture(table: (typeof TABLES)[number], coCode: string): Row[] {
         ]),
       ),
     )
-    .map((row) => oldField(table, row));
+    .map((row) => oldField(table, row))
+    .map((row) =>
+      // Owner decision, 31 Dec: the one column a company made on the web shows and the installer hides.
+      table === 'COL_MAST' && row.BOOK_NAME === 'SALES' && row.COL_NAME === 'Lbr%'
+        ? { ...row, YES_NO: 'Y' }
+        : row,
+    );
 }
 
 function scalar(value: unknown): string | null {

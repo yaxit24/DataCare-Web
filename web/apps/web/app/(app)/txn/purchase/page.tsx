@@ -872,6 +872,7 @@ function PlainPurchasePage() {
                 {/* TR_PURC opens on CurBookHelp("PURCHASE") (MDI_FORM.cs:7868); the writer refuses any other
                   MAIN_BOOK, so only purchase books are offered. */}
                 <BookSelect
+                  askOnOpen
                   value={coBook}
                   onChange={chooseBook}
                   onBooks={(rows) => {

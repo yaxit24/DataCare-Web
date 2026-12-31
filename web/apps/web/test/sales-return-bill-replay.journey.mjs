@@ -1,3 +1,4 @@
+import { answerBookList } from './bookList.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -590,6 +591,7 @@ export async function exerciseSalesReturnBillReplay(
     });
     assert.equal(login.status(), 200, await login.text());
     const viewPage = await restricted.newPage();
+    await answerBookList(viewPage);
     viewPage.on('pageerror', onError);
     viewPage.on('request', onRequest);
     await viewPage.goto('/txn/sale-return');

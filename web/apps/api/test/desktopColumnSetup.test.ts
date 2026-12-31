@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   DESKTOP_COLUMN_SETUP,
+  SHOWN_ON_THE_WEB,
   UPDATE_COLUMN_SETUP,
   seedDesktopColumnSetup,
 } from '../src/modules/ops/desktopColumnSetup.js';
@@ -86,7 +87,11 @@ describe('B234 desktop column setup (COL_MAST)', () => {
     expect([tenant, coCode]).toEqual(['isolated-unit-tenant', '73']);
     // The update's own row after them: Purchase has no BagTot (MS_UPDATE.cs:6353).
     expect(UPDATE_COLUMN_SETUP).toEqual([['PURC_AC', 'BagTot', 'N', 'BagTot', 'N']]);
-    const rows = [...DESKTOP_COLUMN_SETUP, ...UPDATE_COLUMN_SETUP];
+    // Owner decision, 31 Dec: Lbr% on Sales is the one column a new company shows and the installer hides.
+    expect(SHOWN_ON_THE_WEB).toEqual([['SALES', 'Lbr%']]);
+    const rows = [...DESKTOP_COLUMN_SETUP, ...UPDATE_COLUMN_SETUP].map((row) =>
+      row[0] === 'SALES' && row[1] === 'Lbr%' ? [...row.slice(0, 4), 'Y'] : row,
+    );
     expect(columns).toEqual([0, 1, 2, 3, 4].map((i) => rows.map((r) => r[i])));
     expect(calls[0]!.sql).toContain(
       'WHERE NOT EXISTS (SELECT 1 FROM "COL_MAST" c WHERE c.tenant_id=$1::text AND c."CO_CODE"=$2::text)',

@@ -178,8 +178,8 @@ try {
   assert.equal(liteNav.length, 49, 'Lite navigation lists exactly the 49 desktop Lite menus');
   assert.deepEqual(
     await page.locator('nav .group').allTextContents(),
-    ['Company', 'ExtraTran', 'Master', 'Other', 'Report', 'Transaction'],
-    'Lite navigation groups are the desktop tabs',
+    ['Company', 'Master', 'Transaction', 'Other', 'Report'],
+    'Lite navigation groups stand in working order (owner decision, 31 Dec)',
   );
   assert.equal(await page.getByTestId('beta-menus').count(), 0, 'no Beta group in Lite');
   await page.goto('/reports/rojmel');

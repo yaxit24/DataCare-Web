@@ -551,6 +551,7 @@ export default function PurchaseReturnPage() {
             <div className="field">
               <label>Book</label>
               <BookSelect
+                askOnOpen
                 value={coBook}
                 onChange={chooseBook}
                 onBooks={(rows) => {
