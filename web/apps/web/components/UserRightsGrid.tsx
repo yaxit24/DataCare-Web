@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { get, post, ApiError } from '../lib/api';
 import { USER_TEXT } from '../lib/userCreate';
+import { RIGHTS_SCROLL_BOX, UpdateRow, type Answer } from './MenuRightsGrid';
 
 type Cell = { view: boolean; edit: boolean; del: boolean; print: boolean };
 const NONE: Cell = { view: false, edit: false, del: false, print: false };
@@ -23,9 +24,11 @@ export function UserRightsGrid({
   const [catalog, setCatalog] = useState<{ mainMenu: string; subMenu: string }[]>([]);
   const [cells, setCells] = useState<Record<string, Cell>>({});
   const [busy, setBusy] = useState(false);
+  const [answer, setAnswer] = useState<Answer | null>(null);
 
   useEffect(() => {
     let live = true;
+    setAnswer(null);
     setCells({});
     if (!user) return;
     (async () => {
@@ -58,11 +61,17 @@ export function UserRightsGrid({
     };
   }, [user, onMessage]);
 
+  const tell = (kind: Answer['kind'], text: string) => {
+    setAnswer({ kind, text });
+    onMessage(kind, text);
+  };
+
   async function update() {
     if (!user) {
-      onMessage('err', 'User Name Is Not Selected,Please Select User Name First And Try Again..');
+      tell('err', 'User Name Is Not Selected,Please Select User Name First And Try Again..');
       return;
     }
+    setAnswer(null);
     setBusy(true);
     try {
       const rows = catalog
@@ -73,9 +82,9 @@ export function UserRightsGrid({
         }))
         .filter((r) => r.view || r.edit || r.del || r.print);
       await post(`/admin/users/${encodeURIComponent(user)}/form-rights`, { rows });
-      onMessage('ok', 'Data Are Update.');
+      tell('ok', 'Data Are Update.');
     } catch (error) {
-      onMessage(
+      tell(
         'err',
         error instanceof ApiError && error.status === 403
           ? USER_TEXT.NO_RIGHTS
@@ -98,40 +107,40 @@ export function UserRightsGrid({
   );
 
   return (
-    <div className="panel" data-testid="user-rights-grid" style={{ overflow: 'auto' }}>
-      <button type="button" className="ghost" disabled={busy} onClick={update}>
-        Update User Right
-      </button>
+    <div className="panel" data-testid="user-rights-grid">
+      <UpdateRow answer={answer} disabled={busy} onClick={update} />
       {user && catalog.length > 0 && (
-        <table className="grid" style={{ marginTop: 8 }}>
-          <thead>
-            <tr>
-              <th>SrNo</th>
-              <th>Main Menu</th>
-              <th>Sub Menu</th>
-              <th>View</th>
-              <th>Edit</th>
-              <th>Delete</th>
-              <th>Print</th>
-            </tr>
-          </thead>
-          <tbody>
-            {catalog.map((c, i) => {
-              const k = keyOf(c.mainMenu, c.subMenu);
-              return (
-                <tr key={k}>
-                  <td>{i + 1}</td>
-                  <td>{c.mainMenu}</td>
-                  <td>{c.subMenu}</td>
-                  <td>{box(k, 'view', `View ${c.subMenu}`)}</td>
-                  <td>{box(k, 'edit', `Edit ${c.subMenu}`)}</td>
-                  <td>{box(k, 'del', `Delete ${c.subMenu}`)}</td>
-                  <td>{box(k, 'print', `Print ${c.subMenu}`)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div style={RIGHTS_SCROLL_BOX} data-testid="user-rights-scroll">
+          <table className="grid">
+            <thead>
+              <tr>
+                <th>SrNo</th>
+                <th>Main Menu</th>
+                <th>Sub Menu</th>
+                <th>View</th>
+                <th>Edit</th>
+                <th>Delete</th>
+                <th>Print</th>
+              </tr>
+            </thead>
+            <tbody>
+              {catalog.map((c, i) => {
+                const k = keyOf(c.mainMenu, c.subMenu);
+                return (
+                  <tr key={k}>
+                    <td>{i + 1}</td>
+                    <td>{c.mainMenu}</td>
+                    <td>{c.subMenu}</td>
+                    <td>{box(k, 'view', `View ${c.subMenu}`)}</td>
+                    <td>{box(k, 'edit', `Edit ${c.subMenu}`)}</td>
+                    <td>{box(k, 'del', `Delete ${c.subMenu}`)}</td>
+                    <td>{box(k, 'print', `Print ${c.subMenu}`)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

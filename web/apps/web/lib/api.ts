@@ -10,7 +10,12 @@ import {
 import { notifyYearCarried, YEAR_CARRIED_HEADER } from './carriedYear';
 import { notifyDataChanged } from './dataChanged';
 import { createOpenedVersions } from './openedVersions';
-import { noAnswerMessage, withPlainMessage, type FailedRequest } from './plainErrors';
+import {
+  bookOfRequest,
+  noAnswerMessage,
+  withPlainMessage,
+  type FailedRequest,
+} from './plainErrors';
 import { keptScreens } from './keptScreens';
 import { createSaveLedger, guardedAddress, SaveUnderWayError } from './saveCommand';
 import { refreshTokens } from './refreshLock';
@@ -257,7 +262,7 @@ async function call<T = any>(
     const told =
       isExplicitAuthControl(path) && res.status < 500
         ? body
-        : withPlainMessage(res.status, body, request);
+        : withPlainMessage(res.status, body, { ...request, book: bookOfRequest(path, opts.body) });
     throw new ApiError(told?.error || res.statusText, res.status, told);
   }
   if (ticket && routeOf(path) === '/me') worker = workerOf(body) ?? worker;

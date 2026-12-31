@@ -420,11 +420,12 @@ export default function Shell({
                   disabled={switching}
                   onClick={() => {
                     if (
-                      window.confirm(
+                      !window.confirm(
                         `Company selection will close this page. ${waitingWords()}Copy any unsaved work first. Continue?`,
                       )
                     )
-                      abandonEntries();
+                      return;
+                    abandonEntries();
                     window.location.assign('/select');
                   }}
                 >

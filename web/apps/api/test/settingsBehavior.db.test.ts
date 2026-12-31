@@ -20,6 +20,7 @@ import { resolveRoundingPolicyTx } from '../src/modules/shared/roundingPolicyLoa
 import { loadRoundingFlags } from '../src/modules/shared/roundingPolicyLoader.js';
 import { resolveRoundingPolicy } from '@datacare/core';
 import type { VoucherScope } from '../src/modules/vouchers/numbering.js';
+import { seedMasterCodes } from './support/masterCodes.js';
 
 const RUN = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const databaseDescribe = RUN ? describe : describe.skip;
@@ -56,12 +57,16 @@ databaseDescribe('restricted-role CO_SET behavior integration', () => {
       'BOOK_DATA',
       'YEAR_MAST',
       'CO_SET',
+      'AC_MAST',
     ]) {
       await owner.$executeRawUnsafe(`DELETE FROM "${table}" WHERE tenant_id=$1`, TENANT);
     }
   };
 
   const seed = async () => {
+    await seedMasterCodes((sql, ...params) => owner.$executeRawUnsafe(sql, ...params), scope(RCT), {
+      accounts: ['PARTY'],
+    });
     await owner.$executeRawUnsafe(
       `INSERT INTO "CO_SET"(
          tenant_id,"CO_CODE","LOCK_DATE","CASH_LIMIT","PAN_CARD_VAL","LAST_DAY_LOCK",
