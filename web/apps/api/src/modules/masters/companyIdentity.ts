@@ -114,7 +114,9 @@ async function webShopLocationTx(tx: any, tenant: string): Promise<string | null
 }
 /**
  * The new company of such a shop stands at that location, and gets what a company provisioned there has and the copy does
- * not bring (the program's own accounts, books it lacks, the serial row); what the copy wrote stays.
+ * not bring (the program's own accounts, books it lacks, the serial row); what the copy wrote stays. With no old company
+ * chosen nothing was copied (B376), so this is the whole provisioning of a new company: the installer's groups, accounts,
+ * books, settings and location, as seedCompany makes company 01.
  */
 async function provisionWebShopCompanyTx(tx: any, tenant: string, code: string, lcCode: string) {
   await tx.$executeRawUnsafe(
@@ -200,7 +202,12 @@ export async function saveCompanyIdentity(
       );
       const source = String(input.sourceCoCode || '01');
       const webLocation = await webShopLocationTx(tx, tenant);
-      if (source !== row.CO_CODE) {
+      // B376 (owner decision, 31 Dec): a shop made on the web with no old company chosen takes the installer's default
+      // masters (provisionCompanyTx's fresh chart, desktopTemplateMasters.ts) rather than company 01's, so its gold groups
+      // and gold books link 00003 / 00008 as the installer's do, and nothing of 01 (links, rates, renamed groups, changed
+      // books, settings) comes along. A chosen old company is still copied as it stands (MS_YEAR.cs:1508-1553).
+      const installerDefaults = !input.sourceCoCode && webLocation !== null;
+      if (source !== row.CO_CODE && !installerDefaults) {
         if (!(await readTx(tx, tenant, source)))
           throw new CompanyIdentityError('Source company is unavailable');
         await cloneCompanyTx(tx, tenant, row.CO_CODE!, {

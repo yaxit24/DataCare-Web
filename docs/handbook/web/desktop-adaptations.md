@@ -3259,7 +3259,7 @@ Owner decision, 31 Dec (board #568). Money, stock and postings work as the deskt
 |---|---|---|---|
 | More than one company in Lite | Save refuses any code but 01: "You Cant Creat New Company For DataCare Next Lite Version" (`MS_COMPANY.cs:5911-5915`); Basic refuses a third company (`:5916-5925`) | Lite has no limit for now. One constant, `COMPANY_LIMIT` in `web/packages/core/src/editions.ts`, holds the limit of every edition (Basic 2, the others none), so a plan can set one later; the refusal is then the desktop's Basic text with the edition's name | Owner decision, 31 Dec |
 | State of a new company | CLEAR_DATA leaves State Code and State blank (`MS_COMPANY.cs:5633-5700`) | A new company opens with State Code 24 and State GUJARAT (STATE_MAST 24 GJ Gujarat); both can be changed and are saved as typed (CO_MAST.CO_STATE_CODE, CO_MAST.CO_STATE) | Owner decision, 31 Dec |
-| Masters of a new company in a shop made on the web | The new company copies location, books and accounts of location 00; with an old company chosen and Import All Party answered Yes, its parties too (`MS_YEAR.cs:1511-1591`) | The same copy. A shop made on the web keeps those rows under its own location (01), so the copy takes that one, and provisioning adds what the copy does not bring: the program's own accounts and the serial row. No balances and no vouchers come across. A shop moved with its database has location 00 and is copied as on the desktop | The web needs it: without it the new company has no location, no books and no party, and cannot save a bill |
+| Masters of a new company in a shop made on the web | The new company copies location, books and accounts of location 00; with an old company chosen and Import All Party answered Yes, its parties too (`MS_YEAR.cs:1511-1591`) | The same copy. A shop made on the web keeps those rows under its own location (01), so the copy takes that one, and provisioning adds what the copy does not bring: the program's own accounts and the serial row. With no old company chosen the installer's masters are taken instead (B376, below). No balances and no vouchers come across. A shop moved with its database has location 00 and is copied as on the desktop | The web needs it: without it the new company has no location, no books and no party, and cannot save a bill |
 | Code of the next new company | Highest CO_MAST code plus one (`MS_COMPANY.cs:5691-5699`); a deleted company's code is free at once | The same, counting a deleted company too: D38 keeps its rows 30 days, so its code stays taken until the purge | D38 (soft delete) |
 | Deleting the company that is open | Deletes it (`MS_COMPANY.cs:6104-6267`) | Refused: "You cant Delete the company that is open. Open another company first." | D38: the session would stand on a company that is gone |
 
@@ -3291,6 +3291,28 @@ PURCHASE SILVER A/C and no gold account. Now:
 | Odd installer links | 022 Silver Sales Book SR_NO 1 is 00003; 049 Purches Return Silver SR_NO 1 is 00011 | 049 is copied as it is (00011, the web's OLDSLVPR). The web has no 022, so nothing is added for it |
 | Other web books with PURCHASE in slot 1 | Karigar Issue has no gold account in slot 1; Jadtar Receipt 113 has 00008 in SR_NO 2 | Karigar Issue, Jadtar Issue / Receipt and Item Lot keep the web's slot layout with PURCHASE in slot 1, as before; their slots are not the installer's (a separate difference, not changed here) |
 | Lite import | `Lite_AcMast` keeps the installer accounts below 00101 | A group ledger or opening on 00003 / 00008 keeps its code (`dataImportLite.ts` `INSTALLER_ACCOUNTS`), as 00050 does |
+
+## New company with no old company (B376, owner decision, 31 Dec)
+
+The desktop's Company screen with **With Old Company Master** blank copies company 01's default rows into the new company:
+its accounts below 00101, its books and slots, the default groups, items and products, its settings and column setup
+(`MS_YEAR.cs:1557-1591`; `BOOK_DETL` `:1566`, `GROUP_MAST` `:1578`). On a desktop whose 01 is the installer's, that is the
+installer's set, with the gold groups and gold books on 00003 / 00008 (findings D7 number 5).
+
+A shop made on the web did the same copy from its own 01. An older 01 (made before O7, whose links O7 left on SALES /
+PURCHASE) passed SALES / PURCHASE on, so a gold sale in the new company posted Cr SALES where the desktop posts Cr 00003.
+
+| What | Desktop | Web |
+|---|---|---|
+| No old company chosen, shop made on the web | Copies 01's default rows | The new company is provisioned as `seedCompany` provisions one (`provisionCompanyTx`, installer template `desktopTemplateMasters.ts`, `DESKTOP_ACCOUNT_ROLES`): gold groups 916, FGL, GO, ORD ... on 00003 / 00008, slot 1 of the gold sales books on 00003 and of the gold purchase books on 00008, both accounts present even where 01 lacks them. Nothing of 01 comes along: not its links, renamed groups, changed books, rates, settings (CO_SET, COL_MAST) or the name of its location. Table by table the new company equals a provisioned one (`companyScreenInstallerDefaults.routes.db.test.ts`); how a provisioned company differs from the installer is the reviewed exception register of `templateMasters.db.test.ts` (the web's named accounts and books beside the installer's numeric ones) |
+| An old company chosen | Copies that company's rows | The same, links as they stand (O5, B373) |
+| No old company chosen, shop moved with its database (location 00) | Copies 01's default rows | The same copy as the desktop: the moved 01 holds the desktop's own rows |
+| Company 01 | Untouched | Untouched |
+
+Why: owner decision, 31 Dec. The operator's Sales Gold / Purchase Gold ledgers and the trading account carry the gold sales
+and purchases as on the desktop. A desktop operator who changed 01's settings before making a company gets those settings in
+the new one; on the web the new company starts from the installer's settings, and the operator sets them in Company >
+Settings.
 
 ## User Create in Lite: rights per menu and the second user (O6)
 
