@@ -1,3 +1,4 @@
+import { answerBookList } from './bookList.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -573,6 +574,7 @@ export async function exerciseLabourPreviewLifecycle(
     const retainedStatus = await el('status').elementHandle();
     const beforeContext = await observeSessionContext(owner, tenantId, state.context.sessionId);
     peer = await page.context().newPage();
+    await answerBookList(peer);
     peer.on('pageerror', onError);
     const reopened = await selectCompany(peer, '01');
     assert.equal(reopened.me.context.sessionId, originalContext.sessionId);

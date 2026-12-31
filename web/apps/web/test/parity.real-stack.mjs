@@ -1,3 +1,4 @@
+import { answerBookList } from './bookList.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
@@ -491,6 +492,7 @@ try {
   observeRouteRegistrations(context);
   await context.grantPermissions(['camera'], { origin: webOrigin });
   const page = await context.newPage();
+  await answerBookList(page);
   observeRouteRegistrations(page);
   page.on('response', async (response) => {
     const url = new URL(response.url());

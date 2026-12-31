@@ -1,3 +1,4 @@
+import { answerBookList } from './bookList.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
@@ -147,6 +148,7 @@ try {
   instrument(context);
   context.on('page', instrument);
   page = await context.newPage();
+  await answerBookList(page);
   page.setDefaultTimeout(20_000);
   const checkpoint = (target, name) =>
     target.screenshot({ path: resolve(artifacts, `${name}.png`), fullPage: true });

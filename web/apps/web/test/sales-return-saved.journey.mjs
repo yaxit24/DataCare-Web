@@ -234,9 +234,6 @@ export async function exerciseSalesReturnSaved(
   };
   try {
     await page.goto('/txn/sale-return');
-    // Several return books: the screen opens on the list of them (CurBookHelp); Esc leaves the book open.
-    await page.getByTestId('book-list').waitFor();
-    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Saved returns', exact: true }).click();
     await panel().waitFor();
     await chooseBook(scope.coBook);
