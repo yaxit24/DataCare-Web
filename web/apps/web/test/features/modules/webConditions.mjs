@@ -4,6 +4,7 @@ import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { switchYear } from '../harness.mjs';
 import { keptChangesCases } from './keptChanges.mjs';
 import { keptEntryCases } from './keptEntry.mjs';
+import { longBillCases } from './longBills.mjs';
 import { as, contraRows, counts, fillRow, label, openContra } from './contraEntryShared.mjs';
 
 /**
@@ -79,6 +80,7 @@ const added = async (ctx, before) => {
 
 const cases = [
   ...keptEntryCases(C),
+  ...longBillCases(C),
   ...keptChangesCases(C),
   C(
     'double.save-clicked-twice',
