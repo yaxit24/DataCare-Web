@@ -2,11 +2,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { get } from '../lib/api';
-import {
-  companyFlag,
-  useCompanySettings,
-  type CompanySettingValues,
-} from '../lib/companySettings';
+import { companyFlag, useCompanySettings, type CompanySettingValues } from '../lib/companySettings';
 import { todayLocal } from '../lib/localDate';
 
 const OPENED = 'datacare.company-opened';
