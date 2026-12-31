@@ -678,6 +678,7 @@ function LegacySaleReturnForm() {
               )}
               {/* CurBookHelp("SALES RETURNE") (MDI_FORM.cs:7969); the writer accepts only that MAIN_BOOK. */}
               <BookSelect
+                askOnOpen
                 value={coBook}
                 onChange={setCoBook}
                 preferred="SRT"

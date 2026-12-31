@@ -3213,3 +3213,10 @@ The owner tried the web app with a jeweller who knows the desktop, and decided:
   as `CommPassTotal` does (`TR_SALE.cs:10999-11021`).
 - **Stone grid of Sales.** The desktop's grid has no title, and its Con% is a factor (`TR_SALE.cs:8493-8499`). The web names the
   grid, says what Con% does and warns when the stones weigh more than the item. The figures are the desktop's.
+- **Wh Sales balances.** The words Opening and Closing stand before the party's money, gold and silver, and a nil balance is
+  written as 0; the desktop leaves the figure out (`TR_WH_SALE.cs:12316-12356`).
+- **New Account in the account help.** F1 in the help makes a new account, as on the desktop (`MS_HELP.cs:2240-2253`); a button
+  in the help says so and does the same.
+- **Book list on opening.** Purchase, Purchase Rtn, Sales, Sales Rtn and Sales Order ask for the book by name when the company
+  has several, as `CurBookHelp` does (`DC_Main.cs:1541-1562`). After Esc the web keeps the screen open with the Book box blank;
+  the desktop does not open it.

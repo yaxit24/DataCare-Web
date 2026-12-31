@@ -443,6 +443,10 @@ export const cellCases = ({
           await pick(page, 'Party', PARTIES.local.code);
           await page.getByTestId('wholesale-sale-closing-gold').waitFor();
           await ctx.shot(page, 'fx17-long-party-balance');
+          assert.match(
+            await page.getByTestId('wholesale-sale-opening-silver').textContent(),
+            /^0\.000 : Silvr$/,
+          );
           const covered = await page.evaluate(() => {
             const line = document.querySelector(
               '[data-testid="wholesale-sale-closing-gold"]',
