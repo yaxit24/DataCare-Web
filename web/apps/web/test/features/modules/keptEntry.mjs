@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { zoomFromLedger } from './accountLedgerShared.mjs';
 import { answerBookList } from '../../bookList.mjs';
+import { BANK_RECEIPT_BOOK, RECEIPT_BOOK, pickParty, save } from './cashBankSupport.mjs';
 import { closePrintMenu } from './printMenu.mjs';
 import { purchaseInvoiceSetup as P } from './purchaseInvoice.mjs';
 import { salesScreen as S } from './salesInvoice.mjs';
@@ -367,6 +368,61 @@ export const keptEntryCases = (C) => [
         expected: { sales: 1, purchases: 1 },
         database,
         downstream: { posts: writes(requests, sales).length },
+      };
+    },
+  ),
+  C(
+    'kept.bank-save-leaves-the-cash-receipt',
+    'T07',
+    'mutation',
+    'O3: Cash Received and Bank Received are one page and one API address: the Save of the bank receipt leaves the waiting cash receipt as it is, which is then saved once',
+    async (ctx) => {
+      const { page, requests } = await ctx.session();
+      const [cash, bank] = ['/txn/receipt', '/txn/receipt?mode=BANK'];
+      const receipts = async () =>
+        Object.fromEntries(
+          (
+            await ctx.rows(
+              `SELECT "CO_BOOK" book, count(DISTINCT "VCH_NO")::int n FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK" IN ('${RECEIPT_BOOK}','${BANK_RECEIPT_BOOK}') GROUP BY 1`,
+            )
+          ).map(({ book, n }) => [book, n]),
+        );
+      const type = async (amount) => {
+        await page.getByLabel('Line 1 party', { exact: true }).waitFor();
+        await settled(page);
+        await pickParty(page, PARTIES.local.code);
+        await page.getByLabel('Line 1 amount', { exact: true }).fill(amount);
+        await settled(page);
+      };
+      const before = await receipts();
+      await page.goto('/dashboard');
+      await openMenu(page, cash);
+      await type('700');
+      const typed = await boxes(page);
+      await openMenu(page, bank);
+      await type('1200');
+      const banked = await save(page, 'Save');
+      assert.equal(banked.status(), 201, await banked.text());
+      await mark(page, cash).waitFor();
+      await openMenu(page, cash);
+      assert.deepEqual(await boxes(page), typed);
+      assert.equal(await mark(page, bank).count(), 0, 'a saved bank receipt does not wait');
+      const cashed = await save(page, 'Save');
+      assert.equal(cashed.status(), 201, await cashed.text());
+      await openMenu(page, bank);
+      assert.equal(await mark(page, cash).count(), 0, 'a saved cash receipt does not wait');
+      const after = await receipts();
+      const database = {
+        cash: (after[RECEIPT_BOOK] ?? 0) - (before[RECEIPT_BOOK] ?? 0),
+        bank: (after[BANK_RECEIPT_BOOK] ?? 0) - (before[BANK_RECEIPT_BOOK] ?? 0),
+      };
+      assert.deepEqual(database, { cash: 1, bank: 1 });
+      return {
+        observation:
+          'the cash receipt waited through the save of the bank receipt; each saved once',
+        expected: { cash: 1, bank: 1 },
+        database,
+        downstream: { posts: writes(requests, { path: '/api/receipts' }).length },
       };
     },
   ),
