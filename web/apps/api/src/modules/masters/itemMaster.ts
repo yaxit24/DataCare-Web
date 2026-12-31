@@ -2,6 +2,7 @@ import { round, vbVal } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { lookupRowLimit } from './lookup.js';
 import { insertRowTx } from '../posting/posting.js';
+import { codeOnVoucherTx, lockCodeTx } from '../shared/codesInCompany.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { requiredVersion, versionOf } from '../vouchers/version.js';
 
@@ -554,6 +555,7 @@ export async function deleteItem(
     expectedVersion == null || expectedVersion === '' ? null : requiredVersion(expectedVersion);
   const deleted = await withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     await lockTx(tx, scope);
+    await lockCodeTx(tx, scope, 'Item', code); // B359: a voucher being saved on it is counted below
     // BtnDelete_Click's order (:3311-3345): stock rows, a default code, a blank code.
     const [used] = await tx.$queryRawUnsafe(
       `SELECT 1 FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "IT_CODE"=$3 LIMIT 1`,
@@ -561,7 +563,8 @@ export async function deleteItem(
       scope.coCode,
       code,
     );
-    if (used) throw new ItemMasterValidationError(DESKTOP_MESSAGES.ITEM_IN_TRANSACTION);
+    if (used || (await codeOnVoucherTx(tx, scope, 'Item', code)))
+      throw new ItemMasterValidationError(DESKTOP_MESSAGES.ITEM_IN_TRANSACTION);
     if ((DEFAULT_ITEMS as readonly string[]).includes(code))
       throw new ItemMasterValidationError(DESKTOP_MESSAGES.ITEM_DEFAULT_CODE);
     if (!code) throw new ItemMasterValidationError(DESKTOP_MESSAGES.ITEM_SELECT_FOR_DELETE);

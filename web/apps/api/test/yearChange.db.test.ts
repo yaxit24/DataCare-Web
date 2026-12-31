@@ -273,16 +273,48 @@ databaseDescribe('year change: money, gold and silver over two years', () => {
     expect(await voucherBalance(Y2, 'CUST', '2024-04-01')).toEqual(corrected);
   });
 
-  describe('Year-End Close (accounts Balance TrFr leaves out)', () => {
-    // METAL (group 30): gold +12.000 −4.500 = 7.500 Cr, silver +5.000 −45.000 = 40.000 Dr, money 1,200.00 Dr.
+  describe('Year-End Close (the accounts Balance TrFr carries, G345)', () => {
+    // METAL: gold +12.000 −4.500 = 7.500 Cr, silver +5.000 −45.000 = 40.000 Dr, money 1,200.00 Dr.
     const METAL: Figures = { amount: -1200, gold: 7.5, silver: -40 };
-    const seedMetal = async () => {
+    /** METAL's year, in its group: '30' (PURCHASE, main group '4', the beforeEach seed) or '05' (VEPARI, '1'). */
+    const seedMetal = async (group: '05' | '30' = '05') => {
+      await exec(
+        `UPDATE "AC_MAST" SET "AC_GR"=$2 WHERE tenant_id=$1 AND "AC_CODE"='METAL'`,
+        TENANT,
+        group,
+      );
       await leg('METAL', Y1, '2023-05-10', { dr: 1200 });
       await leg('METAL', Y1, '2023-05-10', { metal: 'G', sign: '+', fine: 12 });
       await leg('METAL', Y1, '2023-06-10', { metal: 'G', sign: '-', fine: 4.5 });
       await leg('METAL', Y1, '2023-06-10', { metal: 'S', sign: '+', fine: 5 });
       await leg('METAL', Y1, '2023-06-11', { metal: 'S', sign: '-', fine: 45 });
     };
+
+    it('carries no trading account: its openings are exactly those of Balance TrFr', async () => {
+      // SALES (group 25, main group '3') and METAL (group 30, '4') close the year with money and metal; the desktop's
+      // year change (BtmSchm.cs:2695-2709, `AC_MAIN_GR < '3'`) starts them at zero in the new year.
+      await seedMetal('30');
+      await leg('SALES', Y1, '2023-05-12', { cr: 2500 });
+      await leg('SALES', Y1, '2023-05-12', { metal: 'G', sign: '+', fine: 1.5 });
+      await balanceTrfr(Y1, Y2);
+      const viaBalanceTrfr = await openingLegs(Y2);
+      await exec(`DELETE FROM "OP_DATA" WHERE tenant_id=$1 AND "CO_YEAR"=$2`, TENANT, Y2);
+      await exec(`DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_YEAR"=$2`, TENANT, Y2);
+      const result = await close(Y1, Y2);
+      expect(await openingLegs(Y2)).toEqual(viaBalanceTrfr);
+      expect(viaBalanceTrfr.map((r) => r.ac)).not.toContain('SALES');
+      expect(viaBalanceTrfr.map((r) => r.ac)).not.toContain('METAL');
+      expect(result.carried).toBe(3); // VEP, CUST, CASH
+      await expectOpensAtClosing(Y1, Y2, YEAR1);
+      for (const ac of ['SALES', 'METAL'])
+        expect(await voucherBalance(Y2, ac, '2024-04-01'), ac).toEqual({
+          amount: 0,
+          gold: 0,
+          silver: 0,
+        });
+      const preview = await yearEndPreview(runtime, { scope: scopeOf(Y1) as any, fromYear: Y1 });
+      expect(preview.closings.map((c) => c.acCode)).toEqual(['CASH', 'CUST', 'VEP']);
+    });
 
     it('reads the fine by the ledger sign and writes one row per metal with that sign', async () => {
       await seedMetal();
@@ -295,9 +327,10 @@ databaseDescribe('year change: money, gold and silver over two years', () => {
         row('METAL', 'S', '-', { fine: 40 }, day),
       ];
       expect((await openingLegs(Y2)).filter((r) => r.ac === 'METAL')).toEqual(want);
-      // A second run, and the other writer, replace and never double; the parties open as Balance TrFr opens them.
+      // A second run, and the other writers, replace and never double; the parties open as Balance TrFr opens them.
       await close(Y1, Y2);
       await carryForwardOpenings(runtime, scopeOf(Y1), Y1, Y2, USER);
+      await balanceTrfr(Y1, Y2);
       expect((await openingLegs(Y2)).filter((r) => r.ac === 'METAL')).toEqual(want);
       await expectOpensAtClosing(Y1, Y2, YEAR1);
       // The next close reads the opening it wrote.
@@ -306,11 +339,11 @@ databaseDescribe('year change: money, gold and silver over two years', () => {
     });
 
     it('keeps the data types apart, as every reader does', async () => {
-      await leg('METAL', Y1, '2023-05-10', { metal: 'G', sign: '+', fine: 2 });
+      await seedMetal();
       await leg('METAL', Y1, '2023-05-10', { metal: 'G', sign: '-', fine: 5, dataType: 'B' });
       await close(Y1, Y2);
-      expect((await openingLegs(Y2)).filter((r) => r.ac === 'METAL')).toEqual([
-        row('METAL', 'G', '+', { fine: 2 }, '2024-03-31'),
+      expect((await openingLegs(Y2)).filter((r) => r.ac === 'METAL' && r.metal === 'G')).toEqual([
+        row('METAL', 'G', '+', { fine: 7.5 }, '2024-03-31'),
         row('METAL', 'G', '-', { fine: 5 }, '2024-03-31', 'B'),
       ]);
     });

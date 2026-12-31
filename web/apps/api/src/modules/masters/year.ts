@@ -224,8 +224,8 @@ export async function createYear(
 
 /**
  * Year Create's Carry Forward. It runs the single carried-opening writer of WP-23 (ops/yearEnd.ts carryOpeningsTx: the
- * Balance TrFr party carry for parties, Year-End Close's writer for the other accounts; architect, 2026-11-22, owner
- * may override), so Year Create, Year-End Close and Balance TrFr never write two openings for one account. No
+ * Balance TrFr party carry, main group below '3'; trading accounts start at zero since G345), so Year Create,
+ * Year-End Close and Balance TrFr never write two openings for one account. No
  * desktop form does this and no screen calls it: the route has Year-End Close's right, which Lite does not have.
  */
 export async function carryForwardOpenings(

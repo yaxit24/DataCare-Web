@@ -6,6 +6,7 @@ import {
   editSalesOrder,
   getSalesOrder,
 } from '../src/modules/sales/salesOrder.js';
+import { seedMasterCodes } from './support/masterCodes.js';
 
 /**
  * G206 (scheme tender), owner decision: follow the desktop source on the Lite edition.
@@ -42,6 +43,7 @@ run('Sales Order scheme tender', () => {
     'BOOK_DETL',
     'BOOK_DATA',
     'AC_MAST',
+    'ITEM_MAST',
     'CO_SET',
     'CO_SET_NEW',
     'YEAR_MAST',
@@ -96,6 +98,7 @@ run('Sales Order scheme tender', () => {
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME") VALUES($1,'01','01','PARTY','Saved customer'),($1,'01','01','CASH','Cash'),($1,'01','01','SCHBONUS','Scheme bonus')`,
       tenantId,
     );
+    await seedMasterCodes(sql, scope, { items: ['GL'] });
   });
   afterAll(async () => {
     await clean();

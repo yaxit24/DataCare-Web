@@ -10,6 +10,7 @@ import {
 import { lookup } from '../src/modules/masters/lookup.js';
 import { rojmel } from '../src/modules/reports/rojmelReport.js';
 import { footprintOf, voucherTables } from './support/footprint.js';
+import { seedMasterCodes } from './support/masterCodes.js';
 
 const RUN = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const d = RUN ? describe : describe.skip;
@@ -49,6 +50,8 @@ d('rate-cut settlement persistence', () => {
     'BOOK_DETL',
     'BUL_DATA',
     'YEAR_MAST',
+    'AC_MAST',
+    'ITEM_MAST',
     // The booking draw-down test deletes a voucher, which writes a DELETE_DATA audit row. Without
     // cleaning it the footprint assertion in this same file sees an extra table and fails.
     'DELETE_DATA',
@@ -86,6 +89,10 @@ d('rate-cut settlement persistence', () => {
   beforeEach(async () => {
     await clean();
     await withTenant(prisma, tenantId, async (tx: any) => {
+      await seedMasterCodes((sql, ...params) => tx.$executeRawUnsafe(sql, ...params), scope, {
+        accounts: ['CASH'],
+        items: ['GOLD', 'ISS', 'RCV'],
+      });
       await tx.$executeRawUnsafe(
         `INSERT INTO "SRNO_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_SRNO","TAG_SRNO") VALUES ($1,$2,$3,'0','0')`,
         tenantId,

@@ -2,6 +2,7 @@ import { openingDataType, rowDataTypeSql } from '../auth/dataTypePolicy.js';
 import { round, vbVal } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { insertRowTx } from '../posting/posting.js';
+import { codeOnVoucherTx, lockCodeTx } from '../shared/codesInCompany.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
 import {
@@ -748,6 +749,7 @@ export async function deleteParty(
   const deleted = await withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const { tenantId, coCode, lcCode } = scope;
     await partyLockTx(tx, scope);
+    await lockCodeTx(tx, scope, 'Account', code); // B359: a voucher being saved on it is counted below
     if (expected && (await partyVersionTx(tx, scope, code)) !== expected)
       throw new PartyVersionConflictError();
     const [used] = await tx.$queryRawUnsafe(
@@ -757,7 +759,8 @@ export async function deleteParty(
       lcCode,
       code,
     );
-    if (used) throw new PartyMasterValidationError(PARTY_MESSAGES.IN_USE);
+    if (used || (await codeOnVoucherTx(tx, scope, 'Account', code)))
+      throw new PartyMasterValidationError(PARTY_MESSAGES.IN_USE);
     // A carried opening (VCH_NO '00000', so the usage check above passes it) is not deleted with the party (WP-23).
     const carried = await carriedOpeningDeleteProblemTx(tx, scope, code);
     if (carried) throw new PartyMasterValidationError(carried);
