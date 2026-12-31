@@ -129,7 +129,9 @@ export const keptEntryCases = (C) => [
     async (ctx) => {
       const { page } = await ctx.session();
       const { sales, purchase } = SCREENS;
-      await sales.open(page);
+      await page.goto('/dashboard');
+      await go(page, purchase.href, purchase.heading);
+      await go(page, sales.href, sales.heading);
       await sales.type(page);
       await settled(page);
       const party = page.getByPlaceholder('search accounts… (F1)').first();
@@ -137,7 +139,12 @@ export const keptEntryCases = (C) => [
       await page.keyboard.press('F1');
       const help = page.locator('main.content [data-lookup-open]');
       await help.waitFor();
-      await go(page, purchase.href, purchase.heading);
+      // The help lies over the menu: Back is the way out, and its first press only warns (condition 8).
+      await page.evaluate(() => window.history.go(-1));
+      await page.getByTestId('unsaved-entry-warning').waitFor();
+      await page.evaluate(() => window.history.go(-1));
+      await page.waitForURL((url) => url.pathname === purchase.href);
+      await page.getByRole('heading', { name: purchase.heading, exact: true }).waitFor();
       await settled(page);
       assert.equal(await page.locator('[role="dialog"],[data-lookup-open]').count(), 0);
       await ctx.shot(page, 'no-help-over-the-next-screen');
@@ -422,10 +429,13 @@ export const keptEntryCases = (C) => [
       await sales.type(page);
       await go(page, purchase.href, purchase.heading);
       const asked = [];
+      let backup = false;
+      page.removeAllListeners('dialog');
       page.on('dialog', async (dialog) => {
         asked.push(`${dialog.type()} ${dialog.message()}`);
-        // The backup question is answered No; the one about the entry too, so the page stays.
-        await dialog.dismiss().catch(() => {});
+        // The question about the entry is answered No, so the page stays.
+        const yes = backup && dialog.message().includes('Backup Now');
+        await (yes ? dialog.accept() : dialog.dismiss()).catch(() => {});
       });
       await button(page, 'Logout').click();
       await page.waitForTimeout(500);
@@ -433,6 +443,20 @@ export const keptEntryCases = (C) => [
         asked.some((text) => /Not saved yet: Sales\./.test(text)),
         asked.join(' | '),
       );
+      await mark(page, sales.href).waitFor();
+      // Yes to the backup: Data Backup's own Exit ends the program, and asks too.
+      backup = true;
+      await button(page, 'Logout').click();
+      await page.waitForURL((url) => url.pathname === '/backup');
+      await page.getByRole('heading', { name: 'Backup Data', exact: true }).waitFor();
+      await settled(page);
+      await button(page, 'Exit').click();
+      await page.waitForTimeout(500);
+      assert.ok(
+        asked.some((text) => /Exit closes this page\. Not saved yet: Sales\./.test(text)),
+        asked.join(' | '),
+      );
+      assert.equal((await page.request.get('/api/me')).status(), 200, 'still signed in');
       await mark(page, sales.href).waitFor();
       await page.reload({ timeout: 5000 }).catch(() => {});
       assert.ok(

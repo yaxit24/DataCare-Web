@@ -217,6 +217,12 @@ export function waitingWords(): string {
   return labels.length ? `Not saved yet: ${labels.join(', ')}. ` : '';
 }
 
+/** `what` ends the program: asks first when an entry waits. False: the operator stays. */
+export function mayClosePage(what: string): boolean {
+  const waits = waitingWords();
+  return !waits || window.confirm(`${what} closes this page. ${waits}Continue?`);
+}
+
 /** The page closes on the operator's word: the browser asks nothing more. */
 export function abandonEntries(): void {
   clearUnsavedEntry();

@@ -12,7 +12,7 @@ import { editionNav, navItemForm } from '../lib/editionNav';
 import { get, post } from '../lib/api';
 import type { BrowserSessionContext } from '../lib/pageContext';
 import { routeAvailability, type EditionCode, type RoundingFlagValues } from '@datacare/core';
-import { abandonEntries, waitingMenus, waitingWords } from '../lib/keptScreens';
+import { abandonEntries, mayClosePage, waitingMenus, waitingWords } from '../lib/keptScreens';
 import { KeptScreens, useKeptState } from './KeptScreens';
 import { backupTaken, setBackupTaken, TAKE_BACKUP_QUESTION } from '../lib/takeBackup';
 import { CarriedYearNotice } from './CarriedYearNotice';
@@ -231,8 +231,7 @@ export default function Shell({
       router.push('/backup');
       return;
     }
-    const waits = waitingWords();
-    if (waits && !window.confirm(`Logout closes this page. ${waits}Continue?`)) return;
+    if (!mayClosePage('Logout')) return;
     const isCurrent = beginOperation();
     if (!isCurrent()) return;
     operationBusy.current = true;

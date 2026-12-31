@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { ImportQuestion } from '../../../components/ImportQuestion';
 import { postCommand, post } from '../../../lib/api';
 import { fileBase64 } from '../../../lib/fileBase64';
+import { abandonEntries, mayClosePage } from '../../../lib/keptScreens';
 import { useIdempotencyKey } from '../../../lib/idempotencyKey';
 
 const COMPLETE = 'Data is Import Ok....'; // MS_ADD_MAST.cs:4655, MS_ACCT.cs:8628-8976, MS_ITEM.cs:3907
@@ -38,6 +39,7 @@ export function ExcelImport({
       await postCommand(url, { data: await fileBase64(file) }, command.key);
       window.alert(COMPLETE);
       await post('/auth/logout').catch(() => {});
+      abandonEntries();
       window.location.assign('/login');
     } catch (error) {
       onError(error);
@@ -54,6 +56,7 @@ export function ExcelImport({
         className="ghost"
         disabled={busy}
         onClick={() => {
+          if (!mayClosePage('The import')) return;
           command.renew();
           setAsking(true);
         }}
