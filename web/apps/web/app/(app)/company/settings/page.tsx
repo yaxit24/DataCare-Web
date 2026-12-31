@@ -91,7 +91,13 @@ export default function ShopSettingsPage() {
   const groups = [...new Set(data?.settings.map((setting) => setting.group))];
   return (
     <form onSubmit={save}>
-      <h1>Settings</h1>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <h1>Settings</h1>
+        {/* Beside the title: in sight at 1366x768 while the columns are ticked. */}
+        <button className="primary" disabled={busy || !changes}>
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+      </div>
       {message && (
         <div className={`msg ${message.kind}`} role="status">
           {message.text}
@@ -173,9 +179,6 @@ export default function ShopSettingsPage() {
               </fieldset>
             ))}
           </div>
-          <button className="primary" disabled={busy || !changes}>
-            {busy ? 'Saving…' : 'Save'}
-          </button>
         </>
       )}
     </form>
