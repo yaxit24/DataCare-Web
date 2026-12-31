@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { get } from '../lib/api';
+import { abandonEntries, mayClosePage } from '../lib/keptScreens';
 import { rightsGridKind } from '../lib/userCreate';
 import { UserRightsGrid } from './UserRightsGrid';
 import { MenuRightsGrid } from './MenuRightsGrid';
@@ -37,7 +38,17 @@ export function UserRightsPanel({
       {kind === 'menus' && <MenuRightsGrid user={user} onMessage={onMessage} />}
       {isAdmin === false && (
         <p>
-          <a href="/password-change">Change my password</a>
+          <a
+            href="/password-change"
+            onClick={(event) => {
+              // In another tab this page stays, and with it the entries that wait (O3).
+              if (event.ctrlKey || event.shiftKey || event.metaKey) return;
+              if (mayClosePage('Change Password')) abandonEntries();
+              else event.preventDefault();
+            }}
+          >
+            Change my password
+          </a>
         </p>
       )}
     </>

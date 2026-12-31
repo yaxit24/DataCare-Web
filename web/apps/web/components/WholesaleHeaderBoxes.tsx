@@ -1,6 +1,7 @@
 'use client';
 import { useState, type KeyboardEvent, type RefObject } from 'react';
-import { ApiError, get, post } from '../lib/api';
+import { ApiError, get } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import type { HelpColumn } from '../lib/msHelp';
 import { isActiveLine, type VoucherHeader, type VoucherLine } from '../lib/wholesaleVoucher';
 import { focusNext } from './focus';
@@ -174,6 +175,7 @@ export function WholesaleNewPrint({
   coBook: string;
   onMessage: (text: string, error?: boolean) => void;
 }) {
+  const { post } = useScreenApi();
   const [name, setName] = useState('');
   return (
     <label>

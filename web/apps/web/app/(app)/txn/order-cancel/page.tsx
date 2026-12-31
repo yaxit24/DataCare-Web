@@ -1,11 +1,13 @@
 'use client';
+import { keptScreen } from '../../../../components/KeptScreens';
 import { toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from '../../../../components/ActionBar';
 import { openDocument } from '../../../../lib/openDocument';
 import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { get, postCommand, put, del, ApiError } from '../../../../lib/api';
+import { get, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -91,7 +93,8 @@ const errorText = (e: unknown, fallback: string) =>
 /** `emptied`: an opened voucher was saved with every row taken off and is deleted. */
 type SaveAnswer = { vchNo: number; emptied?: boolean };
 
-export default function OrderCancelPage() {
+function OrderCancelPage() {
+  const { del, postCommand, put } = useScreenApi();
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const [coBook, setCoBook] = useState('');
@@ -798,3 +801,8 @@ export default function OrderCancelPage() {
     </div>
   );
 }
+
+export default keptScreen(
+  { href: '/txn/order-cancel', label: 'Order Cancel', api: '/order-cancel' },
+  OrderCancelPage,
+);

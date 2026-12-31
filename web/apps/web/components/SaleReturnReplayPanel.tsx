@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { get, post } from '../lib/api';
+import { get } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import type { SavedIncomingReturn } from '../lib/salesReturnForm';
 import {
   readReturnReplayResult,
@@ -29,6 +30,7 @@ export function SaleReturnReplayPanel({
   onActivityChange: (active: boolean) => boolean | void;
   onReload: () => void;
 }) {
+  const { post } = useScreenApi();
   const guard = useRef(new ReturnReplayGuard());
   guard.current.observe(document);
   const opener = useRef<HTMLButtonElement>(null);

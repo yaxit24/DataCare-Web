@@ -3,7 +3,8 @@
 import { formatDesktopDate } from '@datacare/core';
 
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, get, put } from '../lib/api';
+import { ApiError, get } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import {
   readSavedIncomingReturn,
   readSavedReturnRecent,
@@ -87,6 +88,7 @@ export function SaleReturnSavedPanel({
 }: {
   onDirtyChange?: (dirty: boolean) => void;
 }) {
+  const { put } = useScreenApi();
   const business = useBusinessScope();
   const [coBook, setCoBook] = useState('');
   const scope = { ...business, coBook };

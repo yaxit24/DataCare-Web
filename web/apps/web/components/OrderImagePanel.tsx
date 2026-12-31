@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, del, get, post } from '../lib/api';
+import { ApiError, get } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import { MAX_PHOTO_BYTES, shrinkPhoto } from '../lib/shrinkPhoto';
 import { useCameraCapture } from './CameraCapture';
 import type { BusinessScope } from './BusinessScope';
@@ -51,6 +52,7 @@ export function OrderImagePanel({
   revision?: string;
   testId?: string;
 }) {
+  const { del, post } = useScreenApi();
   const ready = Boolean(
     scope.coCode &&
     scope.lcCode &&

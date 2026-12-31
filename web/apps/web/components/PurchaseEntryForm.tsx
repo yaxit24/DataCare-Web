@@ -11,7 +11,8 @@ import {
   round,
   type PurchaseGridColumn,
 } from '@datacare/core';
-import { get, post } from '../lib/api';
+import { get } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import { TOUCH_UPDATE_MESSAGE } from '../lib/wholesaleLinks';
 import { companyFlag, companySetting, useCompanySettingsState } from '../lib/companySettings';
 import {
@@ -312,6 +313,7 @@ export function PurchaseLineGrid({
   /** Enter in GrWt opens the stones of the row (TR_PURC.cs:6698-6708). */
   onStones?: (i: number) => void;
 }) {
+  const { post } = useScreenApi();
   const { fineLocked, settingsReady, defaultLType, policy } = pricing;
   const [stock, setStock] = useState<{ code: string; gross: number; net: number } | null>(null);
   const [note, setNote] = useState('');

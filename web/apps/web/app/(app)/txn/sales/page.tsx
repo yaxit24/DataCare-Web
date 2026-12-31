@@ -15,7 +15,8 @@ import { useSaleRowHelps } from './useSaleRowHelps';
 import { useWalkInCashSwap } from './useWalkInCashSwap';
 import { saleTotalsHandlers } from './saleTotalsHandlers';
 import { useRouter } from 'next/navigation';
-import { del, get, ApiError } from '../../../../lib/api';
+import { get, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { useFormRights } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { keptScreen } from '../../../../components/KeptScreens';
@@ -153,6 +154,7 @@ const noTagLinks = (line: Line): Partial<Line> => ({
 });
 
 function SalesEntryPage() {
+  const { del } = useScreenApi();
   const { lcCode, coYear } = useBusinessScope();
   const roundingPolicy = useRoundingPolicy();
   // Desktop posting-account overrides and hallmark/rate-unfix flags the API accepts.

@@ -266,7 +266,7 @@ async function call<T = any>(
   if (method !== 'GET') {
     notifyDataChanged();
     notifyYearCarried(res.headers.get(YEAR_CARRIED_HEADER));
-  } else openedVersions.opened(path, body);
+  }
   // /context/select is an intentional transition; its caller owns explicit navigation.
   return body as T;
 }
@@ -281,8 +281,14 @@ const saves = createSaveLedger();
 export const leaveSaves = () => saves.reset(keptScreens.keepsKeyOf);
 
 /** Every write: a guarded one carries its key, waits for its own first press, and is sent again under the same key. */
-function write<T>(method: string, path: string, body?: Json, pageKey?: string): Promise<T> {
-  const sent = method === 'POST' ? body : openedVersions.bodyFor(path, body);
+function write<T>(
+  method: string,
+  path: string,
+  body?: Json,
+  pageKey?: string,
+  owner = keptScreens.owner(),
+): Promise<T> {
+  const sent = method === 'POST' ? body : openedVersions.bodyFor(owner, path, body);
   const text = JSON.stringify(sent ?? {});
   const send = (key?: string) =>
     call<T>(path, {
@@ -294,7 +300,7 @@ function write<T>(method: string, path: string, body?: Json, pageKey?: string): 
   if (!address) return send(pageKey);
   return saves
     .run<T>(
-      address,
+      keptScreens.saveName(owner, address),
       `${path}\n${text}`,
       send,
       (error) => error instanceof ApiError && error.body?.error === 'idempotency-key-reused',
@@ -302,9 +308,9 @@ function write<T>(method: string, path: string, body?: Json, pageKey?: string): 
     )
     .then(
       (answer) => {
-        openedVersions.written(path, sent);
+        openedVersions.written(owner, path, sent);
         // Its screen was left and has closed: nothing there may print or go back to a report any more.
-        if (keptScreens.saved(address, answer)) return new Promise<T>(() => {});
+        if (keptScreens.saved(owner, address, answer)) return new Promise<T>(() => {});
         return answer;
       },
       (error: unknown) => {
@@ -318,7 +324,12 @@ function write<T>(method: string, path: string, body?: Json, pageKey?: string): 
     );
 }
 
-export const get = <T = any>(p: string) => call<T>(p);
+const read = async <T>(p: string, owner = keptScreens.owner()): Promise<T> => {
+  const answer = await call<T>(p);
+  openedVersions.opened(owner, p, answer);
+  return answer;
+};
+export const get = <T = any>(p: string) => read<T>(p);
 /** Bootstrap-only retry for overlapping /me loads; never retries a business draft. */
 export async function loadPageSession<T = any>(): Promise<T> {
   try {
@@ -343,6 +354,19 @@ export const postCommand = <T = any>(p: string, b: Json, idempotencyKey: string)
   write<T>('POST', p, b, idempotencyKey);
 export const put = <T = any>(p: string, b?: Json) => write<T>('PUT', p, b);
 export const del = <T = any>(p: string, b?: Json) => write<T>('DELETE', p, b);
+/**
+ * The same requests for screen `owner` (lib/screenApi.ts). The functions above count for the screen that is open when they
+ * are sent; a form that waits for something between the press of Save and its request may have been left by then.
+ */
+export const requestsOf = (owner: number | null) => ({
+  get: <T = any>(p: string) => read<T>(p, owner),
+  post: <T = any>(p: string, b?: Json) => write<T>('POST', p, b, undefined, owner),
+  postCommand: <T = any>(p: string, b: Json, idempotencyKey: string) =>
+    write<T>('POST', p, b, idempotencyKey, owner),
+  put: <T = any>(p: string, b?: Json) => write<T>('PUT', p, b, undefined, owner),
+  del: <T = any>(p: string, b?: Json) => write<T>('DELETE', p, b, undefined, owner),
+});
+export type ScreenApi = ReturnType<typeof requestsOf>;
 
 /** A context-safe binary response and its server-suggested, path-safe filename. */
 export interface BinaryDownload {

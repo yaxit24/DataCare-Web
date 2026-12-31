@@ -359,13 +359,11 @@ export default function Shell({
                               {it.label}
                               {waiting.has(it.href) && (
                                 <span
-                                  className="soon"
+                                  className="waiting"
                                   data-testid="waiting-entry"
                                   title="An entry waits here, not saved"
                                   aria-hidden="true"
-                                >
-                                  ●
-                                </span>
+                                />
                               )}
                               {!it.ready && <span className="soon">soon</span>}
                             </Link>

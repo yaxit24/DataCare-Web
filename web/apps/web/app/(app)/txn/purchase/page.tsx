@@ -10,7 +10,8 @@ import {
   PURCHASE_CASH_PARTY,
   vbVal,
 } from '@datacare/core';
-import { del, get, post, put, ApiError } from '../../../../lib/api';
+import { get, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { useFormRights, usePrintGate } from '../../../../lib/formRights';
 import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import { VoucherPrintMenuButton } from '../../../../components/VoucherPrintMenuButton';
@@ -122,6 +123,7 @@ function PurchaseEntryPage() {
 }
 
 function PlainPurchasePage() {
+  const { del, post, put } = useScreenApi();
   const { lcCode, coYear } = useBusinessScope();
   const router = useRouter();
   const formKeys = desktopGlobalFormKeyActions((href) => router.push(href));

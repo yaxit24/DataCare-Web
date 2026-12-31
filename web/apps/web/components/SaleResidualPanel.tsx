@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { get, post, ApiError } from '../lib/api';
+import { get, ApiError } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import { openDocument } from '../lib/openDocument';
 import { SaleCreditNoteGrid, SaleOrderGrid } from './SaleAdjustmentGrids';
 import { SaleUpiGrid } from './SaleUpiGrid';
@@ -134,6 +135,7 @@ export function SalePrintChoice({
   /** The form's own Print button uses the choice, so the box has none (TR_SALE.cs:16296-16315). */
   onSetup?: (setup: SalePrintSetup) => void;
 }) {
+  const { post } = useScreenApi();
   const [files, setFiles] = useState<string[]>(['']);
   const [file, setFile] = useState('');
   const [huid, setHuid] = useState(false);

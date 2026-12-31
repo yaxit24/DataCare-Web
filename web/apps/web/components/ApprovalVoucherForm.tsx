@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { formatDesktopDate, round, toIsoDate } from '@datacare/core';
-import { ApiError, del, get, post, postCommand, put } from '../lib/api';
+import { ApiError, get } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { todayLocal } from '../lib/localDate';
 import { useBusinessScope } from './BusinessScope';
@@ -97,6 +98,7 @@ const messageOf = (error: unknown): string =>
       : 'Approval operation failed';
 
 export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return' }) {
+  const { del, post, postCommand, put } = useScreenApi();
   const returning = kind === 'return';
   const title = returning ? 'Approval Return' : 'Approval Issue';
   const mainBook = returning ? 'APR RTN' : 'APR ISU';

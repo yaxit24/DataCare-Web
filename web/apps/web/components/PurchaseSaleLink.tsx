@@ -2,7 +2,8 @@
 
 import { useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { ApiError, post } from '../lib/api';
+import { ApiError } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import { useBusinessScope } from './BusinessScope';
 
 interface Link {
@@ -29,6 +30,7 @@ export function PurchaseSaleLink({
   onClear: () => void;
   children: ReactNode;
 }) {
+  const { post } = useScreenApi();
   const link = view?.linkedSale as Link | null | undefined;
   const router = useRouter();
   const scope = useBusinessScope();

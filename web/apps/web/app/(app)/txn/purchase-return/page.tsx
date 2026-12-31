@@ -1,6 +1,8 @@
 'use client';
+import { keptScreen } from '../../../../components/KeptScreens';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { del, get, getDownload, post, put, ApiError } from '../../../../lib/api';
+import { get, getDownload, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { usePrintGate } from '../../../../lib/formRights';
 import {
   useBusinessScope,
@@ -92,7 +94,8 @@ const DELETE_QUESTION = 'Are You Sure To Delete This Voucher now?';
 const DELETE_DONE = 'Delete Success.';
 const IMPORT_QUESTION = 'All Item In This Voucher Import?';
 
-export default function PurchaseReturnPage() {
+function PurchaseReturnPage() {
+  const { del, post, put } = useScreenApi();
   const router = useRouter();
   const noFirst = useNoFirstQuestion();
   const add1Ref = useRef<HTMLInputElement>(null);
@@ -934,3 +937,8 @@ export default function PurchaseReturnPage() {
     </div>
   );
 }
+
+export default keptScreen(
+  { href: '/txn/purchase-return', label: 'Purchase Rtn', api: '/purchase-returns' },
+  PurchaseReturnPage,
+);

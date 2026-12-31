@@ -213,8 +213,8 @@ describe('one Save, however often it is pressed', () => {
 describe('the versions of opened vouchers', () => {
   it('belong to one voucher of one book, and give way to a version the screen sends itself', () => {
     const versions = createOpenedVersions();
-    versions.opened('/stock/tag-cancel/00003?coBook=TGC', { version: 'a' });
-    expect(versions.bodyFor('/stock/tag-cancel/3?coBook=TGC', {})).toEqual({
+    versions.opened(null, '/stock/tag-cancel/00003?coBook=TGC', { version: 'a' });
+    expect(versions.bodyFor(null, '/stock/tag-cancel/3?coBook=TGC', {})).toEqual({
       expectedVersion: 'a',
     });
     const others: [string, Record<string, unknown>][] = [
@@ -224,7 +224,16 @@ describe('the versions of opened vouchers', () => {
       ['/sales/00003', { coBook: 'TGC' }],
       ['/stock/tag-cancel/00003', { coBook: 'TGC', expectedVersion: 'own' }],
     ];
-    for (const [path, body] of others) expect(versions.bodyFor(path, body)).toBe(body);
+    for (const [path, body] of others) expect(versions.bodyFor(null, path, body)).toBe(body);
+  });
+
+  it('belong to the screen that read the voucher: another one does not renew them', () => {
+    const versions = createOpenedVersions();
+    const path = '/receipts/00007?coBook=CR';
+    versions.opened(1, path, { version: 'a' });
+    versions.opened(2, path, { version: 'b' });
+    expect(versions.bodyFor(1, path, {})).toEqual({ expectedVersion: 'a' });
+    expect(versions.bodyFor(2, path, {})).toEqual({ expectedVersion: 'b' });
   });
 });
 
