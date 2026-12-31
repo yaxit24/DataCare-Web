@@ -437,7 +437,7 @@ export const keptChangesCases = (C) => [
         await use('N');
         await go(page, SALES);
         told = await refused(ctx, page, { status: 409, text: /book/i });
-        assert.match(told, /not in use/); // words, not the server's code
+        assert.match(told, /Book SL is not in use/); // words that name the book, not the server's code
         await ctx.shot(page, 'book-closed');
       } finally {
         await use('Y');
@@ -513,8 +513,13 @@ export const keptChangesCases = (C) => [
         await go(page, SALES);
         const told = await refused(ctx, page, { text: /Gst Type of this party/ });
         await ctx.shot(page, 'party-changed');
-        await page.getByPlaceholder('search accounts… (F1)').first().fill('');
-        await S.pickParty(page, 'Z2GST');
+        // tAcCode_KeyDown (TR_SALE.cs:17112) reads the party again on Enter: the code in the box is not typed anew.
+        const party = page.getByPlaceholder('search accounts… (F1)').first();
+        await party.focus();
+        await Promise.all([
+          page.waitForResponse((r) => r.url().includes('q=Z2GST') && r.ok()),
+          party.press('Enter'),
+        ]);
         await settled(page);
         const saved = await savedOnce(ctx, page, before);
         vchNo = saved.vchNo;

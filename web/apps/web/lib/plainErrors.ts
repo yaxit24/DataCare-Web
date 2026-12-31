@@ -6,6 +6,21 @@ export interface FailedRequest {
   /** A write the server can recognise when it is sent again (`GUARDED_COMMANDS`). */
   guarded: boolean;
   method: string;
+  /** The book the request names (`coBook`), for a refusal that is about the book. */
+  book?: string;
+}
+
+/** The book a request names, in its body or in its address. */
+export function bookOfRequest(path: string, body: unknown): string | undefined {
+  const asked = new URLSearchParams(path.split('?')[1] ?? '').get('coBook');
+  if (asked?.trim()) return asked.trim();
+  if (typeof body !== 'string') return undefined;
+  try {
+    const book = JSON.parse(body)?.coBook;
+    return typeof book === 'string' && book.trim() ? book.trim() : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 const STILL_THERE = 'Your entry is still on the screen.';
@@ -40,11 +55,11 @@ export function withPlainMessage(status: number, body: any, request: FailedReque
     };
   if (code === 'invalid-data' && !said)
     return { ...body, message: 'The database refused this entry. Nothing was saved.' };
-  // The book was taken out of use, or the right to it away, while the page was open (B359).
+  // The book was taken out of use while the page was open (businessScope.ts `validateBook`, B359).
   if (code === 'book-unavailable' && !said)
     return {
       ...body,
-      message: 'This book is not in use, or you have no right to it. Please select another book.',
+      message: `${request.book ? `Book ${request.book}` : 'This book'} is not in use. Please select another book.`,
     };
   // A proxy's or a server's fault page: no code of ours (a code is lower case words joined by hyphens).
   if (status >= 500 && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(code))
