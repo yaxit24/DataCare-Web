@@ -167,7 +167,7 @@ export function SaleStoneGrid({
     });
   };
   return (
-    <div className="panel" style={{ padding: 6 }}>
+    <div className="panel" style={{ padding: caption ? '1px 6px 2px' : 6 }}>
       {caption}
       <table className="grid" aria-label={label}>
         <thead>

@@ -726,11 +726,12 @@ export const cellCases = ({
           };
           await page.getByTestId('wholesale-sale-opening-gold').waitFor();
           const opening = await words('opening');
-          assert.deepEqual(opening, [': Amt', '12.345 : Dr Gold', '2.000 : Cr Silvr']);
+          // The nil balance is written as 0 (owner decision, 31 Dec).
+          assert.deepEqual(opening, ['0.00 : Amt', '12.345 : Dr Gold', '2.000 : Cr Silvr']);
           await cell(page, 'Item Type').selectOption('S');
           await cell(page, 'Ksr Fine Cr').fill('1.5');
           const closing = await words('closing');
-          assert.deepEqual(closing, [': Amt', '12.345 : Dr Gold', '3.500 : Cr Silvr']);
+          assert.deepEqual(closing, ['0.00 : Amt', '12.345 : Dr Gold', '3.500 : Cr Silvr']);
           await ctx.shot(page, 'c11-balance-words');
           return {
             observation: [...opening, ...closing].join(' | '),

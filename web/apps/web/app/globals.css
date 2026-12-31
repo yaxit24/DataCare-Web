@@ -1410,8 +1410,8 @@ button.danger {
 }
 /* The room the one list saves goes to the items (the desktop shows four lines). */
 .desk-sale .desk-items {
-  height: max(110px, calc(100vh - 614px));
-  max-height: max(110px, calc(100vh - 614px));
+  height: max(110px, calc(100vh - 626px));
+  max-height: max(110px, calc(100vh - 626px));
 }
 .desk-form .desk-sale .panel > table.grid[aria-label] input {
   width: 100% !important;

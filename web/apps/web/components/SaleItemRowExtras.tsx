@@ -129,7 +129,7 @@ function StoneCaption({ row, line }: { row: number; line: RowLine }) {
   const less = Number(saleStoneTotals(line.stones ?? [], line.grossWt).lessWt ?? 0);
   const tooMuch = less > Number(line.grossWt || 0);
   return (
-    <div data-testid="stone-caption" style={{ fontSize: 12, marginBottom: 3 }}>
+    <div data-testid="stone-caption" style={{ fontSize: 12, lineHeight: '16px' }}>
       <strong>Stone / Less Wt of row {row}</strong>{' '}
       {tooMuch ? (
         <span role="status" style={{ color: '#b91c1c' }}>
