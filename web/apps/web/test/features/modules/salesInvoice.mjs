@@ -41,6 +41,7 @@ import { salesInvoiceRoughCases } from './salesInvoiceRough.mjs';
 import { salesInvoiceFx15Cases } from './salesInvoiceFx15.mjs';
 import { salesProofCases } from './salesProofs.mjs';
 import { salesInvoiceFx14Cases } from './salesInvoiceFx14.mjs';
+import { settingsClerkReadCase } from './settingsClerkRead.mjs';
 
 /**
  * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -362,6 +363,15 @@ export const salesInvoice = {
     TOT_AMT_ROF: 'blank → default',
   },
   cases: [
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Sales', open: openSales },
+      // The same loose line on both screens: labour without ghat (LBR_WITH_GHT=N) shows in the totals.
+      figures: async (page) => {
+        await pickParty(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_A);
+        return page.getByRole('group', { name: 'Totals', exact: true }).innerText();
+      },
+    }),
     blankEnterHelpCase(C, {
       source: 'TR_SALE.cs:17877 tEmpCode_KeyDown',
       boxes: [['/txn/sales', 'Employee', 'label']],
