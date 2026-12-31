@@ -150,8 +150,13 @@ const TEMPORARY = 'Kuch-Naya-41';
     expect(saved.statusCode, saved.body).toBe(200);
     // Only the two forms' rows were replaced: every other right of the user is still there.
     expect(await userSetCount()).toBe(before);
-    const again: Array<{ form: string; view: boolean; edit: boolean; del: boolean; print: boolean }> =
-      (await call('owner', 'GET', '/admin/users/CLERK6/menu-rights')).json();
+    const again: Array<{
+      form: string;
+      view: boolean;
+      edit: boolean;
+      del: boolean;
+      print: boolean;
+    }> = (await call('owner', 'GET', '/admin/users/CLERK6/menu-rights')).json();
     expect(again.find((r) => r.form === 'Masters/Taxes')).toMatchObject({
       view: false,
       print: false,

@@ -3238,3 +3238,15 @@ company keeps its own users: a user of company 01 opens company 02 only when Use
 (`LOGIN_MAST` per company, `businessScope.ts`); the administrator opens every company. Bills are numbered per company and
 book, the reports read the open company, and Data Backup writes the open company only
 (`web/apps/api/test/liteSecondCompany.routes.db.test.ts`).
+
+## User Create in Lite: rights per menu and the second user (O6)
+
+Owner decision, 31 Dec (board #568): User Create complete with a second user, and rights per menu by clicking a user,
+shown for each user, administrators only. Money, stock and postings are not touched.
+
+| What | Desktop | Web | Why |
+|---|---|---|---|
+| Rights per menu in Lite | Lite shows no rights screen: the grid `DGV` and "Update User Right" are hidden when MsSoftType = 'L' (`MS_USER.cs:1486-1492`); every new user gets every right Y (`:2012-2040`). The other editions' grid: SrNo, Main Menu, Sub Menu, View, Edit, Delete, Print (`:1645-1672`), one row per menu of the edition (`:1570-1574`), saved by "Update User Right" (`:1193`) into `USER_SET` | An administrator picks a user in User Name and sees one row per Lite menu (the 49 menus of `liteMenus.ts`, a heading row per main menu) with View, Edit, Delete, Print; "Update User Right" saves them and says "Data Are Update.". The rows are the user's `USER_SET` rows of the open company and location, read by the same rule as every screen and API call (first row of the menu's caption), so they really gate: no View hides the menu and refuses its calls, no Print refuses its print, no Delete its delete. A save replaces only the rows of the menus shown; the user's other rows stay. Two menus served by one screen (Tag Opening and Only Tag Entry) share one row, so their boxes move together | Owner decision, 31 Dec |
+| Who sees the rights | The grid is part of User Create, which any user with the View right of its menu opens (`MS_USER.cs:1303-1310`) | Administrators only: a user sees no grid, and the API refuses the rights routes to him (`/admin/users/:name/menu-rights`, routePolicy ADMIN_ONLY) | Owner decision, 31 Dec |
+| A user's own password | A user who may open User Create types his name, old and new password and saves (`MS_USER.cs:1820-2065`) | User Create stays with administrators (N231); a user's User Create shows "Change my password", which opens Change Password (current, new and confirm) | Owner decision, 31 Dec: change password through the screens with a second user |
+| Small letters in the login name | The login box turns every typed letter into a capital (`MS_LOGIN.cs:309-321`) | The sign-in matches the name without regard to case when no login has exactly the typed name, so "clerk6" signs in as CLERK6; two logins differing only in case sign neither in that way. The password is compared as typed (USR-012) | B374: a user made on User Create (capitals) could not sign in typing small letters |
