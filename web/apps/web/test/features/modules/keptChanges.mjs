@@ -115,12 +115,12 @@ const PARTY_SCREENS = {
   'wh-sales': async (ctx, page, party, meanwhile, tag) =>
     sell(page, { tag, party, before: () => meanwhile('/txn/wholesale-sale') }),
 };
-const partyDeleted = (C, name, code, note = '') =>
+const partyDeleted = (C, name, code) =>
   C(
     `kept.party-deleted-meanwhile-${name}`,
     'T12',
     'refusal',
-    `O3: the party of a waiting entry is deleted by another user; Save is refused and no voucher stands on an account that is not there${note}`,
+    `O3: the party of a waiting entry is deleted by another user; Save is refused and no voucher stands on an account that is not there`,
     async (ctx) => {
       const wholesale = name === 'wh-sales';
       const { page } = wholesale ? await openWholesale(ctx) : await ctx.session();
@@ -436,7 +436,8 @@ export const keptChangesCases = (C) => [
       try {
         await use('N');
         await go(page, SALES);
-        told = await refused(ctx, page, { text: /book/i });
+        told = await refused(ctx, page, { status: 409, text: /book/i });
+        assert.match(told, /not in use/); // words, not the server's code
         await ctx.shot(page, 'book-closed');
       } finally {
         await use('Y');
@@ -444,7 +445,7 @@ export const keptChangesCases = (C) => [
       const saved = await savedOnce(ctx, page, before);
       return {
         observation: `"${told}"; in use again the entry was saved`,
-        expected: { status: 400, bills: 1 },
+        expected: { status: 409, bills: 1 },
         ...proof(saved),
       };
     },
@@ -488,9 +489,9 @@ export const keptChangesCases = (C) => [
     },
   ),
   partyDeleted(C, 'sales', 'Z2PSL'),
-  partyDeleted(C, 'cash-received', 'Z2PCR', ' (cashBank.ts does not look the party up)'),
-  partyDeleted(C, 'sales-order', 'Z2PSO', ' (salesOrder.ts does not look the party up)'),
-  partyDeleted(C, 'wh-sales', 'Z2PWH', ' (rateCut.ts does not look the party up)'),
+  partyDeleted(C, 'cash-received', 'Z2PCR'),
+  partyDeleted(C, 'sales-order', 'Z2PSO'),
+  partyDeleted(C, 'wh-sales', 'Z2PWH'),
   C(
     'kept.party-gst-type-changed',
     'T12',
@@ -512,6 +513,7 @@ export const keptChangesCases = (C) => [
         await go(page, SALES);
         const told = await refused(ctx, page, { text: /Gst Type of this party/ });
         await ctx.shot(page, 'party-changed');
+        await page.getByPlaceholder('search accounts… (F1)').first().fill('');
         await S.pickParty(page, 'Z2GST');
         await settled(page);
         const saved = await savedOnce(ctx, page, before);

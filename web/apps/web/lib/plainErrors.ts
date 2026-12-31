@@ -40,6 +40,12 @@ export function withPlainMessage(status: number, body: any, request: FailedReque
     };
   if (code === 'invalid-data' && !said)
     return { ...body, message: 'The database refused this entry. Nothing was saved.' };
+  // The book was taken out of use, or the right to it away, while the page was open (B359).
+  if (code === 'book-unavailable' && !said)
+    return {
+      ...body,
+      message: 'This book is not in use, or you have no right to it. Please select another book.',
+    };
   // A proxy's or a server's fault page: no code of ours (a code is lower case words joined by hyphens).
   if (status >= 500 && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(code))
     return {

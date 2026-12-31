@@ -71,10 +71,14 @@ export async function lockCodeTx(
 
 /**
  * The vouchers that may have no ledger or stock row, which is all the desktop's delete looks for (MS_ACCT.cs:7983-7989,
- * MS_ITEM.cs:3316-3322): an order without an advance, a Wh Sales bill of fine only, a payment saved in PAY_DATA.
+ * MS_ITEM.cs:3316-3322): goods out on approval, an order without an advance, a payment saved in PAY_DATA. Every voucher header
+ * of Lite that stores a party is counted, so none depends on what its form posts. '00000' is a carried opening, not a voucher.
  */
 const VOUCHERS = {
-  Account: ['CASH_DATA', 'PAY_DATA', 'RATE_CUT_DATA', 'SL_ORD_DATA'],
+  Account: [
+    ...['CASH_DATA', 'PAY_DATA', 'CONTRA_DATA', 'FINE_DATA', 'SL_DATA', 'PR_DATA', 'KR_DATA'],
+    ...['RATE_CUT_DATA', 'SL_ORD_DATA', 'SL_ORD_ADJ', 'APR_DATA', 'BAR_DATA'],
+  ],
   Item: ['RATE_CUT_ISU', 'RATE_CUT_REC', 'SL_ORD_DETL'],
 } as const;
 
@@ -91,7 +95,7 @@ export async function codeOnVoucherTx(
     VOUCHERS[kind]
       .map(
         (table) =>
-          `(SELECT 1 FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "${column}"=$3${place} LIMIT 1)`,
+          `(SELECT 1 FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "${column}"=$3${place} AND "VCH_NO"<>'00000' LIMIT 1)`,
       )
       .join(' UNION ALL '),
     scope.tenantId,

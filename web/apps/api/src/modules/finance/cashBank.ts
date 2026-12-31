@@ -405,12 +405,6 @@ const clip = (value: unknown, width: number): string => text(value).slice(0, wid
 const typedClip = (value: unknown, width: number): string =>
   contraTyped(text(value)).slice(0, width);
 
-/**
- * Write ONE TR_CASH voucher: CASH_DATA (one row per grid line, TR_CASH.cs:3011-3069), the ledger legs
- * (Cash_Ledr/Bank_Ledr, Ac_Ledr.cs:565-610), the day book (Cash_Rojmel/Bank_Rojmel, Ac_Rojmel.cs:179-219) and the
- * hidden voucher identity in TEMP_BOOK_DATA (:2995-3004). Receipts, payments, one party or a grid, create or edit
- * all come through here, so the four menus cannot drift apart again.
- */
 /** B359: every party of the grid is in the company, or was already on the voucher that is edited. */
 async function assertPartiesTx(
   tx: any,
@@ -423,6 +417,12 @@ async function assertPartiesTx(
   if (refusal) throw new FinanceValidationError(refusal);
 }
 
+/**
+ * Write ONE TR_CASH voucher: CASH_DATA (one row per grid line, TR_CASH.cs:3011-3069), the ledger legs
+ * (Cash_Ledr/Bank_Ledr, Ac_Ledr.cs:565-610), the day book (Cash_Rojmel/Bank_Rojmel, Ac_Rojmel.cs:179-219) and the
+ * hidden voucher identity in TEMP_BOOK_DATA (:2995-3004). Receipts, payments, one party or a grid, create or edit
+ * all come through here, so the four menus cannot drift apart again.
+ */
 async function writeCashVoucherTx(w: CashWrite): Promise<FinanceResult & { total: number }> {
   const { tx, scope, direction, mode, identity } = w;
   const tenantId = scope.tenantId;

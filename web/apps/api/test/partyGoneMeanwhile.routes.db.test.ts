@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openShop, no5, type Json, type Shop } from './support/wholeDay.js';
 import { DayBooks } from './support/wholeDayBooks.js';
-import { addParties, orderBody, retailDay, YEAR } from './support/wholeDayRetail.js';
+import { addParties, approvalBody, orderBody, retailDay, YEAR } from './support/wholeDayRetail.js';
 import { DAY2 } from './support/wholeDayWholesale.js';
 
 /**
@@ -211,6 +211,22 @@ const FORMS: Form[] = [
       }
     }, 60_000);
   }
+
+  it('Approval Isu: a party with goods out is not deleted, though it has no ledger row', async () => {
+    await addParty();
+    try {
+      await shop.ok('POST', '/tour/issue', { ...approvalBody(), partyAc: GONE });
+      expect(
+        await shop.rows(`SELECT 1 FROM "AC_DATA" WHERE tenant_id=$1 AND "AC_CODE"=$2`, GONE),
+      ).toEqual([]);
+      expect(answer(await deleteParty())).toEqual([
+        400,
+        "You Can't Delete Record This Party Code Use in Transection....",
+      ]);
+    } finally {
+      await clear();
+    }
+  }, 60_000);
 
   for (const form of FORMS.slice(3))
     it(`${form.name}: an item that is gone is refused, and an item on it is not deleted`, async () => {

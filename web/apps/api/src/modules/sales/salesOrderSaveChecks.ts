@@ -61,11 +61,6 @@ async function priorYearLockWaivedTx(
   return date.toISOString().slice(0, 10) < fiscalOpeningDate;
 }
 
-/**
- * The edit's date checks (TR_SALE_ORD.cs:9011-9028): the year check with the operator's Yes, then the lock date for the
- * saved and the new date. The desktop's Yes waives the lock for the new date (`&& !flag`); the saved date stays checked,
- * as the web refuses to move a voucher out of a locked period. A Tour Order has no year question.
- */
 interface ItemRow {
   itCode?: string | null;
 }
@@ -110,6 +105,11 @@ export async function orderAcNameTx(
   return rows[0]?.name ?? null;
 }
 
+/**
+ * The edit's date checks (TR_SALE_ORD.cs:9011-9028): the year check with the operator's Yes, then the lock date for the
+ * saved and the new date. The desktop's Yes waives the lock for the new date (`&& !flag`); the saved date stays checked,
+ * as the web refuses to move a voucher out of a locked period. A Tour Order has no year question.
+ */
 export async function orderEditDatesTx(
   tx: any,
   input: { scope: VoucherScope; priorYearConfirmed?: boolean; orderMainBook?: string },
