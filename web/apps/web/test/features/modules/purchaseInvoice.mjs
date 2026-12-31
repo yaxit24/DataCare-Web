@@ -22,6 +22,7 @@ import { purchaseProofCases } from './purchaseProofs.mjs';
 import { purchaseGridWalkCases } from './purchaseGridWalk.mjs';
 import { closePrintMenu, printedFromMenu } from './printMenu.mjs';
 import { settingsClerkReadCase } from './settingsClerkRead.mjs';
+import { readablePinnedRefusal } from './pinnedRefusal.mjs';
 
 /**
  * Feature: Purchase → Purchase Invoice (desktop TR_PURC, CurBookHelp("PURCHASE")).
@@ -2164,6 +2165,38 @@ export const purchaseInvoice = {
         return {
           observation: `print-less user saw the message and got ${JSON.stringify(answers)}`,
           expected: 'message, no window, 403 from both print routes; voucher unchanged',
+          database: { before, after },
+        };
+      },
+    ),
+
+    C(
+      'rights.print-refusal-in-view-1366',
+      'T11',
+      'refusal',
+      'B377, TR_PURC.cs:13541-13548: the bar\'s Print of an opened bill without USER_SET.FRM_PRINT answers "You Have No Print Rights....." where the operator reads it at 1366x768 without scrolling (Z1 saw it at y 728, under the fixed bar)',
+      async (ctx) => {
+        const admin = await ctx.session();
+        const vchNo = await createOne(ctx, admin.page);
+        const before = await header(ctx, vchNo);
+        const viewer = await ctx.session(as(USERS.printViewer.user));
+        await viewer.page.setViewportSize({ width: 1366, height: 768 });
+        // Not openPurchase: the print-less user's Save stays disabled, which this case does not need.
+        await viewer.page.goto('/txn/purchase');
+        await viewer.page.getByRole('heading', { name: 'Purchase', exact: true }).waitFor();
+        await loadVoucher(viewer.page, vchNo);
+        let popups = 0;
+        viewer.page.context().on('page', () => popups++);
+        await viewer.page.locator('.voucher-actions [data-mnemonic="print"]').click();
+        const seen = await readablePinnedRefusal(viewer.page, 'You Have No Print Rights.....');
+        assert.equal(popups, 0, 'no document window opens');
+        assert.equal(await viewer.page.getByRole('dialog').count(), 0, 'no Print Menu');
+        const after = await header(ctx, vchNo);
+        assert.deepEqual(after, before);
+        return {
+          observation: `"${seen.text}" at y ${seen.top}-${seen.bottom} (bar at ${seen.floor}), not covered; no window`,
+          expected:
+            'You Have No Print Rights..... in view above the bar at 1366x768; no window; voucher unchanged',
           database: { before, after },
         };
       },

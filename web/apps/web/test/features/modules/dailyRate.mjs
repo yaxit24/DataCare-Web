@@ -1,4 +1,5 @@
 import { exitCase } from './smallScreenRows.mjs';
+import { collectQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
 import assert from 'node:assert/strict';
 import { businessToday, dmy, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { isoOfBox } from './dateBox.mjs';
@@ -910,6 +911,48 @@ export const dailyRate = {
           database: { rows },
           downstream: { deleted: true },
         };
+      },
+    ),
+    C(
+      'delete.no-rights-before-question',
+      'T11',
+      'refusal',
+      'B377, MS_RATE.cs:2100-2103 BtnDelete_Click: without FRM_DELETE (UserDelete) the delete answers "You Have No Rights....." before "Are You Sure To Delete This Day Rate?" is asked, read at 1366x768 without scrolling; the day stays',
+      async (ctx) => {
+        const date = nextDay();
+        const admin = await open(ctx, date);
+        await priceDay(admin);
+        assert.equal((await save(admin)).status(), 201);
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+           VALUES ($1,'01','01',$2,'Other','Daily Rate','Y','Y','N','Y')`,
+          ctx.tenantId,
+          USERS.clerk.user,
+        );
+        try {
+          const before = (await rowsAt(ctx, '01', date)).length;
+          const clerk = await open(ctx, date, as(USERS.clerk.user));
+          await clerk.setViewportSize({ width: 1366, height: 768 });
+          await clerk.waitForLoadState('networkidle');
+          const asked = collectQuestions(clerk);
+          await clerk.locator('.voucher-actions [data-mnemonic="delete"]').click();
+          const seen = await readablePinnedRefusal(clerk, 'You Have No Rights.....');
+          assert.deepEqual(asked, [], 'no question before the right is checked');
+          const after = (await rowsAt(ctx, '01', date)).length;
+          assert.ok(before > 0);
+          assert.equal(after, before, 'the day stays');
+          return {
+            observation: `"${seen.text}" at y ${seen.top}-${seen.bottom}; questions ${asked.length}; rows ${before} -> ${after}`,
+            expected: 'You Have No Rights..... in view, no question, the day stays',
+            database: { before, after },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Daily Rate'`,
+            ctx.tenantId,
+            USERS.clerk.user,
+          );
+        }
       },
     ),
     C(

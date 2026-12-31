@@ -1,3 +1,4 @@
+import { collectQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
 import { newRow } from './gridRows.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { closePrintMenu } from './printMenu.mjs';
@@ -1967,6 +1968,36 @@ export const salesReturn = {
       },
     ),
 
+    C(
+      'delete.no-rights-before-question',
+      'T11',
+      'refusal',
+      'B377, TR_SALE_RTN.cs:14941-14949: without FRM_DELETE (and the voucher\'s USER_DELETE) the bar\'s Delete answers "You Have No Rights....." before "Are You Sure To Delete This Voucher now?" is asked, read at 1366x768 without scrolling; no request, the return stays',
+      async (ctx) => {
+        const admin = await ctx.session();
+        const vchNo = await createReturn(ctx, admin.page);
+        const before = await counts(ctx);
+        // e2eprint may open Sales Return and edit, never delete (catalogue.mjs).
+        const viewer = await ctx.session(as(USERS.printViewer.user));
+        await viewer.page.setViewportSize({ width: 1366, height: 768 });
+        const asked = collectQuestions(viewer.page);
+        await openReturn(viewer.page);
+        await openSaved(viewer.page, vchNo);
+        const sent = viewer.requests.length;
+        await viewer.page.locator('.voucher-actions [data-mnemonic="delete"]').click();
+        const seen = await readablePinnedRefusal(viewer.page, 'You Have No Rights.....');
+        assert.deepEqual(asked, [], 'no question before the right is checked');
+        const deletes = viewer.requests.slice(sent).filter((r) => r.method === 'DELETE');
+        assert.deepEqual(deletes, [], 'no delete request');
+        const after = await counts(ctx);
+        assert.deepEqual(after, before, 'the return stays');
+        return {
+          observation: `"${seen.text}" at y ${seen.top}-${seen.bottom}; questions ${asked.length}; deletes ${deletes.length}`,
+          expected: 'You Have No Rights..... in view, no question, no request; rows unchanged',
+          database: { before, after },
+        };
+      },
+    ),
     C(
       'delete.bar-button',
       'T10',

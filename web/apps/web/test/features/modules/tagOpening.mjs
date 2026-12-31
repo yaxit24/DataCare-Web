@@ -1,3 +1,4 @@
+import { settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { closePrintMenu } from './printMenu.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { newRow, withTagColumns } from './gridRows.mjs';
@@ -307,6 +308,11 @@ export const tagOpening = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    // B407: a failed settings read is no longer "nothing is set" here; the clerk without the Settings row reads them.
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Tag Opening' },
+      ...{ open: (page) => openScreen(page), grant: ['Master', 'Tag Opening'] },
+    }),
     cancelNumberCase(C, {
       ...{ source: 'TR_TAG_OPBL.cs:11374-11394, :10167-10177', open: openScreen },
       ...{ table: 'BAR_DATA', book: OPEN_BOOK },

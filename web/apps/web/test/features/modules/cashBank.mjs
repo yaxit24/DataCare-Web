@@ -1,3 +1,4 @@
+import { settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { newRow, removeRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
@@ -106,6 +107,14 @@ export const cashBank = {
       'catalogue defaults; the cash-limit case restores CASH_LIMIT, the lock-date case restores LOCK_DATE',
   },
   cases: [
+    // B407: a failed settings read is no longer "nothing is set" here; the clerk without the Settings row reads them.
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Cash Received' },
+      ...{
+        open: (page) => openForm(page, '/txn/receipt'),
+        grant: ['Transaction', 'Cash Received'],
+      },
+    }),
     blankEnterHelpCase(C, {
       source: 'TR_CASH.cs:3599 tEmpCode_KeyDown',
       boxes: [
