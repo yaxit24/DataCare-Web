@@ -45,9 +45,11 @@ const KNOWN_UNGRANTABLE = [
 ];
 
 describe('every menu key is a right the server can grant', () => {
-  it('Lite: each of the 49 keys is in the server catalogue', () => {
-    expect(lite).toHaveLength(49);
-    expect(lite.filter((m) => !getFormEntry(m.form)).map((m) => m.form)).toEqual([]);
+  it('Lite: each of the 49 desktop keys is in the server catalogue; Settings is not, for administrators only (O1)', () => {
+    expect(lite).toHaveLength(50);
+    expect(lite.filter((m) => !getFormEntry(m.form)).map((m) => m.form)).toEqual([
+      'Company/Settings',
+    ]);
   });
 
   it('Lite: the desktop right of a menu (USER_SET.SUB_MENU, its caption) shows that menu', () => {

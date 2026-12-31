@@ -1,4 +1,5 @@
 import { closePrintMenu } from './printMenu.mjs';
+import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { newRow, withTagColumns } from './gridRows.mjs';
 import { tagOpeningC5Cases } from './tagScreensC5.mjs';
 import { nextTagNumber } from '../tagNumbers.mjs';
@@ -1666,5 +1667,20 @@ export const tagOpening = {
     ...desktopCases,
     ...c5Cases,
     ...weightCases,
+    hiddenColumnCase(C, {
+      ...{ grid: 'TAG_DETL', table: 'BAR_DETL', book: OPEN_BOOK },
+      source: 'TR_TAG_OPBL.cs:5385-5400',
+      enter: async (page) => {
+        await openScreen(page);
+        await fillTag(page, 1, { gross: '10', net: '10', touch: '91.6' });
+      },
+      open: reopen,
+      save: (page) => save(page),
+      texts: { DESIGN_NO: 'C10D', ITM_SIZE: '12' },
+      leave: async (page, vchNo) => {
+        const removed = await removeVoucher(page, vchNo);
+        assert.ok(removed.ok(), await removed.text());
+      },
+    }),
   ],
 };

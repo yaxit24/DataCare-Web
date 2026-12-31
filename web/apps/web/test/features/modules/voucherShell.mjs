@@ -607,6 +607,29 @@ const blockHeights = (page) =>
  */
 const salesStateFitCases = [
   C(
+    'chrome.sales-upi-row-clear-of-totals',
+    'T17',
+    'read-only',
+    'U486. TR_SALE.cs:6627-7029 MSG_UPI: at 1366x768 no box of a UPI row stands over the totals list beside it',
+    async (ctx) => {
+      const page = await openSales(ctx);
+      await page.getByRole('button', { name: '+ UPI row', exact: true }).click();
+      await page.getByLabel('UPI Amt line 1', { exact: true }).waitFor();
+      await ctx.shot(page, 'sales-upi-row');
+      const over = await page.evaluate(() => {
+        const left = document.querySelector('.sale-totals').getBoundingClientRect().left;
+        return [...document.querySelectorAll('input[aria-label^="UPI "][aria-label$="line 1"]')]
+          .filter((box) => box.getBoundingClientRect().right > left)
+          .map((box) => box.getAttribute('aria-label'));
+      });
+      assert.deepEqual(over, []);
+      return {
+        observation: 'the five UPI boxes end before the totals list',
+        expected: { over: [] },
+      };
+    },
+  ),
+  C(
     'chrome.fits-1366x768.sales-no-book',
     'T17',
     'read-only',

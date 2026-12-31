@@ -608,7 +608,6 @@ export const hallmarkSale = {
           await dialog.waitFor();
           const cell = (field) => linkedPurchaseCell(dialog, field);
           await cell('itCode').fill(ITEMS.gold.code);
-          await cell('itCode').press('Escape');
           for (const [field, value] of [
             ['pcs', '1'],
             ['grossWt', '2.1'],
@@ -666,7 +665,6 @@ export const hallmarkSale = {
             await page.getByRole('button', { name: 'Old Silver purchase…', exact: true }).click();
             await dialog.waitFor();
             await cell('itCode').fill(ITEMS.silver.code);
-            await cell('itCode').press('Escape');
             // 10 g at 92.5 touch: fine 9.250 × 80 (PR_AMT_TYPE F) = 740.
             for (const [field, value] of [
               ['pcs', '1'],

@@ -277,8 +277,9 @@ describe('route policy registry', () => {
     // The Approval Rpt print in the desktop's layout, before the shared /reports/:report/export.pdf (G340): 981 + 1 = 982.
     // The list of new and old tag numbers as TagReNumberVch.rpt draws it (U358): 982 + 1 = 983.
     // The Company screen's next Co Code, deleted companies included (MS_COMPANY.cs:5691-5699; O5): 983 + 1 = 984.
-    expect(routes).toHaveLength(984);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(984);
+    // The Settings page of every edition (O1): read, save the settings, save the columns: 984 + 3 = 987.
+    expect(routes).toHaveLength(987);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(987);
 
     const policies = routes.map((route) => ({
       ...route,
@@ -293,7 +294,9 @@ describe('route policy registry', () => {
     }>) {
       if (policy.kind !== 'form' || policy.form === '@master' || policy.form === '@report')
         continue;
-      expect(getFormEntry(policy.form!)).toBeDefined();
+      // Settings (O1) is in no rights list: administrators only.
+      if (policy.form === 'Company/Settings') expect(policy.adminOnly).toBe(true);
+      else expect(getFormEntry(policy.form!)).toBeDefined();
       expect(policy.action).toMatch(/^(read|create|update|delete|print)$/);
     }
   });

@@ -124,6 +124,12 @@ export const SALE_SETUP_COLUMNS = {
 export type SaleSetupKey = keyof typeof SALE_SETUP_COLUMNS;
 const isSetupKey = (key: string): key is SaleSetupKey => key in SALE_SETUP_COLUMNS;
 
+/** Shown by the installer, but a company's setup can hide them, as any named column (:8963-8979). */
+const HIDEABLE: ReadonlySet<Key> = new Set<Key>([
+  ...(['designNo', 'itmSize', 'huid', 'touch', 'lbrPct'] as const),
+  ...(['lbrType', 'making', 'lbrAmt', 'othAmt'] as const),
+]);
+
 /** The columns the company shows, in order. Until its setup is read (`setupRead`) the installer's columns stand. */
 export function saleGridColumns(
   hidden: ReadonlySet<string>,
@@ -131,7 +137,7 @@ export function saleGridColumns(
   setupRead: boolean,
 ): Key[] {
   return SALE_GRID_ORDER.filter((key) => {
-    if (key === 'touch' || key === 'lbrPct') return !hidden.has(HEADING[key].toUpperCase());
+    if (HIDEABLE.has(key)) return !hidden.has(heading(key).toUpperCase());
     if (!isSetupKey(key)) return true;
     const column: { name: string; editions?: string } = SALE_SETUP_COLUMNS[key];
     if (!setupRead || hidden.has(column.name.toUpperCase())) return false;
@@ -483,7 +489,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
     const own = (places: number) =>
       sum((l) => Number((l as Partial<Record<Key, string>>)[key] || 0)).toFixed(places);
     switch (key) {
-      case 'designNo':
+      case columns.includes('designNo') ? 'designNo' : 'itCode':
         return 'Total :';
       case 'pcs':
         return own(0);

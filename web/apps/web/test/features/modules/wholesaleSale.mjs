@@ -4101,6 +4101,22 @@ export const wholesaleSale = {
       save,
       texts: { DESIGN_NO: 'C10D', ITM_SIZE: '12' },
     }),
+    hiddenColumnCase((id, ...rest) => C(`${id}-received`, ...rest), {
+      ...{ grid: 'WH_REC', table: 'RATE_CUT_REC', book: BOOK, source: 'TR_WH_SALE.cs:6260-6275' },
+      cell: 'ItCode Receive line 1',
+      enter: async (page, ctx) => {
+        const { tag } = await seedTag(ctx);
+        await page.goto('/txn/wholesale-sale');
+        await pick(page, 'Party', PARTIES.local.code);
+        await pick(page, 'TagNo Issue line 1', tag);
+        await pick(page, 'ItCode Receive line 1', ITEMS.gold.code);
+        await page.getByLabel('GrWt Receive line 1', { exact: true }).fill('5');
+        await page.getByLabel('Touch Receive line 1', { exact: true }).fill('90');
+      },
+      open: load,
+      save,
+      texts: { DESIGN_NO: 'C10D' },
+    }),
     wholesaleRowCase({ C, open, seedTag }),
     ...partyCases({ C, open, seedTag, sell, voucherOf, load, header }),
     ...headerCases({ C, open, seedTag, sell, voucherOf }),

@@ -1,3 +1,4 @@
+export { SHOP_GRIDS, SHOP_SETTINGS, type ShopGrid } from './shopSettings.js';
 export {
   PRECISION,
   round,
