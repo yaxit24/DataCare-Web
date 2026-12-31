@@ -429,7 +429,7 @@ export const salesInvoice = {
           'x-session-context-epoch': String(me.context.contextEpoch),
         };
         const helps = await clerk.page.request.get('/api/purchases/entry-helps', { headers });
-        const voucher = await clerk.page.request.get('/api/purchases/00001?coBook=043', {
+        const voucher = await clerk.page.request.get('/api/purchases/00001?coBook=PR', {
           headers,
         });
         const read = {
