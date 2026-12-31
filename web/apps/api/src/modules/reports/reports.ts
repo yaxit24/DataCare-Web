@@ -605,15 +605,24 @@ export async function balanceSheet(
   });
 }
 
+/** B375: an account's main group in Profit and Loss, its AC_GROUP row's first (aliases m = AC_MAST, g = AC_GROUP). */
+const PNL_MAIN_GR = `(CASE WHEN g."AC_GR" IS NOT NULL THEN g."AC_MAIN_GR" ELSE m."AC_MAIN_GR" END)`;
+
 /**
  * Profit and Loss (RP_BALANCE → Ac_Final.AcBalInsert with RptData='P').
  * Desktop rule: P&L accounts are those whose account master has AC_MAIN_GR >= '3'; balance-sheet
  * accounts use AC_MAIN_GR < '3'. The desktop calculates BalAmt as Σ(CR_AMT - DR_AMT), so a positive
  * balance is income and a negative balance is expense.
+ *
+ * B375: the main group is the account's AC_GROUP row's when it has one, else its own, as the party rule reads it
+ * (shared/partyAccounts.ts; BtmSchm.cs:2733 copies AC_GROUP.AC_MAIN_GR into AC_MAST, and RP_BALANCE.cs:2241-2266 total
+ * the same screen by C.AC_MAIN_GR of AC_GROUP). On the desktop every account carries its group's main group; the web's
+ * own ledgers (SALES, PURCHASE, ROUNDOFF, KASAR ... of seedCompany.ts) have none, so a company that sells on SALES A/C
+ * showed no sales in Profit and Loss, while the same sale on 00003 SALES GOLD A/C (main group 3) was listed.
  */
 export async function profitAndLoss(prisma: any, s: ReportScope): Promise<ListReport> {
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
-    const conditions = ['d."CO_CODE"=$1', "coalesce(m.\"AC_MAIN_GR\",'') >= '3'"];
+    const conditions = ['d."CO_CODE"=$1', `coalesce(${PNL_MAIN_GR},'') >= '3'`];
     const params: unknown[] = [s.coCode];
     if (s.lcCode) {
       params.push(s.lcCode);
@@ -627,17 +636,19 @@ export async function profitAndLoss(prisma: any, s: ReportScope): Promise<ListRe
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT d."AC_CODE" AS "acCode",
               max(coalesce(m."AC_NAME",'')) AS "account",
-              max(coalesce(m."AC_MAIN_GR",'')) AS "mainGroup",
+              max(coalesce(${PNL_MAIN_GR},'')) AS "mainGroup",
               max(coalesce(m."AC_GR",'')) AS "groupCode",
               round(sum(${NN('d."DR_AMT"')}),2) AS dr,
               round(sum(${NN('d."CR_AMT"')}),2) AS cr,
               round(sum(${NN('d."CR_AMT"')}) - sum(${NN('d."DR_AMT"')}),2) AS balance
          FROM "AC_DATA" d
          LEFT JOIN "AC_MAST" m ON m."CO_CODE"::text=d."CO_CODE"::text AND m."AC_CODE"::text=d."AC_CODE"::text
+         LEFT JOIN LATERAL (SELECT x."AC_GR", x."AC_MAIN_GR" FROM "AC_GROUP" x
+                             WHERE x."CO_CODE"=m."CO_CODE" AND x."AC_GR"=m."AC_GR" LIMIT 1) g ON true
         WHERE ${conditions.join(' AND ')}${dt}${carriedOpeningFilter(!!s.coYear, 'd')}${dataTypeSql(s.dataType, 'd."DATA_TYPE"')}
         GROUP BY d."AC_CODE"
        HAVING abs(sum(${NN('d."CR_AMT"')}) - sum(${NN('d."DR_AMT"')})) > 0.005
-        ORDER BY max(coalesce(m."AC_MAIN_GR",'')), max(coalesce(m."AC_GR",'')), d."AC_CODE"`,
+        ORDER BY max(coalesce(${PNL_MAIN_GR},'')), max(coalesce(m."AC_GR",'')), d."AC_CODE"`,
       ...params,
     );
     const out = rows.map((r) => {
