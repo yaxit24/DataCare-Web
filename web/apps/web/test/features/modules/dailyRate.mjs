@@ -155,10 +155,7 @@ async function save(page, _reloadOf) {
     // CLEAR_DATA puts Vch Date back to today (page.tsx clearData, todayLocal), but DesktopDateInput copies the new value
     // into its text one render after the grid is gone (DesktopDateInput.tsx:80-87). Wait for that render too, or
     // `reopen` can read the saved day for a moment, skip the fill, and its blur then loads today (Z7, 31 Dec).
-    const today = await page.evaluate(() => {
-      const d = new Date();
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    });
+    const today = businessToday();
     const box = label(page, 'Vch Date');
     for (let tries = 0; isoOfBox(await box.inputValue()) !== today; tries += 1) {
       assert.ok(tries < 100, 'Vch Date went back to today after the save');
