@@ -116,12 +116,6 @@ export function salesInvoiceLinkedOldCases(h) {
         ORDER BY "VCH_NO"`,
       vchNo,
     );
-  const saleCount = async (ctx) =>
-    (
-      await ctx.rows(
-        `SELECT count(*)::int n FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,
-      )
-    )[0].n;
   const dialog = (page) => page.getByRole('dialog', { name: 'Old Gold purchase' });
   const roField = (page, label) => dialog(page).getByLabel(`Old Gold ${label}`, { exact: true });
   const purchaseCell = (page, field) => linkedPurchaseCell(dialog(page), field);
@@ -671,8 +665,8 @@ export function salesInvoiceLinkedOldCases(h) {
     C(
       'linked-old.no-purchase-right',
       'T11',
-      'refusal',
-      'Owner 2B rights: the linked purchase needs the Purchase create right; a user without it is refused 403 naming Purchase and nothing is saved',
+      'mutation',
+      "B389 (desktop rule, TR_SALE.cs:18756-18834, TR_PURC.cs:10998-11005, :12439-12441): a user with the Sales right and no Purchase right opens the whole Old Gold window (item name, stock line, columns), and the sale with its new old-gold purchase saves and posts as the administrator's; reopened, the bill shows the old gold amount and weight; saved again with the purchase unchanged, the purchase is not touched",
       async (ctx) =>
         withUrdBook(ctx, async () => {
           // B407: every signed-in user reads the settings now, so a failed read stands in for the missing right. When
@@ -705,40 +699,140 @@ export function salesInvoiceLinkedOldCases(h) {
           await page.keyboard.press('Escape');
           await dialog(page).waitFor({ state: 'detached' });
           await page.unroute('**/api/settings*', failSettings);
-          // With the settings read (B407: no Utilities/Settings row needed) Done works; the save needs Purchase.
+          // With the settings read (B407: no Utilities/Settings row needed) Done works.
           page = await newSale(ctx, h.as(USERS.clerk.user), PARTIES.local.code);
           await openOldGold(page);
           await enterOldGold(page);
-          await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
-          const before = await saleCount(ctx);
-          // The same user name may buy in company 02; that says nothing about this company.
-          await exec(
-            ctx,
-            `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
-             VALUES ($1,'02','01',$2,'Purchase','Purchase Invoice','Y','Y','N','N')`,
-            USERS.clerk.user,
-          );
-          const refused = await h
-            .save(page)
-            .finally(() =>
-              exec(
-                ctx,
-                `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "CO_CODE"='02' AND "USER_NAME"=$2`,
-                USERS.clerk.user,
-              ),
-            );
-          assert.equal(refused.status(), 403, await refused.text());
-          const message = await page.locator('.msg.err').first().innerText();
-          assert.equal(
-            message,
-            'You need the Purchase create right to save the Old Gold purchase of this sale',
-          );
-          assert.equal(await saleCount(ctx), before);
-          return {
-            observation: `settings refused: Done disabled ${doneWithoutSettings}; 403 "${message}"`,
-            expected: 'Purchase create right named',
-            database: { unchanged: true },
+          // The window the administrator sees: the item's name and stock (GET /purchases/item-info) and the grid's
+          // columns (GET /purchases/entry-helps), both read with the Sales right (B389).
+          await dialog(page)
+            .getByTestId('purchase-item-stock')
+            .filter({ hasText: `Item Wt ${ITEMS.gold.code}` })
+            .waitFor();
+          const window = {
+            name: await dialog(page).getByLabel('Item Name row 1', { exact: true }).inputValue(),
+            stock: (await dialog(page).getByTestId('purchase-item-stock').innerText()).trim(),
+            columns: (
+              await dialog(page)
+                .getByTestId('purchase-line-grid')
+                .locator('thead th')
+                .allInnerTexts()
+            ).map((t) => t.trim()),
+            totals: (await dialog(page).getByTestId('linked-old-totals').innerText()).trim(),
           };
+          await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
+          assert.equal(window.name, ITEMS.gold.name);
+          assert.match(window.totals, /Amount ₹9,000\.00 · Net Wt 2\.000 g/);
+          await dialog(page).waitFor({ state: 'detached' });
+          const created = await h.save(page);
+          assert.equal(created.status(), 201, await created.text());
+          await answerOldPurchasePrint(page);
+          const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+          const saved = {
+            sale: await sale(ctx, vchNo),
+            purchases: await linkedPurchases(ctx, vchNo),
+          };
+          // The administrator's figures of linked-old.gold-create-reopen-edit-remove.
+          assert.deepEqual(
+            [saved.sale.tot, saved.sale.old_amt, saved.sale.old_wt, saved.sale.os],
+            [24720, 9000, 2, 15720],
+          );
+          assert.deepEqual(
+            saved.purchases.map((p) => [p.CO_BOOK, p.AC_CODE, p.tot]),
+            [[URD, PARTIES.local.code, 9000]],
+          );
+          const purchaseNo = saved.purchases[0].VCH_NO;
+          const legs = await ctx.rows(
+            `SELECT btrim("AC_CODE") ac,coalesce("DR_AMT",0)::float dr,coalesce("CR_AMT",0)::float cr
+               FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${URD}' AND "VCH_NO"=$2 ORDER BY 1,2,3`,
+            purchaseNo,
+          );
+
+          // Reopened by the same user (no Purchase view): the bill's Old Gold shows its amount and weight.
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+          await h.loadVoucher(page, vchNo);
+          assert.equal(await rowAmount(page), 9000);
+          assert.match(await rowWeight(page), new RegExp(`^2\\.000 g · ${URD}/${purchaseNo}`));
+          const stamp = async () =>
+            (
+              await ctx.rows(
+                `SELECT xmin::text x FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${URD}' AND "VCH_NO"=$2`,
+                purchaseNo,
+              )
+            )[0];
+          const before = await stamp();
+          await openSettlement(page);
+          await page
+            .locator('.field')
+            .filter({ has: page.locator('label', { hasText: /^Vch Desc$/ }) })
+            .locator('input')
+            .first()
+            .fill('synthetic clerk remark');
+          const again = await h.save(page, 'Save');
+          assert.equal(again.status(), 200, await again.text());
+          assert.deepEqual(await stamp(), before, 'the purchase is not touched');
+          return {
+            observation: `clerk without Purchase: window ${JSON.stringify(window)}; sale ${vchNo} ${JSON.stringify(saved)}; purchase legs ${JSON.stringify(legs)}; saved again 200`,
+            expected: { sale: [24720, 9000, 2, 15720], purchase: [URD, 9000] },
+            database: { saved, legs },
+            downstream: { purchaseNo, reopened: { amount: 9000, weight: '2.000 g' } },
+          };
+        }),
+    ),
+
+    C(
+      'linked-old.sales-counter-choice',
+      'T18',
+      'mutation',
+      'O12 with B389: a user made with the choice "Sales counter" saves a new bill with old gold, and no call of it is refused',
+      async (ctx) =>
+        withUrdBook(ctx, async () => {
+          // The users module reads this one's screen, so it is asked for here and not at the top.
+          const { forget, userWithChoice } = await import('./newUserPermissions.mjs');
+          const name = 'QT12GOLD';
+          await forget(ctx, name, [], []);
+          try {
+            const { page, requests } = await userWithChoice(ctx, name, 'Sales counter');
+            await h.openSales(page);
+            await h.pickParty(page, PARTIES.local.code);
+            await h.fillLine(page, 0, SALE_LINE);
+            await openOldGold(page);
+            await enterOldGold(page);
+            await dialog(page)
+              .getByTestId('purchase-item-stock')
+              .filter({ hasText: `Item Wt ${ITEMS.gold.code}` })
+              .waitFor();
+            await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
+            await dialog(page).waitFor({ state: 'detached' });
+            const created = await h.save(page);
+            assert.equal(created.status(), 201, await created.text());
+            await answerOldPurchasePrint(page);
+            const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+            const saved = await sale(ctx, vchNo);
+            const purchases = (await linkedPurchases(ctx, vchNo)).map((p) => [
+              p.CO_BOOK,
+              p.AC_CODE,
+              p.tot,
+            ]);
+            assert.deepEqual(
+              [saved.tot, saved.old_amt, saved.old_wt, saved.os],
+              [24720, 9000, 2, 15720],
+            );
+            assert.deepEqual(purchases, [[URD, PARTIES.local.code, 9000]]);
+            await page.waitForLoadState('networkidle');
+            const refused = requests
+              .filter((r) => r.status === 403)
+              .map((r) => `${r.method} ${r.path}`);
+            assert.deepEqual([...new Set(refused)], [], 'a call the bill needs was refused');
+            return {
+              observation: `bill ${vchNo} with old gold saved by a Sales counter user; no call refused`,
+              expected: { sale: [24720, 9000, 2, 15720], purchase: [URD, 9000], refused: [] },
+              database: { saved, purchases },
+              downstream: { refused },
+            };
+          } finally {
+            await forget(ctx, name, [], []);
+          }
         }),
     ),
 

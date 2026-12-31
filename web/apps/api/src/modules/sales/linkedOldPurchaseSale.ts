@@ -11,6 +11,7 @@ import {
   type LinkedPurchaseRef,
 } from '../purchase/linkedPurchase.js';
 import { getPurchaseTx } from '../purchase/purchase.js';
+import { writeIfChangedTx } from '../purchase/linkedPurchaseUnchanged.js';
 import {
   isUrdPurchaseBookTx,
   resolveUrdPurchaseBookTx,
@@ -53,7 +54,12 @@ export interface LinkedOldPurchaseRequest {
   single?: { gold?: boolean; silver?: boolean };
 }
 
-/** The operator's Purchase right, checked inside the sale transaction (the action depends on what is stored). */
+/**
+ * The operator's Purchase right, checked inside the sale transaction (the action depends on what is stored). B389: a
+ * NEW linked purchase goes with the sale's own right (the route's), as the desktop's Old Gold cell opens TR_PURC
+ * without the menu's View check (TR_SALE.cs:18756-18834) and its Save asks for Edit only in edit mode
+ * (TR_PURC.cs:12439-12441). Changing a stored one asks 'update' (Edit), removing one 'delete' (TR_PURC.cs:13429-13431).
+ */
 export type PurchaseRightCheck = (
   tx: any,
   action: 'read' | 'create' | 'update' | 'delete',
@@ -63,7 +69,9 @@ export type PurchaseRightCheck = (
 export class LinkedPurchaseForbiddenError extends FormForbiddenError {
   constructor(action: 'read' | 'create' | 'update' | 'delete', metal: UrdMetal) {
     super(PURCHASE_FORM, action);
-    this.message = `You need the Purchase ${action} right to save the Old ${metal === 'G' ? 'Gold' : 'Silver'} purchase of this sale`;
+    const right = { read: 'View', create: 'Add', update: 'Edit', delete: 'Delete' }[action];
+    const what = { read: 'see', create: 'save', update: 'change', delete: 'remove' }[action];
+    this.message = `You need the Purchase ${right} right to ${what} the Old ${metal === 'G' ? 'Gold' : 'Silver'} purchase of this bill`;
     this.name = 'LinkedPurchaseForbiddenError';
   }
 }
@@ -375,7 +383,6 @@ export function linkedOldPurchaseHook(
             throw new SaleValidationError(`linked purchase ${book.coBook}/${key} is sent twice`);
           seen.add(key);
         }
-        await authorize(tx, target ? 'update' : 'create', metal);
         // TR_PURC.cs:15087-15090: the 00050 purchase pays itself in cash (the writer sets CASH_AMT); no other tender.
         if (
           acCode === '00050' &&
@@ -385,31 +392,37 @@ export function linkedOldPurchaseHook(
             'The old-gold purchase of a cash sale (party 00050) is paid in cash only: remove the cheque, card and UPI amounts',
           );
         const { vchNo: _stored, ...purchaseBody } = body;
-        const result = await writeLinkedPurchaseTx(
-          tx,
-          purchaseScope,
-          {
-            ...purchaseBody,
-            acCode,
-            acName: input.acName ?? body.acName,
-            vchDate: voucherDate(input.vchDate),
-            mainUser: input.mainUser,
-          },
-          link,
-          { allowLinkedEdit: true, target: target ?? null },
-        );
+        const write = () =>
+          writeLinkedPurchaseTx(
+            tx,
+            purchaseScope,
+            {
+              ...purchaseBody,
+              acCode,
+              acName: input.acName ?? body.acName,
+              vchDate: voucherDate(input.vchDate),
+              mainUser: input.mainUser,
+            },
+            link,
+            { allowLinkedEdit: true, target: target ?? null },
+          );
+        // B389: a new purchase needs no Purchase right (the sale's own right, checked by the route); a stored one
+        // sent back unchanged stays as stored, and only a change asks for Purchase Edit.
+        const outcome = target
+          ? await writeIfChangedTx(tx, purchaseScope, formatVoucherNo(target), write, () =>
+              authorize(tx, 'update', metal),
+            )
+          : { changed: true as const, result: await write() };
+        const vchNo = outcome.changed
+          ? formatVoucherNo(outcome.result.vchNo)
+          : formatVoucherNo(target!);
         written.push(
           await summarizeTx(
             tx,
-            scopedRef({
-              lcCode: scope.lcCode,
-              coYear: scope.coYear,
-              coBook: book.coBook,
-              vchNo: formatVoucherNo(result.vchNo),
-            }),
+            scopedRef({ lcCode: scope.lcCode, coYear: scope.coYear, coBook: book.coBook, vchNo }),
             metal,
-            result.created,
-            result.version,
+            outcome.changed ? outcome.result.created : false,
+            outcome.changed ? outcome.result.version : outcome.version,
           ),
         );
       }

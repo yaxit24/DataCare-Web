@@ -1,7 +1,7 @@
 import { withTxBudget, type Tx } from '../shared/txBudget.js';
 import type { UserRights } from '@datacare/types';
 import { rightsOf, type LoginMastRow } from '../auth/auth.service.js';
-import { rightNamesForForm, canonicalFormsForRight } from './formCatalog.js';
+import { canonicalFormsForRight, menuCaptionOf, rightNamesForForm } from './formCatalog.js';
 import type { RouteAction } from './routePolicy.js';
 import { isAdminRole } from './users.js';
 
@@ -150,6 +150,9 @@ export async function authorizeFormTx(
     input.coCode,
     ...names.map((name) => name.toUpperCase()),
   ];
+  // A page of a desktop report has the right of the menu: that row first (O12).
+  const menu = names.findIndex((name) => name.toUpperCase() === menuCaptionOf(input.form));
+  const menuFirst = menu < 0 ? '' : `UPPER(TRIM("SUB_MENU"))=$${menu + 4} DESC, `;
   const placeholders = names.map((_, index) => `$${index + 4}`).join(',');
   const rows: Array<{
     FRM_VIEW?: string | null;
@@ -161,7 +164,7 @@ export async function authorizeFormTx(
          FROM "USER_SET"
         WHERE "LC_CODE"=$1 AND "USER_NAME"=$2 AND "CO_CODE"=$3
           AND UPPER(TRIM(COALESCE("SUB_MENU",''))) IN (${placeholders})
-        ORDER BY "row_id"
+        ORDER BY ${menuFirst}"row_id"
         LIMIT 1`,
     ...params,
   );

@@ -2100,7 +2100,7 @@ export const purchaseInvoice = {
       'rights.clerk-no-purchase',
       'T11',
       'refusal',
-      'USER_SET grants the clerk Sales Invoice only: the server refuses a purchase',
+      'USER_SET grants the clerk Sales Invoice only: the server refuses a purchase, its read and its print; B389: the Old Gold window reads (item info, entry helps) answer the Sales right',
       async (ctx) => {
         const clerk = await ctx.session(as(USERS.clerk.user));
         const before = await counts(ctx);
@@ -2122,9 +2122,37 @@ export const purchaseInvoice = {
             'a clerk without the purchase right must not create a purchase',
           );
         }
+        // B389: the clerk's Sales right opens the reads of the sale's Old Gold window (oldGoldWindowReads.ts), never
+        // the Purchase vouchers, their print or their save.
+        // With the session context headers (as removeVoucher in purchaseProofs.mjs): without them a voucher call
+        // answers 409 before its rights are looked at.
+        const me = await (await clerk.page.request.get('/api/me')).json();
+        const headers = {
+          'x-session-context-id': me.context.sessionId,
+          'x-session-context-epoch': String(me.context.contextEpoch),
+        };
+        const answer = async (url, post) =>
+          (post
+            ? await clerk.page.request.post(url, { headers, data: post })
+            : await clerk.page.request.get(url, { headers })
+          ).status();
+        const reads = {
+          itemInfo: await answer('/api/purchases/item-info?date=2026-06-15'),
+          entryHelps: await answer('/api/purchases/entry-helps'),
+          voucher: await answer(`/api/purchases/00001?coBook=${BOOK}`),
+          print: await answer(`/api/purchases/00001/print?coBook=${BOOK}`),
+          save: await answer('/api/purchases', { coBook: BOOK, lines: [] }),
+        };
+        assert.deepEqual(reads, {
+          itemInfo: 200,
+          entryHelps: 200,
+          voucher: 403,
+          print: 403,
+          save: 403,
+        });
         assert.deepEqual(await counts(ctx), before);
         return {
-          observation: `clerk: form ${canSave ? 'shown' : 'not shown'}, save ${status ?? 'not attempted'}; nothing written`,
+          observation: `clerk: form ${canSave ? 'shown' : 'not shown'}, save ${status ?? 'not attempted'}; Old Gold window reads ${JSON.stringify(reads)}; nothing written`,
           expected: 'refused, no write',
           database: { before, after: before },
         };

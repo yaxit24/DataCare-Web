@@ -1,42 +1,40 @@
 'use client';
-import { useEffect, useState } from 'react';
+import type { MenuRightCells } from '@datacare/core';
 import { get } from '../lib/api';
 import { abandonEntries, mayClosePage } from '../lib/keptScreens';
 import { rightsGridKind } from '../lib/userCreate';
 import { UserRightsGrid } from './UserRightsGrid';
-import { MenuRightsGrid } from './MenuRightsGrid';
+import { MenuRightsGrid, NewUserRights } from './MenuRightsGrid';
 
 /**
- * The rights part of User Create. It asks /me itself, as CompanyResetPanel and BackupRestorePanel do, so the page asks
- * nothing. An administrator sees the desktop's rights grid outside Lite (MS_USER.cs:1645-1672) and, in Lite, the rights
+ * The rights part of User Create. While a new user is typed (`fresh`) in Lite it is the table of the rights the first Save
+ * writes (O12), null for an Admin, who has every right. An administrator sees the desktop's rights grid outside Lite (MS_USER.cs:1645-1672) and, in Lite, the rights
  * per menu (owner addition of 31 Dec 2026, MenuRightsGrid). The web keeps User Create to administrators (N231); anyone
  * else is offered Change Password for their own password.
  */
 export function UserRightsPanel({
   user,
   edition,
+  isAdmin,
+  fresh,
   onMessage,
 }: {
   user: string;
   edition: string | null | undefined;
+  /** Whether the operator is an administrator. */
+  isAdmin: boolean;
+  fresh?: { cells: MenuRightCells | null; onChange: (cells: MenuRightCells) => void };
   onMessage: (kind: 'ok' | 'err', text: string) => void;
 }) {
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
-  useEffect(() => {
-    let live = true;
-    void get<{ isAdmin: boolean }>('/me')
-      .then((me) => live && setIsAdmin(Boolean(me.isAdmin)))
-      .catch(() => live && setIsAdmin(false));
-    return () => {
-      live = false;
-    };
-  }, []);
-  const kind = rightsGridKind({ code: edition }, isAdmin === true);
+  const kind = rightsGridKind({ code: edition }, isAdmin);
   return (
     <>
       {kind === 'forms' && <UserRightsGrid user={user} onMessage={onMessage} />}
-      {kind === 'menus' && <MenuRightsGrid user={user} onMessage={onMessage} />}
-      {isAdmin === false && (
+      {kind === 'menus' && !fresh && <MenuRightsGrid user={user} onMessage={onMessage} />}
+      {kind === 'menus' && fresh?.cells && (
+        <NewUserRights cells={fresh.cells} onChange={fresh.onChange} />
+      )}
+      {!isAdmin && (
         <p>
           <a
             href="/password-change"
