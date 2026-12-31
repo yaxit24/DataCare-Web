@@ -9,6 +9,7 @@ import {
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { footprintOf, voucherTables } from './support/footprint.js';
 import { withTenant } from '@datacare/db';
+import { seedMasterCodes } from './support/masterCodes.js';
 
 const RUN = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const d = RUN ? describe : describe.skip;
@@ -66,6 +67,9 @@ d('Wholesale Quotation is a document-only TR_WH_SALE mode', () => {
        VALUES ($1,'01','01','QUOTE01','Quotation Customer','L')`,
       TENANT,
     );
+    await seedMasterCodes((sql, ...params) => owner.$executeRawUnsafe(sql, ...params), scope, {
+      items: ['GOLD', 'OLDG'],
+    });
   });
   afterAll(async () => {
     if (owner) await wipe();

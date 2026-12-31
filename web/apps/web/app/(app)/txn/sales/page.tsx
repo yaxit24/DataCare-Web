@@ -45,6 +45,8 @@ import {
   saleRowBasis,
 } from '../../../../lib/lineRecalc';
 import { withLessFromNet, withTypedItemAmount } from '../../../../lib/saleLineEdit';
+import { saleWeightLockOn } from '../../../../lib/saleWeightLock';
+import { useSessionAdmin } from '../../../../lib/sessionAdmin';
 import type { SaleTagScanCells } from '../../../../lib/saleTagScan';
 import {
   blankMrpPricedCells,
@@ -216,15 +218,13 @@ function SalesEntryPage() {
   const [residual, setResidual] = useState(wp26.emptySaleResidual);
   const todayRates = useOldMetalTodayRates(vchDate);
   const [lines, setLines] = useState<Line[]>([blank()]);
-  /**
-   * P4: `SL_NWT_LOCK` — the desktop makes the sale's net-weight cell read-only when set, so the
-   * operator cannot retype a figure the tag or the gross/less computation produced
-   * (the same idiom as TR_PURC.cs:7145-7148 `TEXT_PR.ReadOnly = true` for the fine cell).
-   * Blank default is 'N' per MS_OPNCOMP.cs, i.e. unlocked.
-   */
   const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
   const companySettings = settingsState.values;
-  const netWeightLocked = companyFlag(companySettings, 'SL_NWT_LOCK', 'N');
+  // B386: SL_NWT_LOCK (blank 'N', MS_OPNCOMP.cs:1051-1053) locks a tagged row's weights for a non-administrator.
+  const weightLock = saleWeightLockOn(
+    companyFlag(companySettings, 'SL_NWT_LOCK', 'N'),
+    useSessionAdmin(),
+  );
   // G205: ESTMATE_BANK_LOCK (MS_OPNCOMP.cs:953, :1028-1030, blank = 'N').
   const bankLocked = estimateBankLocked(
     companyFlag(companySettings, 'ESTMATE_BANK_LOCK', 'N'),
@@ -1331,7 +1331,7 @@ function SalesEntryPage() {
               onGrossEnter={row.grossEntered}
               onRowFocus={row.setActiveRow}
               onLbrPctBlur={(l) => void warnMinLabour(l)}
-              netWeightLocked={netWeightLocked}
+              weightLock={weightLock}
               hidden={rowWalk.hidden}
               captions={rowWalk.captions}
               companyLabourType={companyLabourType}
