@@ -174,7 +174,9 @@ export const usersRights = {
   inputs: [
     'web/apps/web/app/(app)/admin/users/page.tsx',
     'web/apps/web/components/UserRightsGrid.tsx',
+    'web/apps/web/components/MenuRightsGrid.tsx',
     'web/apps/web/lib/userCreate.ts',
+    'web/apps/api/src/modules/rbac/menuRights.ts',
     'web/apps/api/src/modules/rbac/users.ts',
     'web/apps/api/src/modules/rbac/userMaster.ts',
     'web/apps/api/src/routes/userMaster.ts',
@@ -862,21 +864,40 @@ export const usersRights = {
         }),
     ),
     C(
-      'edition.lite-hides-rights',
+      'edition.lite-rights-admin-only',
       'T15',
       'read-only',
-      "D36 / MS_USER.cs:1489-1495: with MsSoftType 'L' the rights grid (DGV) and the Update User Right button are hidden; the feature stack runs the Lite default (no edition gate, D33)",
+      "Owner addition of 31 Dec 2026 (O6): Lite's desktop hides the rights grid (MS_USER.cs:1486-1492); the web shows an administrator the picked user's rights, one row per Lite menu, with the other editions' columns SrNo, Main Menu, Sub Menu, View, Edit, Delete, Print (:1645-1672) and Update User Right (:1193); a user sees no grid and is offered Change Password",
       async (ctx) => {
         const { page } = await ctx.session();
         await openUsers(page);
-        await box(page, 'User Name').selectOption(USERS.clerk.user);
-        await page.waitForTimeout(300);
-        assert.equal(await page.getByRole('button', { name: 'Update User Right' }).count(), 0);
-        assert.equal(await page.getByTestId('user-rights-grid').count(), 0);
-        assert.equal(await page.getByRole('columnheader', { name: 'Sub Menu' }).count(), 0);
+        const lite = (process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() || 'L') === 'L';
+        const path = lite
+          ? `/admin/users/${USERS.clerk.user}/menu-rights`
+          : `/admin/users/${USERS.clerk.user}/form-rights`;
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', path)),
+          box(page, 'User Name').selectOption(USERS.clerk.user),
+        ]);
+        await page.getByRole('button', { name: 'Update User Right' }).waitFor();
+        await page.getByRole('columnheader', { name: 'Sub Menu' }).waitFor();
+        const partyRow = lite
+          ? await page.getByRole('checkbox', { name: 'View Party', exact: true }).count()
+          : 1;
+        assert.equal(partyRow, 1);
+
+        const clerk = await ctx.session(as(USERS.clerk.user));
+        await clerk.page.goto('/admin/users');
+        await clerk.page.getByRole('heading', { name: 'User Create', exact: true }).waitFor();
+        await clerk.page.getByRole('link', { name: 'Change my password' }).waitFor();
+        assert.equal(await clerk.page.getByTestId('user-rights-grid').count(), 0);
+        assert.equal(
+          await clerk.page.getByRole('button', { name: 'Update User Right' }).count(),
+          0,
+        );
         return {
-          observation: 'no rights grid and no Update User Right button after picking a user',
-          expected: { grid: 0, button: 0 },
+          observation: `administrator: grid with Sub Menu and Update User Right (${lite ? 'per Lite menu' : 'desktop grid'}); user: no grid, Change my password offered`,
+          expected: { adminGrid: 1, userGrid: 0 },
         };
       },
     ),
@@ -1097,6 +1118,99 @@ export const usersRights = {
               afterDelete: '/login',
               afterRecreate: '/dashboard',
             },
+          };
+        }),
+    ),
+    C(
+      'journey.second-user-walk',
+      'T18',
+      'mutation',
+      'O6 (owner decision 31 Dec 2026): a second user made on User Create signs in typing small letters (the desktop login box capitalises, MS_LOGIN.cs:309-321; B374); the administrator takes away View of Tax and Print of Group in the rights per menu, and the API refuses them to that user (USER_SET read per screen, MS_USER.cs:1329-1333); the user changes his own password; the administrator resets it (a change is forced at sign-in); Delete ends the session',
+      async (ctx) =>
+        withUsers(ctx, ['QT20WALK'], async () => {
+          // The rights per menu are the Lite screen's; the other editions keep the desktop grid (edition.lite-rights-admin-only).
+          if ((process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() || 'L') !== 'L')
+            return { observation: 'not Lite', expected: 'not applicable outside edition L' };
+          const { page } = await ctx.session();
+          await openUsers(page);
+          await createThroughScreen(page, 'QT20WALK', 'Kesar-Bagh-20');
+          const user = await ctx.session(login('qt20walk', 'Kesar-Bagh-20', 'QT20WALK'));
+          const status = async (path) => (await user.page.request.get(`/api${path}`)).status();
+          assert.equal(await status('/masters/tax-master'), 200);
+
+          await Promise.all([
+            page.waitForResponse((r) => isApi(r, 'GET', '/admin/users/QT20WALK/menu-rights')),
+            box(page, 'User Name').selectOption('QT20WALK'),
+          ]);
+          // Company / Settings (O1) is kept to administrators: it is in no rights catalogue, so it has no row and is
+          // never sent (a save naming it is refused with invalid-form-rights).
+          assert.equal(
+            await page.getByRole('checkbox', { name: 'View Settings', exact: true }).count(),
+            0,
+          );
+          await page.getByRole('checkbox', { name: 'View Tax', exact: true }).uncheck();
+          await page.getByRole('checkbox', { name: 'Print Group', exact: true }).uncheck();
+          const [saved] = await Promise.all([
+            page.waitForResponse((r) => isApi(r, 'POST', '/admin/users/QT20WALK/menu-rights')),
+            page.getByRole('button', { name: 'Update User Right' }).click(),
+          ]);
+          assert.equal(saved.status(), 200, await saved.text());
+          await shown(page, 'Data Are Update.');
+          const [tax] = await ctx.rows(
+            `SELECT "FRM_VIEW" v FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"='QT20WALK' AND "SUB_MENU"='Taxes' AND "LC_CODE"='01'`,
+          );
+          assert.equal(tax?.v, 'N');
+          const refused = {
+            tax: await status('/masters/tax-master'),
+            groupPrint: await status('/masters/group-master/print'),
+            group: await status('/masters/group-master'),
+          };
+          assert.deepEqual(refused, { tax: 403, groupPrint: 403, group: 200 });
+
+          await user.page.goto('/admin/users');
+          await user.page.getByRole('link', { name: 'Change my password' }).click();
+          await user.page.waitForURL('**/password-change');
+          const fields = user.page.locator('input[type=password]');
+          await fields.nth(0).fill('Kesar-Bagh-20');
+          await fields.nth(1).fill('Nayi-Chabi-20');
+          await fields.nth(2).fill('Nayi-Chabi-20');
+          await user.page.getByRole('button', { name: 'Change Password' }).click();
+          await user.page.waitForURL('**/select', { timeout: 20_000 });
+
+          await openUsers(page);
+          await page
+            .getByRole('row', { name: /QT20WALK/ })
+            .getByRole('button', { name: 'Reset password', exact: true })
+            .click();
+          await box(page, 'Temporary password for QT20WALK').fill('Kuch-Naya-20');
+          const [reset] = await Promise.all([
+            page.waitForResponse((r) => isApi(r, 'POST', '/admin/users/QT20WALK/password-reset')),
+            page.getByRole('button', { name: 'Reset and revoke sessions', exact: true }).click(),
+          ]);
+          assert.equal(reset.status(), 200);
+          const fresh = await ctx.stack.browser.newContext({ baseURL: ctx.stack.target.webOrigin });
+          try {
+            const p = await fresh.newPage();
+            await p.goto('/login');
+            await box(p, 'User').fill('qt20walk');
+            await box(p, 'Password').fill('Kuch-Naya-20');
+            await p.getByRole('button', { name: 'Sign In', exact: true }).click();
+            await p.waitForURL('**/password-change', { timeout: 20_000 });
+          } finally {
+            await fresh.close();
+          }
+
+          await pickAndType(page, 'QT20WALK');
+          await page.getByRole('button', { name: 'Delete', exact: true }).click();
+          await shown(page, T.DELETED);
+          const row = await loginRow(ctx, 'QT20WALK');
+          assert.equal(row.active, 'N');
+          return {
+            observation:
+              'created → signed in as qt20walk → Tax View and Group Print taken away (403, 403; Group 200) → own password changed → reset (change forced) → deleted',
+            expected: { tax: 403, groupPrint: 403, group: 200, forcedChange: true, active: 'N' },
+            database: { taxView: tax?.v, active: row.active },
+            downstream: refused,
           };
         }),
     ),

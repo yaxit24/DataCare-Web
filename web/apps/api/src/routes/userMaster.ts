@@ -3,7 +3,12 @@ import { PasswordChangeError, resetUserPassword } from '../modules/auth/password
 import { PasswordPolicyError } from '../modules/auth/password.js';
 import { aboveLiteRefusal } from '../modules/rbac/editionGate.js';
 import { getFormCatalog } from '../modules/rbac/formCatalog.js';
-import { getUserFormRights, setUserFormRights } from '../modules/rbac/formRights.js';
+import {
+  FormRightsValidationError,
+  getUserFormRights,
+  setUserFormRights,
+} from '../modules/rbac/formRights.js';
+import { getMenuRights, setMenuRights } from '../modules/rbac/menuRights.js';
 import { listUsers, setUserRights } from '../modules/rbac/users.js';
 import {
   createDesktopUser,
@@ -160,6 +165,26 @@ export function registerUserMasterRoutes(app: FastifyInstance, h: UserRouteHelpe
     return run(reply, 200, () =>
       setUserFormRights(prisma, scope(req), nameParam(req), b.rows ?? []),
     );
+  });
+  // Owner addition of 31 Dec 2026: the rights of a user per menu, in every edition and so in Lite too, where the desktop
+  // has no rights screen (MS_USER.cs:1486-1492). Administrators only (routePolicy ADMIN_ONLY). A save replaces only the
+  // forms it names; each answer is what the route guard reads (menuRights.ts).
+  app.get('/admin/users/:loginName/menu-rights', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => getMenuRights(prisma, scope(req), nameParam(req)));
+  });
+  app.post('/admin/users/:loginName/menu-rights', auth, async (req, reply) => {
+    if (!guard(req, reply, 'update')) return;
+    const b = body(req);
+    try {
+      return reply
+        .code(200)
+        .send(await setMenuRights(prisma, scope(req), nameParam(req), b.rights ?? []));
+    } catch (error) {
+      if (error instanceof FormRightsValidationError)
+        return reply.code(400).send({ error: 'invalid-form-rights', forms: error.invalidForms });
+      return run(reply, 200, () => Promise.reject(error));
+    }
   });
   app.post('/admin/users/:loginName/password-reset', auth, async (req, reply) => {
     if (!guard(req, reply, 'update')) return;

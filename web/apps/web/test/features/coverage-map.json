@@ -114,7 +114,9 @@
       "covers": [
         "web/apps/web/app/(app)/admin/users/page.tsx",
         "web/apps/web/components/UserRightsGrid.tsx",
+        "web/apps/web/components/MenuRightsGrid.tsx",
         "web/apps/web/lib/userCreate.ts",
+        "web/apps/api/src/modules/rbac/menuRights.ts",
         "web/apps/api/src/modules/rbac/users.ts",
         "web/apps/api/src/modules/rbac/userMaster.ts",
         "web/apps/api/src/routes/userMaster.ts",

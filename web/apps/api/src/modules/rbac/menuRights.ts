@@ -1,0 +1,134 @@
+import { withTxBudget } from '../shared/txBudget.js';
+import { FORM_CATALOG, formKey, getFormEntry, rightNamesForForm } from './formCatalog.js';
+import { FormRightsValidationError } from './formRights.js';
+
+/**
+ * The rights of one user per rights form, as the route guard reads them (owner addition of 31 Dec 2026: the Lite User
+ * Create shows each user's rights per menu, to administrators only).
+ *
+ * The desktop keeps them in USER_SET, one row per menu, read by the screen's caption (SUB_MENU) for the current company,
+ * location and user (MS_USER.cs:1329-1333; e.g. TR_SALE.cs:16251-16255). The route guard (authorizeFormTx) takes the
+ * first row, by row_id, whose SUB_MENU is one of the form's names; this module reads and writes by that same rule, so
+ * what the grid shows is what gates the screens and the API.
+ *
+ * Unlike setUserFormRights (the grid of the other editions, which replaces every row of the user), a save here replaces
+ * only the rows of the forms it names: the Lite grid lists the Lite menus, and the rows of the other forms (seeded Y
+ * when the user was made, :2012-2040) stay as they are.
+ */
+export interface MenuRight {
+  form: string;
+  view: boolean;
+  edit: boolean;
+  del: boolean;
+  print: boolean;
+}
+
+interface Scope {
+  tenantId: string;
+  coCode: string;
+  lcCode: string;
+}
+
+const Y = (value: unknown): boolean =>
+  ['Y', '1', 'TRUE'].includes(String(value ?? '').toUpperCase());
+const yn = (value: unknown): string => (value === true ? 'Y' : 'N');
+const NONE = { view: false, edit: false, del: false, print: false };
+
+/** Every catalogue form with the user's rights on it; a form without a row has none (a missing row denies). */
+export async function getMenuRights(
+  prisma: any,
+  scope: Scope,
+  userName: string,
+): Promise<MenuRight[]> {
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const rows: Array<{ sm: string | null; v: unknown; e: unknown; d: unknown; p: unknown }> =
+      await tx.$queryRawUnsafe(
+        `SELECT "SUB_MENU" sm,"FRM_VIEW" v,"FRM_EDIT" e,"FRM_DELETE" d,"FRM_PRINT" p
+           FROM "USER_SET" WHERE "LC_CODE"=$1 AND "USER_NAME"=$2 AND "CO_CODE"=$3 ORDER BY "row_id"`,
+        scope.lcCode,
+        userName,
+        scope.coCode,
+      );
+    const first = new Map<string, (typeof rows)[number]>();
+    for (const row of rows) {
+      const name = String(row.sm ?? '')
+        .trim()
+        .toUpperCase();
+      if (name && !first.has(name)) first.set(name, row);
+    }
+    return FORM_CATALOG.map((entry) => {
+      const form = formKey(entry.mainMenu, entry.subMenu);
+      const row = [entry.subMenu, ...(entry.aliases ?? [])]
+        .map((name) => first.get(name.trim().toUpperCase()))
+        .filter(Boolean)
+        .sort((a, b) => rows.indexOf(a!) - rows.indexOf(b!))[0];
+      if (!row) return { form, ...NONE };
+      const view = Y(row.v);
+      return { form, view, edit: Y(row.e), del: Y(row.d), print: Y(row.p) };
+    });
+  });
+}
+
+/** Replace the rows of the forms named, for the session company and location only; every other row stays. */
+export async function setMenuRights(
+  prisma: any,
+  scope: Scope,
+  userName: string,
+  rights: Array<Partial<MenuRight>>,
+): Promise<{ saved: number }> {
+  const list = Array.isArray(rights) ? rights : [];
+  const invalid = list
+    .map((right) => String(right?.form ?? ''))
+    .filter((form) => !getFormEntry(form));
+  if (invalid.length) throw new FormRightsValidationError(invalid);
+  const byForm = new Map(list.map((right) => [String(right.form), right]));
+
+  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
+    const users: unknown[] = await tx.$queryRawUnsafe(
+      `SELECT 1 FROM "LOGIN_MAST" WHERE "CO_CODE"=$1 AND "LOGIN_NAME"=$2 AND "LOGIN_ACTIVE"='Y' LIMIT 1`,
+      scope.coCode,
+      userName,
+    );
+    if (!users.length) throw new FormRightsValidationError([`unknown-user:${userName}`]);
+    const [{ next }] = await tx.$queryRawUnsafe(
+      `SELECT COALESCE(MAX("MAIN_SRNO"),0)::int AS next FROM "USER_SET"
+        WHERE "LC_CODE"=$1 AND "USER_NAME"=$2 AND "CO_CODE"=$3`,
+      scope.lcCode,
+      userName,
+      scope.coCode,
+    );
+    let srno = Number(next);
+    for (const [form, right] of byForm) {
+      const entry = getFormEntry(form)!;
+      const names = rightNamesForForm(form).map((name) => name.trim().toUpperCase());
+      await tx.$executeRawUnsafe(
+        `DELETE FROM "USER_SET" WHERE "LC_CODE"=$1 AND "USER_NAME"=$2 AND "CO_CODE"=$3
+            AND UPPER(TRIM(COALESCE("SUB_MENU",''))) = ANY($4::text[])`,
+        scope.lcCode,
+        userName,
+        scope.coCode,
+        names,
+      );
+      srno += 1;
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "USER_SET"(
+           tenant_id,"CO_CODE","LC_CODE","MAIN_SRNO","SUB_SRNO","USER_NAME","MAIN_MENU",
+           "SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT"
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        scope.tenantId,
+        scope.coCode,
+        scope.lcCode,
+        srno,
+        String(srno),
+        userName,
+        entry.mainMenu,
+        entry.subMenu,
+        yn(right.view),
+        yn(right.edit),
+        yn(right.del),
+        yn(right.print),
+      );
+    }
+    return { saved: byForm.size };
+  });
+}
