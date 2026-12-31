@@ -1,7 +1,7 @@
 import { APP_NAME, NO_PRINT_RIGHTS, NO_RIGHTS, PLAIN_TEXT } from '@datacare/core';
 
 /**
- * A refused print opened in a tab of its own (Z10b, owner decision 1 Jan 2027). `openDocument` (apps/web/lib/openDocument.ts)
+ * A refused print opened in a tab of its own (Z10b, decided by the Mac, 1 Jan 2027). `openDocument` (apps/web/lib/openDocument.ts)
  * points a new tab at a PDF, HTML, XLSX or CSV route; a refusal there used to show its JSON body, such as
  * `{"error":"pdf-renderer-busy","retryable":true}`. When the request is a page the browser navigates to, the API sends a
  * plain HTML page instead: the same status, the same sentence as the screens show (`PLAIN_TEXT` in @datacare/core), and
@@ -32,7 +32,8 @@ export function asksForPage(headers: Headers): boolean {
 const isCode = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value);
 
-export const SIGNED_OUT_PAGE = 'You are signed out. Sign in again.';
+// A print tab reloaded after the access cookie expired (~15 min) gets a 401 while the user is still signed in elsewhere.
+export const SIGNED_OUT_PAGE = `This page can no longer be shown. Go back to ${APP_NAME} and print again; if you are signed out, sign in first.`;
 const SERVER_FAULT = 'The server could not finish this. Try again; report it if it happens again.';
 const REFUSED = 'The server refused this. Go back and try again; report it if it happens again.';
 
