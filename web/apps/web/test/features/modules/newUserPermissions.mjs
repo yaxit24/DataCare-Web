@@ -235,10 +235,7 @@ const WORK = {
     keep.parties.push(code);
     await dialog.waitFor({ state: 'detached' });
     await P.pickSupplier(page, code);
-    for (const box of [
-      page.locator('input[aria-label="Employee"]'),
-      P.cell(page, 0, P.COL.item),
-    ]) {
+    for (const box of [page.locator('input[aria-label="Employee"]'), P.cell(page, 0, P.COL.item)]) {
       await box.focus();
       await page.keyboard.press('F1');
       await help.waitFor();
