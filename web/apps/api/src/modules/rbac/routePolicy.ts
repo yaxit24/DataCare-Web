@@ -948,6 +948,7 @@ route('Masters/Item Stock Limits', [
 ]);
 route('Masters/Companies', [
   'GET /company-identity/states',
+  'GET /company-identity/next-code',
   'GET /company-identity/print',
   'PUT /company-identity/lock-date',
   'GET /company-identity/:code',
@@ -1384,6 +1385,7 @@ const SCOPED_ADMIN_ONLY = new Set([
 
 const NO_BUSINESS_SCOPE = new Set([
   'GET /company-identity/states',
+  'GET /company-identity/next-code',
   'GET /company-identity/:code',
   'POST /company-identity',
   'PUT /company-identity',

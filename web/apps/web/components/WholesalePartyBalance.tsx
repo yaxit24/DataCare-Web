@@ -53,19 +53,23 @@ export function WholesalePartyBalance({
   const figures = (when: 'opening' | 'closing', balance: PartyBalance) =>
     UNITS.map((unit) => {
       const label = partyBalanceLabel(balance[unit], unit);
+      // The desktop leaves the figure out when it is nil; the web writes the 0 (owner decision, 31 Dec).
+      const nil = label.tone === 'nil' ? (unit === 'amount' ? '0.00 ' : '0.000 ') : '';
       return (
         <b
           key={unit}
           data-testid={id(`${when}-${unit}`)}
           style={{ color: TONE[label.tone], marginLeft: 8 }}
         >
+          {nil}
           {label.text}
         </b>
       );
     });
   return (
-    <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-      Op{figures('opening', opening)} · Cl
+    <span style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
+      Opening{figures('opening', opening)}
+      <span style={{ marginLeft: 18 }}>Closing</span>
       {figures('closing', closingBalance(opening, band, itemType))}
     </span>
   );

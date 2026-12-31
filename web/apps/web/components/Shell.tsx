@@ -6,6 +6,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { NAV } from '../lib/nav';
 import { activeNavHrefs } from '../lib/navActive';
+import { arrangeLiteMenu } from '../lib/menuArrangement';
+import { MenuGroup } from './MenuGroup';
 import { editionNav, navItemForm } from '../lib/editionNav';
 import { get, post } from '../lib/api';
 import type { BrowserSessionContext } from '../lib/pageContext';
@@ -75,6 +77,8 @@ export default function Shell({
     ? { code: session.edition.code, beta: session.edition.beta }
     : null;
   const editionMenus = editionNav(NAV, edition);
+  const menuGroups =
+    edition?.code === 'L' ? arrangeLiteMenu(editionMenus.groups) : editionMenus.groups;
   const pageAvailability = edition ? routeAvailability(pathname, edition) : 'available';
 
   // --- Phase 13: Company / Year switcher ---------------------------------
@@ -325,7 +329,7 @@ export default function Shell({
             >
               {(activeHrefs) => (
                 <>
-                  {editionMenus.groups.map((g) => {
+                  {menuGroups.map((g) => {
                     // Only explicit null (server-verified admin) means show all; [] hides every form.
                     const allowed = session.allowedForms;
                     const listed = g.items.filter((it) => !it.hiddenUntilCtrlO || ctrlORevealed);
@@ -337,8 +341,7 @@ export default function Shell({
                           );
                     if (!items.length) return null;
                     return (
-                      <div key={g.label}>
-                        <div className="group">{g.label}</div>
+                      <MenuGroup key={g.label} label={g.label}>
                         {items.map((it) => {
                           const active = activeHrefs.has(it.href);
                           // G182: no prefetch. Each page drew about 240 route prefetches, one per navigation link.
@@ -354,7 +357,7 @@ export default function Shell({
                             </Link>
                           );
                         })}
-                      </div>
+                      </MenuGroup>
                     );
                   })}
                   {(() => {

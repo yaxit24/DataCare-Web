@@ -1049,6 +1049,7 @@ export default function SalesEntryPage() {
               {/* Desktop "Sales" opens with CurBookHelp("SALES") (MDI_FORM.cs:7918-7919), and the
                   writer refuses any other MAIN_BOOK, so only SALES books are offered. */}
               <BookSelect
+                askOnOpen
                 value={coBook}
                 onChange={setCoBook}
                 preferred="SAL"

@@ -1,3 +1,4 @@
+import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import assert from 'node:assert/strict';
 import { companyC3Cases } from './mastersC3.mjs';
 import { SECOND_TENANT, TENANT, purgeCompany } from '../harness.mjs';
@@ -519,8 +520,10 @@ export const companyMaster = {
         });
         // U273 (WIN2-QA-3 Q6B-01, Q-company-1-desk.png): Load ends with BtnCancel_Click = CLEAR_DATA (NextDm
         // MS_COMPANY.cs:5627-5628, :5633-5700): add mode, the next Co Code, every box blank, Report Hader Company, Work
-        // Type Retail, Metal Type Gold, Co Type disabled.
+        // Type Retail, Metal Type Gold, Co Type disabled; State Code 24 and State GUJARAT filled (owner decision, 31 Dec,
+        // O5; the desktop leaves them blank).
         const next = await nextCompanyCode(ctx);
+        const firstYear = Number(String(fiscalYearStart()).slice(0, 4));
         await page.waitForFunction(
           (code) => document.querySelector('#company-code')?.value === code,
           next,
@@ -528,18 +531,27 @@ export const companyMaster = {
         const shown = await page.evaluate(() => ({
           name: document.querySelector('#company-CO_NAME')?.value,
           city: document.querySelector('#company-CO_CITY')?.value,
+          stateCode: document.querySelector('#company-CO_STATE_CODE')?.value,
+          state: document.querySelector('#company-CO_STATE')?.value,
           report: document.querySelector('#company-REP_ADD_TYPE')?.value,
           work: document.querySelector('#company-WORK_TYPE')?.value,
           metal: document.querySelector('#company-METAL_TYPE')?.value,
+          year: document.querySelector('#company-year')?.value,
+          opening: document.querySelector('#company-opening')?.value,
           coTypeDisabled: document.querySelector('#company-CO_TYPE')?.disabled,
           focus: document.activeElement?.id,
         }));
         assert.deepEqual(shown, {
           name: '',
           city: '',
+          stateCode: '24',
+          state: 'GUJARAT',
           report: 'C',
           work: 'R',
           metal: 'G',
+          // Year Create proposes the April to March year of today (MS_YEAR.cs:1033-1047).
+          year: `${firstYear}-${firstYear + 1}`,
+          opening: `01/04/${firstYear}`,
           coTypeDisabled: true,
           focus: 'company-CO_NAME',
         });
@@ -550,7 +562,7 @@ export const companyMaster = {
         await page.getByText('Please Insert Co Name ...', { exact: true }).waitFor();
         assert.equal(await page.evaluate(() => document.activeElement?.id), 'company-CO_NAME');
         return {
-          observation: `Company opened in add mode: code ${next}, blank boxes, Retail / Gold, cursor in Name`,
+          observation: `Company opened in add mode: code ${next}, blank boxes but State 24 GUJARAT, Retail / Gold, cursor in Name`,
           expected: { code: next, ...shown },
         };
       },
@@ -599,7 +611,7 @@ export const companyMaster = {
           await page.getByRole('button', { name: 'New', exact: true }).click();
           for (const label of ['Co Name', 'Address1', 'State', 'City', 'Gst No', 'Pan No'])
             assert.equal(await page.getByLabel(label, { exact: true }).isEditable(), true);
-          // Lite cannot save a second company. Exercise New, then edit the default company's identity. Cancel clears
+          // Exercise New, then edit the default company's identity. Cancel clears
           // to a new company (CLEAR_DATA, U273), so company 01 is opened from the list first.
           await cancelToNew(page);
           await recordShown(page);
@@ -901,12 +913,12 @@ export const companyMaster = {
         'edition.lite-basic-limits.pending',
         'T06',
         'refusal',
-        'MS_COMPANY.cs:6054-6057 (Lite: any code but 01) and :6059-6067 (Basic: a third company) run before the blank check at :6069-6072',
+        'MS_COMPANY.cs:6059-6067 (Basic: a third company; Lite has no limit for now, owner decision 31 Dec, O5, in place of :6054-6057 any code but 01) runs before the blank check at :6069-6072',
         async () => ({}),
       ),
       applicable: false,
       reason:
-        'Database layer: the feature stack builds the API without an edition (harness.mjs startStack buildApp; app.ts:119-120 "Absent = no edition gate"), so neither refusal can be reached from the browser. Both texts, and their order before "Enter Company Detail", are proved in web/apps/api/test/companyIdentity.db.test.ts ("applies Lite and default deletion refusals").',
+        'Database layer: the feature stack builds the API without an edition (harness.mjs startStack buildApp; app.ts:119-120 "Absent = no edition gate"), so the refusal cannot be reached from the browser. Its text, and its order before "Enter Company Detail", is proved in web/apps/api/test/companyIdentity.db.test.ts ("applies the edition company limits and default deletion refusals"); the whole Lite walk of a second company in web/apps/api/test/liteSecondCompany.routes.db.test.ts.',
     },
     C(
       'length.control-and-schema.pending',

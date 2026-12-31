@@ -152,7 +152,10 @@ const PRINT_FILES = [
     });
 
     it('B234 a new company has the 371 template column rows and the row of the update (MS_UPDATE.cs:6353), so Tag Cancel / Stock Adjust hide BagWt, Color, Ght%, GhtWt', async () => {
-      const provisioned = [...template, ...UPDATE_COLUMN_SETUP.map((row) => [...row])];
+      // Owner decision, 31 Dec: a company made on the web shows Lbr% on Sales.
+      const provisioned = [...template, ...UPDATE_COLUMN_SETUP.map((row) => [...row])].map((row) =>
+        row[0] === 'SALES' && row[1] === 'Lbr%' ? [...row.slice(0, 4), 'Y'] : row,
+      );
       expect(await colRows('71')).toEqual(provisioned);
       for (const [mode, book] of [
         ['cancel', 'TGC'],

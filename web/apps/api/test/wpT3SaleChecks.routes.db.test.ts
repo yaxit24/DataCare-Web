@@ -989,7 +989,8 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       };
     };
     // B157: the same answer carries the Sales cells company 01 hides — the installer's COL_MAST 'SALES' rows with
-    // YES_NO 'N' (test/fixtures/desktop-template/COL_MAST.json, TR_SALE.cs:8963-8979 NextDm), upper-cased.
+    // YES_NO 'N' (test/fixtures/desktop-template/COL_MAST.json, TR_SALE.cs:8963-8979 NextDm), upper-cased; without Lbr%,
+    // which a company made on the web shows (owner decision, 31 Dec).
     const hiddenColumns = [
       'BAGWT',
       'COUNTER',
@@ -998,7 +999,6 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       'GHT%',
       'GHTAMT',
       'GHTWT',
-      'LBR%',
       'LDISC%',
       'LDISCAMT',
       'LOTNO',

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { get } from '../lib/api';
+import { HelpDialog } from './HelpDialog';
 
 export interface ScopeBook {
   CO_BOOK: string;
@@ -13,6 +14,12 @@ export interface ScopeBook {
   /** The metal the book takes: G, S, or A for all (FormItmType). */
   ITM_TYPE?: string | null;
 }
+
+/** The book list by name; the web shows the code too, as its Book box does. */
+const BOOK_COLUMNS = [
+  { key: 'BOOK_NAME', name: 'BookNameT', width: 300 },
+  { key: 'CO_BOOK', name: 'BookCodeT', width: 90 },
+];
 
 const FAMILY_MAIN_BOOK: Record<string, string> = {
   purchase: 'PURCHASE',
@@ -29,6 +36,7 @@ export function BookSelect({
   disabled = false,
   required = true,
   onBooks,
+  askOnOpen = false,
 }: {
   value: string;
   onChange: (book: string) => void;
@@ -51,7 +59,16 @@ export function BookSelect({
   required?: boolean;
   /** The offered books as loaded (their BOOK_TYPE among them). */
   onBooks?: (books: ScopeBook[]) => void;
+  /**
+   * With several books of the family the screen opens on the list of them, by name (CurBookHelp and MS_BOOKLIST,
+   * DC_Main.cs:1541-1562). Esc leaves the Book box to the operator; the desktop does not open the screen then.
+   */
+  askOnOpen?: boolean;
 }) {
+  const [asking, setAsking] = useState(false);
+  const selectRef = useRef<HTMLSelectElement>(null);
+  /** The box the screen wanted the cursor in when the list came over it. */
+  const cursorRef = useRef<HTMLElement | null>(null);
   const [books, setBooks] = useState<ScopeBook[]>([]);
   const [loaded, setLoaded] = useState(false);
   const valueRef = useRef(value);
@@ -107,7 +124,13 @@ export function BookSelect({
           return;
         }
         const configuredPreferred = active.find((row) => row.CO_BOOK === preferred)?.CO_BOOK;
-        onChangeRef.current(configuredPreferred ?? (active.length === 1 ? active[0]!.CO_BOOK : ''));
+        const only = active.length === 1 ? active[0]!.CO_BOOK : '';
+        onChangeRef.current(configuredPreferred ?? only);
+        if (askOnOpen && !configuredPreferred && active.length > 1) {
+          const at = document.activeElement;
+          cursorRef.current = at instanceof HTMLElement && at !== document.body ? at : null;
+          setAsking(true);
+        }
       })
       .catch(() => {
         if (cancelled) return;
@@ -118,11 +141,19 @@ export function BookSelect({
     return () => {
       cancelled = true;
     };
-  }, [preferred, mainBookFilter, family]);
+  }, [preferred, mainBookFilter, family, askOnOpen]);
   const familyMainBook = family ? FAMILY_MAIN_BOOK[family] : '';
 
-  return (
+  function endAsking(book = '') {
+    setAsking(false);
+    if (book) onChange(book);
+    const back = book && cursorRef.current?.isConnected ? cursorRef.current : selectRef.current;
+    window.requestAnimationFrame(() => back?.focus());
+  }
+
+  const box = (
     <select
+      ref={selectRef}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       disabled={disabled || !loaded || books.length === 0}
@@ -144,5 +175,24 @@ export function BookSelect({
         </option>
       ))}
     </select>
+  );
+  // A book that came another way (a loaded voucher, a kept entry) answers the question.
+  if (!asking || value) return box;
+  const rows = books
+    .map((book) => ({ BOOK_NAME: String(book.BOOK_NAME ?? ''), CO_BOOK: book.CO_BOOK }))
+    .sort((a, b) => a.BOOK_NAME.localeCompare(b.BOOK_NAME));
+  return (
+    <>
+      {box}
+      <HelpDialog
+        label="Book list"
+        testId="book-list"
+        columns={BOOK_COLUMNS}
+        rows={rows}
+        rowKey={(row) => row.CO_BOOK}
+        onPick={(row) => endAsking(row.CO_BOOK)}
+        onClose={() => endAsking()}
+      />
+    </>
   );
 }

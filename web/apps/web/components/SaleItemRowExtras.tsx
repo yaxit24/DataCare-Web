@@ -120,6 +120,28 @@ export function useSaleItemRow<L extends RowLine>(
   };
 }
 
+/**
+ * Owner decision, 31 Dec: the desktop's stone grid has no title, and its Con% is a factor, not a percentage
+ * (ConWt = Weight x Con%, TR_SALE.cs:8493-8499): 1 takes the whole stone weight off, 0.2 turns carats into grams, and a
+ * blank one takes nothing off. The line says so, and warns when the stones weigh more than the item.
+ */
+function StoneCaption({ row, line }: { row: number; line: RowLine }) {
+  const less = Number(saleStoneTotals(line.stones ?? [], line.grossWt).lessWt ?? 0);
+  const tooMuch = less > Number(line.grossWt || 0);
+  return (
+    <div data-testid="stone-caption" style={{ fontSize: 12, lineHeight: '16px' }}>
+      <strong>Stone / Less Wt of row {row}</strong>{' '}
+      {tooMuch ? (
+        <span role="status" style={{ color: '#b91c1c' }}>
+          Less Wt {less.toFixed(3)} is more than GrWt. Check Con%.
+        </span>
+      ) : (
+        <span className="muted">Con% 1 = full weight, 0.2 = carat, blank = not taken off</span>
+      )}
+    </div>
+  );
+}
+
 export function SaleItemRowExtras<L extends RowLine>({
   lines,
   row,
@@ -160,6 +182,7 @@ export function SaleItemRowExtras<L extends RowLine>({
       </div>
       {lines[at] ? (
         <SaleStoneGrid
+          caption={<StoneCaption row={at + 1} line={lines[at]!} />}
           hidden={hiddenStoneColumns}
           line={at + 1}
           stones={lines[at]?.stones ?? []}

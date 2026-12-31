@@ -368,6 +368,8 @@ export type {
   StandardRoundingDecimals,
 } from './roundingPolicy.js';
 export {
+  COMPANY_LIMIT,
+  companyLimitRefusal,
   EDITION_NAMES,
   EDITION_ORDER,
   formAvailability,

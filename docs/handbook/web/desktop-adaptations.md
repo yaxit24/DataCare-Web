@@ -3200,6 +3200,45 @@ is the desktop's and does not follow the places. The colours are the web's own. 
 - **CSV and PDF** stand beside Print and Excel on the reports, because the web hands over a file and has no print preview window.
 - **Recent vouchers** is a drawer at the foot; the desktop has a help window for it, which the web has too.
 
+## Owner additions of 31 Dec to the Lite edition
+
+The owner tried the web app with a jeweller who knows the desktop, and decided:
+
+- **Menu.** The 49 menus and their captions stay; the groups stand as Company, Master, Transaction, Other, Report, and the
+  entries of the desktop's ExtraTran tab (`MDI_FORM.cs:11249-11322`) stand in Transaction. A group folds by its heading.
+- **Data view A, B, All.** The desktop switches it with Ctrl+A, Ctrl+B and Ctrl+C in its two largest editions
+  (`MDI_FORM.cs:12555-12620`). Lite has it on the web. The Mac's Command key does the same.
+- **Lbr% on Sales.** The installer hides the column (`COL_MAST`, `TR_SALE.cs:8963-8979`); a company made on the web shows it. A
+  company that has its own setup keeps it. The labour is worked out when Lbr% is typed and stays when the amount changes later,
+  as `CommPassTotal` does (`TR_SALE.cs:10999-11021`).
+- **Stone grid of Sales.** The desktop's grid has no title, and its Con% is a factor (`TR_SALE.cs:8493-8499`). The web names the
+  grid, says what Con% does and warns when the stones weigh more than the item. The figures are the desktop's.
+- **Wh Sales balances.** The words Opening and Closing stand before the party's money, gold and silver, and a nil balance is
+  written as 0; the desktop leaves the figure out (`TR_WH_SALE.cs:12316-12356`).
+- **New Account in the account help.** F1 in the help makes a new account, as on the desktop (`MS_HELP.cs:2240-2253`); a button
+  in the help says so and does the same.
+- **Book list on opening.** Purchase, Purchase Rtn, Sales, Sales Rtn and Sales Order ask for the book by name when the company
+  has several, as `CurBookHelp` does (`DC_Main.cs:1541-1562`). After Esc the web keeps the screen open with the Book box blank;
+  the desktop does not open it.
+
+## More than one company in Lite (O5)
+
+Owner decision, 31 Dec (board #568). Money, stock and postings work as the desktop has them; each company keeps its own.
+
+| What | Desktop | Web | Why |
+|---|---|---|---|
+| More than one company in Lite | Save refuses any code but 01: "You Cant Creat New Company For DataCare Next Lite Version" (`MS_COMPANY.cs:5911-5915`); Basic refuses a third company (`:5916-5925`) | Lite has no limit for now. One constant, `COMPANY_LIMIT` in `web/packages/core/src/editions.ts`, holds the limit of every edition (Basic 2, the others none), so a plan can set one later; the refusal is then the desktop's Basic text with the edition's name | Owner decision, 31 Dec |
+| State of a new company | CLEAR_DATA leaves State Code and State blank (`MS_COMPANY.cs:5633-5700`) | A new company opens with State Code 24 and State GUJARAT (STATE_MAST 24 GJ Gujarat); both can be changed and are saved as typed (CO_MAST.CO_STATE_CODE, CO_MAST.CO_STATE) | Owner decision, 31 Dec |
+| Masters of a new company in a shop made on the web | The new company copies location, books and accounts of location 00; with an old company chosen and Import All Party answered Yes, its parties too (`MS_YEAR.cs:1511-1591`) | The same copy. A shop made on the web keeps those rows under its own location (01), so the copy takes that one, and provisioning adds what the copy does not bring: the program's own accounts and the serial row. No balances and no vouchers come across. A shop moved with its database has location 00 and is copied as on the desktop | The web needs it: without it the new company has no location, no books and no party, and cannot save a bill |
+| Code of the next new company | Highest CO_MAST code plus one (`MS_COMPANY.cs:5691-5699`); a deleted company's code is free at once | The same, counting a deleted company too: D38 keeps its rows 30 days, so its code stays taken until the purge | D38 (soft delete) |
+| Deleting the company that is open | Deletes it (`MS_COMPANY.cs:6104-6267`) | Refused: "You cant Delete the company that is open. Open another company first." | D38: the session would stand on a company that is gone |
+
+Opening the second company is the web's company box at the top and the Select page after sign-in, as for every edition. Each
+company keeps its own users: a user of company 01 opens company 02 only when User Create in company 02 made that user
+(`LOGIN_MAST` per company, `businessScope.ts`); the administrator opens every company. Bills are numbered per company and
+book, the reports read the open company, and Data Backup writes the open company only
+(`web/apps/api/test/liteSecondCompany.routes.db.test.ts`).
+
 ## Sales Gold and Purchase Gold accounts (O7, owner decision, 31 Dec)
 
 The installer chart has **00003 SALES GOLD A/C** (group 25) and **00008 PURCHASE GOLD A/C** (group 30) beside the silver pair

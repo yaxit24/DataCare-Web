@@ -208,6 +208,16 @@ const DAY = `${startYear}-06-15`;
     if (owner) await owner.$disconnect();
   });
 
+  it('a new company shows Lbr% on Sales (owner decision, 31 Dec)', async () => {
+    const answer = await inject('GET', '/sales/entry-helps');
+    expect((answer.json() as { hiddenColumns: string[] }).hiddenColumns).not.toContain('LBR%');
+    // The cases below follow a company with the installer's own setup.
+    await owner.$executeRawUnsafe(
+      `UPDATE "COL_MAST" SET "YES_NO"='N' WHERE tenant_id=$1 AND "BOOK_NAME"='SALES' AND "COL_NAME"='Lbr%'`,
+      tenantId,
+    );
+  });
+
   it('the installer setup hides the Sales Mrp, Lbr% and line discount cells (TR_SALE.cs:8963-8979)', async () => {
     const answer = await inject('GET', '/sales/entry-helps');
     expect(answer.statusCode, answer.body).toBe(200);

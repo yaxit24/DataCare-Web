@@ -1,3 +1,4 @@
+import { answerBookList } from './bookList.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -640,6 +641,7 @@ export async function exerciseSalesReturnLabourReplay(
     assert(browser);
     restricted = await browser.newContext({ baseURL: new URL(page.url()).origin });
     const limited = await restricted.newPage();
+    await answerBookList(limited);
     limited.on('request', onRequest);
     limited.on('pageerror', onError);
     await limited.goto('/login');
