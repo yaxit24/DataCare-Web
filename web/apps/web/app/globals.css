@@ -190,6 +190,8 @@ table.grid th {
   background: #f0f3f7;
   position: sticky;
   top: 0;
+  /* over the boxes of the rows that scroll under it: contain gives each a level of its own */
+  z-index: 1;
 }
 table.grid tr:nth-child(even) td {
   background: #fafbfc;
