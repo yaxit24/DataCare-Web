@@ -604,7 +604,7 @@ export const companyMaster = {
           await page.getByRole('button', { name: 'New', exact: true }).click();
           for (const label of ['Co Name', 'Address1', 'State', 'City', 'Gst No', 'Pan No'])
             assert.equal(await page.getByLabel(label, { exact: true }).isEditable(), true);
-          // Lite cannot save a second company. Exercise New, then edit the default company's identity. Cancel clears
+          // Exercise New, then edit the default company's identity. Cancel clears
           // to a new company (CLEAR_DATA, U273), so company 01 is opened from the list first.
           await cancelToNew(page);
           await recordShown(page);

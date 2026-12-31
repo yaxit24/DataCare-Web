@@ -142,9 +142,12 @@ export default function CompanyPage() {
    * Name, :5627-5628) and on Cancel (:6641-6650), so the form stands ready for a new company; a company of the list
    * opens with a click (MSG_DoubleClick, :6294-6299) and can be typed in at once.
    */
-  const startNew = async () => {
-    const { code } = await get<{ code: string }>('/company-identity/next-code');
-    setForm(newCompanyForm(blank(), code));
+  const startNew = (list: { CO_CODE: string }[]) => {
+    // The list gives the code at once, as the desktop's New does; the API's answer (which also counts a deleted
+    // company's code) replaces it unless the box has changed in the meantime, so the boxes never wait for it.
+    const codes = list.map((c) => Number(c.CO_CODE)).filter((n) => Number.isFinite(n));
+    const local = String(codes.length ? Math.max(...codes) + 1 : 1).padStart(2, '0');
+    setForm(newCompanyForm(blank(), local));
     setSource('');
     setImportAllParties(true);
     setYear('');
@@ -152,6 +155,11 @@ export default function CompanyPage() {
     setClDate('');
     setTab(0); // CLEAR_DATA: TabMenu.SelectedTab = Tab1 (:5684).
     setMode('new');
+    void get<{ code: string }>('/company-identity/next-code')
+      .then(({ code }) =>
+        setForm((current) => (current.CO_CODE === local ? { ...current, CO_CODE: code } : current)),
+      )
+      .catch(() => undefined);
   };
   useEffect(() => {
     void get<StateRow[]>('/company-identity/states')
@@ -160,9 +168,9 @@ export default function CompanyPage() {
     // The Company view right is answered by the company read (MDI_FORM.cs:7032-7049 "You Have No Rights....."); only
     // then does the form open, on a new company (U273).
     void load()
-      .then(async () => {
+      .then(async (list) => {
         await get(`/company-identity/${encodeURIComponent(coCode)}`);
-        await startNew();
+        startNew(list);
       })
       .catch((e) => setMessage(errorText(e)));
   }, [coCode]);
@@ -376,7 +384,13 @@ export default function CompanyPage() {
       <ActionBar
         lead={
           <>
-            <button disabled={busy} onClick={() => act(startNew)}>
+            <button
+              disabled={busy}
+              onClick={() => {
+                startNew(companies);
+                setMessage('');
+              }}
+            >
               New
             </button>
           </>
@@ -405,10 +419,7 @@ export default function CompanyPage() {
                 ? await post<Record<string, string>>('/company-identity', payload)
                 : await put<Record<string, string>>('/company-identity', payload);
             // CLEAR_DATA after the save (:6063-6072): an empty form for a new company, the cursor in Co Name (:5704).
-            if (saved.CO_CODE) {
-              await load();
-              await startNew();
-            }
+            if (saved.CO_CODE) startNew(await load());
             nameAfterClear.current = true;
             setMessage('Data Are Saved.');
           })
@@ -418,8 +429,7 @@ export default function CompanyPage() {
         onCancel={() =>
           // U292: CLEAR_DATA ends on Co Name (tCoName.Focus(), :5704), which takes the cursor once the form is free again.
           act(async () => {
-            await load();
-            await startNew();
+            startNew(await load());
             setMessage('');
             nameAfterClear.current = true;
           })
