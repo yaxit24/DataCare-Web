@@ -208,8 +208,8 @@ interface Leg {
         [3, 'KASAR'],
         [4, 'LBRINC'],
         [5, 'LBREXP'],
-        [6, 'SALES'],
-        [7, 'PURCHASE'],
+        [6, '00003'], // O7: the installer's gold pair
+        [7, '00008'],
         [8, 'SLVSALE'],
         [9, 'SLVPURC'],
       ]);
