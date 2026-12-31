@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { get, post, ApiError } from '../lib/api';
 import * as uploads from '../lib/backupUpload';
+import { abandonEntries, mayClosePage } from '../lib/keptScreens';
 
 /**
  * Company → Data Backup, Restore (B12, WP-C3; docs/handbook/web/desktop-adaptations.md "Data Backup restore").
@@ -364,7 +365,9 @@ export function BackupRestorePanel() {
             ref={restoreButton}
             type="button"
             className="danger"
-            onClick={() => setConfirming(true)}
+            onClick={() => {
+              if (mayClosePage('The restore')) setConfirming(true);
+            }}
           >
             Restore…
           </button>
@@ -381,7 +384,14 @@ export function BackupRestorePanel() {
             {result.runId}); {result.keptSecrets} password(s) and key(s) were kept. Reload the page
             before you continue.
           </p>
-          <button type="button" className="ghost" onClick={() => window.location.reload()}>
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => {
+              abandonEntries();
+              window.location.reload();
+            }}
+          >
             Reload
           </button>
         </div>
