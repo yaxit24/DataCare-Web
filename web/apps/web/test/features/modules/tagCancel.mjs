@@ -503,6 +503,71 @@ export const tagCancel = {
         };
       },
     ),
+    C(
+      'help.f1-before-the-list',
+      'T01',
+      'read-only',
+      "B395: BtnF1_Click (TR_TAG_CAN.cs:5475-5504) opens MS_HELP over the book's vouchers, which the desktop has before the form shows. On the web the list can still be on its way: F1 pressed then opens the help when the list arrives only while the cursor is still in Vch No and no key was pressed there since; a key in between keeps the help shut, so it takes no key that was meant for the form",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const listing = (url) => url.pathname === '/api/stock/tag-cancel';
+        const help = page.getByRole('dialog', { name: 'Voucher help' });
+        const box = page.getByLabel('Vch No', { exact: true });
+        /** Open the screen with its list held, press F1 in Vch No (and `then`), release the list. */
+        const withHeldList = async (then) => {
+          let release;
+          const gate = new Promise((resolve) => (release = resolve));
+          let held;
+          const heldSeen = new Promise((resolve) => (held = resolve));
+          await page.route(
+            (url) => listing(url),
+            async (route) => {
+              if (route.request().method() !== 'GET') return route.continue();
+              held();
+              await gate;
+              return route.continue();
+            },
+          );
+          try {
+            await page.goto('/txn/tag-cancel');
+            await page.getByRole('heading', { name: 'Tag Cancel', exact: true }).waitFor();
+            await heldSeen;
+            await box.focus();
+            await box.press('F1');
+            assert.equal(await help.count(), 0, 'no help without the list');
+            await then();
+            const answered = page.waitForResponse(
+              (r) => listing(new URL(r.url())) && r.request().method() === 'GET',
+            );
+            release();
+            await answered;
+            // The list is in once the next number shows.
+            for (let i = 0; i < 100 && !(await box.inputValue()); i++)
+              await page.waitForTimeout(100);
+            await page.waitForTimeout(300);
+          } finally {
+            release();
+            await page.unroute((url) => listing(url));
+          }
+        };
+        await withHeldList(async () => undefined);
+        await help.waitFor();
+        const untouched = await page.evaluate(
+          () => document.activeElement?.getAttribute('aria-label') ?? '',
+        );
+        assert.equal(untouched, 'Help search', 'the help opened with the list and has the cursor');
+        await page.keyboard.press('Escape');
+        await help.waitFor({ state: 'detached' });
+        await withHeldList(() => box.press('ArrowRight'));
+        const typedFirst = await help.count();
+        assert.equal(typedFirst, 0, 'a key pressed in between keeps the help shut');
+        return {
+          observation:
+            'F1 while the list was held: the help opened when it arrived, cursor in its search box; with a key pressed in Vch No in between it stayed shut',
+          expected: { untouched: 'Help search', typedFirst: 0 },
+        };
+      },
+    ),
     notApplicable(
       'branches',
       'T02',
