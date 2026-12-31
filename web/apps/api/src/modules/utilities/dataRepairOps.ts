@@ -1,4 +1,5 @@
 import { CARRIED_OPENING_BOOK_NAME, notCarriedOpening } from '../shared/carriedOpening.js';
+import { partyAccountCodesSql } from '../shared/partyAccounts.js';
 import {
   selectDataRefreshAccountCandidatesTx,
   type DataRefreshAccountCandidate,
@@ -274,6 +275,10 @@ registerRepair({
 // Details that are easy to get wrong and are therefore reproduced exactly:
 //  * `VCH_DATE < MOp_dt` is STRICTLY before the fiscal opening date (from YEAR_MAST.OP_DATE). Including
 //    the opening date itself would fold first-day trading into the opening balance.
+//  * the desktop's AC_DATA holds one year, so before the opening date it has only that year's own opening rows. Here
+//    every year is in one table: of the earlier years only the parties count, which is what Balance TrFr carries
+//    (shared/partyAccounts.ts). Sales, purchase and the other trading accounts start at zero, but an opening keyed for
+//    one of them in the year itself stays (B387).
 //  * amount is credit-positive (`CR_AMT - DR_AMT`), and the sign is stored SEPARATELY from the magnitude.
 //  * `> 0` yields 'C', so a zero balance is written as 'D'.
 //  * the HAVING clause also counts a diamond ('D') term that the SELECT never returns, so an account whose
@@ -296,6 +301,7 @@ const OPBAL_SELECT = `
      WHERE a.tenant_id=current_setting('app.tenant_id', true)
        AND a."CO_CODE"=$1 AND a."LC_CODE"=$2
        AND a."VCH_DATE" < $3::date
+       AND (a."CO_YEAR"=$4 OR a."AC_CODE" IN (${partyAccountCodesSql('$1')}))
        AND ${notCarriedOpening('a')}
      GROUP BY a."AC_CODE"
     HAVING (sum(coalesce(a."CR_AMT",0) - coalesce(a."DR_AMT",0))
@@ -375,7 +381,13 @@ registerRepair({
     if (!opDate)
       return { diffs: [], samples: ['no fiscal opening date configured; nothing to derive'] };
     const lc = scope.lcCode ?? '';
-    const expected: any[] = await tx.$queryRawUnsafe(OPBAL_SELECT, scope.coCode, lc, opDate);
+    const expected: any[] = await tx.$queryRawUnsafe(
+      OPBAL_SELECT,
+      scope.coCode,
+      lc,
+      opDate,
+      scope.coYear,
+    );
     const existing: any[] = await tx.$queryRawUnsafe(
       `SELECT "AC_CODE","OP_AMT","OP_SIGN","FINE_BAL","FINE_SIGN","SL_FINE_BAL","SL_FINE_SIGN"
          FROM "OP_DATA" o
@@ -431,7 +443,13 @@ registerRepair({
     if (!opDate) return [];
     const lc = scope.lcCode ?? '';
     const carried = await carriedAccountsTx(tx, scope, lc);
-    const expected: any[] = await tx.$queryRawUnsafe(OPBAL_SELECT, scope.coCode, lc, opDate);
+    const expected: any[] = await tx.$queryRawUnsafe(
+      OPBAL_SELECT,
+      scope.coCode,
+      lc,
+      opDate,
+      scope.coYear,
+    );
     const keep = expected.map((r) => String(r.AC_CODE));
     // Remove openings the ledger no longer justifies, exactly as the desktop's blanket delete would.
     const removed: number = await tx.$executeRawUnsafe(

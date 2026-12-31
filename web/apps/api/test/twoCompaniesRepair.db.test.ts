@@ -68,7 +68,8 @@ const OPERATOR = 'z3-tester';
       await broken(co);
       await healthy(other);
       const before = [await shop.snapshot(co), await shop.snapshot(other)] as const;
-      const { preview, applied } = await repair(co, id);
+      const { preview, applied: result } = await repair(co, id);
+      const applied = Array.isArray(result) ? result : result.applied;
       const after = [await shop.snapshot(co), await shop.snapshot(other)] as const;
       expect(changedTables(before[0], after[0])).toEqual(
         expect.arrayContaining(Object.keys(updates)),
