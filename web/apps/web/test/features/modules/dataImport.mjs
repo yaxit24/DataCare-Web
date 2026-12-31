@@ -603,10 +603,23 @@ export const dataImport = {
           assert.deepEqual(dialogs, [COMPLETE]);
           const counts = await companyCounts(ctx);
           assert.equal(counts.BAR_DETL, 3);
+          // O7: the installer's gold pair keeps its codes, as on a company made on the web; silver goes to the web's code.
+          const groups = await ctx.rows(
+            `SELECT btrim("GR_CODE") gr,btrim("SALE_AC") sale,btrim("PURC_AC") purc FROM "GROUP_MAST"
+              WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "GR_CODE" IN ('GLD','SLV') ORDER BY 1`,
+            CO,
+          );
+          assert.deepEqual(
+            groups.map((g) => [g.gr, g.sale, g.purc]),
+            [
+              ['GLD', '00003', '00008'],
+              ['SLV', 'SLVSALE', '00008'],
+            ],
+          );
           return {
             observation: 'Yes, the file, and the import ran without another press; then signed out',
             expected: { dialogs: [COMPLETE], BAR_DETL: 3 },
-            database: counts,
+            database: { ...counts, groups },
             downstream: { signedOut: '/login' },
           };
         } finally {
