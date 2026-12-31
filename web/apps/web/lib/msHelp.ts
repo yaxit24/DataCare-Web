@@ -172,3 +172,61 @@ export function helpColumnStep<T>(
     text: '',
   };
 }
+
+/**
+ * B395: the help's rows were read again while it is open (a screen re-reads its list after a save). The desktop's MS_HELP
+ * is modal over one fixed RsDg, so there the grid never changes under the operator; on the web an answer can arrive while
+ * the operator types. What was typed stays: the new rows are searched with the same text and column, and the current
+ * row is kept by its key (`keyOf`) when it is still shown. With nothing typed every row is shown and the current row is
+ * kept by its key. A row that is gone leaves the cursor at the same place, inside the new rows. A typed text that matches
+ * nothing in the new rows (S and M filter) keeps the rows that were shown, as a filter that keeps nothing leaves the grid
+ * as it was. Only the first opening uses the opening text and HelpSelect (the caller's own concern).
+ */
+export function helpRowsChange<T>(
+  all: T[],
+  columns: HelpColumn[],
+  state: HelpGridState<T>,
+  mode: HelpSearchMode,
+  keyOf: (row: T) => string,
+): HelpGridState<T> {
+  const col = Math.max(0, Math.min(Math.max(0, columns.length - 1), state.col));
+  const before = state.rows[state.current];
+  const wanted = before === undefined ? null : keyOf(before);
+  const place = (rows: T[], fallback: number | null): number => {
+    const at = wanted === null ? -1 : rows.findIndex((row) => keyOf(row) === wanted);
+    if (at >= 0) return at;
+    if (fallback !== null) return fallback;
+    return Math.max(0, Math.min(rows.length - 1, state.current));
+  };
+  if (state.text === '') return { rows: all, current: place(all, null), col, text: '' };
+  const found = searchHelp(all, columns, col, state.text, mode);
+  if (found.rows)
+    return { rows: found.rows, current: place(found.rows, found.current), col, text: state.text };
+  const shownKeys = new Set(state.rows.map(keyOf));
+  const kept = all.filter((row) => shownKeys.has(keyOf(row)));
+  const rows = kept.length > 0 ? kept : all;
+  return { rows, current: place(rows, null), col, text: state.text };
+}
+
+/** The key of a help row with no `rowKey`: its shown cells. */
+export function helpRowText<T>(columns: HelpColumn[]): (row: T) => string {
+  return (row) => columns.map((c) => cellText(row, c.key)).join('\u0001');
+}
+
+/**
+ * B395: a key that reaches the page behind an open help (the cursor was outside its search box when it was pressed).
+ * The help is modal, so the key is the help's: 'text' for a letter or digit that goes on the search text, 'key' for one
+ * of the help's own keys (Enter, Esc, the arrows, Backspace, Tab and the F-keys), null for any other (a mnemonic or a
+ * shortcut with Ctrl, Alt or Meta, which the help handles on its own or leaves alone).
+ */
+export function helpStrayKey(event: {
+  key: string;
+  ctrlKey?: boolean;
+  altKey?: boolean;
+  metaKey?: boolean;
+}): 'text' | 'key' | null {
+  if (event.ctrlKey || event.altKey || event.metaKey) return null;
+  if (event.key.length === 1) return 'text';
+  if (/^(Enter|Escape|Backspace|Tab|Arrow(Up|Down|Left|Right)|F\d+)$/.test(event.key)) return 'key';
+  return null;
+}

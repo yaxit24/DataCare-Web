@@ -3,7 +3,10 @@ import {
   helpCell,
   helpColumnStep,
   helpHeader,
+  helpRowsChange,
+  helpRowText,
   helpSearchMode,
+  helpStrayKey,
   searchHelp,
   vbVal,
   type HelpColumn,
@@ -230,5 +233,142 @@ describe('the cells of the help grid (MS_HELP.cs:1289-1335, :727-743, :1005)', (
     expect(cell('UnitM', 'G')).toEqual({ text: 'G', align: 'center' });
     expect(cell('OrdNoR', '00012')).toEqual({ text: '00012', align: 'right' });
     expect(cell('NetWtW', null)).toEqual({ text: '', align: 'right' });
+  });
+});
+
+/**
+ * B395: the voucher help of a screen whose list is read again while the help is open (Stock Adjust after a save). The
+ * desktop's MS_HELP is modal over one fixed RsDg; on the web the new rows must not take what the operator typed.
+ */
+describe('new rows under an open help (B395)', () => {
+  const cols: HelpColumn[] = [
+    { key: 'vchNo', name: 'VchNoL' },
+    { key: 'party', name: 'PartyNameL' },
+  ];
+  const v = (vchNo: string, party = 'CASH') => ({ vchNo, party });
+  const before = [v('00010'), v('00011'), v('00012', 'RAM')];
+  const after = [...before.map((r) => ({ ...r })), v('00013'), v('00014')];
+  const keyOf = (row: { vchNo: string }) => row.vchNo;
+
+  it('searches the new rows with the typed text and column: 00012 stays the current row, not the last one', () => {
+    const typed = searchHelp(before, cols, 0, '00012', 'S');
+    const next = helpRowsChange(
+      after,
+      cols,
+      { rows: typed.rows!, current: typed.current!, col: 0, text: '00012' },
+      'S',
+      keyOf,
+    );
+    expect(next).toEqual({ rows: [after[2]], current: 0, col: 0, text: '00012' });
+  });
+
+  it('keeps a part typed in another column and mode (M matches anywhere)', () => {
+    const next = helpRowsChange(
+      [...after, v('00015', 'SITARAM')],
+      cols,
+      { rows: [before[2]], current: 0, col: 1, text: 'RAM' },
+      'M',
+      keyOf,
+    );
+    expect(next.text).toBe('RAM');
+    expect(next.col).toBe(1);
+    expect(next.rows.map(keyOf)).toEqual(['00012', '00015']);
+    expect(next.current).toBe(0);
+  });
+
+  it('keeps the current row by its key in W mode, where the rows are not filtered', () => {
+    const next = helpRowsChange(
+      after,
+      cols,
+      { rows: before, current: 2, col: 0, text: '0001' },
+      'W',
+      keyOf,
+    );
+    expect(next.rows).toBe(after);
+    expect(next.current).toBe(2);
+    expect(next.text).toBe('0001');
+  });
+
+  it('with nothing typed shows every new row and keeps the current row by its key', () => {
+    const next = helpRowsChange(
+      after,
+      cols,
+      { rows: before, current: 1, col: 0, text: '' },
+      'S',
+      keyOf,
+    );
+    expect(next).toEqual({ rows: after, current: 1, col: 0, text: '' });
+    const reordered = [after[4], after[3], after[2], after[1], after[0]];
+    expect(
+      helpRowsChange(reordered, cols, { rows: before, current: 1, col: 0, text: '' }, 'S', keyOf)
+        .current,
+    ).toBe(3);
+  });
+
+  it('a current row that is gone leaves the cursor at its place inside the new rows', () => {
+    const fewer = [v('00010')];
+    expect(
+      helpRowsChange(fewer, cols, { rows: before, current: 2, col: 0, text: '' }, 'S', keyOf),
+    ).toEqual({ rows: fewer, current: 0, col: 0, text: '' });
+    expect(
+      helpRowsChange([], cols, { rows: before, current: 2, col: 0, text: '' }, 'S', keyOf).current,
+    ).toBe(0);
+  });
+
+  it('a text the new rows do not match keeps the rows that were shown (a filter that keeps nothing changes nothing)', () => {
+    const next = helpRowsChange(
+      [v('00012', 'RAM'), v('00013')],
+      cols,
+      { rows: [before[2]], current: 0, col: 0, text: '00012X' },
+      'S',
+      keyOf,
+    );
+    expect(next.rows.map(keyOf)).toEqual(['00012']);
+    expect(next.text).toBe('00012X');
+  });
+
+  it('a help without rowKey keys its rows by their shown cells', () => {
+    const next = helpRowsChange(
+      after,
+      cols,
+      { rows: before, current: 1, col: 0, text: '' },
+      'S',
+      helpRowText(cols),
+    );
+    expect(next.current).toBe(1);
+  });
+
+  it('a column beyond the new columns falls back to the last one', () => {
+    expect(
+      helpRowsChange(
+        after,
+        cols.slice(0, 1),
+        { rows: before, current: 0, col: 1, text: '' },
+        'S',
+        keyOf,
+      ).col,
+    ).toBe(0);
+  });
+});
+
+describe("a key that reaches the page behind an open help is the help's (B395)", () => {
+  it("digits and letters go on the search text; the help keys are the help's; shortcuts are not", () => {
+    expect(helpStrayKey({ key: '0' })).toBe('text');
+    expect(helpStrayKey({ key: 'a' })).toBe('text');
+    for (const key of [
+      'Enter',
+      'Escape',
+      'ArrowDown',
+      'ArrowLeft',
+      'Backspace',
+      'Tab',
+      'F1',
+      'F10',
+    ])
+      expect(helpStrayKey({ key })).toBe('key');
+    expect(helpStrayKey({ key: 's', altKey: true })).toBeNull();
+    expect(helpStrayKey({ key: 'c', ctrlKey: true })).toBeNull();
+    expect(helpStrayKey({ key: 'Shift' })).toBeNull();
+    expect(helpStrayKey({ key: 'Dead' })).toBeNull();
   });
 });
