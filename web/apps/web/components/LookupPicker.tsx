@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useInsertionEffect, useRef, useState } from 'react';
 import { ApiError, get } from '../lib/api';
 import { keptScreens } from '../lib/keptScreens';
 import { focusNext } from './focus';
@@ -118,7 +118,7 @@ export interface LookupPickerProps {
  * (`tAcCode.Focus()`, TR_PURC.cs:14686-14702; `tPrCode.SelectAll()`, MS_ITEM.cs:3101-3108); the next Enter goes on with
  * the code found.
  */
-export function LookupPicker({
+const LookupBox = memo(function LookupBox({
   entity,
   value,
   onChange,
@@ -745,6 +745,45 @@ export function LookupPicker({
         </div>
       )}
     </div>
+  );
+}, sameBox);
+
+/** The same box as drawn before: every value is equal, the style by its entries. */
+export function sameBox(a: LookupPickerProps, b: LookupPickerProps): boolean {
+  const equal = (x: object, y: object): boolean => {
+    const keys = Object.keys(x);
+    return (
+      keys.length === Object.keys(y).length &&
+      keys.every((key) => Object.is(x[key as keyof typeof x], y[key as keyof typeof y]))
+    );
+  };
+  const { style: styleA = {}, ...restA } = a;
+  const { style: styleB = {}, ...restB } = b;
+  return equal(restA, restB) && equal(styleA, styleB);
+}
+
+/**
+ * Z8: a voucher of 60 lines has 120 of these boxes and more, and a key in one cell drew them all again. The screens hand
+ * over new functions at every key, so the box is given lasting ones that call the newest, and is drawn again only when a
+ * value of its own changed.
+ */
+export function LookupPicker(props: LookupPickerProps) {
+  const newest = useRef(props);
+  useInsertionEffect(() => {
+    newest.current = props;
+  });
+  const [lasting] = useState(() => ({
+    onChange: (code: string) => newest.current.onChange(code),
+    onPick: (row: LookupRow) => newest.current.onPick?.(row),
+    onHelpPick: (row: LookupRow) => newest.current.onHelpPick?.(row),
+  }));
+  return (
+    <LookupBox
+      {...props}
+      onChange={lasting.onChange}
+      onPick={props.onPick && lasting.onPick}
+      onHelpPick={props.onHelpPick && lasting.onHelpPick}
+    />
   );
 }
 
