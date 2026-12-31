@@ -1,3 +1,4 @@
+import { closePrintMenu } from './printMenu.mjs';
 import { removeRow, stoneNameHeading } from './gridRows.mjs';
 import { returnRowCases } from './tagFormRows.mjs';
 import { approvalReturnC5Cases } from './tagScreensC5.mjs';
@@ -1235,7 +1236,7 @@ export const approvalReturn = {
         assert.equal(await label(page, 'TagNo line 1').inputValue(), '', 'empty lines');
         assert.equal(await page.getByTestId('approval-return-save').textContent(), 'Save');
         await ctx.shot(page, 'return-save-print-menu');
-        await page.getByRole('button', { name: 'Exit', exact: true }).first().click();
+        await closePrintMenu(page);
         return {
           observation: 'Save cleared the form and opened the Print Menu',
           expected: 'cleared form, Print Menu',

@@ -1,3 +1,4 @@
+import { closePrintMenu } from './printMenu.mjs';
 import { newRow, removeRow } from './gridRows.mjs';
 import { issueRowCases } from './tagFormRows.mjs';
 import assert from 'node:assert/strict';
@@ -1156,7 +1157,7 @@ export const approvalIssue = {
         assert.equal(await label(page, 'ItCode line 1').inputValue(), '', 'empty lines');
         assert.equal(await page.getByTestId('approval-issue-save').textContent(), 'Save');
         await ctx.shot(page, 'save-print-menu');
-        await page.getByRole('button', { name: 'Exit', exact: true }).first().click();
+        await closePrintMenu(page);
         return {
           observation: 'Save cleared the form and opened the Print Menu',
           expected: 'cleared form, Print Menu',
