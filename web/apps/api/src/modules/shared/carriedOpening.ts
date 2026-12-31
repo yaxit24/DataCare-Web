@@ -8,8 +8,8 @@
  *   - cross-year readers (the Account Ledger, `partyBalance`, the accounting ledger, the Wh Sales balance, the bank
  *     book, and the year-optional reports when no year is chosen) already sum the previous years' history.
  *
- * So a carried opening (written by Balance TrFr for parties and by Year-End Close for the other accounts, one writer
- * per account) is an AC_DATA leg in book '000' with BOOK_NAME 'BAL TRFR': year-scoped readers count it, cross-year
+ * So a carried opening (written for the accounts of main group below '3' by Balance TrFr's party carry, which
+ * Year-End Close and Year Create run too; before G345 Year-End Close also carried the other accounts) is an AC_DATA leg in book '000' with BOOK_NAME 'BAL TRFR': year-scoped readers count it, cross-year
  * readers exclude it with `notCarriedOpening`. A hand-keyed opening (Party Opening, BOOK_NAME 'TR_AC_OPBL', or Account
  * Opening, 'OPENING') is real history and stays visible to both.
  *

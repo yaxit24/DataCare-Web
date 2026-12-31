@@ -2753,9 +2753,19 @@ accounts under names; a company moved over from the desktop keeps the numbers, w
   closing they read, runs only from Final Reports (Standard). `/utilities/year-end` is therefore classified Standard
   (`docs/handbook/web-route-editions.json`), the carry-forward route has the same right, and Lite answers both with
   `edition-unavailable`. Both take only the company's own years and only the year after the closing one.
-- **Fine sign of the carried legs.** The accounts Year-End Close adds (those Balance TrFr leaves out) are summed and written
-  like the desktop's opening legs (`Ac_Ledr.cs:9-28 AcOp_Ledr`): SIGN blank on money, `+` on credit fine, `-` on debit
-  fine, one row per metal and data type, dated the day before the year opens (`web/apps/api/src/modules/ops/yearEnd.ts`).
+- **Year-End Close carries what Balance TrFr carries (G345; owner's decision 2026-12-31).** Year-End Close and the
+  carry-forward route run Balance TrFr's own party carry: the accounts whose main group, from the account's AC_GROUP row
+  first and else its own AC_MAST.AC_MAIN_GR, is below `3` (`BtmSchm.cs:2686`, `:2695-2709`; the B375 rule of
+  `web/apps/api/src/modules/shared/partyAccounts.ts`), each written like the desktop's opening legs (`Ac_Ledr.cs:9-28
+  AcOp_Ledr`): SIGN blank on money, `+` on credit fine, `-` on debit fine, one row per metal and data type, dated the day
+  before the year opens. Sales, purchase, the gold accounts `00003` / `00008`, KASAR, ROUNDOFF and every other account of
+  main group `3` and up (or with no account) start at zero, as on the desktop; the opening is therefore not balanced by
+  itself, as the desktop's is not. Until G345 the close also carried those accounts; a close now takes away the legs such
+  a run wrote into the new year for them (book `000`, BOOK_NAME `BAL TRFR`, its `OPBL CORR` correction, or the legacy
+  ACOP / `OPENING` / voucher `1`) and leaves every other row, hand-keyed openings included
+  (`web/apps/api/src/modules/ops/yearEnd.ts`). The preview lists the same accounts with the same sums. The web-only
+  guard that left the closing-valuation book `999` out of the close is gone with it: Balance TrFr counts every book, and
+  the web writes no book `999`.
 - **A carried opening the shop changes or deletes (POP-043, IOP-032; C9).** The desktop writes over the row of the new year's
   database (`TR_AC_OPBL.cs:2625-2840`, `TR_ITM_OPBL.cs:1414-1517`). The web has every year in one database, so the carried
   rows stay and new minus carried is posted beside them: AC_DATA legs with BOOK_NAME `OPBL CORR`, MAIN_STOCK rows with

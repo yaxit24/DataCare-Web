@@ -222,7 +222,7 @@ export interface ClosingSums {
   silver: string;
 }
 
-/** The closing sums of the year being closed (Rtl_AcOpbl, BtmSchm.cs:2709) for the accounts the condition on `a` keeps. */
+/** The closing sums of the year being closed (Rtl_AcOpbl, BtmSchm.cs:2709) for the accounts the condition on `a` keeps; also ΣDR and ΣCR (`dr`, `cr`) for Year-End Close's preview. */
 export async function closingSumsTx(
   tx: any,
   scope: BalanceTransferScope,
@@ -232,7 +232,7 @@ export async function closingSumsTx(
   return tx.$queryRawUnsafe(
     `SELECT a."AC_CODE" ac,
             coalesce(NULLIF(a."DATA_TYPE",''),'A') dt,
-            coalesce(sum(coalesce(a."CR_AMT",0) - coalesce(a."DR_AMT",0)),0)::text money,
+            coalesce(sum(coalesce(a."CR_AMT",0) - coalesce(a."DR_AMT",0)),0)::text money, coalesce(sum(coalesce(a."DR_AMT",0)),0)::text dr, coalesce(sum(coalesce(a."CR_AMT",0)),0)::text cr,
             coalesce(sum(CASE WHEN a."IT_TYPE"='G' THEN CASE WHEN a."SIGN"='+' THEN coalesce(a."FINE_WT",0) ELSE -coalesce(a."FINE_WT",0) END ELSE 0 END),0)::text gold,
             coalesce(sum(CASE WHEN a."IT_TYPE"='S' THEN CASE WHEN a."SIGN"='+' THEN coalesce(a."FINE_WT",0) ELSE -coalesce(a."FINE_WT",0) END ELSE 0 END),0)::text silver
        FROM "AC_DATA" a
