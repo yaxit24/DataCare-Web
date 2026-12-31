@@ -32,6 +32,10 @@ export function salesInvoiceNwtLockCases(h) {
     await saveShopSettings(page);
   }
 
+  /** User Create gives every new user this row (userMaster.ts seedRights); the fixture's clerk has it not (B407). */
+  const settingsRight = (ctx, sql) =>
+    ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, USERS.clerk.user);
+
   const WEIGHTS = ['Gross', 'Ls Wt', 'Net Wt'];
   /** The read-only state of the three weights on a scanned tag row and on a loose row typed by hand. */
   async function look(page, tag) {
@@ -67,6 +71,11 @@ export function salesInvoiceNwtLockCases(h) {
       async (ctx) => {
         const admin = (await ctx.session()).page;
         await setLock(admin, 'Y');
+        await settingsRight(
+          ctx,
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+           VALUES ($1,'01','01',$2,'Utilities','Settings','Y','Y','Y','Y')`,
+        );
         try {
           const source = await seedApprovalTag(ctx, 'NWL');
           const clerk = await look((await ctx.session(as(USERS.clerk.user))).page, source.tag);
@@ -83,6 +92,10 @@ export function salesInvoiceNwtLockCases(h) {
             expected: 'clerk: tagged weights read-only, loose open; administrator: all open',
           };
         } finally {
+          await settingsRight(
+            ctx,
+            `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "MAIN_MENU"='Utilities' AND "SUB_MENU"='Settings'`,
+          );
           await setLock(admin, 'N');
         }
       },
