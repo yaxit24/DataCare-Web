@@ -1476,7 +1476,7 @@ export const wholesaleSale = {
         const ledger = await legs(ctx, vchNo);
         assert.deepEqual(ledger, [
           ['01', PARTIES.local.code, 59540, 0, '+', 9.16, 6500],
-          ['02', 'SALES', 0, 59540, '', 0, 6500],
+          ['02', '00003', 0, 59540, '', 0, 6500],
           ['23', PARTIES.local.code, 0, 0, '-', 9.16, 0],
           ['43', PARTIES.local.code, 0, 50000, '', 0, 0],
           ['44', 'CASH', 50000, 0, '', 0, 0],
@@ -1534,7 +1534,7 @@ export const wholesaleSale = {
         const ledger = await legs(ctx, vchNo);
         assert.deepEqual(ledger, [
           ['01', PARTIES.local.code, 812, 0, '+', 0.125, 6500],
-          ['02', 'SALES', 0, 812, '', 0, 6500],
+          ['02', '00003', 0, 812, '', 0, 6500],
           ['15', PARTIES.local.code, 2375, 0, '', 0, 0],
           ['16', 'LBRINC', 0, 2375, '', 0, 0],
           ['23', PARTIES.local.code, 0, 0, '-', 9.16, 0],
@@ -2046,7 +2046,7 @@ export const wholesaleSale = {
         const ledger = await legs(ctx, vchNo);
         assert.deepEqual(ledger, [
           ['01', PARTIES.local.code, 56810, 0, '+', 8.74, 6500],
-          ['02', 'SALES', 0, 56810, '', 0, 6500],
+          ['02', '00003', 0, 56810, '', 0, 6500],
           ['23', PARTIES.local.code, 0, 0, '-', 13.74, 0],
           ['29', PARTIES.local.code, 0, 0, '+', 5, 0],
           ['43', PARTIES.local.code, 0, 56810, '', 0, 0],
