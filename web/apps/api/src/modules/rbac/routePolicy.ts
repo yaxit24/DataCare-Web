@@ -121,6 +121,8 @@ route('Utilities/Users & Rights', [
   'GET /admin/form-catalog',
   'GET /admin/users/:loginName/form-rights',
   'POST /admin/users/:loginName/form-rights',
+  'GET /admin/users/:loginName/menu-rights',
+  'POST /admin/users/:loginName/menu-rights',
   'POST /admin/users/:loginName/password-reset',
 ]);
 route('Utilities/Provision Company', ['POST /admin/companies/:coCode/provision']);
@@ -1300,6 +1302,7 @@ const UPDATE_POST_ROUTES = new Set([
   'POST /admin/users/:loginName/update',
   'POST /admin/users/:loginName/rights',
   'POST /admin/users/:loginName/form-rights',
+  'POST /admin/users/:loginName/menu-rights',
   'POST /admin/users/:loginName/password-reset',
   'POST /utilities/vch-renumber/apply',
   'POST /utilities/data-refresh',
@@ -1363,6 +1366,8 @@ const ADMIN_ONLY = new Set([
   'GET /admin/form-catalog',
   'GET /admin/users/:loginName/form-rights',
   'POST /admin/users/:loginName/form-rights',
+  'GET /admin/users/:loginName/menu-rights',
+  'POST /admin/users/:loginName/menu-rights',
   'POST /admin/users/:loginName/password-reset',
   'POST /admin/companies/:coCode/provision',
   // A company reset deletes a whole company (MS_COMPANY.cs:6477-6480); the named company is not the session's.

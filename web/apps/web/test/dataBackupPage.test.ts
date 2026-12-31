@@ -55,7 +55,10 @@ describe('Data Backup operator page source contract', () => {
       text.indexOf("'/backup/restore/preview'"),
     );
     expect(text).toContain('type="file"');
-    expect(text).toContain('Restore Process Complete.');
+    expect(text).toContain('<BackupRestoreResult result={result} />');
+    expect(
+      readFileSync(resolve(process.cwd(), 'components/BackupRestoreResult.tsx'), 'utf8'),
+    ).toContain('Restore Process Complete.');
     // Check first, then restore; the apply carries the typed code, the password and the reason.
     expect(text.indexOf("'/backup/restore/preview'")).toBeLessThan(
       text.indexOf("'/backup/restore',"),

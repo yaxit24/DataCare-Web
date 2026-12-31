@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { PurchaseSaleLink, PurchaseEntryFields } from '../../../../components/PurchaseSaleLink';
+import { keptScreen } from '../../../../components/KeptScreens';
 import { useRouter } from 'next/navigation';
 import {
   purchaseCashPartyCash,
@@ -110,7 +111,7 @@ function focusAfterGross(line: number) {
   next?.select();
 }
 
-export default function PurchaseEntryPage() {
+function PurchaseEntryPage() {
   const settings = useCompanySettingsState();
   if (settings.status === 'loading') return <div className="muted">Loading purchase settings…</div>;
   return settings.status === 'ready' && companyFlag(settings.values, 'PURC_WITH_HMTAX', 'N') ? (
@@ -1404,3 +1405,8 @@ function PlainPurchasePage() {
     </div>
   );
 }
+
+export default keptScreen(
+  { href: '/txn/purchase', label: 'Purchase', api: '/purchases' },
+  PurchaseEntryPage,
+);

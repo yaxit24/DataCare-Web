@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, get } from '../lib/api';
+import { keptScreens } from '../lib/keptScreens';
 import { focusNext } from './focus';
 import { NewAccountDialog } from './NewAccountDialog';
 import { HelpDialog } from './HelpDialog';
@@ -290,6 +291,7 @@ export function LookupPicker({
     clearTimeout(tmr.current);
     onChange(String(r.code));
     onPick?.(r);
+    keptScreens.noteEntry();
     close();
     // Enter-advance moves on from THIS box only. A pick that lands after an awaited lookup (resolveEnter) finds the
     // operator already in another cell; moving the focus then sent the keys being typed there into the cell after

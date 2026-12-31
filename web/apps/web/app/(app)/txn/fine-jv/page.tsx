@@ -1,4 +1,5 @@
 'use client';
+import { START_PAGE } from '../../../../lib/keptScreens';
 import { toIsoDate, vbVal } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from '../../../../components/ActionBar';
@@ -451,7 +452,7 @@ export default function FineJvPage() {
   function formKey(e: React.KeyboardEvent<HTMLFormElement>) {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     e.preventDefault();
-    if (!touched) router.push('/');
+    if (!touched) router.push(START_PAGE);
     else focusLabel('Employee');
   }
 
@@ -742,7 +743,7 @@ export default function FineJvPage() {
             onPrint={loadedVch ? () => void openPrintMenu(loadedVch) : undefined}
             onCancel={resetForm}
             onDelete={loadedVch ? () => void removeVoucher() : undefined}
-            onExit={() => router.push('/')}
+            onExit={() => router.push(START_PAGE)}
           />
         </div>
       </form>

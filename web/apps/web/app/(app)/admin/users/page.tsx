@@ -6,14 +6,13 @@ import { del, get, post, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import {
   passwordReasonText,
-  rightsScreenVisible,
   typedUserName,
   USER_TEXT,
   USER_TYPES,
   userTypeOf,
   type UserType,
 } from '../../../../lib/userCreate';
-import { UserRightsGrid } from '../../../../components/UserRightsGrid';
+import { UserRightsPanel } from '../../../../components/UserRightsPanel';
 import { useEditionCode } from '../../../../components/BusinessScope';
 
 interface UserRow {
@@ -49,7 +48,9 @@ const same = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
  *   Leaving Old Password blank for an existing user says "Please Insert Old Password" (:2222-2236); leaving Confirm
  *   Password different from New Password says "Password Not Match" and clears it (:2205-2220).
  * - Save, Delete and Print answer with the desktop's texts (:1820-2093); Print has no report on the desktop either.
- * - D36: the rights grid and Update User Right are hidden in the Lite edition (:1489-1495); U278: so are the data types.
+ * - D36: the desktop's rights grid and Update User Right are hidden in the Lite edition (:1489-1495); U278: so are the
+ *   data types. Owner addition of 31 Dec 2026: in Lite an administrator sees the picked user's rights per Lite menu
+ *   (MenuRightsGrid); a non-administrator sees no grid and is offered Change Password for his own password.
  *
  * Deliberate differences: a wrong old password is reported at Save (no endpoint answers "is this the password?");
  * a blank New Password in edit mode keeps the current one (the desktop would store a blank password); F1 in Old
@@ -59,7 +60,6 @@ export default function UserCreatePage() {
   const router = useRouter();
   const [users, setUsers] = useState<UserRow[]>([]);
   const edition = useEditionCode();
-  const showRights = rightsScreenVisible({ code: edition });
   // U278 (coordinator decision 21 Dec 2026): MS_USER has no data-type controls (InitializeComponent :780-1298, NextDm the
   // same), so the Lite edition shows none; the other editions keep the per-user data types of the owner decision of
   // 25 Nov 2026. A Lite user is saved with the defaults (all types, default All).
@@ -387,7 +387,7 @@ export default function UserCreatePage() {
           </select>
         </div>
       </div>
-      {showRights && <UserRightsGrid user={picked} onMessage={say} />}
+      <UserRightsPanel user={picked} edition={edition} onMessage={say} />
       <div className="toolbar">
         <button ref={saveRef} className="primary" disabled={busy} onClick={() => void save()}>
           Save

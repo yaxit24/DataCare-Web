@@ -14,7 +14,7 @@ import { KeyboardNav } from '../../components/KeyboardNav';
 import { GlobalFormKeys } from '../../components/GlobalFormKeys';
 import NumberTyping from '../../components/NumberTyping';
 import { UnsavedEntryGuard } from '../../components/UnsavedEntryGuard';
-import { clearUnsavedEntry } from '../../lib/unsavedEntry';
+import { abandonEntries } from '../../lib/keptScreens';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -93,7 +93,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <p>{contextState.message}</p>
             <button
               onClick={() => {
-                clearUnsavedEntry();
+                abandonEntries();
                 window.location.reload();
               }}
             >

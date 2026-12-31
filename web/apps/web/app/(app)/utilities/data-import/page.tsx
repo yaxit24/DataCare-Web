@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { ImportQuestion } from '../../../../components/ImportQuestion';
+import { abandonEntries, mayClosePage } from '../../../../lib/keptScreens';
 import { ApiError, post, postCommand } from '../../../../lib/api';
 import { fileBase64 } from '../../../../lib/fileBase64';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
@@ -142,6 +143,7 @@ export default function DataImportPage() {
   }
 
   function liteSoft() {
+    if (!mayClosePage('The import')) return;
     setProcessLabel(LITE_TITLE); // lblBook.Text comes before the question (UT_IMPORT.cs:8420-8422)
     command.renew();
     setAsking(true);
@@ -176,6 +178,7 @@ export default function DataImportPage() {
       window.alert(done.message || COMPLETE);
       // Application.Exit (UT_IMPORT.cs:8444): the session ends and the operator signs in again.
       await post('/auth/logout').catch(() => {});
+      abandonEntries();
       window.location.assign('/login');
     } catch (e) {
       setMsg({ kind: 'err', text: errText(e, 'The import failed; nothing was imported.') });

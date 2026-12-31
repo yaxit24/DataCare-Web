@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { ApiError, PageContextError, post } from '../../../lib/api';
 import { downloadBackup, dropCopy, lastBackup, removeOldCopies } from '../../../lib/backupDownload';
 import { BackupRestorePanel } from '../../../components/BackupRestorePanel';
+import { abandonEntries, mayClosePage } from '../../../lib/keptScreens';
 import { fetchCanPrint } from '../../../lib/formRights';
 import { backupTaken, setBackupTaken } from '../../../lib/takeBackup';
 
@@ -44,8 +45,10 @@ export default function BackupPage() {
   async function exit() {
     if (busyRef.current) return;
     if (!backupTaken()) return router.back();
+    if (!mayClosePage('Exit')) return;
     await post('/auth/logout').catch(() => {});
     setBackupTaken(false);
+    abandonEntries();
     window.location.assign('/login');
   }
 

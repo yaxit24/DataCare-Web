@@ -1071,7 +1071,7 @@ try {
   // employee box, covered by the tag-opening feature module (desktop.exel-and-esc).
   await page.getByLabel('Tag opening pcs row 1').focus();
   await page.keyboard.press('Escape');
-  await page.waitForURL((url) => url.pathname === '/');
+  await page.waitForURL((url) => url.pathname === '/dashboard');
 
   // Item Opening is the desktop TR_ITM_OPBL grid: Enter on the metal type lists the type's items and starts on row 1,
   // Rtype; Enter moves one cell right; Enter on the last row's NetAmt adds a row at its ItCode; Enter on an empty ItCode

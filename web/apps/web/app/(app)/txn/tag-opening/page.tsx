@@ -1,5 +1,6 @@
 'use client';
 
+import { START_PAGE } from '../../../../lib/keptScreens';
 import { PurchaseTagHuIds, type HuIdKey } from '../../../../components/PurchaseTagHuIds';
 import { useScaleCapture } from '../../../../components/ScaleCapture';
 import { EntityImagePanel } from '../../../../components/EntityImagePanel';
@@ -372,7 +373,7 @@ export default function TagOpeningPage() {
   function leaveForm(): boolean {
     const now = lines.filter((line) => line.itCode.trim()).map(lineInput);
     if (now.length && JSON.stringify(now) !== openedLines.current) return false;
-    router.push('/');
+    router.push(START_PAGE);
     return true;
   }
   /** Exel (BtnExel_Click, :12633-12981; TOP-087): the grid as it stands, every column with its caption. */

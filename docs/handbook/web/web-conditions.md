@@ -18,7 +18,7 @@ conditions, for every Lite menu that writes data, and where the rule lives.
 | Two users on one tag, advance or number   | Locks inside the voucher's transaction; the second is refused, or gets the next number                                                                           | `web/apps/api/src/modules/vouchers/numbering.ts` and each writer                            |
 | Two tabs on different companies or years  | Each request names the company its page was opened for; a page whose login moved to another company stops                                                        | `web/apps/web/lib/pageContext.ts`                                                           |
 | The database refuses, or the server stops | One transaction for each command, the receipt included                                                                                                           | `web/apps/api/src/modules/shared/idempotencyContext.ts`                                     |
-| Back, reload, close                       | The first Back stays and says so in a line, the second leaves; for reload and close the browser asks. The program's own keys (Esc, F-keys, menu) are not held up | `web/apps/web/components/UnsavedEntryGuard.tsx`                                             |
+| Back, reload, close                       | The first Back stays and says so in a line, the second leaves; for reload and close the browser asks. The program's own keys (Esc, F-keys, menu) are not held up. On Sales and Purchase the entry waits in its menu instead (`web/apps/web/lib/keptScreens.ts`) | `web/apps/web/components/UnsavedEntryGuard.tsx`                                             |
 
 ## Menu against condition
 

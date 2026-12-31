@@ -12,7 +12,8 @@ import { editionNav, navItemForm } from '../lib/editionNav';
 import { get, post } from '../lib/api';
 import type { BrowserSessionContext } from '../lib/pageContext';
 import { routeAvailability, type EditionCode, type RoundingFlagValues } from '@datacare/core';
-import { clearUnsavedEntry } from '../lib/unsavedEntry';
+import { abandonEntries, mayClosePage, waitingMenus, waitingWords } from '../lib/keptScreens';
+import { KeptScreens, useKeptState } from './KeptScreens';
 import { backupTaken, setBackupTaken, TAKE_BACKUP_QUESTION } from '../lib/takeBackup';
 import { CarriedYearNotice } from './CarriedYearNotice';
 import { useOperationLease } from './useOperationLease';
@@ -79,6 +80,8 @@ export default function Shell({
   const editionMenus = editionNav(NAV, edition);
   const menuGroups =
     edition?.code === 'L' ? arrangeLiteMenu(editionMenus.groups) : editionMenus.groups;
+  /** O3: the menus where a half-made entry waits carry a mark. */
+  const waiting = new Set(waitingMenus(useKeptState()).map((menu) => menu.href));
   const pageAvailability = edition ? routeAvailability(pathname, edition) : 'available';
 
   // --- Phase 13: Company / Year switcher ---------------------------------
@@ -188,7 +191,7 @@ export default function Shell({
     if (!deriveCompanyDefaults && (!nextLc || !nextYear)) return;
     if (
       !window.confirm(
-        'Changing company, branch or year closes this page. Save or copy any unsaved work first. Continue?',
+        `Changing company, branch or year closes this page. ${waitingWords()}Save or copy any unsaved work first. Continue?`,
       )
     )
       return;
@@ -208,7 +211,7 @@ export default function Shell({
       setPending(saved);
       await submitPendingContextSelection(saved, { isCurrent });
       if (!isCurrent()) return;
-      clearUnsavedEntry();
+      abandonEntries();
       window.location.reload();
     } catch (error) {
       if (!isCurrent()) return;
@@ -228,6 +231,7 @@ export default function Shell({
       router.push('/backup');
       return;
     }
+    if (!mayClosePage('Logout')) return;
     const isCurrent = beginOperation();
     if (!isCurrent()) return;
     operationBusy.current = true;
@@ -235,7 +239,7 @@ export default function Shell({
     await post('/auth/logout').catch(() => {});
     if (isCurrent()) {
       setBackupTaken(false);
-      clearUnsavedEntry();
+      abandonEntries();
       window.location.assign('/login');
     }
   }
@@ -353,6 +357,16 @@ export default function Shell({
                               className={active ? 'active' : ''}
                             >
                               {it.label}
+                              {waiting.has(it.href) && (
+                                <span
+                                  className="soon"
+                                  data-testid="waiting-entry"
+                                  title="An entry waits here, not saved"
+                                  aria-hidden="true"
+                                >
+                                  ●
+                                </span>
+                              )}
                               {!it.ready && <span className="soon">soon</span>}
                             </Link>
                           );
@@ -400,10 +414,10 @@ export default function Shell({
                   onClick={() => {
                     if (
                       window.confirm(
-                        'Company selection will close this page. Copy any unsaved work first. Continue?',
+                        `Company selection will close this page. ${waitingWords()}Copy any unsaved work first. Continue?`,
                       )
                     )
-                      clearUnsavedEntry();
+                      abandonEntries();
                     window.location.assign('/select');
                   }}
                 >
@@ -435,6 +449,7 @@ export default function Shell({
                 {children}
               </>
             )}
+            <KeptScreens />
           </fieldset>
         </main>
       </div>

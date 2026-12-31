@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useWindowHome } from './KeptScreens';
 import { ApiError, get, post } from '../lib/api';
 import { openDocument } from '../lib/openDocument';
 import { PrintMenuButtons, usePrintMenuStart } from './PrintMenuButtons';
@@ -162,6 +163,8 @@ export function PrintMenu({
 }) {
   const [copies, setCopies] = useState({ O: true, D: duplicate, T: false });
   const start = usePrintMenuStart();
+  // It leaves with a screen that waits (O3).
+  const home = useWindowHome();
   const startButton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   // ShowDialog holds the cursor and gives it back to the form's box: a save puts its cursor in the cleared form while the
@@ -251,6 +254,6 @@ export function PrintMenu({
         />
       </div>
     </div>,
-    document.body,
+    home,
   );
 }

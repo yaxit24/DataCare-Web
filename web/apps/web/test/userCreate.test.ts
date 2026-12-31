@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   passwordReasonText,
+  rightsGridKind,
   rightsScreenVisible,
   typedUserName,
   userTypeOf,
@@ -17,6 +18,14 @@ describe('User Create (MS_USER) screen rules', () => {
     expect(rightsScreenVisible(null)).toBe(false);
     for (const code of ['B', 'S', 'U', 'P', 'A', 'E'])
       expect(rightsScreenVisible({ code })).toBe(true);
+  });
+
+  it('owner addition 31 Dec 2026: an administrator gets the per-menu grid in Lite, the desktop grid above; a user none', () => {
+    expect(rightsGridKind({ code: 'L' }, true)).toBe('menus');
+    expect(rightsGridKind(null, true)).toBe('menus');
+    expect(rightsGridKind({ code: 'S' }, true)).toBe('forms');
+    expect(rightsGridKind({ code: 'L' }, false)).toBe('none');
+    expect(rightsGridKind({ code: 'S' }, false)).toBe('none');
   });
 
   it('maps LOGIN_CATG to the User Type box', () => {

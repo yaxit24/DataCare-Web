@@ -11,6 +11,7 @@ import { notifyYearCarried, YEAR_CARRIED_HEADER } from './carriedYear';
 import { notifyDataChanged } from './dataChanged';
 import { createOpenedVersions } from './openedVersions';
 import { noAnswerMessage, withPlainMessage, type FailedRequest } from './plainErrors';
+import { keptScreens } from './keptScreens';
 import { createSaveLedger, guardedAddress, SaveUnderWayError } from './saveCommand';
 import { refreshTokens } from './refreshLock';
 export { PageContextError } from './pageContext';
@@ -277,7 +278,7 @@ const noAnswer = (request: FailedRequest) =>
 const openedVersions = createOpenedVersions();
 const saves = createSaveLedger();
 /** The operator left the screen: its unfinished Saves are over, a new screen starts with new keys. */
-export const leaveSaves = () => saves.reset();
+export const leaveSaves = () => saves.reset(keptScreens.keepsKeyOf);
 
 /** Every write: a guarded one carries its key, waits for its own first press, and is sent again under the same key. */
 function write<T>(method: string, path: string, body?: Json, pageKey?: string): Promise<T> {
@@ -302,6 +303,8 @@ function write<T>(method: string, path: string, body?: Json, pageKey?: string): 
     .then(
       (answer) => {
         openedVersions.written(path, sent);
+        // Its screen was left and has closed: nothing there may print or go back to a report any more.
+        if (keptScreens.saved(address, answer)) return new Promise<T>(() => {});
         return answer;
       },
       (error: unknown) => {

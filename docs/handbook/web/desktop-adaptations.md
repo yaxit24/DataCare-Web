@@ -3185,6 +3185,12 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
   - **Ten settings:** `PRINT_FORM_BTN`, `DUP_PRINT`, `EMP_CODE_MANDATORY`, `NEGATIVE_STK_SALE`, `SL_NWT_LOCK`, `RATE_MAST_OPEN`,
     `CASH_LIMIT`, `PAN_CARD_VAL`, `SILVER_THREE_DIGIT` and `LEDR_BILL_COL`. Rounding, labour and tax settings are left out: a
     saved bill would be worked out differently when it is opened and saved again.
+- **A half-made entry stays (O3).** The desktop's forms are windows of the main form (`MDI_FORM.cs:5747`), so an entry stays while
+  another menu is used. On the web a menu closed the screen before it. Sales and Purchase now stay in the memory of the browser
+  tab, with a mark on their menu line, until the entry is saved, deleted, cancelled or left with Exit. Different from the
+  desktop: one entry waits per menu; when a report opens a voucher in a screen that holds an entry, a question comes first,
+  starting on No; reload, Logout, the Exit of Data Backup after it, an import that ends the program, and a change of company, branch, year or data type give the entry up, after a question. Nothing
+  is written to the browser's storage.
 
 ## A master changed while vouchers use it (E4)
 
@@ -3281,3 +3287,15 @@ PURCHASE SILVER A/C and no gold account. Now:
 | Odd installer links | 022 Silver Sales Book SR_NO 1 is 00003; 049 Purches Return Silver SR_NO 1 is 00011 | 049 is copied as it is (00011, the web's OLDSLVPR). The web has no 022, so nothing is added for it |
 | Other web books with PURCHASE in slot 1 | Karigar Issue has no gold account in slot 1; Jadtar Receipt 113 has 00008 in SR_NO 2 | Karigar Issue, Jadtar Issue / Receipt and Item Lot keep the web's slot layout with PURCHASE in slot 1, as before; their slots are not the installer's (a separate difference, not changed here) |
 | Lite import | `Lite_AcMast` keeps the installer accounts below 00101 | A group ledger or opening on 00003 / 00008 keeps its code (`dataImportLite.ts` `INSTALLER_ACCOUNTS`), as 00050 does |
+
+## User Create in Lite: rights per menu and the second user (O6)
+
+Owner decision, 31 Dec (board #568): User Create complete with a second user, and rights per menu by clicking a user,
+shown for each user, administrators only. Money, stock and postings are not touched.
+
+| What | Desktop | Web | Why |
+|---|---|---|---|
+| Rights per menu in Lite | Lite shows no rights screen: the grid `DGV` and "Update User Right" are hidden when MsSoftType = 'L' (`MS_USER.cs:1486-1492`); every new user gets every right Y (`:2012-2040`). The other editions' grid: SrNo, Main Menu, Sub Menu, View, Edit, Delete, Print (`:1645-1672`), one row per menu of the edition (`:1570-1574`), saved by "Update User Right" (`:1193`) into `USER_SET` | An administrator picks a user in User Name and sees one row per Lite menu (the 49 menus of `liteMenus.ts`, a heading row per main menu) with View, Edit, Delete, Print; "Update User Right" saves them and says "Data Are Update.". The rows are the user's `USER_SET` rows of the open company and location, read by the same rule as every screen and API call (first row of the menu's caption), so they really gate: no View hides the menu and refuses its calls, no Print refuses its print, no Delete its delete. A save replaces only the rows of the menus shown; the user's other rows stay. Two menus served by one screen (Tag Opening and Only Tag Entry) share one row, so their boxes move together | Owner decision, 31 Dec |
+| Who sees the rights | The grid is part of User Create, which any user with the View right of its menu opens (`MS_USER.cs:1303-1310`) | Administrators only: a user sees no grid, and the API refuses the rights routes to him (`/admin/users/:name/menu-rights`, routePolicy ADMIN_ONLY) | Owner decision, 31 Dec |
+| A user's own password | A user who may open User Create types his name, old and new password and saves (`MS_USER.cs:1820-2065`) | User Create stays with administrators (N231); a user's User Create shows "Change my password", which opens Change Password (current, new and confirm) | Owner decision, 31 Dec: change password through the screens with a second user |
+| Small letters in the login name | The login box turns every typed letter into a capital (`MS_LOGIN.cs:309-321`) | The sign-in matches the name without regard to case when no login has exactly the typed name, so "clerk6" signs in as CLERK6; two logins differing only in case sign neither in that way. The password is compared as typed (USR-012) | B374: a user made on User Create (capitals) could not sign in typing small letters |

@@ -58,12 +58,18 @@ interface LoginContextDependencies {
 }
 
 // D35: a deleted (inactive) login is not a credential at all.
+// B374: the desktop's login box turns every typed letter into a capital (MS_LOGIN.cs:309-321) and User Create stores
+// names in capitals (MS_USER.cs:1786-1799), so "clerk" signs in as CLERK. The name the user typed wins when it exists
+// exactly; otherwise one login matching without regard to case is taken, and two such logins refuse (LIMIT 2 below).
+// The password is compared as typed.
 const credentialSql = `SELECT "row_id"::text AS "rowId","CO_CODE","LOGIN_NAME","LOGIN_PWD",
   "LOGIN_CATG","USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED",
   "PASSWORD_CHANGED_AT"::text AS "passwordChangedAt",
   COALESCE("LOGIN_BLOCKED_UNTIL" > clock_timestamp(), false) AS "blocked"
-  FROM "LOGIN_MAST" WHERE "tenant_id"=$1 AND "CO_CODE"=$2 AND "LOGIN_NAME"=$3
+  FROM "LOGIN_MAST" l WHERE "tenant_id"=$1 AND "CO_CODE"=$2 AND upper("LOGIN_NAME")=upper($3)
     AND "LOGIN_ACTIVE"='Y'
+    AND ("LOGIN_NAME"=$3 OR NOT EXISTS (SELECT 1 FROM "LOGIN_MAST" x WHERE x."tenant_id"=$1
+         AND x."CO_CODE"=$2 AND x."LOGIN_NAME"=$3 AND x."LOGIN_ACTIVE"='Y'))
   ORDER BY "row_id" LIMIT 2`;
 
 /**
