@@ -554,6 +554,44 @@ export const companyOpen = {
         }
       },
     ),
+    C(
+      'dashboard.only-the-edition-tiles',
+      'T01',
+      'read-only',
+      'B388 (owner decision 31 Dec): the dashboard shows no tile whose report the running edition lacks, and asks for none: Lite has no Trial Balance (MENU_DATA SM_TYPE L has no such menu; lib/liteMenus.ts), so no Trial Balance or Ledger Total tile and no /api/reports/trial-balance request; the Sales tiles stay. Smoke: the page opens with no failed API request, no tile left unread and no console error',
+      async (ctx) => {
+        const { page, requests, consoleErrors } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const sent = requests.length;
+        const errorsBefore = consoleErrors.length;
+        await page.goto('/dashboard');
+        await page.getByRole('heading', { name: /^Dashboard/ }).waitFor();
+        await page.getByTestId('dashboard-tile-sales-count').waitFor();
+        await page.waitForLoadState('networkidle');
+        const lite = process.env.FEATURE_E2E_EDITION === 'L';
+        const mine = requests.slice(sent);
+        const seen = {
+          trialTile: await page.getByTestId('dashboard-tile-trial-balance').count(),
+          ledgerTile: await page.getByTestId('dashboard-tile-ledger-total').count(),
+          salesTiles: await page.locator('[data-testid^="dashboard-tile-sales-"]').count(),
+          trialAsked: mine.filter((r) => r.path === '/api/reports/trial-balance').length,
+          failed: mine
+            .filter((r) => r.status >= 400)
+            .map((r) => `${r.method} ${r.path} ${r.status}`),
+          unreadTiles: await page.locator('.tile .msg.err').count(),
+          consoleErrors: consoleErrors.slice(errorsBefore),
+        };
+        const clean = { failed: [], unreadTiles: 0, consoleErrors: [] };
+        const expected = lite
+          ? { trialTile: 0, ledgerTile: 0, salesTiles: 2, trialAsked: 0, ...clean }
+          : { trialTile: 1, ledgerTile: 1, salesTiles: 2, trialAsked: 1, ...clean };
+        assert.deepEqual(seen, expected);
+        return {
+          observation: `edition ${process.env.FEATURE_E2E_EDITION || 'none'}: ${JSON.stringify(seen)}`,
+          expected,
+        };
+      },
+    ),
     NA('output', 'T16', 'No print or export.'),
     C(
       'keyboard.tab-and-enter',

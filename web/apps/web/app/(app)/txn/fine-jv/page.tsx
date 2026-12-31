@@ -28,7 +28,12 @@ import { fetchCanPrint } from '../../../../lib/formRights';
 import { closeZoomed, openedByZoom } from '../../../../lib/voucherZoom';
 import { renumberNotice } from '../../../../lib/voucherRenumber';
 import { gridArrow } from '../../../../lib/gridArrow';
-import { companyFlag, useCompanySettings } from '../../../../lib/companySettings';
+import {
+  companyFlag,
+  companySettingsSaveBlock,
+  useCompanySettingsState,
+} from '../../../../lib/companySettings';
+import { CompanySettingsAlert } from '../../../../components/CompanySettingsAlert';
 import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import { useProposedEmployee } from '../../../../components/PurchaseVoucherHelps';
 import { useNextVoucherNo } from '../../../../lib/cashBankNextNumber';
@@ -83,7 +88,8 @@ function FineJvPage() {
   const deletion = useVoucherDelete(FORM, '/fine-jv', coBook);
   const [showHidden, setShowHidden] = useState(false);
   const [printMenu, setPrintMenu] = useState(''); // the voucher the Print Menu is open for
-  const settings = useCompanySettings();
+  const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
+  const settings = settingsState.values;
   const vchNoRef = useRef<HTMLInputElement>(null); // the < and > buttons press Down and Up in it (U214)
   // Vch No: the screen's numbers (the next one, an opened voucher) and the operator's; a late next-number answer never
   // replaces a typed number or an open voucher's (lib/voucherNoBox).
@@ -358,6 +364,9 @@ function FineJvPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // B407: Save waits while the settings load and after a failed read (lib/companySettings).
+    const settingsBlock = companySettingsSaveBlock(settingsState);
+    if (settingsBlock) return setErr(settingsBlock);
     setErr('');
     setResult(null);
     setNotice('');
@@ -470,6 +479,7 @@ function FineJvPage() {
           </span>
         )}
       </h1>
+      <CompanySettingsAlert status={settingsState.status} />
       <form onSubmit={submit} onKeyDown={formKey}>
         <div className="panel">
           <div className="row">
