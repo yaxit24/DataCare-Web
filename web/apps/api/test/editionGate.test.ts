@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { issueAccess } from '../src/modules/auth/jwt.js';
 import { editionDescriptor, editionRefusal } from '../src/modules/rbac/editionGate.js';
+import { routePolicyFor } from '../src/modules/rbac/routePolicy.js';
 import { FORM_CATALOG, formKey, getFormCatalog } from '../src/modules/rbac/formCatalog.js';
 import { formTier } from '@datacare/core';
 
@@ -196,6 +197,29 @@ describe('edition gate over HTTP', () => {
       const response = await get('lite', url);
       expect(response.json().error, url).not.toBe('edition-unavailable');
     }
+  });
+
+  it('Company / Settings is part of Lite and for administrators only, reading as well (O1)', async () => {
+    for (const response of [
+      await get('lite', '/shop-settings'),
+      await post('lite', '/shop-settings'),
+      await post('lite', '/shop-settings/columns'),
+    ]) {
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toMatchObject({ error: 'forbidden' });
+    }
+    for (const [method, path] of [
+      ['GET', '/shop-settings'],
+      ['POST', '/shop-settings'],
+      ['POST', '/shop-settings/columns'],
+    ] as const)
+      expect(routePolicyFor(method, path)).toMatchObject({
+        form: 'Company/Settings',
+        adminOnly: true,
+        businessScope: true,
+      });
+    // No right answers the form, so the menu of a user who is not an administrator never lists it.
+    expect(getFormCatalog().map(formKey)).not.toContain('Company/Settings');
   });
 
   it('answers 401 before the edition check for an unauthenticated request', async () => {

@@ -6,6 +6,9 @@ import type { NavGroup } from './nav';
  * are in `docs/handbook/menu-editions.json`). Each row is tab, caption, the web route that serves the menu
  * (`docs/handbook/menu-catalog.jsonl`) and the rights form of that route, so `USER_SET` rows still apply.
  * `editionNavLite.test.ts` checks this list against the desktop data.
+ *
+ * One line more is not a desktop menu: Company / Settings (O1, owner decision, 31 Dec), which only an administrator sees,
+ * because no right in the server's catalogue answers its form.
  */
 const LITE_MENUS: ReadonlyArray<
   readonly [tab: string, caption: string, href: string, form: string]
@@ -17,6 +20,7 @@ const LITE_MENUS: ReadonlyArray<
   ['Company', 'User Create', '/admin/users', 'Utilities/Users & Rights'],
   ['Company', 'Data Refresh', '/utilities/data-refresh', 'Utilities/Data Refresh'],
   ['Company', 'Data Backup', '/backup', 'Utilities/Backup'],
+  ['Company', 'Settings', '/company/settings', 'Company/Settings'],
   ['ExtraTran', 'Approval Isu', '/txn/tour', 'Sales/Tour / Approval Sale'],
   ['ExtraTran', 'Approval Rtn', '/txn/tour-return', 'Sales/Approval Return'],
   ['ExtraTran', 'Fine Jv Entry', '/txn/fine-jv', 'Cash / Bank/Fine JV (metal transfer)'],

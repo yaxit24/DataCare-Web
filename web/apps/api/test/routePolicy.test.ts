@@ -293,7 +293,9 @@ describe('route policy registry', () => {
     }>) {
       if (policy.kind !== 'form' || policy.form === '@master' || policy.form === '@report')
         continue;
-      expect(getFormEntry(policy.form!)).toBeDefined();
+      // Settings (O1) is in no rights list: administrators only.
+      if (policy.form === 'Company/Settings') expect(policy.adminOnly).toBe(true);
+      else expect(getFormEntry(policy.form!)).toBeDefined();
       expect(policy.action).toMatch(/^(read|create|update|delete|print)$/);
     }
   });

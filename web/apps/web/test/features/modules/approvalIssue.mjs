@@ -1,5 +1,6 @@
 import { closePrintMenu } from './printMenu.mjs';
 import { newRow, removeRow } from './gridRows.mjs';
+import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { issueRowCases } from './tagFormRows.mjs';
 import assert from 'node:assert/strict';
 import { approvalIssueC5Cases } from './tagScreensC5.mjs';
@@ -1686,6 +1687,24 @@ export const approvalIssue = {
         };
       },
     ),
+    hiddenColumnCase(C, {
+      ...{
+        grid: 'APR_DETL',
+        table: 'APR_DETL',
+        book: ISSUE_BOOK,
+        source: 'TR_APR_ISU.cs:3287-3311',
+      },
+      enter: async (page, ctx) => {
+        const { tag } = await seedApprovalTag(ctx);
+        await openApproval(ctx, 'issue', { page });
+        await fillIssue(page, tag);
+      },
+      open: (page, voucherNo) => reopenApproval(page, 'issue', voucherNo),
+      save: (page, method = 'POST') => saveApproval(page, 'issue', method),
+      again: () => 'PUT',
+      number: (body) => String(body.voucherNo),
+      texts: { DESIGN_NO: 'C10D', ITM_SIZE: '12' },
+    }),
   ],
 };
 

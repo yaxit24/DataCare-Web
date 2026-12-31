@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { partyOpeningC3Cases } from './mastersC3.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { rollbackMatrix, withReadFault } from '../faults.mjs';
@@ -2065,6 +2066,32 @@ export const partyOpening = {
         }
       },
     ),
+    hiddenColumnCase(C, {
+      ...{ grid: 'AC_OPBL', table: 'OP_DETL', source: 'TR_AC_OPBL.cs:1634-1650' },
+      cell: 'BillNo row 1',
+      enter: async (page) => {
+        await openScreen(page);
+        await pickParty(page, PARTY.code);
+        const cell = (label) => page.getByLabel(`${label} row 1`, { exact: true });
+        await cell('BillNo').fill('C10');
+        await cell('Item Name').fill('C10 ITEM');
+        await cell('ItType').selectOption('A');
+        await cell('Amount').fill('30000');
+        await cell('Cr/Dr').selectOption('D');
+      },
+      open: async (page) => {
+        await openScreen(page);
+        await pickParty(page, PARTY.code);
+      },
+      save: (page) => save(page),
+      number: () => PARTY.code,
+      rows: (ctx, code) =>
+        ctx.rows(
+          `SELECT * FROM "OP_DETL" WHERE tenant_id=$1 AND "AC_CODE"=$2 ORDER BY "SR_NO"`,
+          code,
+        ),
+      leave: (page) => removeOpening(page),
+    }),
     ...partyOpeningC3Cases({ C, openScreen, pickParty, save, opData, removeOpening, PARTY }),
   ],
 };

@@ -6,7 +6,8 @@ import { NAV } from '../lib/nav';
 
 /**
  * WP-55 (D33): a Lite tenant sees exactly the 49 desktop Lite menus (`MENU_DATA` rows with `SM_TYPE` `L`,
- * `MDI_FORM.cs:11249-11322`), under the desktop tabs and with the desktop captions.
+ * `MDI_FORM.cs:11249-11322`), under the desktop tabs and with the desktop captions, and one line that is not the
+ * desktop's: Company / Settings (O1, owner decision, 31 Dec), last in its tab.
  */
 const handbook = resolve(__dirname, '../../../../docs/handbook');
 const read = (name: string) => readFileSync(resolve(handbook, name), 'utf8');
@@ -37,7 +38,9 @@ const routeEditions = (
 const KNOWN_GAPS: Record<string, string> = {};
 
 const lite = editionNav(NAV, { code: 'L', beta: false }).groups;
-const shown = lite.flatMap((group) => group.items.map((item) => ({ group: group.label, item })));
+const all = lite.flatMap((group) => group.items.map((item) => ({ group: group.label, item })));
+const isSettings = ({ item }: (typeof all)[number]) => item.href === '/company/settings';
+const shown = all.filter((entry) => !isSettings(entry));
 const shownId = ({ group, item }: (typeof shown)[number]) => `${group}/${item.label}`;
 const expected = desktop.map((menu) => menu.catalogId);
 
@@ -53,6 +56,12 @@ describe('Lite edition navigation', () => {
     const extra = [...got].filter((id) => !want.has(id));
     expect({ missing, extra }).toEqual({ missing: [], extra: [] });
     expect(shown).toHaveLength(want.size);
+  });
+
+  it('adds one line of its own: Settings, last in Company (O1)', () => {
+    expect(all.filter(isSettings).map(shownId)).toEqual(['Company/Settings']);
+    expect(lite[0]!.items.at(-1)!.label).toBe('Settings');
+    expect(routeEditions['/company/settings']?.edition).toBe('L');
   });
 
   it('groups the menus by the desktop tabs and keeps the desktop order', () => {
