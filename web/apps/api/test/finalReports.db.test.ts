@@ -170,7 +170,12 @@ describe.runIf(RUN)('RP_BALANCE final reports', () => {
     };
     const scope = { tenantId, coCode: CO, lcCode: LC, coYear: YEAR };
     const lines = async () =>
-      (await profitAndLoss(runtime, scope)).rows.map((r) => [r.acCode, r.mainGroup, r.income, r.expense]);
+      (await profitAndLoss(runtime, scope)).rows.map((r) => [
+        r.acCode,
+        r.mainGroup,
+        r.income,
+        r.expense,
+      ]);
 
     // Older company: the postings stay on SALES / PURCHASE; 00003 / 00008 hold nothing.
     await post([
