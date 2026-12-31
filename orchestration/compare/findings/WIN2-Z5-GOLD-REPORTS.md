@@ -70,11 +70,6 @@ Hardcoded `'SALES'` / `'PURCHASE'` in report code (`cashBankReport.ts`, `gstRepo
   balance, including the sales and purchase accounts of either company. Readers hide them for the new year (B126 rule in
   the ledger), so screens show 0, but the rows exist. This is the WP-23 design (architect, 22 Nov), not a gold-account
   issue, and the menu is not in Lite; recorded, not changed.
-- Mended (owner's decision 31 Dec, "mend it"; lane G345, branch `agent/win-g345-year-end`): `carryOpeningsTx` now runs
-  only the Balance TrFr party carry (main group < '3' by the group's row first, `shared/partyAccounts.ts`); a close
-  takes away the openings an older run wrote for the accounts it no longer carries and nothing else; the preview lists
-  the same accounts. Tests: `web/apps/api/test/yearEndCarry.db.test.ts` (G345 cases), `yearChange.db.test.ts`,
-  `balanceTransferReaders.db.test.ts`. Adaptation: desktop-adaptations.md "Year change (WP-P9)".
 
 ## Not run
 
