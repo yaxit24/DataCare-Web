@@ -414,6 +414,37 @@ export const salesInvoice = {
       },
     ),
     C(
+      'rights.old-gold-window-reads',
+      'T11',
+      'refusal',
+      "B389: the Sale's Old Gold cell opens TR_PURC without the Purchase menu's View check (TR_SALE.cs:18756-18834, MDI_FORM.cs:7039). The clerk's Sales right reads the window's entry helps, and only what the window draws (tax help and Column Setup, no narrations or employee); the stored purchases stay closed.",
+      async (ctx) => {
+        const clerk = await ctx.session(as(USERS.clerk.user));
+        await openSales(clerk.page);
+        const read = await clerk.page.evaluate(async () => {
+          const helps = await fetch('/api/purchases/entry-helps', { credentials: 'include' });
+          const voucher = await fetch('/api/purchases/00001?coBook=043', {
+            credentials: 'include',
+          });
+          return {
+            helps: helps.status,
+            keys: Object.keys(await helps.json()).sort(),
+            voucher: voucher.status,
+          };
+        });
+        assert.deepEqual(read, {
+          helps: 200,
+          keys: ['columns', 'tagColumns', 'tagStoneColumns', 'taxes'],
+          voucher: 403,
+        });
+        return {
+          observation: `clerk: entry helps ${read.helps} with ${read.keys.join(', ')}; purchase voucher ${read.voucher}`,
+          expected: 'the window reads open with the Sales right, the purchase voucher does not',
+          database: { unchanged: true },
+        };
+      },
+    ),
+    C(
       'entry.defaults',
       'T01',
       'read-only',

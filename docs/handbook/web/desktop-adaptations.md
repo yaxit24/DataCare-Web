@@ -1361,7 +1361,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **Sales Order linked URD purchase (G06).** On a T order book the Old Gold / Old Silver rows open the URD purchase
   (043 / 044) as the Sales screen does, with the order as the purchase's SL_BILL_* key (`TR_SALE_ORD.cs:11158-11240`).
   As for the sale, the web writes the purchase and the order in one transaction (the desktop saves the purchase
-  first), and the operator needs the Purchase right (403 naming it). The order stores the purchases' amount and net
+  first). A new purchase goes with the order's own right; changing a stored one needs the Purchase Edit right and
+  removing one the Purchase Delete right (403 naming Purchase), as on the Sales Invoice (B389, below). The order stores the purchases' amount and net
   weight as OLD_GL_AMT / OLD_GL, OLD_SL_AMT / OLD_SL and counts them in ADV_AMT; the in-bill old metal grid is not
   offered on a T book. An edit that does not resend the purchase keeps it while its party and date still match the
   order; deleting the order deletes its linked purchases (`:9708-9716`). An order with linked purchases is editable
@@ -2371,6 +2372,20 @@ for the same content in a web layout. What the web does and where it differs:
   `TR_SALE.cs:15064-15065`, `:19150`) while every purchase credits the party through its own Purc_Ledr. The purchases are
   written in the sale's transaction and linked by the exact SL_BILL_* key (owner decision 2B), not re-linked by date,
   party and amount at the sale save (`:16016-16024`).
+- **Rights of the linked old-gold purchase (B389).** Not an adaptation: the web follows the desktop. The Old Gold / Old
+  Silver cell of a sale or a sales order opens TR_PURC on 043 / 044 directly (`TR_SALE.cs:18756-18834`,
+  `TR_SALE_ORD.cs:11127-11175`), without the View check the Purchase menu makes (`MDI_FORM.cs:7039`). TR_PURC reads
+  Edit, Delete and Print of 'Purchase' (`TR_PURC.cs:10998-11005`); its Save checks Edit only in edit mode
+  (`:12439-12441`) and its Delete checks Delete (`:13429-13431`). So a new linked purchase does not need any Purchase
+  right; it goes with the sale's or the order's own right. Changing a saved one needs Purchase Edit; removing one needs
+  Purchase Delete. A purchase sent back unchanged with the bill (the screen does this when the other metal changed) is
+  left exactly as stored, and no right is asked. The window's reads (`GET /purchases/item-info`, `/entry-helps`,
+  `/next-lot-no`, `/next-tag-no`) accept the View right of Purchase, the Sales Invoice or the Sales Order. A user who
+  comes in through a sale's right gets only what the window draws: the tax help, the Column Setup, the item and the
+  day's fine rates, without the party details or the narration list. The Purchase vouchers, their print and their
+  save stay on the Purchase right (`web/apps/api/src/modules/rbac/oldGoldWindowReads.ts`). Still different: a user
+  without Purchase View reopens a bill with its old gold amount and weight but cannot open the stored purchase or add
+  another one, where the desktop's changed Old Gold amount opens a new purchase (`TR_SALE.cs:18762`).
 - **Ledger Report voucher-wise Gold and Silver summaries and the With Weight print (WP-R1J, G111, G52).** With "Vch Summ"
   ticked the desktop walks the voucher grid and runs twelve (Gold, `Gold_Summ` `RP_LEDR.cs:8437-8658`) or eleven (Silver,
   `Silver_Summ` `:8659-8870`) `INSERT` sources per voucher into the shared `FINE_DATA` table before Crystal opens

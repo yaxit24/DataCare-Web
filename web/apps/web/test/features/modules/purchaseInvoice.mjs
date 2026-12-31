@@ -2099,7 +2099,7 @@ export const purchaseInvoice = {
       'rights.clerk-no-purchase',
       'T11',
       'refusal',
-      'USER_SET grants the clerk Sales Invoice only: the server refuses a purchase',
+      'USER_SET grants the clerk Sales Invoice only: the server refuses a purchase, its read and its print; B389: the Old Gold window reads (item info, entry helps) answer the Sales right',
       async (ctx) => {
         const clerk = await ctx.session(as(USERS.clerk.user));
         const before = await counts(ctx);
@@ -2121,9 +2121,33 @@ export const purchaseInvoice = {
             'a clerk without the purchase right must not create a purchase',
           );
         }
+        // B389: the clerk's Sales right opens the reads of the sale's Old Gold window (oldGoldWindowReads.ts), never
+        // the Purchase vouchers, their print or their save.
+        const reads = await clerk.page.evaluate(async (book) => {
+          const status = async (url, init) =>
+            (await fetch(url, { credentials: 'include', ...init })).status;
+          return {
+            itemInfo: await status('/api/purchases/item-info?date=2026-06-15'),
+            entryHelps: await status('/api/purchases/entry-helps'),
+            voucher: await status(`/api/purchases/00001?coBook=${book}`),
+            print: await status(`/api/purchases/00001/print?coBook=${book}`),
+            save: await status('/api/purchases', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ coBook: book, lines: [] }),
+            }),
+          };
+        }, BOOK);
+        assert.deepEqual(reads, {
+          itemInfo: 200,
+          entryHelps: 200,
+          voucher: 403,
+          print: 403,
+          save: 403,
+        });
         assert.deepEqual(await counts(ctx), before);
         return {
-          observation: `clerk: form ${canSave ? 'shown' : 'not shown'}, save ${status ?? 'not attempted'}; nothing written`,
+          observation: `clerk: form ${canSave ? 'shown' : 'not shown'}, save ${status ?? 'not attempted'}; Old Gold window reads ${JSON.stringify(reads)}; nothing written`,
           expected: 'refused, no write',
           database: { before, after: before },
         };

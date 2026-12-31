@@ -1526,7 +1526,7 @@ export interface DeletePurchaseInput {
 
 const PURCHASE_QUOTATION_WRITE_TABLES = ['PR_DATA', 'PR_DETL', 'PR_IDTL'] as const;
 
-const PURCHASE_WRITE_TABLES = [
+export const PURCHASE_WRITE_TABLES = [
   'PR_DATA',
   'PR_DETL',
   'PR_IDTL',

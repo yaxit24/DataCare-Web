@@ -9,8 +9,9 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
  * G06 through the Sales Order routes (POST / PUT / GET /sales-orders, routes/salesOrderLinked.ts):
- * - `linkedOldPurchase` writes the URD purchase on a T order book (TR_SALE_ORD.cs:11158-11240) and needs the Purchase
- *   right: without it the route answers 403 naming the Purchase form, and nothing is written.
+ * - `linkedOldPurchase` writes the URD purchase on a T order book (TR_SALE_ORD.cs:11158-11240). B389: a new one goes
+ *   with the order's own right (TR_PURC.cs:12439-12441 asks Edit only in edit mode); changing a stored one needs
+ *   Purchase Edit and removing one Purchase Delete, each refused 403 naming the Purchase form.
  * - GET returns `linkedOldPurchases`, with the purchase reopen view only for a user who may view Purchase.
  * - An edit that no longer carries a metal deletes that purchase and the advance drops by its amount.
  * - An edit that keeps the purchase but changes the party is refused (the purchase is on the old party).
@@ -219,24 +220,140 @@ d('Sales Order linked URD purchase through the routes (G06)', () => {
     await owner?.$disconnect();
   });
 
-  it('403 naming the Purchase right when the user may not create a purchase; nothing written', async () => {
-    const response = await call(
+  /** The posted figures of one voucher (no row ids, numbers or users): what the clerk's save must match. */
+  const posted = async (book: string, vchNo: string) => ({
+    ledger: await rows(
+      `SELECT btrim("AC_CODE") ac,coalesce("DR_AMT",0)::float dr,coalesce("CR_AMT",0)::float cr,
+              coalesce("FINE_WT",0)::float fine
+         FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY 1,2,3,4`,
+      book,
+      vchNo,
+    ),
+    stock: await rows(
+      `SELECT btrim("IT_CODE") it,coalesce("ITM_GWT",0)::float gwt,coalesce("ITM_NWT",0)::float nwt
+         FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY 1,2,3`,
+      book,
+      vchNo,
+    ),
+  });
+  const purchaseOf = async (vchNo: string) =>
+    (
+      await rows(
+        `SELECT "VCH_NO" v FROM "PR_DATA" WHERE tenant_id=$1 AND "SL_BILL_DBCD"='OBK' AND "SL_BILL_NO"=$2`,
+        vchNo,
+      )
+    )[0].v as string;
+
+  it('B389: the clerk with the Sales Order right and no Purchase saves the order with old gold, as the administrator', async () => {
+    // Desktop: the Old Gold cell opens TR_PURC directly (TR_SALE_ORD.cs:11127-11175), and TR_PURC's Save asks for Edit
+    // only in edit mode (TR_PURC.cs:12439-12441): a new linked purchase needs no Purchase right.
+    const asAdmin = await call(
+      ADMIN,
+      'POST',
+      path(),
+      order({ linkedOldPurchase: { gold: goldPurchase() } }),
+    );
+    expect(asAdmin.statusCode, asAdmin.body).toBe(201);
+    const asClerk = await call(
       CLERK,
       'POST',
       path(),
       order({ linkedOldPurchase: { gold: goldPurchase() } }),
     );
-    expect(response.statusCode, response.body).toBe(403);
-    expect(response.json()).toMatchObject({
+    expect(asClerk.statusCode, asClerk.body).toBe(201);
+    const [a, c] = [no(asAdmin), no(asClerk)];
+    expect(await header(c)).toEqual(await header(a));
+    expect(await header(c)).toMatchObject({ gl_amt: 20000, gl: 5 });
+    expect(await posted('OBK', c)).toEqual(await posted('OBK', a));
+    expect(await posted('043', await purchaseOf(c))).toEqual(
+      await posted('043', await purchaseOf(a)),
+    );
+    expect((await posted('043', await purchaseOf(c))).ledger.length).toBeGreaterThan(0);
+  });
+
+  it('B389: the clerk saves the order again with its purchase unchanged; a change needs Purchase Edit, a removal Purchase Delete', async () => {
+    const created = await call(
+      CLERK,
+      'POST',
+      path(),
+      order({ linkedOldPurchase: { gold: goldPurchase() } }),
+    );
+    expect(created.statusCode, created.body).toBe(201);
+    const vchNo = no(created);
+    const prNo = await purchaseOf(vchNo);
+    const stamp = async () =>
+      (
+        await rows(
+          `SELECT xmin::text x,row_id::text id FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='043' AND "VCH_NO"=$2`,
+          prNo,
+        )
+      )[0];
+    const before = await stamp();
+    let version = (await call(CLERK, 'GET', path(`/${vchNo}`))).json().version;
+    // The same purchase sent back (as the screen does when the other metal changed): saved, the purchase untouched.
+    const same = await call(CLERK, 'PUT', path(`/${vchNo}`), {
+      ...order({ advanceAmount: 1500, linkedOldPurchase: { gold: goldPurchase() } }),
+      expectedVersion: version,
+    });
+    expect(same.statusCode, same.body).toBe(200);
+    expect(await stamp()).toEqual(before);
+    expect(await header(vchNo)).toMatchObject({ gl_amt: 20000 });
+    version = (await call(CLERK, 'GET', path(`/${vchNo}`))).json().version;
+    const changed = await call(CLERK, 'PUT', path(`/${vchNo}`), {
+      ...order({ linkedOldPurchase: { gold: goldPurchase(21000) } }),
+      expectedVersion: version,
+    });
+    expect(changed.statusCode, changed.body).toBe(403);
+    expect(changed.json()).toMatchObject({
       error: 'forbidden',
       form: 'Purchase/Purchase Invoice',
-      action: 'create',
-      message: 'You need the Purchase create right to save the Old Gold purchase of this sale',
+      action: 'update',
+      message: 'You need the Purchase Edit right to change the Old Gold purchase of this bill',
     });
-    expect((await rows(`SELECT count(*)::int n FROM "PR_DATA" WHERE tenant_id=$1`))[0].n).toBe(0);
-    expect((await rows(`SELECT count(*)::int n FROM "SL_ORD_DATA" WHERE tenant_id=$1`))[0].n).toBe(
-      0,
+    const removed = await call(CLERK, 'PUT', path(`/${vchNo}`), {
+      ...order({ linkedOldPurchase: {} }),
+      expectedVersion: version,
+    });
+    expect(removed.statusCode, removed.body).toBe(403);
+    expect(removed.json()).toMatchObject({
+      action: 'delete',
+      message: 'You need the Purchase Delete right to remove the Old Gold purchase of this bill',
+    });
+    expect(await stamp()).toEqual(before);
+    expect(await header(vchNo)).toMatchObject({ gl_amt: 20000, adv: 21500 });
+  });
+
+  it("B389: the Old Gold window's reads open with the Sales Order right; the Purchase vouchers stay closed", async () => {
+    const created = await call(
+      ADMIN,
+      'POST',
+      path(),
+      order({ linkedOldPurchase: { gold: goldPurchase() } }),
     );
+    const prNo = await purchaseOf(no(created));
+    const helps = await call(CLERK, 'GET', '/purchases/entry-helps');
+    expect(helps.statusCode, helps.body).toBe(200);
+    expect(Object.keys(helps.json()).sort()).toEqual([
+      'columns',
+      'tagColumns',
+      'tagStoneColumns',
+      'taxes',
+    ]);
+    const info = await call(
+      CLERK,
+      'GET',
+      `/purchases/item-info?date=${DAY}&itCode=OLDG&acCode=OGCUST`,
+    );
+    expect(info.statusCode, info.body).toBe(200);
+    expect(info.json()).toMatchObject({ item: { itCode: 'OLDG' }, party: null });
+    expect(
+      (await call(ADMIN, 'GET', `/purchases/item-info?date=${DAY}&acCode=OGCUST`)).json().party,
+    ).not.toBeNull();
+    expect((await call(CLERK, 'GET', `/purchases/${prNo}?coBook=043`)).statusCode).toBe(403);
+    expect(
+      (await call(CLERK, 'GET', `/purchases/invoice?coBook=043&coYear=${YEAR}&vchNo=${prNo}`))
+        .statusCode,
+    ).toBe(403);
   });
 
   it('GET returns linkedOldPurchases: the reopen view with the Purchase view right, the amounts without it', async () => {

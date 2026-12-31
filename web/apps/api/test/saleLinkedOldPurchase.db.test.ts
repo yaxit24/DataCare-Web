@@ -724,14 +724,57 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
     expect(await count('SL_DATA', 'SL')).toBe(0);
   });
 
-  it('refuses the sale when the Purchase right check refuses', async () => {
-    const deny: PurchaseRightCheck = async () => {
-      throw Object.assign(new Error('no purchase right'), { name: 'LinkedPurchaseForbiddenError' });
+  it('B389: a new linked purchase asks no Purchase right; an unchanged one stays as stored; a change asks Edit, a removal Delete', async () => {
+    // Desktop: the Old Gold cell opens TR_PURC without the menu's View check (TR_SALE.cs:18756-18834); TR_PURC's Save asks
+    // for Edit only in edit mode (TR_PURC.cs:12439-12441) and its Delete for Delete (:13429-13431).
+    const asked: string[] = [];
+    const deny: PurchaseRightCheck = async (_tx, action) => {
+      asked.push(action);
+      throw Object.assign(new Error(`no purchase ${action} right`), {
+        name: 'LinkedPurchaseForbiddenError',
+      });
     };
+    const saved = await create(sale({ cashAmt: 1000 }), { gold: goldPurchase() as any }, deny);
+    expect(asked).toEqual([]);
+    const [pr] = await purchases('043');
+    const stamp = async () =>
+      (
+        await rows(
+          `SELECT xmin::text x,row_id::text id FROM "PR_DATA" WHERE tenant_id=$T AND "CO_BOOK"='043' AND "VCH_NO"=$1`,
+          pr.VCH_NO,
+        )
+      )[0];
+    const before = { stamp: await stamp(), legs: await count('AC_DATA', '043') };
+    // Sent back as it is, with a sale change beside it: saved, and the purchase row is not rewritten.
+    const again = await edit(
+      saved.vchNo,
+      saved.version,
+      sale({ cashAmt: 1500 }),
+      { gold: goldPurchase() as any },
+      deny,
+    );
+    expect(asked).toEqual([]);
+    expect(again.linkedOldPurchases).toEqual([
+      expect.objectContaining({ vchNo: pr.VCH_NO, amount: pr.os, created: false }),
+    ]);
+    expect({ stamp: await stamp(), legs: await count('AC_DATA', '043') }).toEqual(before);
+    expect((await header(saved.vchNo)).cash).toBe(1500);
+    // A changed amount needs Edit; leaving it out needs Delete. Neither is written.
     await expect(
-      create(sale({ cashAmt: 1000 }), { gold: goldPurchase() as any }, deny),
-    ).rejects.toThrow('no purchase right');
-    expect(await count('SL_DATA', 'SL')).toBe(0);
+      edit(
+        saved.vchNo,
+        again.version,
+        sale({ cashAmt: 1500 }),
+        { gold: goldPurchase(21000) as any },
+        deny,
+      ),
+    ).rejects.toThrow('no purchase update right');
+    await expect(
+      edit(saved.vchNo, again.version, sale({ cashAmt: 1500 }), {}, deny),
+    ).rejects.toThrow('no purchase delete right');
+    expect(asked).toEqual(['update', 'delete']);
+    expect(await purchases('043')).toEqual([pr]);
+    expect(await stamp()).toEqual(before.stamp);
   });
 
   it('a linked purchase still cannot be edited or deleted on its own', async () => {
@@ -799,6 +842,7 @@ d('Sale with a linked old-gold purchase through HTTP: rights, idempotency, read'
       ['og2both', ['Sales', 'Purchase']],
       ['og2sale', ['Sales']],
       ['og2nodelete', ['Sales', 'Purchase']],
+      ['og2none', ['Receipt']],
     ] as const) {
       await owner.$executeRawUnsafe(
         `INSERT INTO "LOGIN_MAST"(tenant_id,"CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG","USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED")
@@ -825,7 +869,7 @@ d('Sale with a linked old-gold purchase through HTTP: rights, idempotency, read'
       `UPDATE "USER_SET" SET "FRM_DELETE"='N' WHERE tenant_id=$1 AND "USER_NAME"='og2nodelete'`,
       TENANT,
     );
-    for (const login of ['og2both', 'og2sale', 'og2nodelete']) {
+    for (const login of ['og2both', 'og2sale', 'og2nodelete', 'og2none']) {
       const response = await app.inject({
         method: 'POST',
         url: '/auth/login',
@@ -849,22 +893,141 @@ d('Sale with a linked old-gold purchase through HTTP: rights, idempotency, read'
     if (runtime) await runtime.$disconnect();
   });
 
-  it('refuses 403 naming Purchase when the operator has only the Sales right; nothing is written', async () => {
-    const response = await post('og2sale', body());
-    expect(response.statusCode, response.body).toBe(403);
-    expect(response.json()).toMatchObject({
+  /** The posted figures of one voucher (no row ids, numbers or users): what the clerk's save must match. */
+  const posted = async (book: string, vchNo: string) => ({
+    ledger: await rows(
+      `SELECT btrim("AC_CODE") ac,coalesce("DR_AMT",0)::float dr,coalesce("CR_AMT",0)::float cr,
+              coalesce("FINE_WT",0)::float fine
+         FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY 1,2,3,4`,
+      book,
+      vchNo,
+    ),
+    stock: await rows(
+      `SELECT btrim("IT_CODE") it,coalesce("ITM_GWT",0)::float gwt,coalesce("ITM_NWT",0)::float nwt
+         FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY 1,2,3`,
+      book,
+      vchNo,
+    ),
+    header: (
+      await rows(
+        `SELECT "TOT_AMT"::float tot,"BILL_OS"::float os,"OLD_GL_AMT"::float gl_amt,"OLD_GL"::float gl
+           FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+        book,
+        vchNo,
+      )
+    )[0],
+  });
+  const purchaseOf = async (saleNo: string) =>
+    (
+      await rows(
+        `SELECT "VCH_NO" v FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='043' AND "SL_BILL_NO"=$2`,
+        saleNo,
+      )
+    )[0].v as string;
+  const call = (login: string, method: 'GET' | 'PUT' | 'POST', url: string, payload?: unknown) =>
+    app.inject({
+      method,
+      url,
+      headers: { cookie: cookies[login]! },
+      ...(payload === undefined ? {} : { payload: payload as any }),
+    });
+
+  it('B389: the operator with only the Sales right saves the sale with old gold; sale and purchase post as the administrator', async () => {
+    // Desktop: TR_SALE.cs:18756-18834 opens TR_PURC on 043 without the menu's View check; TR_PURC.cs:12439-12441
+    // asks for Edit only in edit mode, so a new old-gold purchase from a sale needs no Purchase right.
+    const both = await post('og2both', body());
+    expect(both.statusCode, both.body).toBe(201);
+    const clerk = await post('og2sale', body());
+    expect(clerk.statusCode, clerk.body).toBe(201);
+    const [b, c] = [fmt(both.json().vchNo), fmt(clerk.json().vchNo)];
+    const [sb, sc] = [await posted('SL', b), await posted('SL', c)];
+    expect(sc).toEqual(sb);
+    expect(sc.header).toMatchObject({ gl: 5 });
+    const [pb, pc] = [
+      await posted('043', await purchaseOf(b)),
+      await posted('043', await purchaseOf(c)),
+    ];
+    expect(pc).toEqual(pb);
+    expect(pc.ledger.length).toBeGreaterThan(0);
+
+    // Reopened (B389 point 3): the amount and weight of its old gold come back without the Purchase view right.
+    const read = await call('og2sale', 'GET', `/sales/${c}?coBook=SL`);
+    expect(read.statusCode, read.body).toBe(200);
+    expect(read.json().linkedOldPurchases).toEqual([
+      { metal: 'G', coBook: '043', vchNo: await purchaseOf(c), amount: sc.header.gl_amt, netWt: 5 },
+    ]);
+
+    // Saved again with the purchase as it is: no Purchase right needed. Changed: Edit; left out: Delete.
+    const again = await call('og2sale', 'PUT', `/sales/${c}`, {
+      ...body({ cashAmt: 1200 }),
+      expectedVersion: read.json().version,
+    });
+    expect(again.statusCode, again.body).toBe(200);
+    const version =
+      again.json().version ??
+      (await call('og2sale', 'GET', `/sales/${c}?coBook=SL`)).json().version;
+    const changed = await call('og2sale', 'PUT', `/sales/${c}`, {
+      ...body({ cashAmt: 1200, linkedOldPurchase: { gold: goldPurchase(22000) } }),
+      expectedVersion: version,
+    });
+    expect(changed.statusCode, changed.body).toBe(403);
+    expect(changed.json()).toMatchObject({
       error: 'forbidden',
       form: 'Purchase/Purchase Invoice',
-      action: 'create',
-      message: expect.stringMatching(/Purchase create right/),
+      action: 'update',
+      message: 'You need the Purchase Edit right to change the Old Gold purchase of this bill',
     });
+    const removed = await call('og2sale', 'PUT', `/sales/${c}`, {
+      ...body({ cashAmt: 1200, linkedOldPurchase: {} }),
+      expectedVersion: version,
+    });
+    expect(removed.statusCode, removed.body).toBe(403);
+    expect(removed.json()).toMatchObject({
+      action: 'delete',
+      message: 'You need the Purchase Delete right to remove the Old Gold purchase of this bill',
+    });
+    expect(await posted('043', await purchaseOf(c))).toEqual(pb);
+  });
+
+  it("B389: the Old Gold window's reads open with the Sales right, only what the window draws; Purchase stays closed", async () => {
+    const created = await post('og2both', body());
+    const prNo = await purchaseOf(fmt(created.json().vchNo));
+    const helps = await call('og2sale', 'GET', '/purchases/entry-helps');
+    expect(helps.statusCode, helps.body).toBe(200);
+    expect(Object.keys(helps.json()).sort()).toEqual([
+      'columns',
+      'tagColumns',
+      'tagStoneColumns',
+      'taxes',
+    ]);
+    const full = await call('og2both', 'GET', '/purchases/entry-helps');
+    expect(full.json()).toHaveProperty('narrations');
+    expect(helps.json().columns).toEqual(full.json().columns);
+    const info = await call(
+      'og2sale',
+      'GET',
+      `/purchases/item-info?date=${DAY}&itCode=OLDG&acCode=OGCUST`,
+    );
+    expect(info.statusCode, info.body).toBe(200);
+    const adminInfo = (
+      await call('og2both', 'GET', `/purchases/item-info?date=${DAY}&itCode=OLDG`)
+    ).json();
+    expect(info.json()).toEqual({ ...adminInfo, party: null });
+    expect(info.json().item).toMatchObject({ itCode: 'OLDG' });
+    const tagNo = await call('og2sale', 'GET', '/purchases/next-tag-no?itCode=OLDG&taken=[]');
+    expect(tagNo.statusCode, tagNo.body).not.toBe(403);
+    for (const url of [
+      `/purchases/${prNo}?coBook=043`,
+      `/purchases/${prNo}/print?coBook=043`,
+      `/purchases/invoice?coBook=043&coYear=${YEAR}&vchNo=${prNo}`,
+    ])
+      expect((await call('og2sale', 'GET', url)).statusCode, url).toBe(403);
     expect(
-      (await rows(`SELECT count(*)::int n FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SL'`))[0]
-        .n,
-    ).toBe(0);
-    // The same operator still saves a sale without old gold.
-    const plain = await post('og2sale', body({ linkedOldPurchase: undefined }));
-    expect(plain.statusCode, plain.body).toBe(201);
+      (await call('og2sale', 'POST', '/purchases', { coBook: '043', lines: [] })).statusCode,
+    ).toBe(403);
+    expect((await call('og2sale', 'POST', '/purchases/touch', {})).statusCode).toBe(403);
+    // Neither the sale nor the purchase right: the window's reads stay closed too.
+    expect((await call('og2none', 'GET', `/purchases/item-info?date=${DAY}`)).statusCode).toBe(403);
   });
 
   it('a retried request with the same Idempotency-Key writes one sale and one purchase', async () => {
