@@ -1,3 +1,4 @@
+import { codeNotInCompanyTx } from '../shared/codesInCompany.js';
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessDate, businessNow } from '../shared/businessClock.js';
@@ -144,13 +145,8 @@ async function assertSaveAllowedTx(
   if (settings.some((row) => row.mandatory === 'Y') && !options.empCode)
     throw new TourValidationError(APPROVAL_MESSAGES.EMPLOYEE_REQUIRED);
   if (!options.partyAc) throw new TourValidationError(APPROVAL_MESSAGES.PARTY_REQUIRED);
-  const parties: unknown[] = await tx.$queryRawUnsafe(
-    `SELECT 1 FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 LIMIT 1`,
-    scope.tenantId,
-    scope.coCode,
-    options.partyAc,
-  );
-  if (!parties.length) throw new TourValidationError(`party not found: ${options.partyAc}`);
+  const gone = await codeNotInCompanyTx(tx, scope, 'Account', [options.partyAc]);
+  if (gone) throw new TourValidationError(gone);
   // An employee code that EMP_MAST does not have is saved as typed (TR_APR_ISU.cs:6131).
 }
 

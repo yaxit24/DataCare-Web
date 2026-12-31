@@ -386,6 +386,28 @@ const clone = <T>(value: T): T => structuredClone(value);
     expect((await login(ADMIN, ADMIN_PW)).status).toBe(401);
   }, 240_000);
 
+  it('B367: a backup from before the gold accounts does not take them away', async () => {
+    const gold = () =>
+      owner.$queryRawUnsafe(
+        `SELECT "CO_CODE" co,"AC_CODE" ac,"AC_NAME" name,"AC_MAIN_GR" main FROM "AC_MAST"
+          WHERE tenant_id=$1 AND "AC_CODE" IN ('00003','00008') ORDER BY 1,2`,
+        TENANT,
+      );
+    const isGold = (row: Record<string, unknown>) => /^0000[38]$/.test(String(row.AC_CODE));
+    const parties = archive.rows.AC_MAST!;
+    expect(parties.filter(isGold)).toHaveLength(2);
+    // As the Backup button made it before the migration: the same company without the two accounts.
+    const old = await madeHere({ ...archive.rows, AC_MAST: parties.filter((row) => !isGold(row)) });
+    const before = await gold();
+    const response = await post(
+      '/backup/restore',
+      adminCookie,
+      await restoreBody(old, { password: ADMIN_PW }),
+    );
+    expect(response.statusCode, response.body).toBe(200);
+    expect(await gold()).toEqual(before);
+  }, 240_000);
+
   it('keeps a pending forced password change, so a temporary password is still changed at the next sign-in', async () => {
     // The clerk's password was reset after the backup: the live row says it must be changed before it is used again.
     await owner.$executeRawUnsafe(

@@ -1,3 +1,4 @@
+import { codeNotInCompanyTx } from '../shared/codesInCompany.js';
 import { builtInAccountTx } from '../masters/builtInAccounts.js';
 import { valueOldGoldLine } from './oldGoldValuation.js';
 import { walkLiteMrpLinesTx } from './saleLiteMrp.js';
@@ -727,6 +728,8 @@ async function writeSaleTx(
   const osBillOrnamentIssue =
     (text(saleFlagRows[0]?.OS_BILL_ORNA_ISU).toUpperCase() || 'Y') === 'Y';
   const configuredBookName = await configuredSaleBookNameTx(tx, input.scope);
+  const partyGone = await codeNotInCompanyTx(tx, input.scope, 'Account', [input.acCode]);
+  if (partyGone) throw new SaleValidationError(partyGone);
   const taxPolicy = await resolveTaxPolicyTx(tx, input.scope, {
     acCode: input.acCode,
     taxPct: input.taxRatePct,
