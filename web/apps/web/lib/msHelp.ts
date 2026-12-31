@@ -216,17 +216,60 @@ export function helpRowText<T>(columns: HelpColumn[]): (row: T) => string {
 /**
  * B395: a key that reaches the page behind an open help (the cursor was outside its search box when it was pressed).
  * The help is modal, so the key is the help's: 'text' for a letter or digit that goes on the search text, 'key' for one
- * of the help's own keys (Enter, Esc, the arrows, Backspace, Tab and the F-keys), null for any other (a mnemonic or a
- * shortcut with Ctrl, Alt or Meta, which the help handles on its own or leaves alone).
+ * of the help's own keys (Enter, Esc, the arrows, Backspace, Tab and the F-keys), null for any other: a shortcut with
+ * Ctrl, Alt or Meta (copy, paste, Ctrl+F5, a mnemonic), and a key of an input method at work (Gujarati and the other IMEs:
+ * `isComposing`, the key 'Process' or keyCode 229), whose text the input method writes itself.
  */
 export function helpStrayKey(event: {
   key: string;
   ctrlKey?: boolean;
   altKey?: boolean;
   metaKey?: boolean;
+  isComposing?: boolean;
+  keyCode?: number;
 }): 'text' | 'key' | null {
   if (event.ctrlKey || event.altKey || event.metaKey) return null;
+  if (event.isComposing || event.key === 'Process' || event.keyCode === 229) return null;
   if (event.key.length === 1) return 'text';
   if (/^(Enter|Escape|Backspace|Tab|Arrow(Up|Down|Left|Right)|F\d+)$/.test(event.key)) return 'key';
   return null;
+}
+
+/** Where a key or a paste met the page while a help is open, as HelpDialog reads it from the document. */
+export interface HelpStrayPlace {
+  /** The help is in the page: a help on a screen that waits (lib/keptScreens.ts) is taken out of the document. */
+  shown: boolean;
+  /** It is the newest open help (one opened over it holds the keys). */
+  newest: boolean;
+  /** The key was pressed in the help itself: its own handlers take it, once. */
+  insideHelp: boolean;
+  /** The key was pressed in another window (a Print Menu, a question, a sign-in window) or another help. */
+  inOtherWindow: boolean;
+  /** Another modal window that is not a help is open (it is over the help): the keys are its, wherever the cursor is. */
+  otherWindowOpen: boolean;
+}
+export type HelpStrayInput =
+  | ({ type: 'keydown'; key: string } & Parameters<typeof helpStrayKey>[0])
+  | { type: 'paste'; text: string };
+/** What the help does with it: add text, take a key of its own, or leave it (null) to whoever gets it. */
+export type HelpStrayAction = { kind: 'text'; text: string } | { kind: 'key'; key: string } | null;
+
+/**
+ * B395: does the open help take a key or a paste that reached the page behind it? Only when the help is shown, is the
+ * newest one, and no other window is over it or got the key; a key in the help's own search box is not a stray one,
+ * so it is typed once, by the box. A paste outside the help goes into its search text once (the page behind takes none).
+ */
+export function helpStrayInput(input: HelpStrayInput, place: HelpStrayPlace): HelpStrayAction {
+  if (!place.shown || !place.newest || place.insideHelp) return null;
+  if (place.inOtherWindow || place.otherWindowOpen) return null;
+  if (input.type === 'paste') return input.text ? { kind: 'text', text: input.text } : null;
+  const kind = helpStrayKey(input);
+  if (kind === 'text') return { kind: 'text', text: input.key };
+  return kind === 'key' ? { kind: 'key', key: input.key } : null;
+}
+
+/** The search text after a stray action: text is added upper-cased (CharacterCasing Upper), Backspace takes one off. */
+export function helpTypedText(text: string, action: NonNullable<HelpStrayAction>): string {
+  if (action.kind === 'text') return (text + action.text.replace(/[\r\n]+/g, ' ')).toUpperCase();
+  return action.key === 'Backspace' ? text.slice(0, -1) : text;
 }

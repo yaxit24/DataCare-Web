@@ -6,8 +6,12 @@ import {
   helpRowsChange,
   helpRowText,
   helpSearchMode,
+  helpStrayInput,
   helpStrayKey,
+  helpTypedText,
   searchHelp,
+  type HelpStrayInput,
+  type HelpStrayPlace,
   vbVal,
   type HelpColumn,
 } from '../lib/msHelp';
@@ -370,5 +374,101 @@ describe("a key that reaches the page behind an open help is the help's (B395)",
     expect(helpStrayKey({ key: 'c', ctrlKey: true })).toBeNull();
     expect(helpStrayKey({ key: 'Shift' })).toBeNull();
     expect(helpStrayKey({ key: 'Dead' })).toBeNull();
+  });
+});
+
+/**
+ * B395, the Mac's five points: handing keys on to the help touches every screen, so only keys that reach the page behind
+ * the newest shown help are the help's, and each is typed once, in order.
+ */
+describe('which keys and pastes the open help takes from the page behind it (B395)', () => {
+  const behind: HelpStrayPlace = {
+    shown: true,
+    newest: true,
+    insideHelp: false,
+    inOtherWindow: false,
+    otherWindowOpen: false,
+  };
+  const key = (k: string, extra: Partial<HelpStrayInput> = {}): HelpStrayInput =>
+    ({ type: 'keydown', key: k, ...extra }) as HelpStrayInput;
+  const paste = (text: string): HelpStrayInput => ({ type: 'paste', text });
+  /** A run of keys as the page meets them: the help types what it takes, the search box what is pressed in it. */
+  const run = (events: [HelpStrayInput, HelpStrayPlace][]) => {
+    let text = '';
+    const keys: string[] = [];
+    for (const [input, place] of events) {
+      const action = helpStrayInput(input, place);
+      if (action?.kind === 'key' && action.key !== 'Backspace') keys.push(action.key);
+      else if (action) text = helpTypedText(text, action);
+      else if (place.insideHelp && input.type === 'keydown' && input.key.length === 1)
+        text = (text + input.key).toUpperCase(); // the box's own typing
+      else if (place.insideHelp && input.type === 'paste') text = (text + input.text).toUpperCase();
+    }
+    return { text, keys };
+  };
+
+  it("1. a key in another window over the help stays there; only keys that reach the page behind are the help's", () => {
+    for (const place of [
+      { ...behind, inOtherWindow: true }, // pressed in the Print Menu, a question or the sign-in window
+      { ...behind, otherWindowOpen: true }, // such a window is open over the help, the cursor on the page
+      { ...behind, newest: false }, // another help was opened over this one
+    ]) {
+      expect(helpStrayInput(key('0'), place)).toBeNull();
+      expect(helpStrayInput(key('Enter'), place)).toBeNull();
+      expect(helpStrayInput(paste('00012'), place)).toBeNull();
+    }
+    expect(helpStrayInput(key('0'), behind)).toEqual({ kind: 'text', text: '0' });
+    expect(helpStrayInput(key('Enter'), behind)).toEqual({ kind: 'key', key: 'Enter' });
+  });
+
+  it('2. Ctrl/Cmd shortcuts and input-method keys are no text; a paste goes in once', () => {
+    for (const extra of [
+      { ctrlKey: true }, // Ctrl+C, Ctrl+V
+      { metaKey: true }, // Cmd+V
+      { altKey: true },
+    ])
+      for (const k of ['c', 'v', 'x', 'F5'])
+        expect(helpStrayInput(key(k, extra), behind)).toBeNull();
+    // Gujarati (and any IME) input: the input method writes the text itself.
+    expect(helpStrayInput(key('ક', { isComposing: true }), behind)).toBeNull();
+    expect(helpStrayInput(key('Process'), behind)).toBeNull();
+    expect(helpStrayInput(key('a', { keyCode: 229 }), behind)).toBeNull();
+    // A paste on the page behind goes into the search text once; a paste in the box is the box's alone.
+    expect(run([[paste('00012'), behind]]).text).toBe('00012');
+    expect(helpStrayInput(paste('00012'), { ...behind, insideHelp: true })).toBeNull();
+    expect(run([[paste('00012'), { ...behind, insideHelp: true }]]).text).toBe('00012');
+    expect(helpTypedText('', { kind: 'text', text: 'ab\r\n' })).toBe('AB ');
+  });
+
+  it('3. the first key is not typed twice when the cursor comes back to the search box in the same moment', () => {
+    // The first key met the page (the help takes it and stops its default); the cursor is back for the next ones.
+    const back = { ...behind, insideHelp: true };
+    expect(helpStrayInput(key('0'), back)).toBeNull();
+    expect(
+      run([
+        [key('0'), behind],
+        [key('0'), back],
+        [key('0'), back],
+        [key('1'), back],
+        [key('2'), back],
+      ]).text,
+    ).toBe('00012');
+  });
+
+  it('4. a help on a kept screen that is not shown takes no key', () => {
+    const kept = { ...behind, shown: false };
+    for (const input of [key('0'), key('Enter'), key('Escape'), paste('1')])
+      expect(helpStrayInput(input, kept)).toBeNull();
+  });
+
+  it('5. fast keys keep their order: 00012 arrives as 00012, then Enter picks that row', () => {
+    const typed = run(['0', '0', '0', '1', '2', 'Enter'].map((k) => [key(k), behind]));
+    expect(typed).toEqual({ text: '00012', keys: ['Enter'] });
+    const cols: HelpColumn[] = [{ key: 'vchNo', name: 'VchNoL' }];
+    const rows = ['00010', '00011', '00012', '00120'].map((vchNo) => ({ vchNo }));
+    const found = searchHelp(rows, cols, 0, typed.text, 'S');
+    expect(found.rows?.[found.current ?? -1]).toEqual({ vchNo: '00012' });
+    // Backspace that reaches the page takes one off, in its place in the run.
+    expect(run(['0', '0', '1', 'Backspace', '2'].map((k) => [key(k), behind])).text).toBe('002');
   });
 });

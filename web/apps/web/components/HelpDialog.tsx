@@ -8,7 +8,10 @@ import {
   helpRowsChange,
   helpRowText,
   helpSearchMode,
-  helpStrayKey,
+  helpStrayInput,
+  helpTypedText,
+  type HelpStrayAction,
+  type HelpStrayInput,
   searchHelp,
   type HelpColumn,
 } from '../lib/msHelp';
@@ -21,6 +24,18 @@ const WINDOW_FROM = 300;
 const OVERSCAN = 20;
 /** The search boxes of the helps that are open, the newest last: only that one holds the cursor (U434). */
 const openBoxes: HTMLInputElement[] = [];
+/** A window a key can be pressed in (B395): its keys are its own. */
+const OTHER_WINDOW = '[role="dialog"],[role="alertdialog"],[aria-modal="true"],dialog[open]';
+/** A modal window that, when open beside a help, is over it: a Print Menu, a question, a sign-in window. */
+const MODAL_WINDOW = '[role="alertdialog"],[aria-modal="true"],dialog[open]';
+const pickKey = (e: globalThis.KeyboardEvent) => ({
+  key: e.key,
+  ctrlKey: e.ctrlKey,
+  altKey: e.altKey,
+  metaKey: e.metaKey,
+  isComposing: e.isComposing,
+  keyCode: e.keyCode,
+});
 
 /**
  * The desktop help dialog MS_HELP as one shared web dialog (X06, U27, U125): a modal over the form, not a table below it.
@@ -91,8 +106,10 @@ export function HelpDialog<T extends Record<string, unknown>>({
   /** The grid as last drawn, for the rows that arrive while the help is open. */
   const grid = useRef({ shown, current, col, text });
   grid.current = { shown, current, col, text };
-  /** The key handler of this render, for keys that reach the page behind the help (B395). */
-  const strayKey = useRef<(event: globalThis.KeyboardEvent) => void>(() => undefined);
+  /** The search text as last set: keys that come faster than the screen draws go on from it, in order (B395). */
+  const typed = useRef(text);
+  /** The handler of this render, for keys and pastes that reach the page behind the help (B395). */
+  const stray = useRef<(event: globalThis.KeyboardEvent | ClipboardEvent) => void>(() => undefined);
   const windowed = shown.length > WINDOW_FROM;
   const first = windowed ? Math.max(0, Math.floor(view.top / rowHeight) - OVERSCAN) : 0;
   const last = windowed
@@ -104,6 +121,7 @@ export function HelpDialog<T extends Record<string, unknown>>({
       opening.current = false;
       setShown(rows);
       setCurrent(startAtLast ? Math.max(0, rows.length - 1) : 0);
+      typed.current = '';
       setText('');
       if (initialText) search(initialText.toUpperCase(), 0);
       return;
@@ -120,6 +138,7 @@ export function HelpDialog<T extends Record<string, unknown>>({
     setShown(next.rows);
     setCurrent(next.current);
     setCol(next.col);
+    typed.current = next.text;
     setText(next.text);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only new rows start this; the rest is read as it is now
   }, [rows]);
@@ -151,8 +170,9 @@ export function HelpDialog<T extends Record<string, unknown>>({
         event.stopPropagation();
         return;
       }
-      strayKey.current(event);
+      stray.current(event);
     };
+    const onPaste = (event: ClipboardEvent) => stray.current(event);
     const onFocus = (event: FocusEvent) => {
       const target = event.target as Node | null;
       if (!target || dialogRef.current?.contains(target)) return;
@@ -163,10 +183,12 @@ export function HelpDialog<T extends Record<string, unknown>>({
       }, 0);
     };
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('paste', onPaste, true);
     document.addEventListener('focusin', onFocus);
     return () => {
       alive = false;
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('paste', onPaste, true);
       document.removeEventListener('focusin', onFocus);
     };
   }, []);
@@ -197,27 +219,39 @@ export function HelpDialog<T extends Record<string, unknown>>({
   }, [current, shown, windowed, rowHeight]);
 
   /**
-   * B395: a key that lands outside the dialog while this is the newest help (the page moved the cursor and the focus
-   * guard has not brought it back yet) goes into the help, not into the form behind it: a digit typed then is not lost
-   * and Enter takes the row it found. A key inside another window over the help (a question box) is that window's.
+   * B395: a key or a paste that lands outside the dialog while this is the newest help (the page moved the cursor and the
+   * focus guard has not brought it back yet) goes into the help, not into the form behind it: a digit typed then is not
+   * lost and Enter takes the row it found. A key in another window over the help (a Print Menu, a question) is that
+   * window's; shortcuts and input-method keys are not the help's (lib/msHelp.ts helpStrayInput). The key's own default
+   * is stopped, so the box that gets the cursor back in the same moment does not type it a second time.
    */
-  strayKey.current = (event) => {
-    const target = event.target as Element | null;
-    if (!target || dialogRef.current?.contains(target)) return;
-    if (openBoxes.at(-1) !== searchRef.current) return;
-    if (target.closest?.('[role="dialog"],[role="alertdialog"],dialog[open],[data-lookup-open]'))
-      return;
-    const kind = helpStrayKey(event);
-    if (!kind) return;
+  stray.current = (event) => {
+    const dialog = dialogRef.current;
+    const target = event.target instanceof Element ? event.target : null;
+    const input: HelpStrayInput =
+      event instanceof globalThis.KeyboardEvent
+        ? { type: 'keydown', ...pickKey(event) }
+        : { type: 'paste', text: event.clipboardData?.getData('text/plain') ?? '' };
+    const action: HelpStrayAction = helpStrayInput(input, {
+      shown: !!dialog?.isConnected,
+      newest: openBoxes.at(-1) === searchRef.current,
+      insideHelp: !!target && !!dialog?.contains(target),
+      inOtherWindow: !!target?.closest(OTHER_WINDOW),
+      otherWindowOpen: [...document.querySelectorAll(MODAL_WINDOW)].some(
+        (w) => dialog && !w.contains(dialog) && !w.hasAttribute('data-lookup-open'),
+      ),
+    });
+    if (!action) return;
     event.preventDefault();
     event.stopPropagation();
     searchRef.current?.focus();
-    if (kind === 'text') search((text + event.key).toUpperCase());
-    else if (event.key === 'Backspace') search(text.slice(0, -1));
-    else helpKey(event.key, () => undefined);
+    if (action.kind === 'text' || action.key === 'Backspace')
+      search(helpTypedText(typed.current, action));
+    else helpKey(action.key, () => undefined);
   };
 
   function search(next: string, column = col) {
+    typed.current = next;
     setText(next);
     const result = searchHelp(rows, visible, column, next, mode);
     if (result.rows) setShown(result.rows);
@@ -250,6 +284,7 @@ export function HelpDialog<T extends Record<string, unknown>>({
       setShown(next.rows);
       setCurrent(next.current);
       setCol(next.col);
+      typed.current = next.text;
       setText(next.text);
     } else if (key === 'Enter') {
       handled();
