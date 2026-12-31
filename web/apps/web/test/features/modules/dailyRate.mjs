@@ -150,8 +150,18 @@ async function save(page, _reloadOf) {
     ),
     page.locator('button[data-save-mnemonic]').click(),
   ]);
-  if (response.status() === 201)
+  if (response.status() === 201) {
     await page.waitForFunction(() => !document.querySelector('input[aria-label^="Rate10gm"]'));
+    // CLEAR_DATA puts Vch Date back to today (page.tsx clearData, todayLocal), but DesktopDateInput copies the new value
+    // into its text one render after the grid is gone (DesktopDateInput.tsx:80-87). Wait for that render too, or
+    // `reopen` can read the saved day for a moment, skip the fill, and its blur then loads today (Z7, 31 Dec).
+    const today = businessToday();
+    const box = label(page, 'Vch Date');
+    for (let tries = 0; isoOfBox(await box.inputValue()) !== today; tries += 1) {
+      assert.ok(tries < 100, 'Vch Date went back to today after the save');
+      await page.waitForTimeout(50);
+    }
+  }
   return response;
 }
 
@@ -1188,7 +1198,7 @@ export const dailyRate = {
       'entry.opens-first-without-todays-rate',
       'T01',
       'mutation',
-      'MS_OPNCOMP.cs:1371-1382, MDI_FORM.cs:11350-11360, MS_RATE.cs:2008-2012: with RATE_MAST_OPEN on, a company opened without a rate for today starts with Daily Rate; its save closes it; with a rate, or with the setting off, the main window opens',
+      'MS_OPNCOMP.cs:1371-1382, MDI_FORM.cs:11350-11360, MS_RATE.cs:2008-2012: with RATE_MAST_OPEN on (or blank, :773-776, B385), a company opened without a rate for today starts with Daily Rate; its save closes it; with a rate, or with the setting off, the main window opens',
       async (ctx) => {
         await resetWorld(ctx, false);
         const setting = (value) =>
@@ -1212,6 +1222,11 @@ export const dailyRate = {
           await page.getByTestId('daily-rate-labels').waitFor();
           await page.waitForLoadState('networkidle');
           assert.equal(new URL(page.url()).pathname, '/dashboard', 'setting off');
+          // B385: a blank setting is 'Y' on the desktop (MS_OPNCOMP.cs:773-776), as the Settings page's "(not set)" stores it.
+          await setting(null);
+          await openCompany();
+          await page.waitForURL(/\/txn\/daily-rate\?opened=today/);
+          await dayShown(page);
           await setting('Y');
           await openCompany();
           await page.waitForURL(/\/txn\/daily-rate\?opened=today/);
