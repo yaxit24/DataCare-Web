@@ -1,3 +1,4 @@
+import { codeNotInCompanyTx } from '../shared/codesInCompany.js';
 import { builtInAccountTx } from '../masters/builtInAccounts.js';
 import { purchaseHallmarkChargePosts } from './purchasePosting.js';
 import { purchasePostInput } from './purchasePosting.js';
@@ -513,6 +514,8 @@ async function writePurchaseTx(
     tx,
     input.scope as VoucherScope & { coBook: string },
   );
+  const partyGone = await codeNotInCompanyTx(tx, input.scope, 'Account', [input.acCode]);
+  if (partyGone) throw new PurchaseValidationError(partyGone);
   const taxPolicy = await resolveTaxPolicyTx(tx, input.scope, {
     acCode: input.acCode,
     taxPct,
@@ -1523,7 +1526,7 @@ export interface DeletePurchaseInput {
 
 const PURCHASE_QUOTATION_WRITE_TABLES = ['PR_DATA', 'PR_DETL', 'PR_IDTL'] as const;
 
-const PURCHASE_WRITE_TABLES = [
+export const PURCHASE_WRITE_TABLES = [
   'PR_DATA',
   'PR_DETL',
   'PR_IDTL',

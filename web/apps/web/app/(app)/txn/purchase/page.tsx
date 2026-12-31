@@ -13,6 +13,7 @@ import {
 import { get, ApiError } from '../../../../lib/api';
 import { useScreenApi } from '../../../../lib/screenApi';
 import { useFormRights, usePrintGate } from '../../../../lib/formRights';
+import { voucherDeleteRefusal } from '../../../../lib/voucherRefusal';
 import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import { VoucherPrintMenuButton } from '../../../../components/VoucherPrintMenuButton';
 import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
@@ -254,8 +255,11 @@ function PlainPurchasePage() {
       columns?: PurchaseColumnSetup;
       tagColumns?: PurchaseColumnSetup;
       tagStoneColumns?: PurchaseColumnSetup;
+      oldGoldWindowOnly?: boolean;
     }>('/purchases/entry-helps')
       .then((helps) => {
+        // B389: a sale's right reads this for the sale's Old Gold window only; the Purchase menu still needs its View.
+        if (helps.oldGoldWindowOnly) return setNoRights(true);
         setRateUnfixOffered(!!helps.rateUnfixOffered);
         setColumns(helps.columns);
         setTagSetup({ tags: helps.tagColumns ?? {}, stones: helps.tagStoneColumns ?? {} });
@@ -657,7 +661,13 @@ function PlainPurchasePage() {
 
   async function removeLoadedPurchase() {
     if (!loadedVchNo) return;
-    // U286: the sold-tag check comes first, with no Yes/No (NextDm TR_PURC.cs:13434-13442); the API repeats it under lock.
+    // B377: the delete right refuses first, before the tag and link checks and the question (TR_PURC.cs:13424-13431).
+    const refused = voucherDeleteRefusal({ canDelete });
+    if (refused) {
+      setErr(refused);
+      return;
+    }
+    // U286: the sold-tag check comes next, with no Yes/No (NextDm TR_PURC.cs:13434-13442); the API repeats it under lock.
     if (loadedView?.tagUsedInSale) {
       setErr(DELETE_TAG_SOLD);
       return;

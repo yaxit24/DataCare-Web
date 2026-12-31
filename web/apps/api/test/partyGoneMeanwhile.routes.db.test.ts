@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openShop, no5, type Json, type Shop } from './support/wholeDay.js';
 import { DayBooks } from './support/wholeDayBooks.js';
 import { addParties, approvalBody, orderBody, retailDay, YEAR } from './support/wholeDayRetail.js';
-import { DAY2 } from './support/wholeDayWholesale.js';
+import { DAY2, fineJvBody } from './support/wholeDayWholesale.js';
 
 /**
  * B359: an entry waits on the screen while another user deletes its party or item. Cash and Bank, Sales Order and Wh Sales
@@ -22,7 +22,33 @@ interface Form {
   /** The table of its header, and the first table its save writes. */
   table: string;
   body: (party: string, item?: string) => Json;
+  /** B360: the form reads the party from the master at every save (its Gst Type, its name), so an edit needs it too. */
+  needsMaster?: boolean;
 }
+
+/** One loose line of gold with Gst, in a book of its own form. */
+const priced = (
+  name: string,
+  url: string,
+  coBook: string,
+  table: string,
+  extra: Json = {},
+): Form => ({
+  name,
+  url: `/${url}`,
+  one: (no) => `/${url}/${no}?coBook=${coBook}`,
+  table,
+  needsMaster: true,
+  body: (acCode) => ({
+    coBook,
+    vchDate: DAY2,
+    acCode,
+    taxRatePct: 3,
+    taxCode: '10',
+    interState: false,
+    lines: [{ itCode: 'ORG', pcs: 1, grossWt: 1, netWt: 1, touch: 92, rate: 6000, ...extra }],
+  }),
+});
 
 const cash = (url: string, coBook: string, multi = false): Omit<Form, 'name'> => ({
   url: multi ? `${url}/multi` : url,
@@ -67,6 +93,43 @@ const FORMS: Form[] = [
       receivedLines: [{ itCode, grossWt: 3, netWt: 3, touch: 100 }],
     }),
   },
+  priced('Sales', 'sales', 'SL', 'SL_DATA'),
+  priced('Sales Return', 'sales-returns', '346', 'SL_DATA'),
+  priced('Purchase', 'purchases', 'PR', 'PR_DATA', { withStock: 'Y' }),
+  priced('Purchase Return', 'purchase-returns', '348', 'PR_DATA'),
+  {
+    name: 'Contra',
+    url: '/contra',
+    one: (no) => `/contra/${no}?coBook=CON`,
+    table: 'CONTRA_DATA',
+    needsMaster: true,
+    body: (party) => ({
+      coBook: 'CON',
+      vchDate: DAY2,
+      lines: [
+        { crdr: 'CR', acCode: 'CASH', amount: 50 },
+        { crdr: 'DR', acCode: party, amount: 50 },
+      ],
+    }),
+  },
+  {
+    name: 'Fine Jv',
+    url: '/fine-jv',
+    one: (no) => `/fine-jv/${no}?coBook=FJV`,
+    table: 'CONTRA_DATA',
+    body: (party) => {
+      const body = fineJvBody();
+      return { ...body, lines: [body.lines[0], { ...body.lines[1], acCode: party }] };
+    },
+  },
+  {
+    name: 'Approval Isu',
+    url: '/tour/issue',
+    one: (no) => `/tour/${no}?coBook=TUR`,
+    table: 'APR_DATA',
+    needsMaster: true,
+    body: (partyAc) => ({ ...approvalBody(), vchDate: DAY2, partyAc }),
+  },
 ];
 
 (enabled ? describe : describe.skip)('a party or item deleted while an entry waits (B359)', () => {
@@ -95,14 +158,34 @@ const FORMS: Form[] = [
       )
     )[0]!.n;
   const deleteParty = () => shop.call('DELETE', `/masters/party-master/${GONE}`);
-  /** The vouchers of the case, taken away under the application. */
+  /** The vouchers of the case with all their rows, and the party, taken away under the application. */
   const clear = async () => {
-    const tables = await shop.owner.$queryRawUnsafe<Array<{ name: string }>>(
-      `SELECT c.table_name AS name FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema,table_name)
-        WHERE c.table_schema='public' AND t.table_type='BASE TABLE' AND c.column_name IN ('tenant_id','AC_CODE')
-        GROUP BY 1 HAVING count(*)=2`,
-    );
-    for (const { name } of tables)
+    const tablesWith = async (...columns: string[]) =>
+      (
+        await shop.owner.$queryRawUnsafe<Array<{ name: string }>>(
+          `SELECT c.table_name AS name FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema,table_name)
+            WHERE c.table_schema='public' AND t.table_type='BASE TABLE' AND c.column_name = ANY($1::text[])
+            GROUP BY 1 HAVING count(*)=$2::int`,
+          columns,
+          columns.length,
+        )
+      ).map((row) => row.name);
+    const vouchers = new Map<string, { book: string; no: string }>();
+    for (const table of new Set([...FORMS.map((form) => form.table), 'APR_DATA']))
+      for (const row of await shop.rows<{ book: string; no: string }>(
+        `SELECT DISTINCT "CO_BOOK" AS book,"VCH_NO" AS no FROM "${table}" WHERE tenant_id=$1 AND "AC_CODE"=$2`,
+        GONE,
+      ))
+        vouchers.set(`${row.book}/${row.no}`, row);
+    if (vouchers.size)
+      for (const name of await tablesWith('tenant_id', 'CO_BOOK', 'VCH_NO'))
+        for (const { book, no } of vouchers.values())
+          await shop.exec(
+            `DELETE FROM "${name}" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+            book,
+            no,
+          );
+    for (const name of await tablesWith('tenant_id', 'AC_CODE'))
       await shop.exec(`DELETE FROM "${name}" WHERE tenant_id=$1 AND "AC_CODE"=$2`, GONE);
   };
 
@@ -112,6 +195,8 @@ const FORMS: Form[] = [
     await addParties(shop);
     const books = new DayBooks(shop, { from: '2025-04-01', to: DAY2 });
     for (const step of retailDay(shop, books).slice(0, 5)) await step.run();
+    // The installer's Debit Note book is out of use (MS_UPDATE.cs:27493).
+    await shop.exec(`UPDATE "BOOK_DATA" SET "CUR_USE"='Y' WHERE tenant_id=$1 AND "CO_BOOK"='348'`);
     shop.setClock('2026-03-31T06:00:00Z');
     await shop.openYear(YEAR);
   }, 90_000);
@@ -137,6 +222,11 @@ const FORMS: Form[] = [
         const read = await shop.ok('GET', form.one(no).replace('/multi', ''));
         const body = { ...form.body(GONE), expectedVersion: read.version };
         const kept = await shop.call('PUT', form.one(no), body);
+        if (form.needsMaster) {
+          expect(answer(kept)).toEqual([400, `Account code ${GONE} is not in this company`]);
+          expect(await vouchersOf(form)).toBe(1);
+          return;
+        }
         expect(kept.status, kept.body).toBe(200);
         const again = await shop.ok('GET', form.one(no).replace('/multi', ''));
         const other = { ...form.body('GONE02'), expectedVersion: again.version };
@@ -228,7 +318,7 @@ const FORMS: Form[] = [
     }
   }, 60_000);
 
-  for (const form of FORMS.slice(3))
+  for (const form of FORMS.slice(3, 5))
     it(`${form.name}: an item that is gone is refused, and an item on it is not deleted`, async () => {
       expect(answer(await shop.call('POST', form.url, form.body('CUST1', GONE_ITEM)))).toEqual([
         400,

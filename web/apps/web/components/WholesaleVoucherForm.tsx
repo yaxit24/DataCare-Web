@@ -12,7 +12,10 @@ import { ApiError, get } from '../lib/api';
 import { useScreenApi } from '../lib/screenApi';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { useFormRights } from '../lib/formRights';
-import { useCompanySettings } from '../lib/companySettings';
+import { confirmVoucherDelete } from '../lib/voucherRefusal';
+import { useNumberAfterSave } from '../lib/useNumberAfterSave';
+import { companySettingsSaveBlock, useCompanySettingsState } from '../lib/companySettings';
+import { CompanySettingsAlert } from './CompanySettingsAlert';
 import {
   WHOLESALE_WORKFLOWS,
   blankLine,
@@ -27,7 +30,7 @@ import {
   voucherPayload,
   weight,
   wholesaleSettings,
-  withRollup,
+  withEditedDetails,
   detailFromSaved,
   type GridPreview,
   type LineField,
@@ -160,7 +163,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const whSale = workflow === 'wholesale-sale';
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
-  const companyValues = useCompanySettings();
+  const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
+  const companyValues = settingsState.values;
   const settings = useMemo(() => {
     const base = wholesaleSettings(companyValues);
     // B148: TR_WH_SALE prices a row with an Mrp at it (NextDm :9823-9845); Tour Sales is its own form.
@@ -254,6 +258,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     );
   // TR_WH_SALE.cs:12176: the form opens with the cursor in Voucher No.
   const voucherNoRef = useRef<HTMLInputElement>(null);
+  const backToNumber = useNumberAfterSave(voucherNoRef, busy || !!savedNo);
   // U237: the header's Enter order — Date → Item Type → West % → Bill No → Party (the designer TabIndex).
   const itemTypeRef = useRef<HTMLSelectElement>(null);
   const westRef = useRef<HTMLInputElement>(null);
@@ -591,6 +596,9 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       : message(caught, fallback);
 
   async function save() {
+    // B407: Save waits while the settings load and after a failed read (lib/companySettings).
+    const settingsBlock = companySettingsSaveBlock(settingsState);
+    if (settingsBlock) return setError(settingsBlock);
     setBusy(true);
     setError('');
     setStatus('');
@@ -628,6 +636,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       // B147: then BtnPrint_Click on the saved voucher (CurPrnVch, TR_WH_SALE.cs:13427, :13438-13439): the print right
       // (:13614-13618), then the Print Menu (:13623). Tour Sales has no print (TR_TOUR_SALE).
       if (workflow === 'tour-sale') return;
+      // B378: CLEAR_DATA, then Vch No once the Print Menu closes (Esc or Exit), as on Sales (lib/useNumberAfterSave).
+      backToNumber();
       if (rights.canPrint) setSavedNo(saved.padStart(5, '0'));
       else setError('You Have No Print Rights.....');
     } catch (caught) {
@@ -641,10 +651,11 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   }
 
   async function remove() {
-    // TR_WH_SALE.cs:13567 (and TR_TOUR_SALE): the desktop's own question.
-    if (!loadedVoucherNo || !window.confirm('Are You Sure To Delete This Voucher now?')) {
-      return;
-    }
+    if (!loadedVoucherNo) return;
+    // B377: on Wh Sales and its quotation (the forms whose right `rights` reads) the delete right refuses before the
+    // question (TR_WH_SALE.cs:13515-13523); then TR_WH_SALE.cs:13567 (and TR_TOUR_SALE): the desktop's own question.
+    const facts = { canDelete: residual ? rights.canDelete : true };
+    if (!confirmVoucherDelete(facts, setError)) return;
     setBusy(true);
     setError('');
     try {
@@ -1107,6 +1118,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     >
       {address.question}
       <h1>{cfg.title}</h1>
+      <CompanySettingsAlert status={settingsState.status} />
       <div className="panel">
         <div className="row">
           <div className="field">
@@ -1295,10 +1307,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             lineNo={detailLine + 1}
             rows={voucher.issued[detailLine]!.details}
             onChange={(rows) =>
-              updateLine('issue', detailLine, (line) =>
-                // An edited row is a typed row again: the server recomputes and rolls up (CommPassTotal_Idtl).
-                withRollup({ ...line, details: rows, detailsCopied: false, detailsTyped: true }),
-              )
+              updateLine('issue', detailLine, (line) => withEditedDetails(line, rows))
             }
             onClose={() => closeDetail(true)}
             columns={gridSetup.detail}

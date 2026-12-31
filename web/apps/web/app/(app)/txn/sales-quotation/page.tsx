@@ -19,7 +19,14 @@ import { PartyBalance } from '../../../../components/PartyBalance';
 import { VoucherChrome } from '../../../../components/VoucherChrome';
 import { VoucherList } from '../../../../components/VoucherList';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
-import { companyFlag, useCompanySettings, companySetting } from '../../../../lib/companySettings';
+import {
+  companyFlag,
+  companySettingsSaveBlock,
+  useCompanySettingsState,
+  companySetting,
+} from '../../../../lib/companySettings';
+import { CompanySettingsAlert } from '../../../../components/CompanySettingsAlert';
+import { extendedHeaderFields } from './quotationFields';
 import {
   applySaleTagPick,
   editSaleGridRow,
@@ -29,6 +36,12 @@ import {
 } from '../../../../lib/lineRecalc';
 import { billTotals, lineNet as lineNetAmount } from '@datacare/core';
 import { useSaleDiscountPct } from '../../../../lib/useSaleDiscountPct';
+import {
+  saleWeightLockedFields,
+  saleWeightLockOn,
+  saleWeightLockProps,
+} from '../../../../lib/saleWeightLock';
+import { useSessionAdmin } from '../../../../lib/sessionAdmin';
 import { todayLocal } from '../../../../lib/localDate';
 import { openDocument } from '../../../../lib/openDocument';
 import { isInterStateType } from '../../../../lib/interState';
@@ -263,20 +276,6 @@ const extendedLineFields: Array<[keyof Line, string]> = [
   ['metalAmount', 'Metal Amt (override)'],
   ['metal', 'Metal (G/S)'],
 ];
-const extendedHeaderFields: Array<[string, string]> = [
-  ['cashAc', 'Cash Ac'],
-  ['hmChargeAc', 'Hm Charge Ac'],
-  ['hmTaxPct', 'Hm Tax Pct'],
-  ['kasarAc', 'Kasar Ac'],
-  ['oldGoldAc', 'Old Gold Ac'],
-  ['rateUnfix', 'Rate Unfix'],
-  ['roundAc', 'Round Ac'],
-  ['salesAc', 'Sales Ac'],
-  ['taxAc', 'Tax Ac'],
-  ['taxCode', 'Tax Code'],
-  ['tcsAc', 'Tcs Ac'],
-  ['tcsAmount', 'Tcs Amount'],
-];
 const gridCell = (row: number, column: number) => ({
   'data-grid-row': row,
   'data-grid-column': column,
@@ -337,14 +336,13 @@ export default function SalesQuotationPage() {
   // Old-gold / old-silver EXCHANGE grid (metal taken in against the sale) — backend createSale.oldGold[]
   const [ogRows, setOgRows] = useState<OgRow[]>([]);
   const [lines, setLines] = useState<Line[]>([blank()]);
-  /**
-   * P4: `SL_NWT_LOCK` — the desktop makes the sale's net-weight cell read-only when set, so the
-   * operator cannot retype a figure the tag or the gross/less computation produced
-   * (the same idiom as TR_PURC.cs:7145-7148 `TEXT_PR.ReadOnly = true` for the fine cell).
-   * Blank default is 'N' per MS_OPNCOMP.cs, i.e. unlocked.
-   */
-  const companySettings = useCompanySettings();
-  const netWeightLocked = companyFlag(companySettings, 'SL_NWT_LOCK', 'N');
+  const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
+  const companySettings = settingsState.values;
+  // B386: SL_NWT_LOCK (blank 'N') locks a tagged row's weights for a non-administrator (TR_SALE, lib/saleWeightLock).
+  const lock = saleWeightLockOn(
+    companyFlag(companySettings, 'SL_NWT_LOCK', 'N'),
+    useSessionAdmin(),
+  );
   // `billProfit` is present only when CO_SET_NEW.BILL_PROFIT is on, so its absence means "the shop does not
   // show margins" rather than "the margin is zero".
   const [result, setResult] = useState<{
@@ -636,6 +634,9 @@ export default function SalesQuotationPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // B407: Save waits while the settings load and after a failed read (lib/companySettings).
+    const settingsBlock = companySettingsSaveBlock(settingsState);
+    if (settingsBlock) return setErr(settingsBlock);
     setErr('');
     setResult(null);
     setBusy(true);
@@ -808,6 +809,7 @@ export default function SalesQuotationPage() {
 
   return (
     <div>
+      <CompanySettingsAlert status={settingsState.status} />
       <FormKeyHints actions={formKeys} />
       <RateTicker />
       <PartyBalance acCode={acCode} />
@@ -1274,6 +1276,7 @@ export default function SalesQuotationPage() {
                         style={{ width: 64, textAlign: 'right' }}
                         value={l.grossWt}
                         onChange={(e) => setLine(i, 'grossWt', e.target.value)}
+                        {...saleWeightLockProps(lock, l, 'grossWt')}
                       />
                     </td>
                     <td className="num" {...gridCell(i, 4)}>
@@ -1281,13 +1284,7 @@ export default function SalesQuotationPage() {
                         style={{ width: 64, textAlign: 'right' }}
                         value={l.netWt}
                         onChange={(e) => setLine(i, 'netWt', e.target.value)}
-                        readOnly={netWeightLocked}
-                        aria-readonly={netWeightLocked}
-                        title={
-                          netWeightLocked
-                            ? 'Net weight is locked by company setting SL_NWT_LOCK'
-                            : undefined
-                        }
+                        {...saleWeightLockProps(lock, l, 'netWt')}
                       />
                     </td>
                     <td className="num" {...gridCell(i, 5)}>
@@ -1330,6 +1327,7 @@ export default function SalesQuotationPage() {
                         style={{ width: 50, textAlign: 'right' }}
                         value={l.lessWt}
                         onChange={(e) => setLine(i, 'lessWt', e.target.value)}
+                        {...saleWeightLockProps(lock, l, 'lessWt')}
                       />
                     </td>
                     <td className="num" {...gridCell(i, 11)}>
@@ -1354,6 +1352,7 @@ export default function SalesQuotationPage() {
                       baseColumns={baseItemColumns}
                       setValue={(row, key, value) => setLine(row, key, value)}
                       cellProps={gridCell}
+                      readOnlyFields={saleWeightLockedFields(lock, l)}
                     />
                     <td className="num">{c.fine.toLocaleString('en-IN')}</td>
                     <td className="num">{c.net.toLocaleString('en-IN')}</td>
@@ -1396,6 +1395,7 @@ export default function SalesQuotationPage() {
                       <input
                         value={String(line[key] ?? '')}
                         onChange={(e) => setLine(index, key, e.target.value)}
+                        {...saleWeightLockProps(lock, line, key)}
                       />
                     </div>
                   ))}

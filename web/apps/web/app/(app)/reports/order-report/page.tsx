@@ -1,4 +1,5 @@
 'use client';
+import { APP_NAME } from '@datacare/core';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useBusinessScope } from '../../../../components/BusinessScope';
@@ -394,8 +395,8 @@ export default function OrderReportPage() {
           </div>
         )}
         {prompt && (
-          <div role="dialog" aria-label="DataCareNext">
-            <h2>DataCareNext</h2>
+          <div role="dialog" aria-label={APP_NAME}>
+            <h2>{APP_NAME}</h2>
             <p>Only Design Summery Report..</p>
             <button
               type="button"

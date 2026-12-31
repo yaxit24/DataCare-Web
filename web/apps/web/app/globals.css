@@ -1,16 +1,18 @@
 :root {
-  --bg: #eef1f5;
+  --bg: #f2f5fa;
   --panel: #ffffff;
-  --ink: #1c2733;
-  --muted: #5b6b7b;
-  --line: #d3dae3;
-  --accent: #0b5cab;
+  --ink: #16213a;
+  --muted: #4b5872;
+  --line: #d3dae6;
+  --accent: #1f4e9e;
   --accent-ink: #ffffff;
-  --side: #1f2d3d;
-  --side-ink: #cdd8e3;
+  --side: #10264f;
+  --side-ink: #d8e1f0;
   --ok: #187344;
   --err: #b3261e;
-  --side-hover: #2a3b4f;
+  --side-hover: #1b3567;
+  /* Only the bar at the left of the open menu. */
+  --gold: #edbe5a;
 }
 * {
   box-sizing: border-box;
@@ -58,8 +60,20 @@ h2 {
   padding: 0 16px;
 }
 .topbar .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 700;
   letter-spacing: 0.3px;
+}
+.brand-mark,
+.brand-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.login-card .brand-mark {
+  margin: 0 auto 10px;
 }
 .topbar .spacer {
   flex: 1;
@@ -119,6 +133,7 @@ h2 {
 .sidebar a.active {
   background: var(--accent);
   color: #fff;
+  box-shadow: inset 4px 0 var(--gold);
 }
 .sidebar a .soon {
   float: right;

@@ -1,3 +1,4 @@
+import { collectQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
 import { closePrintMenu, cursorInNumber, printMenu } from './printMenu.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { newRow, removeRow, linkedPurchaseCell, stoneItemName } from './gridRows.mjs';
@@ -554,6 +555,49 @@ export const salesOrder = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { SL_AMT_TYPE: 'N (seedCompany)', TAX: '3% typed on the order' },
   cases: [
+    C(
+      'delete.no-rights-before-question',
+      'T11',
+      'refusal',
+      'B377, TR_SALE_ORD.cs:9663-9676: without FRM_DELETE (and the order\'s USER_DELETE) the bar\'s Delete answers "You Have No Rights....." before "Are You Sure To Delete This Voucher now?" is asked, read at 1366x768 without scrolling; no request, the order stays',
+      async (ctx) => {
+        const admin = await ctx.session();
+        const vchNo = await createOrder(ctx, admin.page);
+        const before = await counts(ctx);
+        const granted = await ctx.rows(
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+           VALUES ($1,'01','01',$2,'Transaction','Sales Order','Y','Y','N','Y') RETURNING row_id::text id`,
+          USERS.clerk.user,
+        );
+        try {
+          const clerk = await ctx.session(as(USERS.clerk.user));
+          await clerk.page.setViewportSize({ width: 1366, height: 768 });
+          const asked = collectQuestions(clerk.page);
+          await openOrder(clerk.page);
+          await loadOrder(clerk.page, vchNo);
+          const sent = clerk.requests.length;
+          await clerk.page.locator('.voucher-actions [data-mnemonic="delete"]').click();
+          const seen = await readablePinnedRefusal(clerk.page, 'You Have No Rights.....');
+          assert.deepEqual(asked, [], 'no question before the right is checked');
+          const deletes = clerk.requests.slice(sent).filter((r) => r.method === 'DELETE');
+          assert.deepEqual(deletes, [], 'no delete request');
+          const after = await counts(ctx);
+          assert.deepEqual(after, before, 'the order stays');
+          return {
+            observation: `"${seen.text}" at y ${seen.top}-${seen.bottom}; questions ${asked.length}; deletes ${deletes.length}`,
+            expected: 'You Have No Rights..... in view, no question, no request; rows unchanged',
+            database: { before, after },
+          };
+        } finally {
+          for (const { id } of granted)
+            await ctx.owner.$executeRawUnsafe(
+              `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND row_id::text=$2`,
+              ctx.tenantId,
+              id,
+            );
+        }
+      },
+    ),
     C(
       'entry.defaults',
       'T01',

@@ -8,6 +8,10 @@
  * is exactly the screen's). It stays there while it is still a refusal on the screen, and goes back to its place when
  * the screen clears, hides or changes it, on Esc, or on a click on it. This is visual only: unlike the MsgBox it does
  * not block the form or move the focus (docs/handbook/web/desktop-adaptations.md).
+ *
+ * B377: the action bar's Print and Delete refuse with a MsgBox too ("You Have No Print Rights.....", TR_PURC.cs:13545-13548;
+ * "You Have No Rights.....", TR_SALE.cs:16124-16127), so a press of either is watched the same way: before, their
+ * refusal stayed under the fixed bar (y 728) or below the window (y 770) at 1366x768 (Z1-B377).
  */
 export const REFUSAL_SELECTOR = 'div.msg.err, p.msg.err';
 
@@ -28,6 +32,10 @@ const IN_DIALOG = 'dialog, [role="dialog"], [role="alertdialog"]';
 const textOf = (element: { textContent: string | null }): string =>
   (element.textContent ?? '').trim();
 
+/** The action bar's Print and Delete (Alt+P, Alt+D press them), whose refusals are pinned as a save's are (B377). */
+export const BAR_REFUSAL_ACTION_SELECTOR =
+  'button[data-mnemonic="print"], button[data-mnemonic="delete"]';
+
 /** Whether an event starts a save: a form submit, or a press of a Save button (Alt+S presses one too). */
 export function isSaveAction(
   type: string,
@@ -35,6 +43,15 @@ export function isSaveAction(
 ): boolean {
   if (type === 'submit') return true;
   return type === 'click' && Boolean(target.closest(SAVE_ACTION_SELECTOR));
+}
+
+/** Whether an event may end in a refusal the shell pins: a save, or a press of the bar's Print or Delete (B377). */
+export function isRefusalAction(
+  type: string,
+  target: { closest(selector: string): unknown },
+): boolean {
+  if (isSaveAction(type, target)) return true;
+  return type === 'click' && Boolean(target.closest(BAR_REFUSAL_ACTION_SELECTOR));
 }
 
 /** The refusal boxes and their text when the save started, so only a new or changed one counts. */

@@ -49,6 +49,21 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The error of a refusal, its body given a sentence by `withPlainMessage`; a sentence supplied there is also the error's
+ * own text, so a screen that shows only that text reads it too.
+ */
+function refusal(
+  status: number,
+  body: any,
+  request: FailedRequest,
+  fallback: (told: any) => string,
+): ApiError {
+  const told = withPlainMessage(status, body, request);
+  const supplied = told !== body && typeof told?.message === 'string' ? told.message : '';
+  return new ApiError(supplied || fallback(told), status, told);
+}
+
 const page = createPageContextGuard();
 export const getPageContextState = page.read;
 export const subscribePageContext = page.subscribe;
@@ -259,11 +274,14 @@ async function call<T = any>(
         return call<T>(path, opts, false, next);
       }
     }
-    const told =
-      isExplicitAuthControl(path) && res.status < 500
-        ? body
-        : withPlainMessage(res.status, body, { ...request, book: bookOfRequest(path, opts.body) });
-    throw new ApiError(told?.error || res.statusText, res.status, told);
+    if (isExplicitAuthControl(path) && res.status < 500)
+      throw new ApiError(body?.error || res.statusText, res.status, body);
+    throw refusal(
+      res.status,
+      body,
+      { ...request, book: bookOfRequest(path, opts.body) },
+      (told) => told?.error || res.statusText,
+    );
   }
   if (ticket && routeOf(path) === '/me') worker = workerOf(body) ?? worker;
   if (ticket && ['/me', '/auth/refresh'].includes(routeOf(path) ?? '')) observeContext(body);
@@ -412,7 +430,12 @@ export async function getDownload(
       const body = await readBody(response);
       page.assertCurrent(ticket);
       if (response.status === 409 && body?.error === 'context-stale') page.reject(ticket);
-      throw new ApiError(body?.error || response.statusText, response.status, body);
+      throw refusal(
+        response.status,
+        body,
+        { method: 'GET', guarded: false, book: bookOfRequest(path, undefined) },
+        (told) => told?.error || response.statusText,
+      );
     }
     const filename = filenameFromContentDisposition(response.headers.get('content-disposition'));
     const blob = await read(response);
@@ -489,7 +512,17 @@ async function downloadServerFile(
       const body = await readBody(res);
       page.assertCurrent(ticket);
       if (res.status === 409 && body?.error === 'context-stale') page.reject(ticket);
-      throw new ApiError(`${extension} failed`, res.status, body);
+      const method = init?.method ?? 'GET';
+      throw refusal(
+        res.status,
+        body,
+        {
+          method,
+          guarded: false,
+          book: bookOfRequest(path, init ? JSON.stringify(init.body) : undefined),
+        },
+        () => `${extension} failed`,
+      );
     }
     const blob = await res.blob();
     page.assertCurrent(ticket);

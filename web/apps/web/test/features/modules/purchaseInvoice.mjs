@@ -21,6 +21,8 @@ import { purchaseTagOrderCases } from './purchaseTagOrder.mjs';
 import { purchaseProofCases } from './purchaseProofs.mjs';
 import { purchaseGridWalkCases } from './purchaseGridWalk.mjs';
 import { closePrintMenu, printedFromMenu } from './printMenu.mjs';
+import { settingsClerkReadCase } from './settingsClerkRead.mjs';
+import { readablePinnedRefusal } from './pinnedRefusal.mjs';
 
 /**
  * Feature: Purchase → Purchase Invoice (desktop TR_PURC, CurBookHelp("PURCHASE")).
@@ -547,6 +549,13 @@ export const purchaseInvoice = {
     TAX_ROF: 'blank → 2dp',
   },
   cases: [
+    // openPurchase also proves Save is enabled, which 'settings could not be loaded' held before B407.
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Purchase' },
+      open: openPurchase,
+      // The fixture clerk has Sales only (catalogue.mjs); the case gives the screen's own right, never Utilities/Settings.
+      grant: ['Purchase', 'Purchase Invoice'],
+    }),
     blankEnterHelpCase(C, {
       source: 'TR_PURC.cs:14801 tEmpCode_KeyDown',
       boxes: [['/txn/purchase', 'Employee', 'label']],
@@ -2091,7 +2100,7 @@ export const purchaseInvoice = {
       'rights.clerk-no-purchase',
       'T11',
       'refusal',
-      'USER_SET grants the clerk Sales Invoice only: the server refuses a purchase',
+      'USER_SET grants the clerk Sales Invoice only: the server refuses a purchase, its read and its print; B389: the Old Gold window reads (item info, entry helps) answer the Sales right',
       async (ctx) => {
         const clerk = await ctx.session(as(USERS.clerk.user));
         const before = await counts(ctx);
@@ -2113,9 +2122,37 @@ export const purchaseInvoice = {
             'a clerk without the purchase right must not create a purchase',
           );
         }
+        // B389: the clerk's Sales right opens the reads of the sale's Old Gold window (oldGoldWindowReads.ts), never
+        // the Purchase vouchers, their print or their save.
+        // With the session context headers (as removeVoucher in purchaseProofs.mjs): without them a voucher call
+        // answers 409 before its rights are looked at.
+        const me = await (await clerk.page.request.get('/api/me')).json();
+        const headers = {
+          'x-session-context-id': me.context.sessionId,
+          'x-session-context-epoch': String(me.context.contextEpoch),
+        };
+        const answer = async (url, post) =>
+          (post
+            ? await clerk.page.request.post(url, { headers, data: post })
+            : await clerk.page.request.get(url, { headers })
+          ).status();
+        const reads = {
+          itemInfo: await answer('/api/purchases/item-info?date=2026-06-15'),
+          entryHelps: await answer('/api/purchases/entry-helps'),
+          voucher: await answer(`/api/purchases/00001?coBook=${BOOK}`),
+          print: await answer(`/api/purchases/00001/print?coBook=${BOOK}`),
+          save: await answer('/api/purchases', { coBook: BOOK, lines: [] }),
+        };
+        assert.deepEqual(reads, {
+          itemInfo: 200,
+          entryHelps: 200,
+          voucher: 403,
+          print: 403,
+          save: 403,
+        });
         assert.deepEqual(await counts(ctx), before);
         return {
-          observation: `clerk: form ${canSave ? 'shown' : 'not shown'}, save ${status ?? 'not attempted'}; nothing written`,
+          observation: `clerk: form ${canSave ? 'shown' : 'not shown'}, save ${status ?? 'not attempted'}; Old Gold window reads ${JSON.stringify(reads)}; nothing written`,
           expected: 'refused, no write',
           database: { before, after: before },
         };
@@ -2156,6 +2193,38 @@ export const purchaseInvoice = {
         return {
           observation: `print-less user saw the message and got ${JSON.stringify(answers)}`,
           expected: 'message, no window, 403 from both print routes; voucher unchanged',
+          database: { before, after },
+        };
+      },
+    ),
+
+    C(
+      'rights.print-refusal-in-view-1366',
+      'T11',
+      'refusal',
+      'B377, TR_PURC.cs:13541-13548: the bar\'s Print of an opened bill without USER_SET.FRM_PRINT answers "You Have No Print Rights....." where the operator reads it at 1366x768 without scrolling (Z1 saw it at y 728, under the fixed bar)',
+      async (ctx) => {
+        const admin = await ctx.session();
+        const vchNo = await createOne(ctx, admin.page);
+        const before = await header(ctx, vchNo);
+        const viewer = await ctx.session(as(USERS.printViewer.user));
+        await viewer.page.setViewportSize({ width: 1366, height: 768 });
+        // Not openPurchase: the print-less user's Save stays disabled, which this case does not need.
+        await viewer.page.goto('/txn/purchase');
+        await viewer.page.getByRole('heading', { name: 'Purchase', exact: true }).waitFor();
+        await loadVoucher(viewer.page, vchNo);
+        let popups = 0;
+        viewer.page.context().on('page', () => popups++);
+        await viewer.page.locator('.voucher-actions [data-mnemonic="print"]').click();
+        const seen = await readablePinnedRefusal(viewer.page, 'You Have No Print Rights.....');
+        assert.equal(popups, 0, 'no document window opens');
+        assert.equal(await viewer.page.getByRole('dialog').count(), 0, 'no Print Menu');
+        const after = await header(ctx, vchNo);
+        assert.deepEqual(after, before);
+        return {
+          observation: `"${seen.text}" at y ${seen.top}-${seen.bottom} (bar at ${seen.floor}), not covered; no window`,
+          expected:
+            'You Have No Print Rights..... in view above the bar at 1366x768; no window; voucher unchanged',
           database: { before, after },
         };
       },

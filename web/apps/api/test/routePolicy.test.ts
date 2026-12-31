@@ -1282,14 +1282,22 @@ describe('route policy registry', () => {
   });
 });
 
-describe('device settings route policy', () => {
-  it('requires Utilities/Settings read rights and active business scope', () => {
-    expect(routePolicyFor('GET', '/integrations/device-settings')).toEqual({
+describe('settings read route policy (B407)', () => {
+  it('lets every signed-in user read the settings and the device settings, with business scope still checked', () => {
+    for (const path of ['/settings', '/integrations/device-settings'])
+      expect(routePolicyFor('GET', path), path).toEqual({ kind: 'system', businessScope: true });
+  });
+
+  it('keeps saving the settings on the Edit right of Utilities/Settings', () => {
+    expect(routePolicyFor('POST', '/settings')).toMatchObject({
       kind: 'form',
       form: 'Utilities/Settings',
-      action: 'read',
-      adminOnly: false,
+      action: 'update',
       businessScope: true,
+    });
+    expect(routePolicyFor('GET', '/integrations/readiness')).toMatchObject({
+      kind: 'form',
+      form: 'Utilities/Settings',
     });
   });
 });

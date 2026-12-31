@@ -36,11 +36,14 @@ import { salesInvoiceWpT3gCases } from './salesInvoiceWpT3g.mjs';
 import { salesInvoiceLiteMrpCases } from './salesInvoiceLiteMrp.mjs';
 import { salesInvoiceFx4Cases } from './salesInvoiceFx4.mjs';
 import { salesInvoiceFx12Cases } from './salesInvoiceFx12.mjs';
+import { salesInvoiceNwtLockCases } from './salesInvoiceNwtLock.mjs';
 import { salesInvoiceC8Cases } from './salesInvoiceC8.mjs';
 import { salesInvoiceRoughCases } from './salesInvoiceRough.mjs';
 import { salesInvoiceFx15Cases } from './salesInvoiceFx15.mjs';
 import { salesProofCases } from './salesProofs.mjs';
 import { salesInvoiceFx14Cases } from './salesInvoiceFx14.mjs';
+import { settingsClerkReadCase } from './settingsClerkRead.mjs';
+import { collectQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
 
 /**
  * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -326,6 +329,9 @@ export const salesInvoice = {
     'web/apps/web/test/features/modules/salesInvoice.mjs',
     'web/apps/web/test/features/modules/salesInvoiceResiduals.mjs',
     'web/apps/web/test/features/modules/salesInvoiceFx14.mjs',
+    'web/apps/web/test/features/modules/salesInvoiceNwtLock.mjs',
+    'web/apps/web/components/SaleItemsGrid.tsx',
+    'web/apps/web/lib/saleWeightLock.ts',
     'web/apps/web/test/features/modules/salesProofs.mjs',
     'web/apps/web/app/(app)/txn/sales/SaleSettlementPanel.tsx',
     'web/apps/web/app/(app)/txn/sales/SaleVoucherNo.tsx',
@@ -362,6 +368,15 @@ export const salesInvoice = {
     TOT_AMT_ROF: 'blank → default',
   },
   cases: [
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Sales', open: openSales },
+      // The same loose line on both screens: labour without ghat (LBR_WITH_GHT=N) shows in the totals.
+      figures: async (page) => {
+        await pickParty(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_A);
+        return page.getByRole('group', { name: 'Totals', exact: true }).innerText();
+      },
+    }),
     blankEnterHelpCase(C, {
       source: 'TR_SALE.cs:17877 tEmpCode_KeyDown',
       boxes: [['/txn/sales', 'Employee', 'label']],
@@ -395,6 +410,42 @@ export const salesInvoice = {
         return {
           observation: `clerk: SL_DATA ${BOOK} ${own}, CONTRA_DATA CON ${contra}`,
           expected: 'the clerk lists only books whose menu it may open',
+          database: { unchanged: true },
+        };
+      },
+    ),
+    C(
+      'rights.old-gold-window-reads',
+      'T11',
+      'refusal',
+      "B389: the Sale's Old Gold cell opens TR_PURC without the Purchase menu's View check (TR_SALE.cs:18756-18834, MDI_FORM.cs:7039). The clerk's Sales right reads the window's entry helps, and only what the window draws (tax help and Column Setup, no narrations or employee); the stored purchases stay closed.",
+      async (ctx) => {
+        const clerk = await ctx.session(as(USERS.clerk.user));
+        await openSales(clerk.page);
+        // The session context headers, as every voucher read sends them (purchaseProofs.mjs removeVoucher); without
+        // them a voucher read answers 409 before its rights are looked at.
+        const me = await (await clerk.page.request.get('/api/me')).json();
+        const headers = {
+          'x-session-context-id': me.context.sessionId,
+          'x-session-context-epoch': String(me.context.contextEpoch),
+        };
+        const helps = await clerk.page.request.get('/api/purchases/entry-helps', { headers });
+        const voucher = await clerk.page.request.get('/api/purchases/00001?coBook=PR', {
+          headers,
+        });
+        const read = {
+          helps: helps.status(),
+          keys: Object.keys(await helps.json()).sort(),
+          voucher: voucher.status(),
+        };
+        assert.deepEqual(read, {
+          helps: 200,
+          keys: ['columns', 'oldGoldWindowOnly', 'tagColumns', 'tagStoneColumns', 'taxes'],
+          voucher: 403,
+        });
+        return {
+          observation: `clerk: entry helps ${read.helps} with ${read.keys.join(', ')}; purchase voucher ${read.voucher}`,
+          expected: 'the window reads open with the Sales right, the purchase voucher does not',
           database: { unchanged: true },
         };
       },
@@ -1769,28 +1820,32 @@ export const salesInvoice = {
       'rights.clerk-cannot-delete',
       'T11',
       'refusal',
-      'USER_SET FRM_DELETE=N: the server refuses delete for that user',
+      'B377, TR_SALE.cs:16124-16130: without USER_SET FRM_DELETE Delete answers "You Have No Rights....." before "Are You Sure To Delete This Voucher now?" is asked, read at 1366x768 without scrolling; no request, the server refuses on its own',
       async (ctx) => {
         const admin = await ctx.session();
         const vchNo = await createOneLine(ctx, admin.page);
         const clerk = await ctx.session(as(USERS.clerk.user));
+        await clerk.page.setViewportSize({ width: 1366, height: 768 });
+        const asked = collectQuestions(clerk.page);
         await openSales(clerk.page);
         await loadVoucher(clerk.page, vchNo);
-        const deleteButton = clerk.page.getByRole('button', { name: 'Delete', exact: true });
-        let status = null;
-        if (await deleteButton.isEnabled()) {
-          const [response] = await Promise.all([
-            clerk.page.waitForResponse((r) => r.request().method() === 'DELETE'),
-            deleteButton.click(),
-          ]);
-          status = response.status();
-          assert.equal(status, 403);
-        }
+        const sent = clerk.requests.length;
+        await clerk.page.locator('.voucher-actions [data-mnemonic="delete"]').click();
+        const seen = await readablePinnedRefusal(clerk.page, 'You Have No Rights.....');
+        assert.deepEqual(asked, [], 'no question before the right is checked');
+        const deletes = clerk.requests.slice(sent).filter((r) => r.method === 'DELETE');
+        assert.deepEqual(deletes, [], 'no delete request');
+        // The route still refuses the clerk on its own.
+        const status = (
+          await clerk.page.request.delete(`/api/sales/${vchNo}?coBook=${BOOK}`)
+        ).status();
+        assert.equal(status, 403);
         const [h] = await header(ctx, vchNo);
         assert(h, 'voucher still exists');
         return {
-          observation: `clerk delete ${status === null ? 'not offered' : `answered ${status}`}; voucher ${vchNo} intact`,
-          expected: '403 or no delete control; voucher intact',
+          observation: `refusal "${seen.text}" at y ${seen.top}-${seen.bottom}, no question, no request; route ${status}; voucher ${vchNo} intact`,
+          expected:
+            'You Have No Rights..... inside 1366x768, no question, no request, 403; voucher intact',
           database: { header: h },
         };
       },
@@ -2373,6 +2428,7 @@ export const salesInvoice = {
       ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
       ...{ save, field, cell, loadVoucher },
     }),
+    ...salesInvoiceNwtLockCases({ C, LINE_A, openSales, pickParty, fillLine }),
     ...salesInvoiceRoughCases({
       ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
       ...{ save, field, cell, loadVoucher },

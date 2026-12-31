@@ -102,6 +102,7 @@ import {
   type MasterScope,
 } from './modules/masters/master.service.js';
 import { DOCUMENT_CSP, isHtmlDocument } from './modules/shared/documentPolicy.js';
+import { refusalPageFor } from './modules/shared/refusalPage.js';
 import { logRefusal } from './modules/shared/databaseFault.js';
 import { numberBoxRefusal } from './modules/shared/numberBoxes.js';
 import { registerTxnRoutes } from './routes/txn.js';
@@ -230,6 +231,18 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         runWithSessionDataType(session, () => original.call(this, req, reply), requestedBooks(req)),
       );
     } as any;
+  });
+
+  // A refusal of a page the browser opened (a print in a new tab) is a plain HTML page with the same status and the
+  // screens' sentence, not its JSON (refusalPage.ts, Z10b). One place for every route and every refusal, the error
+  // handler's included; a fetch of the app keeps its JSON. Before the next hook, which gives the page its CSP.
+  app.addHook('onSend', async (req: FastifyRequest, reply: FastifyReply, payload: unknown) => {
+    const page = refusalPageFor(req, reply.statusCode, reply.getHeader('content-type'), payload);
+    if (page === null) return payload;
+    reply.header('content-type', 'text/html; charset=utf-8');
+    reply.removeHeader('content-length');
+    reply.header('Cache-Control', 'no-store');
+    return page;
   });
 
   app.addHook('onSend', async (_req: FastifyRequest, reply: FastifyReply, payload: unknown) => {

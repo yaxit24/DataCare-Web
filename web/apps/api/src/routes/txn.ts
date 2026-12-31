@@ -12,7 +12,12 @@ import {
 } from '../modules/sales/saleReturnLabourReplay.js';
 import { SessionCommandError } from '../modules/auth/sessionContextCommand.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { loadPrincipal, authorizeForm, FormForbiddenError } from '../modules/rbac/authorization.js';
+import {
+  loadPrincipal,
+  authorizeForm,
+  FormForbiddenError,
+  type Principal,
+} from '../modules/rbac/authorization.js';
 import { imageForms } from '../modules/rbac/imageRights.js';
 import { salesOrderLinkRoutes } from './salesOrderLinked.js';
 import { requireImageVersion, ImageVersionConflictError } from '../modules/images/imageState.js';
@@ -143,7 +148,8 @@ import {
   listFormLayouts,
 } from '../modules/forms/formLayoutEngine.js';
 import { dhrnKhataData, dhrnKhataHtml } from '../modules/dhrn/dhrnKhata.js';
-import { getSettings, saveSettings, SETTING_FIELDS } from '../modules/settings/settings.js';
+import { saveSettings } from '../modules/settings/settings.js';
+import { readSettingsFor, settingsReaderOf } from '../modules/settings/settingsRead.js';
 import {
   createPurchase,
   createPurchaseQuotation,
@@ -5827,10 +5833,14 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   app.get('/members', auth, async (req) => listMembers(prisma, scopeOf(req) as any));
 
   // ---- Company settings (CO_SET) ----
-  app.get('/settings', auth, async (req) => ({
-    fields: SETTING_FIELDS,
-    values: await getSettings(prisma, scopeOf(req) as any),
-  }));
+  // B407: every signed-in user of the company reads it; what each gets is settingsRead.ts's.
+  app.get('/settings', auth, async (req) =>
+    readSettingsFor(
+      prisma,
+      scopeOf(req),
+      await settingsReaderOf(prisma, sess(req), (req as { principal?: Principal }).principal),
+    ),
+  );
   app.post('/settings', auth, async (req, reply) => {
     if (!guard(req, reply, 'update')) return;
     return run(reply, 200, () => saveSettings(prisma, scopeOf(req) as any, body(req)));

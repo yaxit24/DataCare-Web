@@ -1,3 +1,4 @@
+import { openByHeading, settingsClerkReadCase } from './settingsClerkRead.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { rollbackMatrix, tenantFingerprint, changedTables, withWriteFault } from '../faults.mjs';
@@ -75,6 +76,14 @@ export const fineJv = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    // B407: a failed settings read is no longer "nothing is set" here; the clerk without the Settings row reads them.
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Fine Jv Entry' },
+      ...{
+        open: openByHeading('/txn/fine-jv', 'Fine Jv Entry'),
+        grant: ['ExtraTran', 'Fine Jv Entry'],
+      },
+    }),
     blankEnterHelpCase(C, {
       source: 'TR_CONTRA.cs:3366 tEmpCode_KeyDown',
       boxes: [['/txn/fine-jv', 'Employee', 'label']],
@@ -551,22 +560,36 @@ export const fineJv = {
         await openFineJv(viewer.page);
         await viewer.page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
         const row = recentRow(viewer.page, vchNo);
+        // The refused print tab is a page of its own (app.ts onSend, refusalPage.ts): the sentence, not the JSON. This
+        // line tested the raw JSON (`/forbidden/i`) before; it now proves the page.
+        const documentAnswer = viewer.page
+          .context()
+          .waitForEvent(
+            'response',
+            (r) => r.url().includes(`coBook=${BOOK}`) && r.request().resourceType() === 'document',
+          );
         const [printed] = await Promise.all([
           viewer.page.waitForEvent('popup'),
           row.getByRole('link', { name: 'Print', exact: true }).click(),
         ]);
         await printed.waitForURL(new RegExp(`coBook=${BOOK}`));
         await printed.waitForLoadState();
+        const status = (await documentAnswer).status();
+        const title = await printed.title();
+        const alert = ((await printed.getByRole('alert').textContent()) ?? '').trim();
         const text = (await printed.locator('body').textContent()) ?? '';
         await printed.close();
-        assert.match(text, /forbidden/i);
-        assert.match(text, /print/i);
-        assert.ok(text.includes('You Have No Print Rights.....'));
+        assert.equal(status, 403);
+        assert.equal(title, 'HemaCloud');
+        assert.equal(alert, 'You Have No Print Rights.....');
+        assert.doesNotMatch(text, /forbidden/i);
+        assert.ok(!text.includes('{'), 'no JSON in the page');
         const after = await sourceRows(ctx, vchNo);
         assert.deepEqual(after, before);
         return {
-          observation: `view-allowed user was refused FineJvBill for ${vchNo} without changing it`,
-          expected: 'print permission is required; source remains unchanged',
+          observation: `view-allowed user was refused FineJvBill for ${vchNo} on a ${status} page titled ${title}: "${alert}"; the voucher is unchanged`,
+          expected:
+            'print permission is required; the tab reads the sentence; source remains unchanged',
           database: { before, after },
         };
       },

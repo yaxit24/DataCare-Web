@@ -606,7 +606,8 @@ function LinkedOldPurchaseModal({
   }>({});
   useEffect(() => {
     let live = true;
-    // Without the Purchase right the grids keep the installer's columns.
+    // B389: read with the Purchase right or the sale's / sales order's (oldGoldWindowReads.ts); on a failed read the
+    // grids keep the installer's columns.
     get<typeof setup>('/purchases/entry-helps')
       .then((helps) => live && setSetup(helps))
       .catch(() => {});

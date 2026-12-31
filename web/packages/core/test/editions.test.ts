@@ -98,7 +98,7 @@ describe('the company limit of each edition (O5)', () => {
     expect(COMPANY_LIMIT.B).toBe(2);
     expect(companyLimitRefusal('B', 1)).toBeNull();
     expect(companyLimitRefusal('B', 2)).toBe(
-      'You Cant Creat More Then 2 New Company For DataCare Next Basic Version...',
+      'You Cant Creat More Then 2 New Company For HemaCloud Basic Version...',
     );
   });
   it('Lite (owner decision, 31 Dec) and the editions above Basic have no limit', () => {

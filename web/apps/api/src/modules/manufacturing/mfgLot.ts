@@ -218,6 +218,21 @@ async function settingsTx(tx: any, s: Scope, kind: MfgLotKind) {
     },
   };
 }
+/** The name of the voucher's party in the party list of the voucher's own company (B365). */
+export async function mfgPartyNameTx(
+  tx: any,
+  scope: VoucherScope,
+  acCode: unknown,
+): Promise<unknown> {
+  const rows: Array<{ name: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "AC_NAME" name FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 ORDER BY row_id LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    acCode,
+  );
+  return rows[0]?.name ?? null;
+}
+
 export async function getMfgLotSettings(prisma: any, rawScope: VoucherScope, kind: MfgLotKind) {
   const s = scopeOf(rawScope);
   return withTxBudget(prisma, s.tenantId, SNAPSHOT_READ, (tx: any) => settingsTx(tx, s, kind));

@@ -1,3 +1,4 @@
+import { openByHeading, settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { removeRow } from './gridRows.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { closePrintMenu, printMenu, printedFromMenu } from './printMenu.mjs';
@@ -1247,6 +1248,14 @@ export const wholesaleSale = {
       'catalogue defaults; refusal cases set and restore their own CO_SET / CO_MAST flag',
   },
   cases: [
+    // B407: a failed settings read is no longer "nothing is set" here; the clerk without the Settings row reads them.
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Wh Sales' },
+      ...{
+        open: openByHeading('/txn/wholesale-sale', 'Wh Sales'),
+        grant: ['Transaction', 'Wh Sales'],
+      },
+    }),
     C(
       'u02.desk-layout-1366',
       'T17',
@@ -1687,7 +1696,7 @@ export const wholesaleSale = {
       'u281.print-over-form-closes',
       'T03',
       'mutation',
-      'U281, U350: the Print Menu after the save stands over the cleared form and keeps the cursor (MS_PRINT ShowDialog, TR_WH_SALE.cs:13623); Esc and Exit close it without a print and give the cursor back to the form, which takes the next bill and opens the saved one from the Voucher No box (tVchNo_KeyDown, :14414-14416)',
+      'U281, U350, B378: the Print Menu after the save stands over the cleared form and keeps the cursor (MS_PRINT ShowDialog, TR_WH_SALE.cs:13623); Esc and Exit close it without a print and put the cursor in Vch No (CLEAR_DATA, then tVchNo, as on Sales, Purchase and Tag Opening), which takes the next bill and opens the saved one from the Voucher No box (tVchNo_KeyDown, :14414-14416)',
       async (ctx) => {
         const first = await seedTag(ctx, { net: 5, touch: 92 });
         const second = await seedTag(ctx, { net: 5, touch: 92 });
@@ -1709,6 +1718,7 @@ export const wholesaleSale = {
         const held = await cursor();
         await page.keyboard.press('Escape');
         await menu.waitFor({ state: 'detached' });
+        await page.waitForTimeout(300);
         const back = await cursor();
         // The next bill's tag, then the saved voucher straight from the Voucher No box.
         await pick(page, 'TagNo Issue line 1', second.tag);
@@ -1718,12 +1728,17 @@ export const wholesaleSale = {
         await text(page, 'wholesale-sale-status', `Loaded voucher ${vchOne}`);
         const afterOpen = await menu.count();
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-        const two = await sell(page, { tag: second.tag, cash: 1000 });
+        const two = await sell(page, { tag: second.tag, cash: 1000, keepMenu: true });
         assert.equal(two.status(), 201, await two.text());
         const vchTwo = await voucherOf(two);
-        const observation = `cursor in the ${held}; back in the form ${back !== 'menu'}; menus after opening ${afterOpen}; prints ${windows}`;
+        await menu.waitFor();
+        await menu.getByRole('button', { name: 'Exit', exact: true }).click();
+        await menu.waitFor({ state: 'detached' });
+        await page.waitForTimeout(300);
+        const afterExit = await cursor();
+        const observation = `cursor in the ${held}; after Esc in ${back}; after Exit in ${afterExit}; menus after opening ${afterOpen}; prints ${windows}`;
         const expected =
-          'cursor in the menu; back in the form true; menus after opening 0; prints 0';
+          'cursor in the menu; after Esc in Voucher No; after Exit in Voucher No; menus after opening 0; prints 0';
         assert.equal(observation, expected);
         return {
           observation,
@@ -2147,6 +2162,65 @@ export const wholesaleSale = {
           },
           downstream: { tagBalance: await tagBalance(ctx, t.tag) },
         };
+      },
+    ),
+    C(
+      'g357.reopened-stone-edit-keeps-hidden-cells',
+      'T08',
+      'mutation',
+      "G357: a reopened line whose stones are edited keeps its stored Style, Color and BagWt under COL_MAST 'WH_ISU' YES_NO N: GrWt Enter opens the stone grid (TR_WH_SALE.cs:11259-11285) and it closes onto OthWt (MSG.Col = 16, :7398-7405), so only cells after GrWt are walked; DISPLAY_DATA put the three back (:12439-12443) and the save writes them (:13067-13071)",
+      async (ctx) => {
+        for (const name of ['Style', 'Color', 'BagWt'])
+          await ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_RPT","COL_NEW_NAME","YES_NO")
+             VALUES ($1::text,'01','WH_ISU',$2::text,'N',$2::text,'N')`,
+            ctx.tenantId,
+            name,
+          );
+        try {
+          const { page } = await open(ctx);
+          await page.setViewportSize({ width: 1366, height: 768 });
+          const created = await looseSale(page);
+          assert.equal(created.status(), 201, await created.text());
+          const vchNo = await voucherOf(created);
+          // The stored figures of the line (a voucher saved while the company showed the three cells).
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "RATE_CUT_ISU" SET "ITM_STYLE"='ST1',"ITM_COLOR"='RED',"BAG_WT"=0.25
+              WHERE tenant_id=$1::text AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2::text`,
+            ctx.tenantId,
+            vchNo,
+          );
+          await load(page, vchNo);
+          await openDetail(page);
+          await page.getByLabel('Pcs detail 1', { exact: true }).fill('3');
+          await page.getByLabel('Pcs detail 1', { exact: true }).press('Tab');
+          await page.keyboard.press('Escape');
+          await ctx.shot(page, 'g357-reopened-stone-edit');
+          const response = await save(page);
+          assert.equal(response.status(), 200, await response.text());
+          assert.equal(response.request().postDataJSON().lines[0].stonesEdited, true);
+          const [line] = await ctx.rows(
+            `SELECT btrim(coalesce("ITM_STYLE",'')) AS style,btrim(coalesce("ITM_COLOR",'')) AS color,
+                    "BAG_WT"::float8 AS bag
+               FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(line, { style: 'ST1', color: 'RED', bag: 0.25 });
+          const stones = await slidtl(ctx, vchNo);
+          assert.equal(stones[0].pcs, 3, 'the edited stone is saved');
+          return {
+            observation: `voucher ${vchNo}: stone Pcs 2 → 3 on the reopened line; Style ${line.style}, Color ${line.color}, BagWt ${line.bag}`,
+            expected: { style: 'ST1', color: 'RED', bag: 0.25 },
+            database: { line, stones },
+            // What the screen sent: the line marked as having its stones edited, so the server walks from col 16 only.
+            downstream: { stonesEdited: response.request().postDataJSON().lines[0].stonesEdited },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "COL_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "BOOK_NAME"='WH_ISU'`,
+            ctx.tenantId,
+          );
+        }
       },
     ),
     C(

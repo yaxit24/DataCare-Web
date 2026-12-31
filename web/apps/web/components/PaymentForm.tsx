@@ -27,7 +27,12 @@ import { CashBankBookBalance } from './CashBankBookBalance';
 import { CashBankSaved, PrintButtons } from './CashBankSaved';
 import { CashAmountInput } from './CashAmountInput';
 import { PrintMenu } from './WholesalePrintBar';
-import { companyFlag, useCompanySettings } from '../lib/companySettings';
+import {
+  companyFlag,
+  companySettingsSaveBlock,
+  useCompanySettingsState,
+} from '../lib/companySettings';
+import { CompanySettingsAlert } from './CompanySettingsAlert';
 import { closeZoomed, openedByZoom } from '../lib/voucherZoom';
 import { renumberNotice } from '../lib/voucherRenumber';
 import { ContraClockBoxes } from './ContraClock';
@@ -150,7 +155,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   // lblBook (TR_CASH.cs:3373): the desktop's name of the form, Cash or Bank by the menu it was opened from.
   const title = `${mode === 'cash' ? 'Cash' : 'Bank'} ${kind === 'receipt' ? 'Received' : 'Payment'}`;
   const print = useCashBankPrint(kind, menuForm);
-  const settings = useCompanySettings();
+  const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
+  const settings = settingsState.values;
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadedVch, setLoadedVch] = useState('');
@@ -398,6 +404,9 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // B407: Save waits while the settings load and after a failed read (lib/companySettings).
+    const settingsBlock = companySettingsSaveBlock(settingsState);
+    if (settingsBlock) return setErr(settingsBlock);
     setErr('');
     setRes(null);
     if (!coBook) {
@@ -545,6 +554,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
         </div>
         <CashBankBookBalance book={entry.book} />
       </div>
+      <CompanySettingsAlert status={settingsState.status} />
       {webMode && (
         <PartyBalance acCode={partyAc} date={vchDate} time={loadedVch ? entry.time : ''} />
       )}

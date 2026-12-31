@@ -1,6 +1,7 @@
 import { cashBankForms, type CashBankKind } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { booksOfRequest } from '../auth/bookDataType.js';
+import { OLD_GOLD_WINDOW_FORMS, OLD_GOLD_WINDOW_READS } from './oldGoldWindowReads.js';
 
 /** The two route families of TR_CASH; everything else keeps the form of its policy. */
 const KIND_OF_PATH: ReadonlyArray<readonly [RegExp, CashBankKind]> = [
@@ -13,7 +14,8 @@ const KIND_OF_PATH: ReadonlyArray<readonly [RegExp, CashBankKind]> = [
 /**
  * The rights a request needs: every inner list must be met by one of its forms. Any route but those of TR_CASH needs
  * its policy's form. A Cash/Bank route needs the right of the menu that owns the book it names, for every book it names
- * (core cashBankRight.ts), for the one-party form and the grid alike: on the desktop the grid is the form.
+ * (core cashBankRight.ts), for the one-party form and the grid alike: on the desktop the grid is the form. The Old Gold
+ * window's reads take Purchase or a sale's right (B389).
  */
 export async function formsRequired(
   prisma: any,
@@ -21,6 +23,9 @@ export async function formsRequired(
   req: { routeUrl?: string; params?: unknown; query?: unknown; body?: unknown },
   policyForm: string,
 ): Promise<string[][]> {
+  // B389: the Old Gold window's reads also open with the sale's or the sales order's right (oldGoldWindowReads.ts).
+  if (OLD_GOLD_WINDOW_READS.has(req.routeUrl ?? ''))
+    return [[policyForm, ...OLD_GOLD_WINDOW_FORMS]];
   const kind = KIND_OF_PATH.find(([path]) => path.test(req.routeUrl ?? ''))?.[1];
   if (!kind) return [[policyForm]];
   const books = booksOfRequest(req);

@@ -1,3 +1,4 @@
+import { openByHeading, settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { closePrintMenu } from './printMenu.mjs';
 import { newRow, removeRow, stoneGrid } from './gridRows.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
@@ -461,6 +462,11 @@ export const tagCancel = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; cases seed their own live tags' },
   cases: [
+    // B407: a failed settings read is no longer "nothing is set" here; the clerk without the Settings row reads them.
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Tag Cancel' },
+      ...{ open: openByHeading('/txn/tag-cancel', 'Tag Cancel'), grant: ['Other', 'Tag Cancel'] },
+    }),
     ...tagCancelC5Cases({ C, open, pickTag, save, reopen, seedTag }),
     ...tagCancelRowCases({ C, open, pickTag, seedTag }),
     blankEnterHelpCase(C, {

@@ -787,7 +787,7 @@ export function TagSplitForm() {
                 key={row.id}
                 data-testid={id(`child-row-${index}`)}
                 onClick={() => setActiveChild(index)}
-                style={index === activeIndex ? { outline: '1px solid #9bb4d6' } : undefined}
+                style={index === activeIndex ? { outline: '1px solid var(--accent)' } : undefined}
               >
                 {CHILD_COLUMNS.map((c) => (
                   <span key={c.field} style={{ display: 'contents' }}>
