@@ -3186,11 +3186,15 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
     `CASH_LIMIT`, `PAN_CARD_VAL`, `SILVER_THREE_DIGIT` and `LEDR_BILL_COL`. Rounding, labour and tax settings are left out: a
     saved bill would be worked out differently when it is opened and saved again.
 - **A half-made entry stays (O3).** The desktop's forms are windows of the main form (`MDI_FORM.cs:5747`), so an entry stays while
-  another menu is used. On the web a menu closed the screen before it. Sales and Purchase now stay in the memory of the browser
-  tab, with a mark on their menu line, until the entry is saved, deleted, cancelled or left with Exit. Different from the
-  desktop: one entry waits per menu; when a report opens a voucher in a screen that holds an entry, a question comes first,
-  starting on No; reload, Logout, the Exit of Data Backup after it, an import that ends the program, and a change of company, branch, year or data type give the entry up, after a question. Nothing
-  is written to the browser's storage.
+  another menu is used. On the web a menu closed the screen before it. The entry forms of Lite now stay in the memory of the
+  browser tab, with an amber dot on their menu line, until the entry is saved, deleted, cancelled or left with Exit: Sales, Purchase,
+  their returns, Sales Order, Wh Sales, Cash and Bank Received and Payment, Contra, Approval Issue and Return, Fine Jv, the
+  openings of accounts, items and tags, Only Tag Entry, Tag Cancel, Stock Adjust and Order Cancel. Daily Rate, Tag Print and the
+  masters do not wait. Different from the desktop: one entry waits per menu; when a report opens a voucher in a screen that holds
+  an entry, a question comes first, starting on No; reload, Logout, the Exit of Data Backup after it, an import that ends the
+  program, Restore Data, the reset of the open company, and a change of company, branch, year or data type give the entries up,
+  after a question that names them, the open one too. A screen that fails shows its message inside the program, so the others
+  keep their entries. Nothing is written to the browser's storage.
 
 ## A master changed while vouchers use it (E4)
 
