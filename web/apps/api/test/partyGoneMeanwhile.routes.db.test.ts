@@ -96,7 +96,7 @@ const FORMS: Form[] = [
   priced('Sales', 'sales', 'SL', 'SL_DATA'),
   priced('Sales Return', 'sales-returns', '346', 'SL_DATA'),
   priced('Purchase', 'purchases', 'PR', 'PR_DATA', { withStock: 'Y' }),
-  priced('Purchase Return', 'purchase-returns', '348', 'KR_DATA'),
+  priced('Purchase Return', 'purchase-returns', '348', 'PR_DATA'),
   {
     name: 'Contra',
     url: '/contra',
