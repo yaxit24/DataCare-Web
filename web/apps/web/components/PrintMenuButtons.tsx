@@ -12,6 +12,23 @@ export type PrintMenuStart = 'P' | 'V' | 'E';
 export const printMenuStart = (value: unknown): PrintMenuStart =>
   value === 'P' || value === 'V' ? value : 'E';
 
+/** A control of the Print Menu: a button (V, P, E) or a copy box (O, D, T); `data-print-stop` names it. */
+export type PrintMenuStop = PrintMenuStart | 'O' | 'D' | 'T';
+
+/**
+ * The Tab order of MS_PRINT, by TabIndex: E&xit 0, &Print 1, &View 2, Original 3, Duplicate 4, Triplicate 5, all in
+ * PanelControl1 (MS_PRINT.cs:282, :296, :309, :321, :331, :341, :349-354). Not the order on screen.
+ */
+export const PRINT_MENU_TAB_ORDER: readonly PrintMenuStop[] = ['E', 'P', 'V', 'O', 'D', 'T'];
+
+/** Where Tab (or Shift+Tab, `back`) goes from `from`; it wraps, as the dialog keeps the cursor. */
+export function nextPrintMenuStop(from: string | null | undefined, back: boolean): PrintMenuStop {
+  const order = PRINT_MENU_TAB_ORDER;
+  const at = order.indexOf(from as PrintMenuStop);
+  if (at < 0) return order[back ? order.length - 1 : 0]!;
+  return order[(at + (back ? -1 : 1) + order.length) % order.length]!;
+}
+
 export function usePrintMenuStart(): PrintMenuStart {
   return printMenuStart(companySetting(useCompanySettings(), 'PRINT_FORM_BTN'));
 }
@@ -36,6 +53,7 @@ export function PrintMenuButtons({
       className={start === id ? 'primary' : undefined}
       ref={start === id ? startRef : undefined}
       accessKey={accessKey}
+      data-print-stop={id}
       onClick={onClick}
     >
       {label}

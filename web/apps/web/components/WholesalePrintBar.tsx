@@ -5,7 +5,7 @@ import { useWindowHome } from './KeptScreens';
 import { ApiError, get } from '../lib/api';
 import { useScreenApi } from '../lib/screenApi';
 import { openDocument } from '../lib/openDocument';
-import { PrintMenuButtons, usePrintMenuStart } from './PrintMenuButtons';
+import { nextPrintMenuStop, PrintMenuButtons, usePrintMenuStart } from './PrintMenuButtons';
 
 const NO_PRINT_RIGHTS = 'You Have No Print Rights.....'; // TR_WH_SALE.cs:13660
 
@@ -192,6 +192,7 @@ export function PrintMenu({
     <label>
       <input
         type="checkbox"
+        data-print-stop={copy}
         checked={copies[copy]}
         onChange={(e) => setCopies((c) => ({ ...c, [copy]: e.target.checked }))}
       />{' '}
@@ -199,11 +200,13 @@ export function PrintMenu({
     </label>
   );
   const ticked = (['O', 'D', 'T'] as const).filter((c) => copies[c]).join('');
+  // Tab walks the desktop's TabIndex order, Exit, Print, View, Original, Duplicate, Triplicate (PRINT_MENU_TAB_ORDER).
   const tab = (e: React.KeyboardEvent) => {
-    const stops = [...(panel.current?.querySelectorAll<HTMLElement>('input, button') ?? [])];
-    const next = stops.indexOf(document.activeElement as HTMLElement) + (e.shiftKey ? -1 : 1);
+    const from = (document.activeElement as HTMLElement | null)?.dataset?.printStop;
     e.preventDefault();
-    stops[(next + stops.length) % stops.length]?.focus();
+    panel.current
+      ?.querySelector<HTMLElement>(`[data-print-stop="${nextPrintMenuStop(from, e.shiftKey)}"]`)
+      ?.focus();
   };
   return createPortal(
     <div

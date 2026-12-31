@@ -1,4 +1,5 @@
 import { findBuiltInAccountTx } from '../modules/masters/builtInAccounts.js';
+import { withVoucherDeleteFacts } from '../modules/shared/voucherDeleteFacts.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
 import { createSale, deleteSale, editSale } from '../modules/sales/sales.js';
@@ -334,12 +335,15 @@ export function registerSaleVoucherRoutes(
   app.get('/sales/:vchNo', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     // Owner decision 2B: the linked URD purchases come back with the sale, in the purchase reopen view.
+    // B393: with the Lock Date and the voucher's own USER_DELETE, as the delete route honours it.
     return run(reply, 200, () =>
-      getSaleWithLinkedPurchases(
-        prisma,
-        scopeOf(req),
-        (req.params as any).vchNo,
-        purchaseViewCheck(sessionOf(req, scopeOf(req).lcCode)),
+      withVoucherDeleteFacts(prisma, scopeOf(req), (req.params as any).vchNo, () =>
+        getSaleWithLinkedPurchases(
+          prisma,
+          scopeOf(req),
+          (req.params as any).vchNo,
+          purchaseViewCheck(sessionOf(req, scopeOf(req).lcCode)),
+        ),
       ),
     );
   });

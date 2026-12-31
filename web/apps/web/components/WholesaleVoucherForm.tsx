@@ -12,7 +12,7 @@ import { ApiError, get } from '../lib/api';
 import { useScreenApi } from '../lib/screenApi';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { useFormRights } from '../lib/formRights';
-import { confirmVoucherDelete } from '../lib/voucherRefusal';
+import { NO_DELETE_FACTS, confirmVoucherDelete, deleteFactsOf } from '../lib/voucherRefusal';
 import { useNumberAfterSave } from '../lib/useNumberAfterSave';
 import { companySettingsSaveBlock, useCompanySettingsState } from '../lib/companySettings';
 import { CompanySettingsAlert } from './CompanySettingsAlert';
@@ -186,6 +186,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const [voucher, setVoucher] = useState<VoucherState>(() => blankVoucher());
   const [voucherNo, setVoucherNo] = useState('');
   const [loadedVoucherNo, setLoadedVoucherNo] = useState('');
+  /** B393: the loaded voucher's Lock Date and own USER_DELETE (the Wh Sales read returns them). */
+  const [loadedFacts, setLoadedFacts] = useState<ReturnType<typeof deleteFactsOf>>(NO_DELETE_FACTS);
   const [fullIssue, setFullIssue] = useState(false);
   const [fullReceive, setFullReceive] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -514,6 +516,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     // CLEAR_DATA writes the book's next number into Voucher No (TR_WH_SALE.cs:12151-12176); B244.
     next.reset(loadedVoucherNo ? '' : next.nextNo);
     setLoadedVoucherNo('');
+    setLoadedFacts(NO_DELETE_FACTS);
     setError('');
     setStatus('');
     links.reset();
@@ -528,6 +531,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     setVoucher((v) => carryWestPct(stored, v.header.westPct));
     setVoucherNo(view.voucherNo);
     setLoadedVoucherNo(view.voucherNo);
+    setLoadedFacts(deleteFactsOf(view));
     setHiddenNo(String(view.hiddenVoucherNo ?? ''));
     address.reset();
     setDetailLine(null);
@@ -654,7 +658,13 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     if (!loadedVoucherNo) return;
     // B377: on Wh Sales and its quotation (the forms whose right `rights` reads) the delete right refuses before the
     // question (TR_WH_SALE.cs:13515-13523); then TR_WH_SALE.cs:13567 (and TR_TOUR_SALE): the desktop's own question.
-    const facts = { canDelete: residual ? rights.canDelete : true };
+    // B393: the voucher's own USER_DELETE stands in for the right; with the rights unknown the route decides.
+    const facts = {
+      canDelete: residual ? rights.canDelete : true,
+      rightsKnown: rights.known,
+      vchDate: voucher.header.vchDate,
+      ...loadedFacts,
+    };
     if (!confirmVoucherDelete(facts, setError)) return;
     setBusy(true);
     setError('');

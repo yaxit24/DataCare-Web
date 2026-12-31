@@ -75,7 +75,7 @@ const saveFailureText = (e: unknown) => {
 export default function DailyRatePage() {
   const { coYear } = useBusinessScope();
   const router = useRouter();
-  const { canPrint, canDelete } = useFormRights('Cash / Bank/Daily Rate');
+  const { canPrint, canDelete, known: rightsKnown } = useFormRights('Cash / Bank/Daily Rate');
   const saveButton = useRef<HTMLButtonElement>(null);
   const gridInputs = useRef(new Map<string, HTMLInputElement>());
   // MS_RATE.cs:2149-2161: the editor commits before Escape moves to Save; a second Escape closes.
@@ -288,7 +288,8 @@ export default function DailyRatePage() {
   async function removeDay() {
     // B377: the delete right refuses before the question (MS_RATE.cs:2100-2103).
     const refuse = (text: string) => setMsg({ kind: 'err', text });
-    if (!confirmVoucherDelete({ canDelete }, refuse, undefined, DELETE_DAY_QUESTION)) return;
+    if (!confirmVoucherDelete({ canDelete, rightsKnown }, refuse, undefined, DELETE_DAY_QUESTION))
+      return;
     setBusy(true);
     try {
       await del(

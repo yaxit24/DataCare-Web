@@ -91,6 +91,20 @@ export default function UserCreatePage() {
   const [busy, setBusy] = useState(false);
   const [resetUser, setResetUser] = useState('');
   const [resetPassword, setResetPassword] = useState('');
+  /** Z11 (B392): the Reset password button that opened the temporary password box, which takes the cursor back. */
+  const resetOpener = useRef<HTMLButtonElement | null>(null);
+  const resetBox = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (resetUser) resetBox.current?.focus();
+  }, [resetUser]);
+  const closeReset = () => {
+    setResetUser('');
+    setResetPassword('');
+    const back = resetOpener.current;
+    window.requestAnimationFrame(() => {
+      if (back?.isConnected) back.focus();
+    });
+  };
   const boxes = useRef<Partial<Record<Box, HTMLInputElement | HTMLSelectElement | null>>>({});
   const saveRef = useRef<HTMLButtonElement>(null);
   /** The name box's Validating refused: like the desktop, the refusal also stops Save and Delete. */
@@ -265,8 +279,7 @@ export default function UserCreatePage() {
         'ok',
         `Password reset for "${resetUser}"; active sessions were revoked and a change is required at login.`,
       );
-      setResetUser('');
-      setResetPassword('');
+      closeReset();
     } catch (error) {
       failure(error);
     } finally {
@@ -504,7 +517,8 @@ export default function UserCreatePage() {
                 <td>
                   <button
                     className="ghost"
-                    onClick={() => {
+                    onClick={(event) => {
+                      resetOpener.current = event.currentTarget;
                       setResetUser(u.loginName);
                       setResetPassword('');
                     }}
@@ -517,15 +531,31 @@ export default function UserCreatePage() {
           </tbody>
         </table>
         {resetUser && (
-          <div className="row" style={{ alignItems: 'flex-end', marginTop: 8 }}>
+          <div
+            className="row"
+            style={{ alignItems: 'flex-end', marginTop: 8 }}
+            // Esc closes this box, not User Create (the screen's Esc skips a key already taken).
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return;
+              event.preventDefault();
+              closeReset();
+            }}
+          >
             <div className="field">
               <label htmlFor="user-reset">Temporary password for {resetUser}</label>
               <input
                 id="user-reset"
+                ref={resetBox}
                 type="password"
                 autoComplete="new-password"
                 value={resetPassword}
                 onChange={(event) => setResetPassword(event.target.value)}
+                // Enter presses Reset and revoke sessions.
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter') return;
+                  event.preventDefault();
+                  if (!busy && resetPassword) void resetPasswordForUser();
+                }}
               />
             </div>
             <button
@@ -535,7 +565,7 @@ export default function UserCreatePage() {
             >
               Reset and revoke sessions
             </button>
-            <button className="ghost" onClick={() => setResetUser('')}>
+            <button className="ghost" onClick={closeReset}>
               Close
             </button>
           </div>

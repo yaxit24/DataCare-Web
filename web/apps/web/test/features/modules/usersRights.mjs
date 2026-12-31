@@ -1187,6 +1187,44 @@ export const usersRights = {
         }),
     ),
     C(
+      'keyboard.reset-box-esc-returns',
+      'T17',
+      'read-only',
+      'Z11 (B392), web addition (the temporary password replaces the desktop F1 in Old Password): Reset password puts the cursor in the temporary password box; Enter there on a blank box sends nothing; Esc closes the box, not User Create, and Close does the same, each with the cursor back on the Reset password button that opened it. Before, the box took no cursor, Esc left the whole screen and Close dropped the cursor',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openUsers(page);
+        const opener = page.getByRole('button', { name: 'Reset password', exact: true }).first();
+        const sent = [];
+        page.on('request', (r) => {
+          if (r.url().includes('/password-reset')) sent.push(r.url());
+        });
+        const onOpener = () => opener.evaluate((el) => el === document.activeElement);
+        await opener.focus();
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => document.activeElement?.id === 'user-reset');
+        await page.keyboard.press('Enter');
+        const keptOpen = await page.locator('#user-reset').count();
+        await page.keyboard.press('Escape');
+        await page.locator('#user-reset').waitFor({ state: 'detached' });
+        await page.waitForFunction(() => document.activeElement?.textContent === 'Reset password');
+        const afterEsc = await onOpener();
+        const onScreen = page.url().includes('/admin/users');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => document.activeElement?.id === 'user-reset');
+        await page.getByRole('button', { name: 'Close', exact: true }).click();
+        await page.locator('#user-reset').waitFor({ state: 'detached' });
+        await page.waitForFunction(() => document.activeElement?.textContent === 'Reset password');
+        const afterClose = await onOpener();
+        const observation = `blank Enter kept the box ${keptOpen === 1}, sent ${sent.length}; Esc back on the button ${afterEsc}, still on User Create ${onScreen}; Close back on the button ${afterClose}`;
+        const expected =
+          'blank Enter kept the box true, sent 0; Esc back on the button true, still on User Create true; Close back on the button true';
+        assert.equal(observation, expected);
+        return { observation, expected };
+      },
+    ),
+    C(
       'journey.delete-then-recreate',
       'T18',
       'mutation',
