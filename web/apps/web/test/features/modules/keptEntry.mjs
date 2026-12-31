@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { zoomFromLedger } from './accountLedgerShared.mjs';
+import { answerBookList } from '../../bookList.mjs';
 import { closePrintMenu } from './printMenu.mjs';
 import { purchaseInvoiceSetup as P } from './purchaseInvoice.mjs';
 import { salesScreen as S } from './salesInvoice.mjs';
@@ -118,9 +119,109 @@ const stays = (C, one, other) =>
     },
   );
 
+/** Every other menu of Lite that makes an entry, with its heading's menu line. */
+const OTHERS = [
+  ['/txn/purchase-return', 'Purchase Rtn'],
+  ['/txn/sales-order', 'Sales Order'],
+  ['/txn/sale-return', 'Sales Return'],
+  ['/txn/wholesale-sale', 'Wh Sales'],
+  ['/txn/receipt', 'Cash Received'],
+  ['/txn/payment', 'Cash Payment'],
+  ['/txn/receipt?mode=BANK', 'Bank Received'],
+  ['/txn/payment?mode=BANK', 'Bank Payment'],
+  ['/txn/contra', 'Contra Entry'],
+  ['/txn/tour', 'Approval Isu'],
+  ['/txn/tour-return', 'Approval Rtn'],
+  ['/txn/fine-jv', 'Fine Jv Entry'],
+  ['/txn/ac-opbl', 'Party Opening'],
+  ['/txn/item-opening', 'Item Opening'],
+  ['/txn/tag-opening', 'Tag Opening'],
+  ['/txn/tag-opening?mode=TAG%20GEN', 'Only Tag Entry'],
+  ['/txn/tag-cancel', 'Tag Cancel'],
+  ['/txn/stock-adjust', 'Stock Adjust'],
+  ['/txn/order-cancel', 'Order Cancel'],
+];
+const openMenu = async (page, href) => {
+  await menu(page, href).click();
+  await page.waitForURL((url) => `${url.pathname}${url.search}` === href);
+  await form(page).locator('[data-mnemonic="exit"]').waitFor();
+  await settled(page);
+};
+/** Types into one free box of the open form with the keyboard, as an operator does; answers its name. */
+const typeSomething = async (page, text) => {
+  const boxes = form(page).locator(
+    'input:not([type="checkbox"]):not([type="date"]):not([type="file"])',
+  );
+  for (let at = 0; at < (await boxes.count()); at++) {
+    const box = boxes.nth(at);
+    const [name, free] = await box.evaluate((el) => [
+      el.getAttribute('aria-label') || el.id || el.placeholder || '',
+      !el.readOnly && !el.disabled && el.offsetParent !== null && el.value === '',
+    ]);
+    if (
+      !free ||
+      /vch ?no|voucher|date|year|location|search|f1|book|tag|item|code|party|acc/i.test(name)
+    )
+      continue;
+    await box.click();
+    await page.keyboard.type(text);
+    if ((await box.inputValue()) !== '') return name;
+  }
+  throw new Error('no free box');
+};
+
 export const keptEntryCases = (C) => [
   stays(C, SCREENS.sales, SCREENS.purchase),
   stays(C, SCREENS.purchase, SCREENS.sales),
+  C(
+    'kept.every-other-form-stays',
+    'T18',
+    'read-only',
+    'O3: an entry in each of the other nineteen menus waits at the same time and comes back box for box; Cash and Bank Received wait apart; Exit gives each one up; nothing is written',
+    async (ctx) => {
+      const { page, requests } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await answerBookList(page);
+      await page.goto('/dashboard');
+      const typed = new Map();
+      for (const [href, label] of OTHERS) {
+        await openMenu(page, href);
+        const name = await typeSomething(page, '7').catch((error) => {
+          throw new Error(`${label}: ${error.message}`);
+        });
+        await page.waitForTimeout(300);
+        typed.set(href, { name, boxes: await boxes(page) });
+      }
+      await menu(page, '/reports/account-ledger').click();
+      await page.waitForURL((url) => url.pathname === '/reports/account-ledger');
+      await page.waitForLoadState('networkidle');
+      for (const [href, label] of OTHERS) assert.equal(await mark(page, href).count(), 1, label);
+      await ctx.shot(page, 'all-wait');
+      for (const [href, label] of OTHERS) {
+        await openMenu(page, href);
+        assert.deepEqual(await boxes(page), typed.get(href).boxes, label);
+      }
+      // The harness answers a form's own question before Exit with Yes.
+      for (const [href, label] of OTHERS) {
+        await openMenu(page, href);
+        await form(page).locator('[data-mnemonic="exit"]').click();
+        await page.waitForURL((url) => `${url.pathname}${url.search}` !== href);
+        await page.waitForTimeout(300);
+        assert.equal(await mark(page, href).count(), 0, `${label} after Exit`);
+      }
+      const written = requests.filter(
+        (r) => r.method !== 'GET' && /^\/api\/(?!me|auth)/.test(r.path),
+      );
+      assert.deepEqual(
+        written.map((r) => `${r.method} ${r.path}`),
+        [],
+      );
+      return {
+        observation: [...typed].map(([href, { name }]) => `${href}: ${name}`).join('; '),
+        expected: { menus: OTHERS.length, writes: 0 },
+      };
+    },
+  ),
   C(
     'kept.open-help-leaves-and-returns-with-its-screen',
     'T18',
@@ -411,7 +512,7 @@ export const keptEntryCases = (C) => [
     'kept.cancel-exit-reload-and-logout',
     'T18',
     'read-only',
-    'O3: Cancel and Exit leave nothing behind; reload is asked by the browser and Logout names the menu',
+    'O3: Cancel and Exit leave nothing behind; reload is asked by the browser; Logout, the Exit of Data Backup and the imports name every entry that is not saved, the open one too',
     async (ctx) => {
       const { page } = await ctx.session();
       const { sales, purchase } = SCREENS;
@@ -444,6 +545,13 @@ export const keptEntryCases = (C) => [
         asked.join(' | '),
       );
       await mark(page, sales.href).waitFor();
+      // The entry on the open screen is named too, beside the one that waits and alone.
+      await purchase.type(page);
+      const both = asked.length;
+      await button(page, 'Logout').click();
+      await page.waitForTimeout(500);
+      assert.match(asked.slice(both).at(-1), /Not saved yet: Sales, Purchase\./);
+      await button(page, 'Cancel').click();
       // Yes to the backup: Data Backup's own Exit ends the program, and asks too.
       backup = true;
       await button(page, 'Logout').click();

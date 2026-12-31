@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createKeptScreens, waitingMenus } from '../lib/keptScreens';
+import { createKeptScreens, unsavedLabels, waitingMenus } from '../lib/keptScreens';
 import { createSaveLedger } from '../lib/saveCommand';
 import { clearUnsavedEntry, hasUnsavedEntry, markUnsavedEntry } from '../lib/unsavedEntry';
 
@@ -108,6 +108,18 @@ describe('the entry that waits while another screen is open', () => {
     expect(hasUnsavedEntry()).toBe(false);
     expect(kept.saved(cash, 'POST /receipts/multi', { vchNo: 5 })).toBe(true);
     expect(waits(kept)).toEqual([]);
+  });
+
+  it('names the open entry too when the page closes, also when it is the only one', () => {
+    const kept = typedAndLeft();
+    kept.arrive(PURCHASE, Screen, '');
+    expect(unsavedLabels(kept)).toEqual(['Sales']);
+    markUnsavedEntry();
+    expect(unsavedLabels(kept)).toEqual(['Sales', 'Purchase']);
+    kept.clear();
+    expect(unsavedLabels(kept)).toEqual(['Purchase']);
+    const master = createKeptScreens();
+    expect(unsavedLabels(master)).toEqual(['the open screen']);
   });
 
   it('forgets every waiting entry with the company, the year or the user', () => {

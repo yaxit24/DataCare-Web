@@ -219,13 +219,21 @@ export const keptScreens = createKeptScreens();
 export const waitingMenus = (state: KeptState = keptScreens.read()): KeptMenu[] =>
   state.screens.filter((screen) => screen.waiting).map((screen) => screen.menu);
 
-/** A sentence for the questions that close the page; blank when nothing waits. */
+/** The entries that are lost when the page closes: those that wait, and the one on the open screen. */
+export function unsavedLabels(kept = keptScreens): string[] {
+  const { screens } = kept.read();
+  const labels = screens.filter((screen) => screen.waiting).map(({ menu }) => menu.label);
+  const open = screens.find(({ key }) => key === kept.owner());
+  return hasUnsavedEntry() ? [...labels, open?.menu.label ?? 'the open screen'] : labels;
+}
+
+/** A sentence for the questions that close the page; blank when nothing would be lost. */
 export function waitingWords(): string {
-  const labels = waitingMenus().map((menu) => menu.label);
+  const labels = unsavedLabels();
   return labels.length ? `Not saved yet: ${labels.join(', ')}. ` : '';
 }
 
-/** `what` ends the program: asks first when an entry waits. False: the operator stays. */
+/** `what` ends the program: asks first when an entry is not saved. False: the operator stays. */
 export function mayClosePage(what: string): boolean {
   const waits = waitingWords();
   return !waits || window.confirm(`${what} closes this page. ${waits}Continue?`);
