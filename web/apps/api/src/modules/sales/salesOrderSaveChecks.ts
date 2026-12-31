@@ -7,6 +7,7 @@ import {
   PostingAccountValidationError,
   resolveBookSlotAccountTx,
 } from '../shared/postingAccounts.js';
+import { codeNotInCompanyTx } from '../shared/codesInCompany.js';
 import { SaleValidationError } from './sales.js';
 import { assertPeriodOpen } from '../posting/posting.js';
 import { assertSalesOrderDateTx, salesOrderFiscalConfigurationTx } from './orderLifecyclePolicy.js';
@@ -60,22 +61,40 @@ async function priorYearLockWaivedTx(
   return date.toISOString().slice(0, 10) < fiscalOpeningDate;
 }
 
-/**
- * The edit's date checks (TR_SALE_ORD.cs:9011-9028): the year check with the operator's Yes, then the lock date for the
- * saved and the new date. The desktop's Yes waives the lock for the new date (`&& !flag`); the saved date stays checked,
- * as the web refuses to move a voucher out of a locked period. A Tour Order has no year question.
- */
+interface ItemRow {
+  itCode?: string | null;
+}
+
 /**
  * B212: SL_ORD_DATA.AC_NAME is the Customer Name box (TR_SALE_ORD.cs:9118), which the desktop fills from AC_MAST whenever
  * the code changes (:10505-10509). A request that leaves the name blank gets the account's name, as the box would show.
+ * B359: first, the party and the items are in the company, or were already on the order that is edited.
  */
 export async function orderAcNameTx(
   tx: any,
-  scope: VoucherScope,
-  acCode: string,
-  typed: string | undefined | null,
+  input: {
+    scope: VoucherScope;
+    acCode: string;
+    acName?: string | null;
+    lines?: ReadonlyArray<ItemRow & { components?: readonly ItemRow[] }>;
+  },
+  saved?: {
+    previousHeader?: Record<string, any>;
+    previousLines?: Record<string, any>[];
+    previousComponents?: Record<string, any>[];
+  },
 ): Promise<string | null> {
-  const name = String(typed ?? '').trim();
+  const { scope, acCode } = input;
+  const items = (input.lines ?? []).flatMap((line) => [line, ...(line.components ?? [])]);
+  const savedItems = [...(saved?.previousLines ?? []), ...(saved?.previousComponents ?? [])];
+  const refusal =
+    (await codeNotInCompanyTx(tx, scope, 'Account', [acCode], [saved?.previousHeader?.AC_CODE])) ??
+    (await codeNotInCompanyTx(
+      ...([tx, scope, 'Item', items.map((row) => row.itCode)] as const),
+      savedItems.map((row) => row.IT_CODE),
+    ));
+  if (refusal) throw new SaleValidationError(refusal);
+  const name = String(input.acName ?? '').trim();
   if (name) return name;
   const rows = (await tx.$queryRawUnsafe(
     `SELECT "AC_NAME" AS name FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 LIMIT 1`,
@@ -86,6 +105,11 @@ export async function orderAcNameTx(
   return rows[0]?.name ?? null;
 }
 
+/**
+ * The edit's date checks (TR_SALE_ORD.cs:9011-9028): the year check with the operator's Yes, then the lock date for the
+ * saved and the new date. The desktop's Yes waives the lock for the new date (`&& !flag`); the saved date stays checked,
+ * as the web refuses to move a voucher out of a locked period. A Tour Order has no year question.
+ */
 export async function orderEditDatesTx(
   tx: any,
   input: { scope: VoucherScope; priorYearConfirmed?: boolean; orderMainBook?: string },

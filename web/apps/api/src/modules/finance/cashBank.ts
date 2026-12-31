@@ -3,6 +3,7 @@ import { withTxBudget } from '../shared/txBudget.js';
 import { businessDate, voucherDate } from '../shared/businessClock.js';
 import { PAN_CASH_THRESHOLD, resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
 import { assertNotCompanyTypeB, loadSaveGuardFactsTx } from '../shared/saveGuards.js';
+import { codeNotInCompanyTx, savedCodesTx } from '../shared/codesInCompany.js';
 import { requirePostingAccount, resolveBookSlotAccountTx } from '../shared/postingAccounts.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import {
@@ -404,6 +405,18 @@ const clip = (value: unknown, width: number): string => text(value).slice(0, wid
 const typedClip = (value: unknown, width: number): string =>
   contraTyped(text(value)).slice(0, width);
 
+/** B359: every party of the grid is in the company, or was already on the voucher that is edited. */
+async function assertPartiesTx(
+  tx: any,
+  scope: VoucherScope,
+  lines: ReadonlyArray<{ partyAc: string }>,
+  saved: readonly string[] = [],
+): Promise<void> {
+  const parties = lines.map((line) => line.partyAc);
+  const refusal = await codeNotInCompanyTx(tx, scope, 'Account', parties, saved);
+  if (refusal) throw new FinanceValidationError(refusal);
+}
+
 /**
  * Write ONE TR_CASH voucher: CASH_DATA (one row per grid line, TR_CASH.cs:3011-3069), the ledger legs
  * (Cash_Ledr/Bank_Ledr, Ac_Ledr.cs:565-610), the day book (Cash_Rojmel/Bank_Rojmel, Ac_Rojmel.cs:179-219) and the
@@ -430,6 +443,7 @@ async function writeCashVoucherTx(w: CashWrite): Promise<FinanceResult & { total
       isNew: true,
     });
   await assertFinanceVoucherDateTx(tx, scope, identity.voucherDate);
+  if (w.isNew) await assertPartiesTx(tx, scope, w.lines); // an edit: before the saved rows are deleted
   // The book first: a receipt must land in a receipt book, a payment in a payment book, matching the mode.
   const book = await financeBookTx(tx, scope, direction, mode);
   const layout = layoutOf(book, mode);
@@ -889,6 +903,8 @@ async function editCash(
           : undefined,
     });
     await assertOpenedVersionTx(tx, table, scope, voucherNo, input.expectedVersion);
+    const saved = await savedCodesTx(tx, scope, voucherNo, 'AC_CODE', [table]);
+    await assertPartiesTx(tx, scope, [input], saved);
     const reTrfr = table === 'CASH_DATA' ? await cashReTransferredTx(tx, scope, voucherNo) : 'N';
     let merged = input;
     if (table === 'CASH_DATA') {
@@ -992,6 +1008,8 @@ async function editCashLines(
       requestedDate,
     });
     await assertOpenedVersionTx(tx, table, scope, voucherNo, input.expectedVersion);
+    const saved = await savedCodesTx(tx, scope, voucherNo, 'AC_CODE', [table]);
+    await assertPartiesTx(tx, scope, lines, saved);
     const reTrfr = await cashReTransferredTx(tx, scope, identity.voucherNo);
     await replaceWriteSetTx(
       tx,

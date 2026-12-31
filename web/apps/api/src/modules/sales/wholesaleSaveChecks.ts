@@ -1,5 +1,6 @@
 import { formatDesktopDate, toIsoDate } from '@datacare/core';
 import { assertPeriodOpen, PeriodLockValidationError } from '../posting/posting.js';
+import { codeNotInCompanyTx, savedCodesTx } from '../shared/codesInCompany.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { assertFiscalDateTx } from '../vouchers/lifecycle.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
@@ -175,13 +176,15 @@ interface WriterInput {
 }
 
 /** `writeRateCut`'s call for checks 2, 3, 6, 7 and 8: after the book guard, before the edit reversal. */
-export function wholesaleChecksBeforeWrite(
+export async function wholesaleChecksBeforeWrite(
   tx: any,
   input: WriterInput,
   vchDate: Date,
   isNew: boolean,
+  key: { CO_YEAR: string; CO_BOOK: string; VCH_NO: string },
 ): Promise<void> {
-  return assertWholesaleSaveTx(
+  const scope = { ...input.scope, coYear: key.CO_YEAR, coBook: key.CO_BOOK };
+  await assertWholesaleSaveTx(
     tx,
     { ...input.scope, coYear: input.scope.coYear ?? '' },
     {
@@ -192,6 +195,20 @@ export function wholesaleChecksBeforeWrite(
       received: input.receivedLines ?? [],
     },
   );
+  // B359: the party and the items are in the company, or were already on the voucher that is edited.
+  const saved = (column: 'AC_CODE' | 'IT_CODE', tables: Parameters<typeof savedCodesTx>[4]) =>
+    isNew ? [] : savedCodesTx(tx, scope, key.VCH_NO, column, tables);
+  const items = [...(input.lines ?? []), ...(input.receivedLines ?? [])].map((line) => line.itCode);
+  const refusal =
+    (await codeNotInCompanyTx(
+      ...([tx, scope, 'Account', [input.acCode]] as const),
+      await saved('AC_CODE', ['RATE_CUT_DATA']),
+    )) ??
+    (await codeNotInCompanyTx(
+      ...([tx, scope, 'Item', items] as const),
+      await saved('IT_CODE', ['RATE_CUT_ISU', 'RATE_CUT_REC']),
+    ));
+  if (refusal) throw new WholesaleSaveValidationError(refusal);
 }
 
 /** `writeRateCut`'s call for checks 1, 4 and 5: after the header totals, before any row is written. */
