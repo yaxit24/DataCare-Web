@@ -1,6 +1,6 @@
 import { removeRow } from './gridRows.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
-import { closePrintMenu, printMenu, printedFromMenu } from './printMenu.mjs';
+import { closePrintMenu, printMenu, printMenuTabWalk, printedFromMenu } from './printMenu.mjs';
 import { wholesaleRowCase } from './rowPictureCases.mjs';
 import { checkVoucherHelp } from './voucherHelpShared.mjs';
 import assert from 'node:assert/strict';
@@ -1687,7 +1687,7 @@ export const wholesaleSale = {
       'u281.print-over-form-closes',
       'T03',
       'mutation',
-      'U281, U350: the Print Menu after the save stands over the cleared form and keeps the cursor (MS_PRINT ShowDialog, TR_WH_SALE.cs:13623); Esc and Exit close it without a print and give the cursor back to the form, which takes the next bill and opens the saved one from the Voucher No box (tVchNo_KeyDown, :14414-14416)',
+      'U281, U350: the Print Menu after the save stands over the cleared form and keeps the cursor (MS_PRINT ShowDialog, TR_WH_SALE.cs:13623); Tab walks the MS_PRINT TabIndex order Exit, Print, View, Original, Duplicate, Triplicate (MS_PRINT.cs:282-341; Z11 G347); Esc and Exit close it without a print and give the cursor back to the form, which takes the next bill and opens the saved one from the Voucher No box (tVchNo_KeyDown, :14414-14416)',
       async (ctx) => {
         const first = await seedTag(ctx, { net: 5, touch: 92 });
         const second = await seedTag(ctx, { net: 5, touch: 92 });
@@ -1707,6 +1707,7 @@ export const wholesaleSale = {
         await menu.waitFor();
         await page.waitForTimeout(600);
         const held = await cursor();
+        const walk = await printMenuTabWalk(page);
         await page.keyboard.press('Escape');
         await menu.waitFor({ state: 'detached' });
         const back = await cursor();
@@ -1721,9 +1722,9 @@ export const wholesaleSale = {
         const two = await sell(page, { tag: second.tag, cash: 1000 });
         assert.equal(two.status(), 201, await two.text());
         const vchTwo = await voucherOf(two);
-        const observation = `cursor in the ${held}; back in the form ${back !== 'menu'}; menus after opening ${afterOpen}; prints ${windows}`;
+        const observation = `cursor in the ${held}; Tab ${walk.forward}, Shift+Tab ${walk.back}; back in the form ${back !== 'menu'}; menus after opening ${afterOpen}; prints ${windows}`;
         const expected =
-          'cursor in the menu; back in the form true; menus after opening 0; prints 0';
+          'cursor in the menu; Tab PVODTE, Shift+Tab TDOVPE; back in the form true; menus after opening 0; prints 0';
         assert.equal(observation, expected);
         return {
           observation,
