@@ -44,6 +44,7 @@ const LITE_BARE = [
   'last-day-lock-invalid',
   'password-reset-required',
   'user-not-found',
+  'invalid-form-rights',
   'account-not-found',
   'invalid-date',
   'voucher-not-found',

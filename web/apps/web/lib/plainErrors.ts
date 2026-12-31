@@ -72,6 +72,8 @@ export const PLAIN_TEXT: Readonly<Record<string, string>> = {
   'password-reset-required':
     'Your password must be changed first. Sign out and sign in again to change it.',
   'user-not-found': 'This user no longer exists. Reload the user list.',
+  'invalid-form-rights':
+    'The list of menus on this page is not the one of the server. Nothing was saved. Reload the page.',
   'account-not-found': 'Party Code not found.',
   'invalid-date': 'Date Not Valid...', // DC_Main.cs:1632
   'voucher-not-found': NO_RECORD,
