@@ -17,7 +17,9 @@ const NONE: Cell = { view: false, edit: false, del: false, print: false };
  *
  * Each menu row stands for the rights form its screen is guarded by (lib/liteMenus.ts); two menus served by one
  * screen (Tag Opening and Only Tag Entry) share one form, so their boxes move together. The grid reads and saves
- * /admin/users/:name/menu-rights, which replaces only the forms listed here.
+ * /admin/users/:name/menu-rights, which replaces only the forms listed here. Only the menus whose form the GET returns
+ * (the rights catalogue) have a row and are sent: a menu kept to administrators, such as Company / Settings, is in no
+ * catalogue, no right grants it, and the server refuses it in a save.
  */
 export function MenuRightsGrid({
   user,
@@ -27,12 +29,14 @@ export function MenuRightsGrid({
   onMessage: (kind: 'ok' | 'err', text: string) => void;
 }) {
   const [cells, setCells] = useState<Record<string, Cell>>({});
+  const [known, setKnown] = useState<Set<string>>(new Set());
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let live = true;
     setCells({});
+    setKnown(new Set());
     setLoaded(false);
     if (!user) return;
     (async () => {
@@ -43,6 +47,7 @@ export function MenuRightsGrid({
         for (const r of rows)
           next[r.form] = { view: !!r.view, edit: !!r.edit, del: !!r.del, print: !!r.print };
         setCells(next);
+        setKnown(new Set(rows.map((r) => r.form)));
         setLoaded(true);
       } catch (error) {
         if (live)
@@ -67,7 +72,9 @@ export function MenuRightsGrid({
     setBusy(true);
     try {
       const forms = [...new Set(LITE_NAV.flatMap((g) => g.items.map((i) => i.form ?? '')))];
-      const rights = forms.filter(Boolean).map((form) => ({ form, ...(cells[form] ?? NONE) }));
+      const rights = forms
+        .filter((form) => form && known.has(form))
+        .map((form) => ({ form, ...(cells[form] ?? NONE) }));
       await post(`/admin/users/${encodeURIComponent(user)}/menu-rights`, { rights });
       onMessage('ok', 'Data Are Update.');
     } catch (error) {
@@ -113,28 +120,33 @@ export function MenuRightsGrid({
             </tr>
           </thead>
           <tbody>
-            {LITE_NAV.map((group) => (
-              <Fragment key={group.label}>
-                <tr style={{ fontWeight: 600 }}>
-                  <td colSpan={7}>{group.label}</td>
-                </tr>
-                {group.items.map((item) => {
-                  const form = item.form ?? '';
-                  srNo += 1;
-                  return (
-                    <tr key={`${group.label}/${item.label}`}>
-                      <td>{srNo}</td>
-                      <td>{group.label}</td>
-                      <td>{item.label}</td>
-                      <td>{box(form, 'view', `View ${item.label}`)}</td>
-                      <td>{box(form, 'edit', `Edit ${item.label}`)}</td>
-                      <td>{box(form, 'del', `Delete ${item.label}`)}</td>
-                      <td>{box(form, 'print', `Print ${item.label}`)}</td>
-                    </tr>
-                  );
-                })}
-              </Fragment>
-            ))}
+            {LITE_NAV.map((group) => ({
+              ...group,
+              items: group.items.filter((item) => known.has(item.form ?? '')),
+            }))
+              .filter((group) => group.items.length > 0)
+              .map((group) => (
+                <Fragment key={group.label}>
+                  <tr style={{ fontWeight: 600 }}>
+                    <td colSpan={7}>{group.label}</td>
+                  </tr>
+                  {group.items.map((item) => {
+                    const form = item.form ?? '';
+                    srNo += 1;
+                    return (
+                      <tr key={`${group.label}/${item.label}`}>
+                        <td>{srNo}</td>
+                        <td>{group.label}</td>
+                        <td>{item.label}</td>
+                        <td>{box(form, 'view', `View ${item.label}`)}</td>
+                        <td>{box(form, 'edit', `Edit ${item.label}`)}</td>
+                        <td>{box(form, 'del', `Delete ${item.label}`)}</td>
+                        <td>{box(form, 'print', `Print ${item.label}`)}</td>
+                      </tr>
+                    );
+                  })}
+                </Fragment>
+              ))}
           </tbody>
         </table>
       )}

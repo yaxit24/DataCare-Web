@@ -1142,6 +1142,12 @@ export const usersRights = {
             page.waitForResponse((r) => isApi(r, 'GET', '/admin/users/QT20WALK/menu-rights')),
             box(page, 'User Name').selectOption('QT20WALK'),
           ]);
+          // Company / Settings (O1) is kept to administrators: it is in no rights catalogue, so it has no row and is
+          // never sent (a save naming it is refused with invalid-form-rights).
+          assert.equal(
+            await page.getByRole('checkbox', { name: 'View Settings', exact: true }).count(),
+            0,
+          );
           await page.getByRole('checkbox', { name: 'View Tax', exact: true }).uncheck();
           await page.getByRole('checkbox', { name: 'Print Group', exact: true }).uncheck();
           const [saved] = await Promise.all([

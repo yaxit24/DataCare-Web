@@ -6,15 +6,13 @@ import { del, get, post, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import {
   passwordReasonText,
-  rightsGridKind,
   typedUserName,
   USER_TEXT,
   USER_TYPES,
   userTypeOf,
   type UserType,
 } from '../../../../lib/userCreate';
-import { UserRightsGrid } from '../../../../components/UserRightsGrid';
-import { MenuRightsGrid } from '../../../../components/MenuRightsGrid';
+import { UserRightsPanel } from '../../../../components/UserRightsPanel';
 import { useEditionCode } from '../../../../components/BusinessScope';
 
 interface UserRow {
@@ -62,8 +60,6 @@ export default function UserCreatePage() {
   const router = useRouter();
   const [users, setUsers] = useState<UserRow[]>([]);
   const edition = useEditionCode();
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
-  const gridKind = rightsGridKind({ code: edition }, isAdmin === true);
   // U278 (coordinator decision 21 Dec 2026): MS_USER has no data-type controls (InitializeComponent :780-1298, NextDm the
   // same), so the Lite edition shows none; the other editions keep the per-user data types of the owner decision of
   // 25 Nov 2026. A Lite user is saved with the defaults (all types, default All).
@@ -119,15 +115,6 @@ export default function UserCreatePage() {
   useEffect(() => {
     void clear();
   }, [clear]);
-  useEffect(() => {
-    let live = true;
-    void get<{ isAdmin: boolean }>('/me')
-      .then((me) => live && setIsAdmin(Boolean(me.isAdmin)))
-      .catch(() => live && setIsAdmin(false));
-    return () => {
-      live = false;
-    };
-  }, []);
 
   const set = (key: keyof typeof values, value: string) =>
     setValues((v) => ({ ...v, [key]: value }));
@@ -400,14 +387,7 @@ export default function UserCreatePage() {
           </select>
         </div>
       </div>
-      {gridKind === 'forms' && <UserRightsGrid user={picked} onMessage={say} />}
-      {gridKind === 'menus' && <MenuRightsGrid user={picked} onMessage={say} />}
-      {/* The web keeps User Create to administrators (N231); a user changes his own password on Change Password. */}
-      {isAdmin === false && (
-        <p>
-          <a href="/password-change">Change my password</a>
-        </p>
-      )}
+      <UserRightsPanel user={picked} edition={edition} onMessage={say} />
       <div className="toolbar">
         <button ref={saveRef} className="primary" disabled={busy} onClick={() => void save()}>
           Save
