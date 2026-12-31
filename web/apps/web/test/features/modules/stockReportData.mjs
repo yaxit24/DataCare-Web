@@ -553,6 +553,7 @@ export async function saveTagCancel(page, { date, tags }) {
     page.getByTestId('tag-cancel-save').click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
+  await closePrintMenu(page, response);
   return { book: 'TGC', vchNo: pad5((await response.json()).voucherNo) };
 }
 
@@ -592,6 +593,7 @@ export async function saveStockAdjust(page, { date, lines }) {
     page.getByTestId('stock-adjust-save').click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
+  await closePrintMenu(page, response);
   return { book: 'SAJ', vchNo: pad5((await response.json()).voucherNo) };
 }
 
@@ -625,6 +627,7 @@ export async function saveApprovalIssue(page, { date, party = CUS.code, tag }) {
     page.getByTestId('approval-issue-save').click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
+  await closePrintMenu(page, response);
   return { book: 'TUR', vchNo: String((await response.json()).voucherNo) };
 }
 

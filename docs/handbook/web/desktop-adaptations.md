@@ -1675,7 +1675,7 @@ keeps the old number in SF_NO. The web has it as `Tag Re Number` on an opened vo
 - **Print Menu.** After a save the desktop clears the form and opens `MS_PRINT` (Original, Duplicate, Triplicate;
   View, Print, Exit, the cursor on Exit as `PRINT_FORM_BTN` is installed; `TR_SALE_RTN.cs:13612-13616`, `:15170-15266`,
   `MS_PRINT.cs:283-342`, `:398-411`). The web shows the same
-  menu in the page; Print and View open the credit note (`GET /sales-returns/:vchNo/print`, `copy=O/D/T`) in a new
+  window in the centre of the screen; Print and View open the credit note (`GET /sales-returns/:vchNo/print`, `copy=O/D/T`) in a new
   window and the browser prints it, since the server has no local printer. Duplicate is ticked when `CO_SET.DUP_PRINT`
   is `Y`, as `MsSlDupPrint` does.
 - **Returns saved before WP-T2.** Web returns saved before B04 kept their value in `NET_AMT`/`TOT_AMT` and left
@@ -2422,7 +2422,7 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   empties the hidden cells of a row only when Enter walks over them; the web does so for a new row, and a row of the
   reopened bill keeps them.
 - **The Print Menu after a save takes the cursor (U350).** MS_PRINT is a modal window (`ShowDialog`). The web's menu is a
-  panel over the form that keeps the cursor and gives it back to the form when it closes; after a save that is the voucher number box (`TR_SALE.cs:14069`). The document opens in a browser
+  window in the centre of the screen, over the form, that keeps the cursor and gives it back to the form when it closes; after a save that is the voucher number box (`TR_SALE.cs:14069`). The document opens in a browser
   window, which the browser allows only from the operator's own key or click: that is Print in the menu.
 - **Item grid scrolls in its own box (WP-S5, U02).** The desktop's item grid is a fixed control inside a 1366x768 form
   (`TR_SALE.cs`, `TR_PURC.cs`, `TR_SALE_ORD.cs`, `TR_KR_ISU.cs`, `TR_SALE_RTN.cs`, `TR_TAG_OPBL.cs`, `TR_APR_ISU.cs`) and
@@ -3165,6 +3165,13 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
 | Codes of the program's own accounts (DIM-017, 018, SAL-423, WHS-028) | Numbers: 00045 cash party, 00040, 00050 and so on | A shop made on the web keeps the web names (WALKIN, CASH, ...). A shop moved with its database keeps its numbers, and the web accepts both | Renaming accounts in a shop with data would change its books |
 | Grids and Csv buttons of the Gst Report (RGS-014) | Hidden in Lite (`RP_GST.cs:1649-1655`) | Shown | Useful, and nothing of Lite is missing |
 | Party Opening: code locked after a load (POP-007) | Stays locked until the form is opened again (`TR_AC_OPBL.cs:2612`) | The next clear unlocks it | The next party can be entered at once |
+
+## Owner decisions of 31 December 2026
+
+- **The Print Menu closes with Esc (O2).** After Save every bill screen opens the Print Menu as `MS_PRINT` is: a small window in
+  the centre (`MS_PRINT.cs:255-372`, `CenterScreen`, 332 x 190, `ShowDialog`), the cursor on the button `PRINT_FORM_BTN` names
+  (`:398-411`), and the form behind it out of reach of the mouse and Tab until it closes. The desktop's window has no key that
+  closes it; on the web Esc does what Exit does (owner decision, 31 Dec).
 
 ## A master changed while vouchers use it (E4)
 

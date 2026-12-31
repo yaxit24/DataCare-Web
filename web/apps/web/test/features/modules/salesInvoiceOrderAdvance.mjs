@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
+import { closePrintMenu } from './printMenu.mjs';
 
 /**
  * Owner decision 3B (2026-11-27): the Sales Invoice may adjust another customer's order advance, or more than is open
@@ -138,6 +139,7 @@ export function salesInvoiceOrderAdvanceCases(h) {
           ]);
           const vchNo = String((await savedResponse.json()).vchNo).padStart(5, '0');
           await page.getByText(`Saved — Voucher #${Number(vchNo)}`, { exact: false }).waitFor();
+          await closePrintMenu(page, savedResponse); // the form is out of reach until it closes (O2)
           const adj = await ctx.rows(
             `SELECT "ORD_NO","ORD_AC_CODE","ORD_SIGN","ORD_AMT"::float amt,"AC_CODE" FROM "SL_ORD_ADJ"
               WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,

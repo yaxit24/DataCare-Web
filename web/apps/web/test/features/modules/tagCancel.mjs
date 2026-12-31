@@ -1,3 +1,4 @@
+import { closePrintMenu } from './printMenu.mjs';
 import { newRow, removeRow, stoneGrid } from './gridRows.mjs';
 import { tagCancelRowCases } from './tagFormRows.mjs';
 import { tagCancelC5Cases } from './tagScreensC5.mjs';
@@ -377,7 +378,7 @@ async function pickTag(page, line, tag) {
   );
 }
 
-async function save(page, method = 'POST') {
+async function save(page, method = 'POST', { keepMenu } = {}) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -386,6 +387,7 @@ async function save(page, method = 'POST') {
     ),
     page.getByTestId('tag-cancel-save').click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 
@@ -1990,7 +1992,7 @@ export const tagCancel = {
         const page = await open(ctx);
         await page.setViewportSize({ width: 1366, height: 768 });
         await pickTag(page, 1, first.tag);
-        const response = await save(page);
+        const response = await save(page, 'POST', { keepMenu: true });
         assert.equal(response.status(), 201, await response.text());
         const savedNo = String((await response.json()).voucherNo);
         const nextNo = String(Number(savedNo) + 1).padStart(5, '0');

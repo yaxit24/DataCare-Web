@@ -115,6 +115,7 @@ export async function saveApprovalReturn(page, { date, issueVch, party = data.CU
     page.getByTestId('approval-return-save').click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
+  await closePrintMenu(page, response);
   return { book: 'TRR', vchNo: String((await response.json()).voucherNo) };
 }
 

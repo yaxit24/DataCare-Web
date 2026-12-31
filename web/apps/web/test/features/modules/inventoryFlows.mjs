@@ -174,6 +174,7 @@ export async function cancelTag(page, tag) {
     page.getByTestId('tag-cancel-save').click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
+  await closePrintMenu(page, response);
   return String((await response.json()).voucherNo);
 }
 export async function deleteCancel(page, voucherNo) {
@@ -362,7 +363,6 @@ export async function hallmarkPurchase(ctx, page, lines, { party = PARTIES.local
       if (i) await newRow(page);
       const cell = (field) => purchaseCell(page, i, field);
       await cell('itCode').fill(line.item ?? ITEMS.gold.code);
-      await cell('itCode').press('Escape');
       // Gross first: Oth Wt and Gross derive Net (TR_PURC.cs:7245); a typed Net then stands.
       for (const [n, value] of [
         ['pcs', line.pcs],
