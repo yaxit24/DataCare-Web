@@ -3,9 +3,10 @@
  * architect, owner may override): every reader shows each money, fine and stock balance exactly once, in both years,
  * whatever order Year-End Close, Balance TrFr and Item Opening Save run in, and on every re-run.
  *
- * Seed (Cr-positive): party P1 Cr 5000.00 (2025-06-01) and Dr 1500.75 (2026-03-31), closing 3499.25 Cr; cash X5 the
- * other side (Dr 5000.00, Cr 1500.75), closing 3499.25 Dr; in the next year P1 Dr 1000.00 / X5 Cr 1000.00 on
- * 2026-05-01. Item I1 untagged: IN 10 pcs 100.500 / 98.250, OUT 4 pcs 40.200 / 39.300, closing 6 / 60.300 / 58.950.
+ * Seed (Cr-positive): party P1 Cr 5000.00 (2025-06-01) and Dr 1500.75 (2026-03-31), closing 3499.25 Cr; X5 (main
+ * group '5', a trading account) the other side (Dr 5000.00, Cr 1500.75), closing 3499.25 Dr; in the next year P1
+ * Dr 1000.00 / X5 Cr 1000.00 on 2026-05-01. X5 is not carried (Balance TrFr's main group < '3'; Year-End Close the
+ * same since G345): it starts the next year at zero. Item I1 untagged: IN 10 pcs 100.500 / 98.250, OUT 4 pcs 40.200 / 39.300, closing 6 / 60.300 / 58.950.
  */
 import { PrismaClient } from '@datacare/db';
 import { withTenant } from '@datacare/db';
@@ -210,8 +211,8 @@ databaseDescribe('Balance TrFr through the real readers', () => {
     });
     // Trial balance, year N: the year's own vouchers only.
     expect(await trial(FROM)).toMatchObject({ P1: -3499.25, X5: 3499.25 });
-    // Trial balance, year N+1 (year-scoped): the carried opening plus the year's vouchers.
-    expect(await trial(TO)).toMatchObject({ P1: -2499.25, X5: 2499.25 });
+    // Trial balance, year N+1 (year-scoped): the carried opening plus the year's vouchers; X5 has no opening (G345).
+    expect(await trial(TO)).toMatchObject({ P1: -2499.25, X5: -1000 });
     // Trial balance across years: history only, nothing carried counted again.
     expect(await trial()).toMatchObject({ P1: -2499.25, X5: 2499.25 });
     // Party Opening of N+1, and the balance bar of each year (WP-FX15: the open year only, as MsAcBal).
@@ -231,7 +232,7 @@ databaseDescribe('Balance TrFr through the real readers', () => {
 
   it('finding 1: after Balance TrFr every reader shows the party balance once, in both years', async () => {
     await balanceTrfr();
-    await yearEnd(); // the cash account's opening comes from Year-End Close
+    await yearEnd(); // carries what Balance TrFr carried, and no opening for X5 (G345)
     await expectEachBalanceOnce();
   });
 
@@ -253,9 +254,9 @@ databaseDescribe('Balance TrFr through the real readers', () => {
     await yearEnd();
     await balanceTrfr();
     expect(await openings()).toEqual(yeFirst);
-    // One party row, one party leg, one cash leg.
+    // One party row and one party leg; none for the trading account X5 (G345).
     expect(yeFirst.op).toHaveLength(1);
-    expect(yeFirst.legs).toHaveLength(2);
+    expect(yeFirst.legs).toHaveLength(1);
     await expectEachBalanceOnce();
   });
 
@@ -331,7 +332,7 @@ databaseDescribe('Balance TrFr through the real readers', () => {
     await expectEachBalanceOnce();
   });
 
-  it('POP-043: the fine of a carried opening is corrected per metal, and an opening Year-End Close carried can be changed', async () => {
+  it('POP-043: the fine of a carried opening is corrected per metal, and a hand-keyed opening of an account the carry leaves out stays (G345)', async () => {
     await balanceTrfr();
     await yearEnd();
     await savePartyOpening(runtime, {
@@ -350,7 +351,7 @@ databaseDescribe('Balance TrFr through the real readers', () => {
       silver: -55.5,
     });
     expect(await partyBalance(runtime, scopeN, 'P1')).toMatchObject({ gold: 0, silver: 0 });
-    // X5 (cash) has no OP_DATA row, only the Year-End Close leg of 3499.25 Dr.
+    // X5 (main group '5') has no carried opening since G345: an opening typed for it is hand-keyed, real history.
     await savePartyOpening(runtime, {
       scope: scopeN1,
       acCode: 'X5',
@@ -360,9 +361,11 @@ databaseDescribe('Balance TrFr through the real readers', () => {
     });
     expect((await trial(FROM)).X5).toBeCloseTo(3499.25, 2);
     expect((await trial(TO)).X5).toBeCloseTo(2500, 2);
-    expect((await trial()).X5).toBeCloseTo(2500, 2);
+    expect((await trial()).X5).toBeCloseTo(5999.25, 2);
+    // Year-End Close takes away only the openings an older run of it wrote for such an account; this one stays.
     await yearEnd();
-    expect((await trial(TO)).X5).toBeCloseTo(2499.25, 2);
+    expect((await trial(TO)).X5).toBeCloseTo(2500, 2);
+    expect((await trial()).X5).toBeCloseTo(5999.25, 2);
   });
 
   it('decision 1: Year Create Carry Forward is the same single writer, in any order with the other two menus', async () => {
@@ -480,7 +483,13 @@ databaseDescribe('Balance TrFr through the real readers', () => {
       LC,
       FROM,
     );
-    const before = await snapshotTenant(owner, TENANT, ['OP_DATA']);
+    // X5 (main group '5') has no carried opening (G345), so the repair, which like MS_UPDATE.cs:32669-32680 has no
+    // main-group test, rebuilds an OP_DATA row for it from the history; only the carried and the other rows matter here.
+    const opRows = async () =>
+      (await snapshotTenant(owner, TENANT, ['OP_DATA']))
+        .get('OP_DATA')!
+        .filter((r) => (JSON.parse(r) as Record<string, unknown>).AC_CODE !== 'X5');
+    const before = await opRows();
     await withTenant(runtime, TENANT, (tx: any) =>
       getRepair('opening-balance').apply(tx, {
         tenantId: TENANT,
@@ -489,7 +498,7 @@ databaseDescribe('Balance TrFr through the real readers', () => {
         coYear: TO,
       }),
     );
-    expect(await snapshotTenant(owner, TENANT, ['OP_DATA'])).toEqual(before);
+    expect(await opRows()).toEqual(before);
   });
 
   it('review item 3: a party or address with a carried opening cannot be deleted', async () => {
