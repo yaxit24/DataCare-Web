@@ -1,5 +1,5 @@
 'use client';
-import { useRef, type KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { atTextEnd, atTextStart } from '../lib/gridCaret';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 import {
@@ -56,6 +56,7 @@ export function SaleStoneGrid({
   label = `Stones line ${line}`,
   onEscape,
   hidden,
+  caption,
 }: {
   /** The item row's number (1-based), shown in the caption. */
   line: number;
@@ -75,6 +76,8 @@ export function SaleStoneGrid({
   onEscape?: () => void;
   /** SAL-105: the company's hidden 'TAG_IDTL' columns; without it the labour cells stay away. */
   hidden?: ReadonlySet<string>;
+  /** A line over the grid that says what it is for. */
+  caption?: ReactNode;
 }) {
   const cells = saleStoneCells(hidden);
   const rows: SaleStone[] = [...stones, {}];
@@ -165,6 +168,7 @@ export function SaleStoneGrid({
   };
   return (
     <div className="panel" style={{ padding: 6 }}>
+      {caption}
       <table className="grid" aria-label={label}>
         <thead>
           <tr>
@@ -229,7 +233,7 @@ export function SaleStoneGrid({
                       value={shown(s[c.key])}
                       maxLength={maxLength(c.key)}
                       style={{
-                        width: c.key === 'IT_NAME' ? 140 : c.key === 'IT_RATE_TYPE' ? 30 : 70,
+                        width: c.key === 'IT_NAME' ? 140 : c.key === 'IT_RATE_TYPE' ? 26 : 70,
                         textAlign: NUMERIC.has(c.key) ? 'right' : undefined,
                       }}
                       onChange={(e) =>

@@ -1183,9 +1183,17 @@ export const usersRights = {
           assert.equal(audit[0]?.path, '/auth/data-type/B');
           await pressUntilSwitch('Control+c', 'C');
           await badge.filter({ hasText: /^All$/ }).waitFor();
+          await pressUntilSwitch('Control+a', 'A');
+          await badge.waitFor({ state: 'detached' });
+          // The Mac's Command key does the same.
+          await pressUntilSwitch('Meta+b', 'B');
+          await badge.filter({ hasText: /^B$/ }).waitFor();
+          await pressUntilSwitch('Control+c', 'C');
+          await badge.filter({ hasText: /^All$/ }).waitFor();
           assert.deepEqual(refreshes, [], 'a data-type switch triggered a token refresh');
           return {
-            observation: 'Ctrl+B showed the B badge and wrote an audit row; Ctrl+C returned to All',
+            observation:
+              'Ctrl+B showed the B badge and wrote an audit row; Ctrl+C returned to All; Ctrl+A to A',
             expected: { badge: ['B', 'All'] },
             database: { audit: audit[0] },
             downstream: {},
