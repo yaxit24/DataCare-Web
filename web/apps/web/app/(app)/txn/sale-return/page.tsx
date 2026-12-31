@@ -6,7 +6,13 @@ import { useScreenApi } from '../../../../lib/screenApi';
 import { usePrintGate } from '../../../../lib/formRights';
 import { useNoFirstQuestion } from '../../../../components/useNoFirstQuestion';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
-import { companyFlag, companySetting, useCompanySettings } from '../../../../lib/companySettings';
+import {
+  companyFlag,
+  companySetting,
+  companySettingsSaveBlock,
+  useCompanySettingsState,
+} from '../../../../lib/companySettings';
+import { CompanySettingsAlert } from '../../../../components/CompanySettingsAlert';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
 import { HelpDialog } from '../../../../components/HelpDialog';
@@ -141,7 +147,8 @@ function LegacySaleReturnForm() {
   const scopeQuery = new URLSearchParams({ coCode, lcCode, coYear }).toString();
   const roundingPolicy = useRoundingPolicy();
   // G11: per-gram labour is on (net + ghat) unless the company sets LBR_WITH_GHT='N' (blank default Y).
-  const companySettings = useCompanySettings();
+  const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
+  const companySettings = settingsState.values;
   const labourWithGhat = companyFlag(companySettings, 'LBR_WITH_GHT', 'Y');
   const amountType = saleReturnAmountType(companySetting(companySettings, 'SL_AMT_TYPE'));
   // CO_SET.LBR_TYPE: the LType a new row of the items-given grid starts with (G202).
@@ -515,6 +522,8 @@ function LegacySaleReturnForm() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const settingsBlock = companySettingsSaveBlock(settingsState);
+    if (settingsBlock) return setErr(settingsBlock);
     setErr('');
     setResult(null);
     setPrintMenu(null);
@@ -639,6 +648,7 @@ function LegacySaleReturnForm() {
 
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
+      <CompanySettingsAlert status={settingsState.status} />
       {err && <div className="msg err">{err}</div>}
       {result && (
         <div className="panel">

@@ -1,3 +1,4 @@
+import { settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { newRow } from './gridRows.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import assert from 'node:assert/strict';
@@ -392,6 +393,10 @@ export const purchaseReturn = {
     PURCHASE_RETURN_AMOUNTS: 'whole-rupee half-even regardless of TOT_AMT_ROF/LBR_ROF',
   },
   cases: [
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Purchase Rtn' },
+      ...{ open: (page) => openReturn(page), grant: ['Purchase', 'Purchase Return'] },
+    }),
     cancelNumberCase(C, {
       ...{ source: 'TR_KR_ISU.cs:5551-5560, :4525-4535', open: openReturn },
       ...{ table: 'PR_DATA', book: BOOK },
