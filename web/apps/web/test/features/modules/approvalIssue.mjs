@@ -426,7 +426,7 @@ export const approvalIssue = {
       'TR_APR_ISU.cs:6123-6431 and Ac_Stock.cs:60-72: APR rows, O/- stock and BAR_DETL.APR_ISU=Y; no money ledger.',
       async (ctx) => {
         const tag = await seedApprovalTag(ctx, 'AIC');
-        const created = await createIssue(ctx, tag.tag, undefined, undefined, { keepMenu: true });
+        const created = await createIssue(ctx, tag.tag);
         const rows = await approvalRows(ctx, ISSUE_BOOK, created.voucherNo);
         const stock = await approvalStock(ctx, ISSUE_BOOK, created.voucherNo);
         assert.deepEqual(
@@ -1142,7 +1142,7 @@ export const approvalIssue = {
       'U224: TR_APR_ISU.cs:6430-6445 BtnSave_Click ends with CLEAR_DATA and BtnPrint_Click (the copies dialog); the voucher is not kept.',
       async (ctx) => {
         const tag = await seedApprovalTag(ctx, 'AIC');
-        const created = await createIssue(ctx, tag.tag);
+        const created = await createIssue(ctx, tag.tag, undefined, undefined, { keepMenu: true });
         const { page } = created;
         await page.getByRole('dialog', { name: 'Print Menu' }).waitFor();
         const box = label(page, 'Vch No');

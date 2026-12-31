@@ -544,7 +544,7 @@ export const approvalReturn = {
       "TR_APR_ISU.cs:6412-6421 marks the source ISU_REC='Y', clears BAR APR_ISU/APP_TRFR and Apr_Rtn_Stk writes I/+.",
       async (ctx) => {
         const issue = await issueFor(ctx, 'ARC');
-        const returned = await createReturn(ctx, issue, undefined, undefined, { keepMenu: true });
+        const returned = await createReturn(ctx, issue);
         const rows = await approvalRows(ctx, RETURN_BOOK, returned.voucherNo);
         const stock = await approvalStock(ctx, RETURN_BOOK, returned.voucherNo);
         assert.deepEqual(
@@ -1223,7 +1223,7 @@ export const approvalReturn = {
       'U224: TR_APR_ISU.cs:6430-6445 BtnSave_Click ends with CLEAR_DATA and BtnPrint_Click; the return is not kept on screen.',
       async (ctx) => {
         const issue = await issueFor(ctx, 'ARC');
-        const returned = await createReturn(ctx, issue);
+        const returned = await createReturn(ctx, issue, undefined, undefined, { keepMenu: true });
         const { page } = returned;
         await page.getByRole('dialog', { name: 'Print Menu' }).waitFor();
         // CLEAR_DATA writes the book's next number into Vch No (TR_APR_ISU.cs:5697-5786, B244), at once, not later.
