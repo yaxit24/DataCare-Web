@@ -13,6 +13,7 @@ import {
 } from '../../../../lib/companyMasterKeys';
 import { HelpDialog } from '../../../../components/HelpDialog';
 import { companyTakenMessage } from '../../../../lib/companyTaken';
+import { newCompanyForm } from '../../../../lib/newCompany';
 import { CompanyResetPanel } from '../../../../components/CompanyResetPanel';
 import { ActionBar } from '../../../../components/ActionBar';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
@@ -135,17 +136,15 @@ export default function CompanyPage() {
   };
   /**
    * CLEAR_DATA (NextDm MS_COMPANY.cs:5633-5700): every box blank, Report Hader Company, Work Type Retail, Metal Type
-   * Gold, and Co Code the next one after the highest CO_MAST code (`Format(max + 1, "00")`, "01" when there is none).
-   * The desktop runs it on open (Load ends with BtnCancel_Click and the cursor in Co Name, :5627-5628) and on Cancel
-   * (:6641-6650), so the form stands ready for a new company; a company of the list opens with a click (MSG_DoubleClick,
-   * :6294-6299) and can be typed in at once.
+   * Gold, and Co Code the next one after the highest CO_MAST code (`Format(max + 1, "00")`, "01" when there is none);
+   * the API counts a deleted company's code too (D38). State Code 24 and State Gujarat are filled (owner decision,
+   * 31 Dec, O5; lib/newCompany.ts). The desktop runs it on open (Load ends with BtnCancel_Click and the cursor in Co
+   * Name, :5627-5628) and on Cancel (:6641-6650), so the form stands ready for a new company; a company of the list
+   * opens with a click (MSG_DoubleClick, :6294-6299) and can be typed in at once.
    */
-  const startNew = (list: { CO_CODE: string }[]) => {
-    const codes = list.map((c) => Number(c.CO_CODE)).filter((n) => Number.isFinite(n));
-    setForm({
-      ...blank(),
-      CO_CODE: String(codes.length ? Math.max(...codes) + 1 : 1).padStart(2, '0'),
-    });
+  const startNew = async () => {
+    const { code } = await get<{ code: string }>('/company-identity/next-code');
+    setForm(newCompanyForm(blank(), code));
     setSource('');
     setImportAllParties(true);
     setYear('');
@@ -161,9 +160,9 @@ export default function CompanyPage() {
     // The Company view right is answered by the company read (MDI_FORM.cs:7032-7049 "You Have No Rights....."); only
     // then does the form open, on a new company (U273).
     void load()
-      .then(async (list) => {
+      .then(async () => {
         await get(`/company-identity/${encodeURIComponent(coCode)}`);
-        startNew(list);
+        await startNew();
       })
       .catch((e) => setMessage(errorText(e)));
   }, [coCode]);
@@ -377,13 +376,7 @@ export default function CompanyPage() {
       <ActionBar
         lead={
           <>
-            <button
-              disabled={busy}
-              onClick={() => {
-                startNew(companies);
-                setMessage('');
-              }}
-            >
+            <button disabled={busy} onClick={() => act(startNew)}>
               New
             </button>
           </>
@@ -412,7 +405,10 @@ export default function CompanyPage() {
                 ? await post<Record<string, string>>('/company-identity', payload)
                 : await put<Record<string, string>>('/company-identity', payload);
             // CLEAR_DATA after the save (:6063-6072): an empty form for a new company, the cursor in Co Name (:5704).
-            if (saved.CO_CODE) startNew(await load());
+            if (saved.CO_CODE) {
+              await load();
+              await startNew();
+            }
             nameAfterClear.current = true;
             setMessage('Data Are Saved.');
           })
@@ -422,7 +418,8 @@ export default function CompanyPage() {
         onCancel={() =>
           // U292: CLEAR_DATA ends on Co Name (tCoName.Focus(), :5704), which takes the cursor once the form is free again.
           act(async () => {
-            startNew(await load());
+            await load();
+            await startNew();
             setMessage('');
             nameAfterClear.current = true;
           })
