@@ -80,9 +80,12 @@ const FAMILIES: Array<[string, string]> = [
         readFileSync(new URL('./fixtures/desktop-template/CO_SET.json', import.meta.url), 'utf8'),
       ) as Array<{ LOCK_DATE: string }>
     )[0]!.LOCK_DATE.slice(0, 10);
-    const [{ was }] = await shop.rows<{ was: string | null }>(
-      `SELECT "LOCK_DATE"::text was FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
-    );
+    const was =
+      (
+        await shop.rows<{ was: string | null }>(
+          `SELECT "LOCK_DATE"::text was FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        )
+      )[0]?.was ?? null;
     expect((await readOf('/sales', 'SL')).lockDate).toBe(was ? installerLock : '');
     await shop.exec(
       `UPDATE "CO_SET" SET "LOCK_DATE"='2026-03-30' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
