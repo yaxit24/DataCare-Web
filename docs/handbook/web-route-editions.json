@@ -7,6 +7,11 @@
    "menu": "—",
    "reason": "Web audit log for administrators."
   },
+  "/company/settings": {
+   "edition": "L",
+   "menu": "—",
+   "reason": "Owner decision, 31 Dec (O1): administrators choose the grid columns and ten company settings. No desktop menu; UT_SETTING is a Basic menu."
+  },
   "/dashboard": {
    "edition": "platform",
    "menu": "—",
@@ -409,6 +414,11 @@
   }
  },
  "forms": {
+  "Company/Settings": {
+   "edition": "L",
+   "menu": "—",
+   "reason": "The API of /company/settings (O1, owner decision, 31 Dec); administrators only."
+  },
   "Masters/Diamond Sizes": {
    "edition": "E",
    "menu": "Master/Dm Size",

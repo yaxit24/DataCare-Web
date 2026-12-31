@@ -1,5 +1,6 @@
 import { closePrintMenu } from './printMenu.mjs';
 import { newRow, removeRow, stoneGrid } from './gridRows.mjs';
+import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { tagCancelRowCases } from './tagFormRows.mjs';
 import { tagCancelC5Cases } from './tagScreensC5.mjs';
 import assert from 'node:assert/strict';
@@ -2186,5 +2187,22 @@ export const tagCancel = {
       },
     ),
     ...tagCancelRaceCases({ C, open, seedTag, pickTag }),
+    hiddenColumnCase(C, {
+      ...{ grid: 'TAG_CAN_DETL', table: 'BAR_CAN_DETL', book: BOOK },
+      source: 'TR_TAG_CAN.cs:2710-2728',
+      enter: async (page, ctx) => {
+        const { tag } = await seedTag(ctx);
+        await openScreen(page);
+        await pickTag(page, 1, tag);
+      },
+      open: async (page, voucherNo) => {
+        await openScreen(page);
+        await reopen(page, voucherNo);
+      },
+      save,
+      again: () => 'PUT',
+      number: (body) => String(body.voucherNo),
+      texts: { DESIGN_NO: 'C10D', ITM_SIZE: '12' },
+    }),
   ],
 };

@@ -1,4 +1,5 @@
 import { newRow } from './gridRows.mjs';
+import { shopSettingsCases } from './shopSettings.mjs';
 import assert from 'node:assert/strict';
 import { withWriteFault } from '../faults.mjs';
 import { switchCompany, within } from '../harness.mjs';
@@ -672,5 +673,6 @@ export const companyOpen = {
         };
       },
     ),
+    ...shopSettingsCases(C),
   ],
 };

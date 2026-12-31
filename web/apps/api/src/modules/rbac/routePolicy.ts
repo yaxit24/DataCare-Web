@@ -98,8 +98,11 @@ export const MASTER_FORM_BY_NAME: Readonly<Record<string, string>> = {
   trade: 'Masters/Trade Master',
 };
 const formRoutes = new Map<string, string>();
+/** Forms no right grants, so they stand in no rights list: every route of theirs is administrators only. */
+const UNGRANTED_FORMS: ReadonlySet<string> = new Set(['Company/Settings']);
 const route = (form: string, paths: readonly string[]): void => {
-  if (!getFormEntry(form)) throw new Error(`route policy references unknown form: ${form}`);
+  if (!getFormEntry(form) && !UNGRANTED_FORMS.has(form))
+    throw new Error(`route policy references unknown form: ${form}`);
   for (const path of paths) {
     if (formRoutes.has(path)) throw new Error(`duplicate form route policy: ${path}`);
     formRoutes.set(path, form);
@@ -165,6 +168,9 @@ route('Utilities/Settings', [
   'GET /integrations/readiness',
   'POST /integrations/verify-credentials',
 ]);
+// O1 (owner decision, 31 Dec): the Settings page every edition has; the full /settings stays with Basic and above.
+const SHOP_SETTINGS = ['GET /shop-settings', 'POST /shop-settings', 'POST /shop-settings/columns'];
+route('Company/Settings', SHOP_SETTINGS);
 route('Utilities/Integrations & Rates', [
   'GET /integrations/live-rates',
   'POST /integrations/notify',
@@ -1304,6 +1310,8 @@ const UPDATE_POST_ROUTES = new Set([
   'POST /utilities/data-export/reset-flags',
   'POST /settings',
   'POST /settings/urd-books',
+  'POST /shop-settings',
+  'POST /shop-settings/columns',
   'POST /accounts/:acCode/opening',
   'POST /labour-update',
   'POST /labour-slabs',
@@ -1345,6 +1353,7 @@ const DELETE_POST_ROUTES = new Set([
 ]);
 
 const ADMIN_ONLY = new Set([
+  ...SHOP_SETTINGS,
   'GET /audit',
   'GET /ops/metrics',
   'GET /ops/invariants',
@@ -1382,6 +1391,7 @@ const ADMIN_ONLY = new Set([
  * selected. `NO_BUSINESS_SCOPE` therefore subtracts these rather than inheriting all of `ADMIN_ONLY`.
  */
 const SCOPED_ADMIN_ONLY = new Set([
+  ...SHOP_SETTINGS,
   'GET /utilities/data-repair/operations',
   'POST /utilities/data-repair/:id/preview',
   'POST /utilities/data-repair/:id/apply',
