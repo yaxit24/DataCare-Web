@@ -18,6 +18,7 @@ import { useRouter } from 'next/navigation';
 import { del, get, ApiError } from '../../../../lib/api';
 import { useFormRights } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
+import { keptScreen } from '../../../../components/KeptScreens';
 import { BookSelect } from '../../../../components/BookSelect';
 import { SavedOverForm } from '../../../../components/SavedOverForm';
 import { PartyPicker } from '../../../../components/LookupPicker';
@@ -151,7 +152,7 @@ const noTagLinks = (line: Line): Partial<Line> => ({
   ...(line.ordSrno ? { ordNo: '', ordYrcd: '', ordDbcd: '', ordSrno: undefined } : {}),
 });
 
-export default function SalesEntryPage() {
+function SalesEntryPage() {
   const { lcCode, coYear } = useBusinessScope();
   const roundingPolicy = useRoundingPolicy();
   // Desktop posting-account overrides and hallmark/rate-unfix flags the API accepts.
@@ -1442,3 +1443,5 @@ export default function SalesEntryPage() {
     </div>
   );
 }
+
+export default keptScreen({ href: '/txn/sales', label: 'Sales', api: '/sales' }, SalesEntryPage);

@@ -115,7 +115,8 @@ export function HelpDialog<T extends Record<string, unknown>>({
   useEffect(() => {
     let alive = true;
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (!voucherMnemonicOf(event)) return;
+      // A help left open on a screen that waits (lib/keptScreens.ts) is out of the page and holds no key.
+      if (!voucherMnemonicOf(event) || !dialogRef.current?.isConnected) return;
       event.preventDefault();
       event.stopPropagation();
     };
