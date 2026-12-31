@@ -3185,6 +3185,12 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
   - **Ten settings:** `PRINT_FORM_BTN`, `DUP_PRINT`, `EMP_CODE_MANDATORY`, `NEGATIVE_STK_SALE`, `SL_NWT_LOCK`, `RATE_MAST_OPEN`,
     `CASH_LIMIT`, `PAN_CARD_VAL`, `SILVER_THREE_DIGIT` and `LEDR_BILL_COL`. Rounding, labour and tax settings are left out: a
     saved bill would be worked out differently when it is opened and saved again.
+- **A half-made entry stays (O3).** The desktop's forms are windows of the main form (`MDI_FORM.cs:5747`), so an entry stays while
+  another menu is used. On the web a menu closed the screen before it. Sales and Purchase now stay in the memory of the browser
+  tab, with a mark on their menu line, until the entry is saved, deleted, cancelled or left with Exit. Different from the
+  desktop: one entry waits per menu; when a report opens a voucher in a screen that holds an entry, a question comes first,
+  starting on No; reload, Logout, the Exit of Data Backup after it, an import that ends the program, and a change of company, branch, year or data type give the entry up, after a question. Nothing
+  is written to the browser's storage.
 
 ## A master changed while vouchers use it (E4)
 

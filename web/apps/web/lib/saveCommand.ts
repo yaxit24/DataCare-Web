@@ -14,7 +14,8 @@ import { newIdempotencyKey } from './idempotencyKey';
  *  - a key whose request was saved is spent. When the entry was changed in between, the server says which voucher the
  *    earlier Save made (`409 idempotency-key-reused`), and the next press is a new Save.
  *
- * A key lives as long as the screen: leaving it (`reset`) ends every unfinished Save, as closing the form does.
+ * A key lives as long as the screen: leaving it (`reset`) ends every unfinished Save, as closing the form does. A screen
+ * that stays open while another is shown (lib/keptScreens.ts) keeps its own.
  */
 interface Slot {
   key: string;
@@ -35,6 +36,9 @@ export type SendCommand<T> = (key: string) => Promise<T>;
 export function createSaveLedger(newKey: () => string = newIdempotencyKey) {
   let slots = new Map<string, Slot>();
   const spent = new Set<string>();
+  const end = (address: string, slot: Slot) => {
+    if (slots.get(address) === slot) slots.delete(address);
+  };
 
   /**
    * Send one guarded write. `address` names it (method and path without the query), `request` is everything it sends,
@@ -54,11 +58,10 @@ export function createSaveLedger(newKey: () => string = newIdempotencyKey) {
     }
     const ownKey = pageKey !== undefined && !spent.has(pageKey) ? pageKey : undefined;
     const slot: Slot = { key: ownKey ?? open?.key ?? newKey(), sent: request };
-    const home = slots;
-    home.set(address, slot);
+    slots.set(address, slot);
     const answer = send(slot.key).then(
       (value) => {
-        if (home.get(address) === slot) home.delete(address);
+        end(address, slot);
         return value;
       },
       (error: unknown) => {
@@ -67,7 +70,7 @@ export function createSaveLedger(newKey: () => string = newIdempotencyKey) {
         slot.sent = undefined;
         if (keyIsSpent(error)) {
           spent.add(slot.key);
-          if (home.get(address) === slot) home.delete(address);
+          end(address, slot);
         }
         throw error;
       },
@@ -78,9 +81,9 @@ export function createSaveLedger(newKey: () => string = newIdempotencyKey) {
 
   return {
     run,
-    /** The screen was left: its unfinished Saves are over. */
-    reset() {
-      slots = new Map();
+    /** The screen was left: its unfinished Saves are over, except those `keeps` names. */
+    reset(keeps: (address: string) => boolean = () => false) {
+      slots = new Map([...slots].filter(([address]) => keeps(address)));
     },
   };
 }

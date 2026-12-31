@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useWindowHome } from './KeptScreens';
 import { ApiError } from '../lib/api';
 import { focusCell } from './ApprovalGrid';
 
@@ -44,6 +45,7 @@ export const partReturnAckOf = (rows: readonly PartReturnRow[]) =>
 export function useApprovalPartReturn(gridRow: (line: number) => number) {
   const [asking, setAsking] = useState<(Refusal & { answer: (yes: boolean) => void }) | null>(null);
   const marker = useRef<HTMLSpanElement>(null);
+  const home = useWindowHome();
   // While the question is open the form is inert, so what Yes saves is exactly what is on screen.
   useEffect(() => {
     const form = marker.current?.closest('form');
@@ -118,7 +120,7 @@ export function useApprovalPartReturn(gridRow: (line: number) => number) {
               No
             </button>
           </div>,
-          document.body,
+          home,
         )}
     </>
   );

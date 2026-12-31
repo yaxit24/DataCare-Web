@@ -1,5 +1,6 @@
 'use client';
-import { clearUnsavedEntry, hasUnsavedEntry } from '../lib/unsavedEntry';
+import { hasUnsavedEntry } from '../lib/unsavedEntry';
+import { abandonEntries, waitingWords } from '../lib/keptScreens';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { holdRefreshForReload, post } from '../lib/api';
 export const DataTypesFeature = createContext(true);
@@ -13,9 +14,9 @@ export function DataTypeBadge({ type, allowed = [] }: { type?: string; allowed?:
     if (busy || !enabled || !allowed.includes(next) || next === type) return;
     // Same guard as the company switch: the page reloads, so unsaved work must be copied first.
     if (
-      hasUnsavedEntry() &&
+      (hasUnsavedEntry() || waitingWords()) &&
       !window.confirm(
-        'Changing the data type closes this page. Save or copy any unsaved work first. Continue?',
+        `Changing the data type closes this page. ${waitingWords()}Save or copy any unsaved work first. Continue?`,
       )
     )
       return;
@@ -24,7 +25,7 @@ export function DataTypeBadge({ type, allowed = [] }: { type?: string; allowed?:
     holdRefreshForReload(true);
     try {
       await post('/auth/data-type', { type: next });
-      clearUnsavedEntry();
+      abandonEntries();
       window.location.reload();
     } catch (e) {
       holdRefreshForReload(false);

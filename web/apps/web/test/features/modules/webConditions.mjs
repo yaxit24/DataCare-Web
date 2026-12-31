@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { switchYear } from '../harness.mjs';
+import { keptEntryCases } from './keptEntry.mjs';
 import { as, contraRows, counts, fillRow, label, openContra } from './contraEntryShared.mjs';
 
 /**
@@ -76,6 +77,7 @@ const added = async (ctx, before) => {
 };
 
 const cases = [
+  ...keptEntryCases(C),
   C(
     'double.save-clicked-twice',
     'T07',
@@ -544,6 +546,9 @@ export const webConditions = {
     'web/apps/web/lib/plainErrors.ts',
     'web/apps/web/lib/unsavedEntry.ts',
     'web/apps/web/components/UnsavedEntryGuard.tsx',
+    'web/apps/web/lib/keptScreens.ts',
+    'web/apps/web/components/KeptScreens.tsx',
+    'web/apps/web/test/features/modules/keptEntry.mjs',
     'web/apps/api/src/modules/shared/idempotency.ts',
     'web/apps/api/src/modules/shared/idempotencyContext.ts',
     'web/apps/web/test/features/modules/webConditions.mjs',

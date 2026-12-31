@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation';
 import { fiscalYearDates, formatDesktopDate } from '@datacare/core';
 import { get, post, ApiError } from '../../../../lib/api';
+import { abandonEntries, mayClosePage } from '../../../../lib/keptScreens';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
@@ -80,10 +81,12 @@ export default function YearCreatePage() {
   // Same selection call as the year box in the shell (components/Shell.tsx switchContext): the new year becomes the
   // session's year and the page reloads so every screen reads it.
   async function switchToYear(year: string) {
+    if (!mayClosePage('Opening the year')) return;
     setBusy(true);
     setMsg(null);
     try {
       await switchSessionYear({ coCode: scope.coCode, lcCode: scope.lcCode }, year);
+      abandonEntries();
       window.location.reload();
     } catch (e) {
       setMsg({ kind: 'err', text: errorText(e) });

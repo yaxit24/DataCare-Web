@@ -182,7 +182,7 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     // Esc leaves the cell and focuses Employee on a touched entry, and closes an untouched screen.
     expect(page).toContain('<form onSubmit={submit} onKeyDown={formKey}>');
     expect(page).toContain("if (e.key !== 'Escape' || e.defaultPrevented) return;");
-    expect(page).toContain("if (!touched) router.push('/')");
+    expect(page).toContain('if (!touched) router.push(START_PAGE)');
     expect(page).toContain("else focusLabel('Employee')");
     // What counts as touched: a row edit, a removed row, row 1's side, the date, the metal and Employee.
     expect(page.match(/setTouched\(true\)/g)?.length).toBe(6);

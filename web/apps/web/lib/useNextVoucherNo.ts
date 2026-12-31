@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { get } from './api';
+import { SCREEN_RETURNED } from './keptScreens';
 import { neighbourPath, type NeighbourVoucher } from './voucherNumberKeys';
 
 /**
@@ -16,6 +17,13 @@ export function useNextVoucherNo(
   refresh: unknown,
 ): string {
   const [next, setNext] = useState('');
+  // The screen waited while others were used (lib/keptScreens.ts): the book may have moved on.
+  const [returns, setReturns] = useState(0);
+  useEffect(() => {
+    const returned = () => setReturns((count) => count + 1);
+    window.addEventListener(SCREEN_RETURNED, returned);
+    return () => window.removeEventListener(SCREEN_RETURNED, returned);
+  }, []);
   useEffect(() => {
     if (!book || loaded) {
       setNext('');
@@ -33,6 +41,6 @@ export function useNextVoucherNo(
     return () => {
       live = false;
     };
-  }, [table, book, loaded, refresh]);
+  }, [table, book, loaded, refresh, returns]);
   return next;
 }

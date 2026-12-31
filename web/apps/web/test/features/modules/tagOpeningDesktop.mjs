@@ -509,7 +509,7 @@ export function tagOpeningDesktopCases(h) {
         await openScreen(page);
         await grid(page, 'itmSize', 1).focus();
         await page.keyboard.press('Escape');
-        await page.waitForURL((url) => url.pathname === '/');
+        await page.waitForURL((url) => url.pathname === '/dashboard');
         return {
           observation: `TagEntry.xlsx, ${sheet.headers.length} columns, 1 row; Esc to the employee, then out`,
           expected: 'BtnExel_Click and TR_TAG_OPBL_KeyDown',

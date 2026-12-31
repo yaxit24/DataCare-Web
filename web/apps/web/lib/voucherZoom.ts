@@ -1,4 +1,5 @@
 'use client';
+import { START_PAGE } from './keptScreens';
 import { useEffect, useRef } from 'react';
 
 /**
@@ -47,5 +48,5 @@ export const openedByZoom = (): boolean =>
 /** The form's Close after such a save (TR_CONTRA.cs:2891-2895): back to the report that opened it. */
 export function closeZoomed(router: { back(): void; push(href: string): void }): void {
   if (window.history.length > 1) router.back();
-  else router.push('/');
+  else router.push(START_PAGE);
 }

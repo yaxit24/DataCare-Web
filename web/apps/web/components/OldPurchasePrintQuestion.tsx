@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useWindowHome } from './KeptScreens';
 import { usePrintGate } from '../lib/formRights';
 
 /** A linked purchase just written: 043/00001. */
@@ -24,6 +25,7 @@ export function useOldPurchasePrint() {
   const gate = usePrintGate('Purchase/Purchase Invoice', (text) => window.alert(text)); // :13541-13548
 
   const marker = useRef<HTMLSpanElement>(null);
+  const home = useWindowHome();
   // A message box: the form behind it takes nothing until it is answered.
   useEffect(() => {
     const form = marker.current?.closest('form');
@@ -84,7 +86,7 @@ export function useOldPurchasePrint() {
           No
         </button>
       </div>,
-      document.body,
+      home,
     );
   const node = (
     <>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { get, post, put, del, ApiError } from '../../../../lib/api';
+import { abandonEntries } from '../../../../lib/keptScreens';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import {
@@ -383,8 +384,10 @@ export default function CompanyPage() {
           onReset={(ownCompany) => {
             // The open company's data is gone: reload the whole app at the dashboard so every screen and the
             // session context start again. Another company: just refresh this page's list.
-            if (ownCompany) window.location.assign('/');
-            else {
+            if (ownCompany) {
+              abandonEntries();
+              window.location.assign('/');
+            } else {
               setMode('view');
               void load().then(() => open(coCode));
             }
