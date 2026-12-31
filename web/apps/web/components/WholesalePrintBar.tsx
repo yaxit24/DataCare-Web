@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ApiError, get, post } from '../lib/api';
 import { openDocument } from '../lib/openDocument';
 import { PrintMenuButtons, usePrintMenuStart } from './PrintMenuButtons';
@@ -139,7 +140,12 @@ export function WholesalePrintBar({
   );
 }
 
-/** MS_PRINT: Original, Duplicate and Triplicate with &View, &Print and E&xit (MS_PRINT.cs:283-546). */
+/**
+ * MS_PRINT: a small window without a title bar in the centre of the screen (StartPosition CenterScreen, 332 x 190), over
+ * the form that opened it (`ShowDialog`): Original above Duplicate and Triplicate, then &View, &Print and E&xit
+ * (MS_PRINT.cs:255-372). Until it closes, the mouse and Tab do not reach the form. Esc closes it as Exit does: the
+ * desktop's window has no key for that (owner decision, 31 Dec).
+ */
 export function PrintMenu({
   duplicate,
   onPrint,
@@ -178,7 +184,7 @@ export function PrintMenu({
   }, []);
   useEffect(() => startButton.current?.focus(), [start]);
   const box = (copy: 'O' | 'D' | 'T', label: string) => (
-    <label style={{ marginRight: 12 }}>
+    <label>
       <input
         type="checkbox"
         checked={copies[copy]}
@@ -188,41 +194,63 @@ export function PrintMenu({
     </label>
   );
   const ticked = (['O', 'D', 'T'] as const).filter((c) => copies[c]).join('');
-  return (
+  const tab = (e: React.KeyboardEvent) => {
+    const stops = [...(panel.current?.querySelectorAll<HTMLElement>('input, button') ?? [])];
+    const next = stops.indexOf(document.activeElement as HTMLElement) + (e.shiftKey ? -1 : 1);
+    e.preventDefault();
+    stops[(next + stops.length) % stops.length]?.focus();
+  };
+  return createPortal(
     <div
-      ref={panel}
-      className="panel"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Print Menu"
-      style={{ position: 'fixed', top: '30%', left: '35%', zIndex: 50, minWidth: 320 }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          onExit();
-        }
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 1000,
+        background: 'rgba(0,0,0,.35)',
+        display: 'grid',
+        placeItems: 'center',
+      }}
+      // A click beside the window does nothing and leaves the cursor where it is.
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) e.preventDefault();
       }}
     >
-      <h2 style={{ marginTop: 0 }}>Print Menu</h2>
-      <div style={{ marginBottom: 8 }}>
+      <div
+        ref={panel}
+        className="panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Print Menu"
+        style={{ width: 332, margin: 0, display: 'grid', gap: 14, justifyItems: 'center' }}
+        onKeyDown={(e) => {
+          if (e.key === 'Tab') tab(e);
+          if (e.key !== 'Escape') return;
+          e.preventDefault();
+          onExit();
+        }}
+      >
+        <h2 style={{ margin: 0 }}>Print Menu</h2>
         {box('O', 'Original')}
-        {box('D', 'Duplicate')}
-        {box('T', 'Triplicate')}
+        <div style={{ display: 'flex', gap: 24 }}>
+          {box('D', 'Duplicate')}
+          {box('T', 'Triplicate')}
+        </div>
+        <PrintMenuButtons
+          start={start}
+          startRef={startButton}
+          onPrint={() => {
+            if (ticked) onPrint(ticked);
+            onExit(true);
+          }}
+          onView={() => {
+            if (onView) onView();
+            else onPrint('O');
+            onExit(true);
+          }}
+          onExit={() => onExit()}
+        />
       </div>
-      <PrintMenuButtons
-        start={start}
-        startRef={startButton}
-        onPrint={() => {
-          if (ticked) onPrint(ticked);
-          onExit(true);
-        }}
-        onView={() => {
-          if (onView) onView();
-          else onPrint('O');
-          onExit(true);
-        }}
-        onExit={() => onExit()}
-      />
-    </div>
+    </div>,
+    document.body,
   );
 }
