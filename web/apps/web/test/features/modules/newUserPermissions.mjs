@@ -491,10 +491,14 @@ export const newUserPermissionCases = (C) => [
           const stranger = await ctx.session({ user: name, password: PASSWORD, slot: name });
           for (const href of others) {
             await stranger.page.goto(href);
-            await stranger.page
-              .getByTestId('menu-refused')
-              .filter({ hasText: NO_RIGHTS })
-              .waitFor();
+            // Settings has a sentence of its own (O1): no right opens it.
+            const words =
+              href === '/company/settings'
+                ? stranger.page.getByText('Only an administrator can open Settings.', {
+                    exact: true,
+                  })
+                : stranger.page.getByTestId('menu-refused').filter({ hasText: NO_RIGHTS });
+            await words.waitFor();
             assert.equal(await stranger.page.locator('main input').count(), 0, href);
           }
           return {

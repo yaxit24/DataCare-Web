@@ -429,7 +429,7 @@ export const dataBackup = {
         const before = await backupRuns(ctx);
         const { page, requests } = await ctx.session(as(USERS.clerk.user, 'backup-clerk'));
         // O12: without the View right the menu does not open; the Print check below is for a user who may open it.
-        await menuRefused(page, '/admin/backup', '/backup');
+        await menuRefused(page, '/backup', '/backup');
         await ctx.owner.$executeRaw`
           INSERT INTO "USER_SET" (tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU",
             "FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
