@@ -10,7 +10,12 @@ import {
   useEditionCode,
 } from '../../../../components/BusinessScope';
 import { useNoFirstQuestion } from '../../../../components/useNoFirstQuestion';
-import { companyFlag, useCompanySettingsState } from '../../../../lib/companySettings';
+import {
+  companyFlag,
+  companySettingsSaveBlock,
+  useCompanySettingsState,
+} from '../../../../lib/companySettings';
+import { CompanySettingsAlert } from '../../../../components/CompanySettingsAlert';
 import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
 import {
   EmployeeField,
@@ -458,6 +463,8 @@ function PurchaseReturnPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const settingsBlock = companySettingsSaveBlock(settingsState); // B407
+    if (settingsBlock) return setErr(settingsBlock);
     const shownNo = voucherLookup;
     // :5090: a row without an item, or without a net weight and an amount, is not written; the screen says which.
     const skipped = skippedRows(lines);
@@ -870,6 +877,7 @@ function PurchaseReturnPage() {
           onExit={() => setPrintMenu('')}
         />
       )}
+      <CompanySettingsAlert status={settingsState.status} />
       {err && <div className="msg err">{err}</div>}
       {note && (
         <div className="msg ok" data-testid="purchase-return-delete-done">

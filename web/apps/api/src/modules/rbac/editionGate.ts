@@ -23,7 +23,8 @@ export interface EditionRefusal {
 /**
  * Configuration reads every edition's screens need, so the gate never refuses them (D33). The desktop loads CO_SET into
  * its globals when a company opens, in every edition (`MS_OPNCOMP.cs:657-684`), and each voucher screen reads those
- * globals; the Settings menu that edits them (UT_SETTING) is a Basic menu. Their rights check still applies.
+ * globals; the Settings menu that edits them (UT_SETTING) is a Basic menu. Since B407 no form right gates them either
+ * (routePolicy.ts SIGNED_IN_SCOPED), so this list only keeps them exempt should a form ever be put back on them.
  */
 export const EDITION_EXEMPT_ROUTES: ReadonlySet<string> = new Set([
   'GET /settings',
