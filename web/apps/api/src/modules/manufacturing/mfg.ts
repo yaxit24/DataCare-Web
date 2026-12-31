@@ -1425,8 +1425,9 @@ export async function deleteMfg(prisma: any, input: DeleteMfgInput): Promise<{ r
       vchNo,
     );
     const acRows: Array<{ AC_NAME: unknown }> = await tx.$queryRawUnsafe(
-      `SELECT "AC_NAME" FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"=$2 ORDER BY row_id LIMIT 1`,
+      `SELECT "AC_NAME" FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 ORDER BY row_id LIMIT 1`,
       scope.tenantId,
+      scope.coCode,
       h.AC_CODE,
     );
     const now = businessNow();

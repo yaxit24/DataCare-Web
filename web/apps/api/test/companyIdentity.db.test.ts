@@ -249,6 +249,17 @@ const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
     await deleteCompanyIdentity(runtime, tenant, '02', row.version);
     expect(await getCompanyIdentity(runtime, tenant, '02')).toBeNull();
     expect(await purgeDeletedCompanies(runtime, tenant)).toEqual({ purged: [] });
+    // The rate-copy right of company 02 goes with it; that of company 01 and of another shop's 02 stays.
+    for (const [owner, code] of [
+      [tenant, '01'],
+      [tenant, '02'],
+      [foreignTenant, '02'],
+    ])
+      await db.$executeRawUnsafe(
+        `INSERT INTO "daily_rate_copy_entitlement"(tenant_id,co_code,enabled) VALUES ($1,$2,true)`,
+        owner,
+        code,
+      );
     await db.$executeRawUnsafe(
       'UPDATE "CO_MAST" SET deleted_at=clock_timestamp()-interval \'31 days\' WHERE tenant_id=$1 AND "CO_CODE"=\'02\'',
       tenant,
@@ -261,6 +272,18 @@ const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
           tenant,
         ),
       ).toEqual([]);
+    expect(
+      await db.$queryRawUnsafe(
+        `SELECT tenant_id t, co_code c FROM "daily_rate_copy_entitlement" WHERE tenant_id IN ($1,$2) ORDER BY 1,2`,
+        tenant,
+        foreignTenant,
+      ),
+    ).toEqual(
+      [
+        { t: tenant, c: '01' },
+        { t: foreignTenant, c: '02' },
+      ].sort((x, y) => x.t.localeCompare(y.t)),
+    );
     expect(await getCompanyIdentity(runtime, tenant, '01')).not.toBeNull();
     expect(
       await db.$queryRawUnsafe(
