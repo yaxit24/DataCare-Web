@@ -1,3 +1,4 @@
+import { codeNotInCompanyTx } from '../shared/codesInCompany.js';
 import { builtInAccountTx } from '../masters/builtInAccounts.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { desktopLabourTypeFor } from '../shared/labourDesktop.js';
@@ -367,6 +368,8 @@ export async function createSaleReturn(
     // refused with the sibling forms' text for that (TR_SALE.cs:15076-15081), after the value check.
     if (!String(input.acCode ?? '').trim())
       throw new SaleValidationError(SALE_RETURN_MESSAGES.party);
+    const partyGone = await codeNotInCompanyTx(tx, input.scope, 'Account', [input.acCode]);
+    if (partyGone) throw new SaleValidationError(partyGone);
     const taxPolicy = await resolveTaxPolicyTx(tx, input.scope, {
       acCode: input.acCode,
       taxPct: input.taxRatePct,

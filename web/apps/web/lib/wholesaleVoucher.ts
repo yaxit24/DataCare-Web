@@ -158,6 +158,12 @@ export interface VoucherLine {
    * makes them typed rows again.
    */
   detailsCopied: boolean;
+  /**
+   * G357: copied rows (`detailsCopied`) the operator then edited in the panel. The desktop opens the stone grid from
+   * GrWt (TR_WH_SALE.cs:11259-11285) and goes back to OthWt (:7398-7405), so the server walks the hidden cells only from
+   * there and Style, Color and BagWt keep what the line came with.
+   */
+  stonesEdited?: boolean;
   /** Grid col 62 (OLD_SRNO), kept from the approval line (:16702) or the stored line (:12448, :17709); '' for a new row. */
   oldSrNo: string;
   /**
@@ -269,6 +275,7 @@ export type LineField = Exclude<
   | 'explicit'
   | 'details'
   | 'detailsCopied'
+  | 'stonesEdited'
   | 'oldSrNo'
   | 'krNetWt'
   | 'krTouch'
@@ -924,7 +931,7 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
     if (line.detailsCopied) {
       (out as Record<string, unknown>).details = line.details.map(copiedDetailPayload);
       (out as Record<string, unknown>).detailsCopied = true;
-    }
+    } else if (line.stonesEdited) (out as Record<string, unknown>).stonesEdited = true;
     if (filled(line.oldSrNo) && n(line.oldSrNo) > 0)
       (out as Record<string, unknown>).oldSrNo = n(line.oldSrNo);
     if (filled(line.krNetWt)) (out as Record<string, unknown>).krNetWt = n(line.krNetWt);
@@ -1012,6 +1019,21 @@ export function withRollup(line: VoucherLine): VoucherLine {
   if (up.othAmt != null) out.othAmt = String(up.othAmt);
   if (up.silverFine != null) out.silverFine = String(up.silverFine);
   return out;
+}
+
+/**
+ * The line after its rows are edited in the panel: typed rows again (the server recomputes and rolls them up,
+ * CommPassTotal_Idtl), and, G357, a copied line remembers that its stones were edited (`stonesEdited`).
+ */
+export function withEditedDetails(line: VoucherLine, details: DetailRow[]): VoucherLine {
+  const stonesEdited = line.stonesEdited === true || line.detailsCopied;
+  return withRollup({
+    ...line,
+    details,
+    detailsCopied: false,
+    detailsTyped: true,
+    ...(stonesEdited ? { stonesEdited } : {}),
+  });
 }
 
 /** The request form of a detail row (the server recomputes with the same kernel). */
