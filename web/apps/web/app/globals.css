@@ -181,6 +181,11 @@ table.grid td {
   text-align: left;
   font-size: 12.5px;
 }
+/* Z8: without it the browser sorts the text of every box of the page into layers at each key, and in a bill of 60 lines
+   that alone took 74 ms. A box holds only its own text, so nothing can be cut off; a cell holds help lists and stays out. */
+table input {
+  contain: paint;
+}
 table.grid th {
   background: #f0f3f7;
   position: sticky;
