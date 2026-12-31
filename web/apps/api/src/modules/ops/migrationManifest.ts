@@ -408,4 +408,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261227150000_currency_rate_precision',
     checksum: '4444756cb80e8d20d277a633187c4d7bb10f337dd908a80d4e8ba3bd97527ba4',
   },
+  {
+    // O7: 00003 SALES GOLD A/C and 00008 PURCHASE GOLD A/C, the installer's gold pair, added where a company lacks them.
+    name: '20261231174860_gold_accounts',
+    checksum: 'a72b1b98c0f426793ddda6647bf5d0a176cb5a4a83f3690e4b5d98691ee8f662',
+  },
 ];

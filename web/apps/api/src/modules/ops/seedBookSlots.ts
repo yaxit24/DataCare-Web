@@ -4,13 +4,23 @@
  */
 
 /**
+ * O7 (owner decision, 31 Dec): the installer's gold sale and purchase accounts, which its BOOK_DETL names in every slot
+ * the web's books filled with SALES and PURCHASE (BOOK_DETL.json SR_NO 1: 021/026/029/032/033/101, the Sales Return books
+ * 046/047/346 -> 00003; 035/041/100, Purc Return 048, Tag Purchase 122 -> 00008; Wh Sales 034, Rate Cut 064 and Tour Sales
+ * 520 SR_NO 1 / 2 -> 00003 / 00008; Tag Wt Change 095, Labour Work 088). A company provisioned from now on links its new
+ * books to them (seedCompany.ts SYSTEM_ACCOUNTS creates both); a book a company already has keeps its links.
+ */
+export const GOLD_SALES = '00003';
+export const GOLD_PURCHASE = '00008';
+
+/**
  * BOOK_DETL of a purchase-family book (PURCHASE, TAG PURCHASE): 1 purchase, 2 cash, 3 round-off and 4 labour and
  * other charges. With CO_SET.PURC_WITH_LBR = 'N' the desktop posts a line's labour and other charges to slot 4
  * (Ac_Ledr.cs:419-421); without it the writer's fail-closed slot lookup refused every such purchase (G184).
  * Slot 5 is the template's discount account (MS_UPDATE.cs:25022 PURCHASE, :30221 TAG PURCHASE; N240, G252).
  */
 export const PURCHASE_BOOK_SLOTS: Array<{ srNo: number; acCode: string }> = [
-  { srNo: 1, acCode: 'PURCHASE' },
+  { srNo: 1, acCode: GOLD_PURCHASE },
   { srNo: 2, acCode: 'CASH' },
   { srNo: 3, acCode: 'ROUNDOFF' },
   { srNo: 4, acCode: 'LBREXP' },
@@ -23,8 +33,8 @@ export const PURCHASE_BOOK_SLOTS: Array<{ srNo: number; acCode: string }> = [
  * income, 7 labour expense, 8 sale silver, 9 purchase silver, 10 interest, 11 other charges, 12 fine kasar.
  */
 export const WHOLESALE_SLOTS: Array<{ srNo: number; acCode: string }> = [
-  { srNo: 1, acCode: 'SALES' },
-  { srNo: 2, acCode: 'PURCHASE' },
+  { srNo: 1, acCode: GOLD_SALES },
+  { srNo: 2, acCode: GOLD_PURCHASE },
   { srNo: 3, acCode: 'CASH' },
   { srNo: 4, acCode: 'KASAR' },
   { srNo: 5, acCode: 'KASAR' },
@@ -42,7 +52,7 @@ export const WHOLESALE_SLOTS: Array<{ srNo: number; acCode: string }> = [
  * that adjusts an order advance resolves slot 4, so a book without it could not take an advance.
  */
 export const SALE_BOOK_SLOTS: Array<{ srNo: number; acCode: string }> = [
-  { srNo: 1, acCode: 'SALES' },
+  { srNo: 1, acCode: GOLD_SALES },
   { srNo: 2, acCode: 'CASH' },
   { srNo: 3, acCode: 'ROUNDOFF' },
   { srNo: 4, acCode: 'ORDADV' },
