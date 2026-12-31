@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 import { IS_WIN, killTree } from '../../../scripts/proc.mjs';
@@ -23,7 +24,7 @@ const smokeFormActions = Object.fromEntries(
 
 const port = Number(process.env.BROWSER_TEST_PORT || 4111);
 const origin = `http://127.0.0.1:${port}`;
-const root = new URL('../../..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../../..', import.meta.url));
 
 if (!existsSync(new URL('../.next/BUILD_ID', import.meta.url))) {
   throw new Error('browser smoke requires a production build; run pnpm build first');
