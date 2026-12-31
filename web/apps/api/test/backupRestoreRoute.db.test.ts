@@ -393,20 +393,15 @@ const clone = <T>(value: T): T => structuredClone(value);
           WHERE tenant_id=$1 AND "AC_CODE" IN ('00003','00008') ORDER BY 1,2`,
         TENANT,
       );
-    expect(archive.rows.AC_MAST!.filter((row: any) => /^0000[38]$/.test(row.AC_CODE))).toEqual([]);
+    const isGold = (row: Record<string, unknown>) => /^0000[38]$/.test(String(row.AC_CODE));
+    const parties = archive.rows.AC_MAST!;
+    expect(parties.filter(isGold)).toHaveLength(2);
+    // As the Backup button made it before the migration: the same company without the two accounts.
+    const old = await madeHere({ ...archive.rows, AC_MAST: parties.filter((row) => !isGold(row)) });
     const before = await gold();
-    // What migration 20261231174860_gold_accounts does to the company after the backup was made.
-    await owner.$executeRawUnsafe(
-      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_MAIN_GR")
-       VALUES ($1,$2,'01','00003','SALES GOLD A/C','25','3'),($1,$2,'01','00008','PURCHASE GOLD A/C','30','4')`,
-      TENANT,
-      CO,
-    );
-    const updated = await gold();
-    const response = await post('/backup/restore', adminCookie, await restoreBody(backupFile));
+    const response = await post('/backup/restore', adminCookie, await restoreBody(old));
     expect(response.statusCode, response.body).toBe(200);
-    expect(await gold()).toEqual(updated);
-    expect(updated).toHaveLength((before as unknown[]).length + 2);
+    expect(await gold()).toEqual(before);
   }, 240_000);
 
   it('keeps a pending forced password change, so a temporary password is still changed at the next sign-in', async () => {
