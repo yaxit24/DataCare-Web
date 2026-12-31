@@ -8,7 +8,7 @@ SAL-001 to SAL-399 are the item, stone, UPI, credit note, order and old gold gri
 
 | ID | Function | Desktop | Web | Verdict | Proof | Note |
 |---|---|---|---|---|---|---|
-| SAL-001 | Installer column choice for the Sales grid (COL_MAST SALES, YES_NO N gives width 0) | `TR_SALE.cs:8963-8979` | `apps/web/components/SaleItemsGrid.tsx:443-471` | SAME | `apps/web/test/features/modules/salesInvoiceLiteMrp.mjs` | The hidden Mrp, Bag Wt, Ghat, Style, Wastage and Fine cells are not offered in the row fields. Touch% and Lbr% are rows of their own. |
+| SAL-001 | Installer column choice for the Sales grid (COL_MAST SALES, YES_NO N gives width 0) | `TR_SALE.cs:8963-8979` | `apps/web/components/SaleItemsGrid.tsx:443-471` | SAME | `apps/web/test/features/modules/salesInvoiceLiteMrp.mjs` | The hidden Mrp, Bag Wt, Ghat, Style, Wastage and Fine cells are not offered in the row fields. Touch% and Lbr% are rows of their own. Design, Size, HuId, LType, LbrRate, LbrAmt and OthAmt, which the installer shows, go too when the setup hides them. |
 | SAL-002 | TagNo cell | `TR_SALE.cs:9218-9220` | `apps/web/components/SaleItemsGrid.tsx:542-556` | SAME | `apps/web/test/features/modules/salesInvoiceWpT3f.mjs` | Typed tag fills the row; an unknown one opens the help. |
 | SAL-003 | ItCode cell | `TR_SALE.cs:9193-9195` | `apps/web/components/SaleItemsGrid.tsx:561-576` | SAME | `apps/web/test/features/modules/salesInvoiceWpT3.mjs` | - |
 | SAL-004 | Design cell | `TR_SALE.cs:9222-9225` | `apps/web/components/SaleItemsGrid.tsx:577` | SAME | `apps/web/test/features/modules/salesInvoiceWpT3.mjs` | The scanned design shows in the cell and is saved. |
