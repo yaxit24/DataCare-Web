@@ -3,6 +3,7 @@ import { BrandMark } from '../../components/BrandMark';
 import { APP_NAME } from '@datacare/core';
 import { useRef, useState } from 'react';
 import { post, ApiError } from '../../lib/api';
+import { PLAIN_TEXT } from '../../lib/plainErrors';
 import { setBackupTaken } from '../../lib/takeBackup';
 import { useOperationLease } from '../../components/useOperationLease';
 
@@ -34,8 +35,15 @@ export default function LoginPage() {
       window.location.assign(result.forcedReset ? '/password-change' : '/select');
     } catch (e) {
       if (!isCurrent()) return;
-      const m = e instanceof ApiError ? e.message : 'login failed';
-      setErr(m === 'invalid-credentials' ? 'Invalid company / user / password' : m);
+      // The code decides, not the error's text (which may already be a sentence, plainErrors.ts).
+      const code = e instanceof ApiError ? e.body?.error : undefined;
+      setErr(
+        code === 'invalid-credentials'
+          ? 'Invalid company / user / password'
+          : e instanceof ApiError
+            ? (PLAIN_TEXT[code] ?? e.message)
+            : 'login failed',
+      );
     } finally {
       if (isCurrent()) {
         busyRef.current = false;

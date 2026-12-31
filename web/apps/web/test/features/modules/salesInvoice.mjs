@@ -43,6 +43,10 @@ import { salesInvoiceFx15Cases } from './salesInvoiceFx15.mjs';
 import { salesProofCases } from './salesProofs.mjs';
 import { salesInvoiceFx14Cases } from './salesInvoiceFx14.mjs';
 import { settingsClerkReadCase } from './settingsClerkRead.mjs';
+<<<<<<< HEAD
+=======
+import { collectQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
+>>>>>>> agent/w3-o12-new-user-rights
 
 /**
  * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -1783,28 +1787,32 @@ export const salesInvoice = {
       'rights.clerk-cannot-delete',
       'T11',
       'refusal',
-      'USER_SET FRM_DELETE=N: the server refuses delete for that user',
+      'B377, TR_SALE.cs:16124-16130: without USER_SET FRM_DELETE Delete answers "You Have No Rights....." before "Are You Sure To Delete This Voucher now?" is asked, read at 1366x768 without scrolling; no request, the server refuses on its own',
       async (ctx) => {
         const admin = await ctx.session();
         const vchNo = await createOneLine(ctx, admin.page);
         const clerk = await ctx.session(as(USERS.clerk.user));
+        await clerk.page.setViewportSize({ width: 1366, height: 768 });
+        const asked = collectQuestions(clerk.page);
         await openSales(clerk.page);
         await loadVoucher(clerk.page, vchNo);
-        const deleteButton = clerk.page.getByRole('button', { name: 'Delete', exact: true });
-        let status = null;
-        if (await deleteButton.isEnabled()) {
-          const [response] = await Promise.all([
-            clerk.page.waitForResponse((r) => r.request().method() === 'DELETE'),
-            deleteButton.click(),
-          ]);
-          status = response.status();
-          assert.equal(status, 403);
-        }
+        const sent = clerk.requests.length;
+        await clerk.page.locator('.voucher-actions [data-mnemonic="delete"]').click();
+        const seen = await readablePinnedRefusal(clerk.page, 'You Have No Rights.....');
+        assert.deepEqual(asked, [], 'no question before the right is checked');
+        const deletes = clerk.requests.slice(sent).filter((r) => r.method === 'DELETE');
+        assert.deepEqual(deletes, [], 'no delete request');
+        // The route still refuses the clerk on its own.
+        const status = (
+          await clerk.page.request.delete(`/api/sales/${vchNo}?coBook=${BOOK}`)
+        ).status();
+        assert.equal(status, 403);
         const [h] = await header(ctx, vchNo);
         assert(h, 'voucher still exists');
         return {
-          observation: `clerk delete ${status === null ? 'not offered' : `answered ${status}`}; voucher ${vchNo} intact`,
-          expected: '403 or no delete control; voucher intact',
+          observation: `refusal "${seen.text}" at y ${seen.top}-${seen.bottom}, no question, no request; route ${status}; voucher ${vchNo} intact`,
+          expected:
+            'You Have No Rights..... inside 1366x768, no question, no request, 403; voucher intact',
           database: { header: h },
         };
       },
@@ -2414,6 +2422,7 @@ export const salesInvoice = {
 /** The Sales Invoice screen helpers, for modules that observe a sale (settings effects, journeys). */
 export const salesScreen = {
   openSales,
+  loadVoucher,
   pickParty,
   fillLine,
   save,

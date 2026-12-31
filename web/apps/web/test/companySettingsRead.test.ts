@@ -73,19 +73,58 @@ describe('company settings read (B407)', () => {
     expect(html('loading')).toBe('');
   });
 
+<<<<<<< HEAD
   it.each([
+=======
+  /** Every Lite screen that saves and reads the company settings (lib/liteMenus.ts), plus Sales Quotation. */
+  const HELD_SAVE = [
+>>>>>>> agent/w3-o12-new-user-rights
     'app/(app)/txn/sales/page.tsx',
     'app/(app)/txn/sale-return/page.tsx',
     'app/(app)/txn/purchase-return/page.tsx',
     'app/(app)/txn/contra/page.tsx',
+<<<<<<< HEAD
     'components/ApprovalVoucherForm.tsx',
   ])('%s reads the settings state, shows a failure and holds Save on it', (rel) => {
+=======
+    'components/ApprovalVoucherForm.tsx', // Approval Isu, Approval Rtn
+    'components/WholesaleVoucherForm.tsx', // Wh Sales
+    'app/(app)/txn/fine-jv/page.tsx',
+    'app/(app)/txn/tag-opening/page.tsx', // Tag Opening, Only Tag Entry
+    'components/TagCancelForm.tsx', // Tag Cancel, Stock Adjust
+    'app/(app)/txn/order-cancel/page.tsx',
+    'components/PaymentForm.tsx', // Cash / Bank Received and Payment
+    'app/(app)/txn/sales-quotation/page.tsx',
+  ];
+  it.each(HELD_SAVE)('%s reads the settings state, shows a failure and holds Save on it', (rel) => {
+>>>>>>> agent/w3-o12-new-user-rights
     const source = read(rel);
     expect(source).toContain('useCompanySettingsState()');
     expect(source).not.toMatch(/\buseCompanySettings\(\)/);
     expect(source).toContain('companySettingsSaveBlock(settingsState)');
     expect(source).toContain('<CompanySettingsAlert status={settingsState.status} />');
   });
+<<<<<<< HEAD
+=======
+
+  it('Purchase holds its Save on the same state with its own words', () => {
+    const form = read('components/PurchaseEntryForm.tsx');
+    expect(form).toContain('useCompanySettingsState()');
+    expect(read('app/(app)/txn/purchase/page.tsx')).toContain(
+      'Purchase settings could not be loaded. Reload this page before saving.',
+    );
+  });
+
+  it.each([
+    'app/(app)/txn/sales-order/page.tsx',
+    'app/(app)/txn/item-opening/page.tsx',
+    'app/(app)/txn/ac-opbl/page.tsx',
+    'app/(app)/txn/daily-rate/page.tsx',
+    'app/(app)/txn/tag-print/page.tsx',
+  ])('the other Lite screen that saves, %s, reads no company settings', (rel) => {
+    expect(read(rel)).not.toMatch(/\buseCompanySettings(State)?\(\)/);
+  });
+>>>>>>> agent/w3-o12-new-user-rights
 });
 
 /** Every setting a screen or print reads must be one a user without the Utilities/Settings row is given. */

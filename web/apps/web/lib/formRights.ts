@@ -46,10 +46,13 @@ async function fetchRight(form: string, right: keyof Actions): Promise<boolean> 
 export const fetchCanPrint = (form: string): Promise<boolean> => fetchRight(form, 'canPrint');
 export const fetchCanDelete = (form: string): Promise<boolean> => fetchRight(form, 'canDelete');
 
-/** A bill's Print: opens the document only with USER_SET.FRM_PRINT, else hands the desktop message to `deny`. */
+/**
+ * A bill's Print: opens the document only with USER_SET.FRM_PRINT, else hands the desktop message to `deny`. The form's
+ * delete right comes with it, for the Delete that refuses before it asks (B377, lib/voucherRefusal.ts).
+ */
 export function usePrintGate(form: string, deny: (message: string) => void) {
-  const { canPrint } = useFormRights(form);
+  const { canPrint, canDelete } = useFormRights(form);
   const open = (url: string) =>
     canPrint ? openDocument(url) : deny('You Have No Print Rights.....');
-  return { canPrint, open };
+  return { canPrint, canDelete, open };
 }

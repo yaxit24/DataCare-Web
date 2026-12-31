@@ -105,7 +105,11 @@ describe('Data Backup transfer', () => {
     expect(await lastBackup(1)).toBe('c1');
     expect(fetcher).toHaveBeenCalledTimes(2);
     fetcher.mockResolvedValueOnce(json({ error: 'forbidden' }, 403));
-    await expect(lastBackup(1)).rejects.toThrow('forbidden');
+    // The refusal keeps its code; its text is the desktop's (plainErrors.ts, Z10).
+    await expect(lastBackup(1)).rejects.toMatchObject({
+      message: 'You Have No Rights.....',
+      body: { error: 'forbidden' },
+    });
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 

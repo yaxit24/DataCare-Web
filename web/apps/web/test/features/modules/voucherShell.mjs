@@ -1,3 +1,4 @@
+import { collectQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
 import { closePrintMenu, printMenu } from './printMenu.mjs';
 import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
@@ -1286,6 +1287,44 @@ export const voucherShell = {
           expected,
           database: { before, after },
           downstream: { vchNo, ledger: legs[0], balanced },
+        };
+      },
+    ),
+    C(
+      'refusal.delete-pinned-before-question',
+      'T06',
+      'refusal',
+      'B377. TR_WH_SALE.cs:13515-13523 (and TR_SALE.cs:16124-16130): Delete without the right answers "You Have No Rights....." before any question; the shell pins it at the top of the work area after the bar\'s Delete as after a save, so it is read at 1366x768 without scrolling (Z1 found it below the window, y 770)',
+      async (ctx) => {
+        const t = await seedWholesaleTag(ctx, { net: 5, touch: 92 });
+        const { page } = await openWholesale(ctx);
+        const sold = await sellWholesale(page, { tag: t.tag, cash: 1000 });
+        assert.equal(sold.status(), 201, await sold.text());
+        const vchNo = String((await sold.json()).vchNo).padStart(5, '0');
+        const before = await wholesaleHeader(ctx, vchNo);
+        // e2eprint may open Wh Sales and edit, never delete or print (catalogue.mjs).
+        const viewer = await openWholesale(ctx, as(USERS.printViewer.user));
+        await viewer.page.setViewportSize({ width: 1366, height: 768 });
+        const asked = collectQuestions(viewer.page);
+        await fillVoucherNo(viewer.page, String(Number(vchNo)));
+        await viewer.page.getByLabel('Voucher No', { exact: true }).press('Enter');
+        await viewer.page
+          .getByTestId('wholesale-sale-status')
+          .filter({ hasText: `Loaded voucher ${vchNo}` })
+          .waitFor();
+        const sent = viewer.session.requests.length;
+        await viewer.page.locator('.voucher-actions [data-mnemonic="delete"]').click();
+        const seen = await readablePinnedRefusal(viewer.page, 'You Have No Rights.....');
+        const deletes = viewer.session.requests.slice(sent).filter((r) => r.method === 'DELETE');
+        const after = await wholesaleHeader(ctx, vchNo);
+        assert.deepEqual(asked, [], 'no question before the right is checked');
+        assert.deepEqual(deletes, [], 'no delete request');
+        assert.deepEqual(after, before, 'the voucher stays');
+        return {
+          observation: `"${seen.text}" pinned at y ${seen.top}-${seen.bottom}; questions ${asked.length}; deletes ${deletes.length}`,
+          expected:
+            'You Have No Rights..... pinned in view, no question, no request; voucher unchanged',
+          database: { before, after },
         };
       },
     ),

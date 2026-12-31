@@ -15,6 +15,7 @@ import {
   type BackupEnvelope,
 } from './backupManifest.js';
 import { restoreCompanyTx, type TenantConfigLoad } from './backupRestoreEngine.js';
+import { goldAccountsOfTx, keepGoldAccountsTx } from './goldAccounts.js';
 import { withRestoreTransaction } from './backup.js';
 import { BackupRestoreError } from './backupRestoreError.js';
 import { scanArchive, type ArchiveSummary, type RestoreSource } from './backupSource.js';
@@ -294,6 +295,7 @@ export async function applyBackupRestore(
       `SELECT nextval(pg_get_serial_sequence('"data_repair_run"','row_id'))::text AS id`,
     );
     let checksum = '';
+    const goldAccounts = await goldAccountsOfTx(tx, scope);
     const result = await restoreCompanyTx(tx, target, source, {
       mode: 'replace',
       archiveRunId: runId,
@@ -304,6 +306,7 @@ export async function applyBackupRestore(
         assertOperatorKeepsLogin(facts, scope);
       },
     });
+    await keepGoldAccountsTx(tx, scope, goldAccounts);
     const diffs = Object.keys(result.inserted)
       .map((table) => ({
         table,

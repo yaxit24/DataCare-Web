@@ -88,6 +88,7 @@ import { useOrderEscape } from '../../../../lib/salesOrderEscape';
 import { openDocument } from '../../../../lib/openDocument';
 import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import { usePrintGate } from '../../../../lib/formRights';
+import { confirmVoucherDelete } from '../../../../lib/voucherRefusal';
 import type { SaleTagScanCells } from '../../../../lib/saleTagScan';
 import {
   SalesOrderDesignPicker,
@@ -927,8 +928,12 @@ function SalesOrderPage() {
       scopeRef.current !== scopeQuery ||
       !selected ||
       !selected.version ||
+      // B377: an open UPI entry, then the delete right, refuse before the question (TR_SALE_ORD.cs:9663-9676).
+      upiChanged() ||
       // B262: TR_SALE_ORD.cs:9696 asks this, then deletes the order even when a sale adjusted it (:9700-9745).
-      !confirm('Are You Sure To Delete This Voucher now?')
+      !confirmVoucherDelete({ canDelete: printGate.canDelete }, (text) =>
+        setMsg({ kind: 'err', text }),
+      )
     )
       return;
     if (scopeRef.current !== scopeQuery || selected.scope !== scopeQuery) return;

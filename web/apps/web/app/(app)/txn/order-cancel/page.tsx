@@ -43,7 +43,12 @@ import { resolveGridKey } from '../../../../components/GridKeyboard';
 import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu';
 import { useVoucherDelete } from '../../../../lib/cashBankDelete';
 import { DELETE_QUESTION } from '../../../../lib/cashBankEntry';
-import { companyFlag, useCompanySettings } from '../../../../lib/companySettings';
+import {
+  companyFlag,
+  companySettingsSaveBlock,
+  useCompanySettingsState,
+} from '../../../../lib/companySettings';
+import { CompanySettingsAlert } from '../../../../components/CompanySettingsAlert';
 import { usePrintGate } from '../../../../lib/formRights';
 import { atTextEnd, atTextStart } from '../../../../lib/gridCaret';
 import { renumberNotice } from '../../../../lib/voucherRenumber';
@@ -145,7 +150,8 @@ function OrderCancelPage() {
   const [printMenu, setPrintMenu] = useState('');
   const deletes = useVoucherDelete(FORM, '/order-cancel', coBook);
   const printGate = usePrintGate(FORM, setErr);
-  const companyValues = useCompanySettings();
+  const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
+  const companyValues = settingsState.values;
   const grid = useRef<HTMLTableSectionElement | null>(null);
   const loadedRef = useRef('');
   loadedRef.current = loadedVch;
@@ -426,6 +432,9 @@ function OrderCancelPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // B407: Save waits while the settings load and after a failed read (lib/companySettings).
+    const settingsBlock = companySettingsSaveBlock(settingsState);
+    if (settingsBlock) return setErr(settingsBlock);
     setErr('');
     setNotice('');
     setSavedVch('');
@@ -558,6 +567,7 @@ function OrderCancelPage() {
   return (
     <div className="desk-form desk-ordcan" ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1 onDoubleClick={() => setShowHidden(true)}>Order Cancel</h1>
+      <CompanySettingsAlert status={settingsState.status} />
       {showHidden && saved.hiddenNo && loadedVch && (
         <span className="muted">Hidden No {saved.hiddenNo}</span>
       )}

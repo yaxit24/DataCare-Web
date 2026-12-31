@@ -16,7 +16,12 @@ import { useScreenApi } from '../lib/screenApi';
 import { renumberNotice } from '../lib/voucherRenumber';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { useStoneRowRemoval } from './StoneRowRemoval';
-import { companyFlag, useCompanySettings } from '../lib/companySettings';
+import {
+  companyFlag,
+  companySettingsSaveBlock,
+  useCompanySettingsState,
+} from '../lib/companySettings';
+import { CompanySettingsAlert } from './CompanySettingsAlert';
 import { usePrintGate } from '../lib/formRights';
 import {
   TAG_CANCEL_MODES,
@@ -146,7 +151,8 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const cfg = TAG_CANCEL_MODES[mode];
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
-  const companyValues = useCompanySettings();
+  const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
+  const companyValues = settingsState.values;
   // DESIGN_HELP = Y lists by design, the design first (TR_TAG_CAN.cs:3875-3879).
   const tagHelpPath = companyFlag(companyValues, 'DESIGN_HELP', 'N') ? TAG_DESIGN_PATH : undefined;
   const settings = useMemo(() => tagCancelSettings(companyValues), [companyValues]);
@@ -615,6 +621,9 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   }
 
   async function save() {
+    // B407: Save waits while the settings load and after a failed read (lib/companySettings).
+    const settingsBlock = companySettingsSaveBlock(settingsState);
+    if (settingsBlock) return setError(settingsBlock);
     // V11-02: a tag typed in a row and not yet resolved (the click on Update left the cell, so its resolution is
     // only starting) is resolved first and the voucher then saved in the same click: BtnSave_Click reads the
     // committed grid (TR_TAG_CAN.cs:4994-5017; a new voucher's typed tag takes its VCH_SRNO from MAIN_STOCK there).
@@ -1080,6 +1089,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       onKeyDown={onScreenKeyDown}
     >
       <h1>{cfg.title}</h1>
+      <CompanySettingsAlert status={settingsState.status} />
       {/* U231, U229: the refusal and the saved line sit under the title, where they are seen at 1366x768 (the desktop
           shows a refusal as a MsgBox in front of the form). */}
       {error && (

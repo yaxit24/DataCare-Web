@@ -53,7 +53,8 @@ async function grantView(ctx, user) {
     user,
   );
 }
-const noRights = (page) => page.getByTestId('stock-no-rights');
+/** The refusal: the Shell's, before the page opens (O12), or the page's own when the right went while it stood. */
+const noRights = (page) => page.getByTestId('menu-refused').or(page.getByTestId('stock-no-rights'));
 
 /** Type into a code box and press Enter. */
 async function enterCode(page, selector, code) {

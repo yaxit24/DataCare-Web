@@ -73,7 +73,9 @@ import { openDocument } from '../../../../lib/openDocument';
 import { ActionBar } from '../../../../components/ActionBar';
 import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu';
 import { useFormRights } from '../../../../lib/formRights';
-import { companyFlag, useCompanySettings } from '../../../../lib/companySettings';
+import { companyFlag } from '../../../../lib/companySettings';
+import { companySettingsSaveBlock, useCompanySettingsState } from '../../../../lib/companySettings';
+import { CompanySettingsAlert } from '../../../../components/CompanySettingsAlert';
 import { labelPrinterRequest, readLabelPrinter } from '../../../../lib/labelPrinter';
 
 /** The stone grid's shown columns in the desktop's order (MSG_IDTL, TR_TAG_OPBL.cs:3995-4145; outside MsSoftType 'E'
@@ -222,7 +224,8 @@ function TagOpeningPage() {
   const [printMenu, setPrintMenu] = useState<string | null>(null);
   const printedFor = useRef('');
   const { canPrint, canDelete } = useFormRights('Inventory/Tag Opening');
-  const companyValues = useCompanySettings();
+  const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
+  const companyValues = settingsState.values;
   // The menu decides the book family: Tag Opening lists OPSTK books, Only Tag Entry (?mode=TAG GEN) TAG GEN books.
   const [tagGen, setTagGen] = useState(false);
   useEffect(() => {
@@ -808,6 +811,9 @@ function TagOpeningPage() {
     after: 'clear' | 'keep' = 'clear',
   ): Promise<SavedOpening | null> {
     e?.preventDefault();
+    const settingsBlock = companySettingsSaveBlock(settingsState); // B407: Save waits on the settings
+    if (settingsBlock) setErr(settingsBlock);
+    if (settingsBlock) return null;
     setErr('');
     setRes(null);
     setBusy(true);
@@ -917,6 +923,7 @@ function TagOpeningPage() {
     <div className="desk-form desk-tagop">
       <FormKeyHints actions={formKeys} />
       <h1>{tagGen ? 'Only Tag Entry' : 'Tag Opening'}</h1>
+      <CompanySettingsAlert status={settingsState.status} />
       {notice && (
         <div className="msg ok" role="status">
           {notice}

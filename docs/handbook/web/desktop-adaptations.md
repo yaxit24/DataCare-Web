@@ -2904,7 +2904,9 @@ Where the web differs on purpose:
   The web writes the missing and different ones and leaves a remark that no voucher has.
 - **Support tools behind Ctrl+O (DRF-036 to DRF-041, DRF-043).** The desktop shows these one-press correction buttons to any operator who
   presses Ctrl+O on the form (`MS_UPDATE.cs:2283-2300`). The web has them on the Data Repair page for administrators, each with
-  a preview and a record.
+  a preview and a record. Every one of them works in the open company only (B361 to B364). "Rebuild party opening balances"
+  (`MS_UPDATE.cs:32662-32695`) reads one year on the desktop; the web has all years in one table, so of the earlier years it
+  counts parties only, and an opening keyed for a trading account in the year itself stays (B387).
 - **SrNo Mast Update and A Stock Set (DRF-042, DRF-044).** Ctrl+O shows these two on Data Refresh itself, because they only
   fill in what is missing (`MS_UPDATE.cs:31913-31942`, `:32489-32518`). The desktop's click asks for no right; here they are
   under the screen's Print right like the other actions (G225), show what they would do first, and can be undone.
@@ -3234,6 +3236,8 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
   web Cash and Bank, Sales Order and Wh Sales refuse the save with Contra's words; a voucher may keep a code it was saved with, so
   old and imported vouchers stay open to edit. The delete of a party or item also counts these vouchers when they have no ledger
   or stock row, for example an order without an advance.
+  Sales, Purchase, both returns, Contra, Fine Jv and Goods out on approval refuse with the same words and hold the party in the
+  same way (B360).
 
 ## A grouped number in a number box (B402)
 
@@ -3284,7 +3288,7 @@ Owner decision, 31 Dec (board #568). Money, stock and postings work as the deskt
 |---|---|---|---|
 | More than one company in Lite | Save refuses any code but 01: "You Cant Creat New Company For DataCare Next Lite Version" (`MS_COMPANY.cs:5911-5915`); Basic refuses a third company (`:5916-5925`) | Lite has no limit for now. One constant, `COMPANY_LIMIT` in `web/packages/core/src/editions.ts`, holds the limit of every edition (Basic 2, the others none), so a plan can set one later; the refusal is then the desktop's Basic text with the edition's name | Owner decision, 31 Dec |
 | State of a new company | CLEAR_DATA leaves State Code and State blank (`MS_COMPANY.cs:5633-5700`) | A new company opens with State Code 24 and State GUJARAT (STATE_MAST 24 GJ Gujarat); both can be changed and are saved as typed (CO_MAST.CO_STATE_CODE, CO_MAST.CO_STATE) | Owner decision, 31 Dec |
-| Masters of a new company in a shop made on the web | The new company copies location, books and accounts of location 00; with an old company chosen and Import All Party answered Yes, its parties too (`MS_YEAR.cs:1511-1591`) | The same copy. A shop made on the web keeps those rows under its own location (01), so the copy takes that one, and provisioning adds what the copy does not bring: the program's own accounts and the serial row. No balances and no vouchers come across. A shop moved with its database has location 00 and is copied as on the desktop | The web needs it: without it the new company has no location, no books and no party, and cannot save a bill |
+| Masters of a new company in a shop made on the web | The new company copies location, books and accounts of location 00; with an old company chosen and Import All Party answered Yes, its parties too (`MS_YEAR.cs:1511-1591`) | The same copy. A shop made on the web keeps those rows under its own location (01), so the copy takes that one, and provisioning adds what the copy does not bring: the program's own accounts and the serial row. With no old company chosen the gold links still on the web's old default are mended (B376, below). No balances and no vouchers come across. A shop moved with its database has location 00 and is copied as on the desktop | The web needs it: without it the new company has no location, no books and no party, and cannot save a bill |
 | Code of the next new company | Highest CO_MAST code plus one (`MS_COMPANY.cs:5691-5699`); a deleted company's code is free at once | The same, counting a deleted company too: D38 keeps its rows 30 days, so its code stays taken until the purge | D38 (soft delete) |
 | Deleting the company that is open | Deletes it (`MS_COMPANY.cs:6104-6267`) | Refused: "You cant Delete the company that is open. Open another company first." | D38: the session would stand on a company that is gone |
 
@@ -3317,6 +3321,30 @@ PURCHASE SILVER A/C and no gold account. Now:
 | Other web books with PURCHASE in slot 1 | Karigar Issue has no gold account in slot 1; Jadtar Receipt 113 has 00008 in SR_NO 2 | Karigar Issue, Jadtar Issue / Receipt and Item Lot keep the web's slot layout with PURCHASE in slot 1, as before; their slots are not the installer's (a separate difference, not changed here) |
 | Lite import | `Lite_AcMast` keeps the installer accounts below 00101 | A group ledger or opening on 00003 / 00008 keeps its code (`dataImportLite.ts` `INSTALLER_ACCOUNTS`), as 00050 does |
 
+## New company with no old company (B376)
+
+The repair B376. The desktop's Company screen with **With Old Company Master** blank copies company 01's rows into the new
+company, its settings among them: CO_SET, CO_SET_NEW, every COL_MAST row of 01, PRINT_MAST, TAX_MAST, AC_GROUP, BAL_GR, its
+accounts below 00101, its books and slots, and the default groups, items and products (the else branch of NewCompParmCreat,
+`MS_YEAR.cs:1557-1591`; `BOOK_DETL` `:1566`, `GROUP_MAST` `:1578`). On a desktop whose 01 is the installer's, the gold groups
+and gold books are on 00003 / 00008 (findings D7 number 5).
+
+The web makes the same copy. An older web 01 (made before O7, whose links O7 left on SALES / PURCHASE) passed SALES / PURCHASE
+on, so a gold sale in the new company posted Cr SALES where the desktop posts Cr 00003.
+
+| What | Desktop | Web |
+|---|---|---|
+| No old company chosen, shop made on the web | Copies 01's rows | The same copy, and provisioning after it adds what 01 lacks (00003 / 00008, the program's own accounts, the location's branch account, which the copy's LOCT_MAST columns leave out). Then the links only: where the installer's template has 00003 / 00008 (gold groups 916, FGL, GO, ORD, SALE_AC / PURC_AC; trade type GO in BAL_GR; the gold book slots, `companyGoldLinks.ts`) and the copied value is the web's old default SALES / PURCHASE, the template's account is written, with its name in the book slot. Any other value is the shop's own choice and is copied |
+| Renamed default group, changed book, settings (columns, employee rule, Duplicate print) | Come along | Come along |
+| An old company chosen | Copies that company's rows | The same, links as they stand (O5, B373) |
+| No old company chosen, shop moved with its database (location 00) | Copies 01's rows | The same copy, nothing mended: the moved 01 holds the desktop's own links |
+| Company 01 | Untouched | Untouched |
+
+Why: the web's old default SALES / PURCHASE on a gold link is no choice of the shop's but what the web gave before O7; the
+desktop's company has 00003 / 00008 there, and the operator's Sales Gold / Purchase Gold ledgers and trading account carry the
+gold sales and purchases as on the desktop (`companyScreenGoldLinks.routes.db.test.ts`: the sale Cr 00003, the purchase Dr
+00008).
+
 ## User Create in Lite: rights per menu and the second user (O6)
 
 Owner decision, 31 Dec (board #568): User Create complete with a second user, and rights per menu by clicking a user,
@@ -3325,6 +3353,11 @@ shown for each user, administrators only. Money, stock and postings are not touc
 | What | Desktop | Web | Why |
 |---|---|---|---|
 | Rights per menu in Lite | Lite shows no rights screen: the grid `DGV` and "Update User Right" are hidden when MsSoftType = 'L' (`MS_USER.cs:1486-1492`); every new user gets every right Y (`:2012-2040`). The other editions' grid: SrNo, Main Menu, Sub Menu, View, Edit, Delete, Print (`:1645-1672`), one row per menu of the edition (`:1570-1574`), saved by "Update User Right" (`:1193`) into `USER_SET` | An administrator picks a user in User Name and sees one row per Lite menu (the 49 menus of `liteMenus.ts`, a heading row per main menu) with View, Edit, Delete, Print; "Update User Right" saves them and says "Data Are Update.". The rows are the user's `USER_SET` rows of the open company and location, read by the same rule as every screen and API call (first row of the menu's caption), so they really gate: no View hides the menu and refuses its calls, no Print refuses its print, no Delete its delete. A save replaces only the rows of the menus shown; the user's other rows stay. Two menus served by one screen (Tag Opening and Only Tag Entry) share one row, so their boxes move together | Owner decision, 31 Dec |
+| Rights chosen while the user is made (O12) | Save gives a new user every right, at location 00 and the open one (`MS_USER.cs:2012-2040`) | While an administrator types a new user in Lite, "Permissions" stands under User Type: Everything (as on the desktop, and the one it starts on), Sales counter, Purchase, Cash and Bank, Stock and Tags, Reports only, Nothing (tick below). It fills the table of rights per menu below, every box can be changed (then it reads "Own selection"), and the one Save writes the user and the rights together, at both locations. A menu that is not ticked gives no right. An Admin has every right, so there is nothing to choose. The choices are in `web/packages/core/src/rightsChoices.ts`; none but Everything ticks Delete or holds a menu of the Company tab. In both uses of the table Edit, Delete and Print tick View, View taken away clears them, and the row of a main menu ticks all its menus | Owner decision, 1 Jan 2027 |
+| Rights of a deleted user's name (O12) | Delete removes the rows of the user at every location (`:2082`) | The rows stay with the switched-off login (D35) and go when the name is made again, so nothing of the old selection is left at any location | Same result as the desktop |
+| Several pages of one desktop report (O12) | Sales Report, Purchase Rpt and Gst Report are one menu each, with one right | The web has more pages behind each; the right of the menu decides for all of them, also for users whose saved rows name the pages (`web/apps/api/src/modules/rbac/formCatalog.ts`) | One right, as on the desktop |
+| An address typed without the right (O12) | "You Have No Rights....." before the form opens (`MDI_FORM.cs:7028-7050`) | The same words in place of the page (`web/apps/web/components/MenuRights.tsx`). The start page shows the figures and quick actions of the menus the user may open | Same rule, for typed addresses |
+| The first rate of the day and a user without Daily Rate (O12) | With no rate for the day the desktop opens Daily Rate by itself and does not ask for the View right (`MDI_FORM.cs:11350-11360`); the form asks only for Edit, and only to change a saved rate (`MS_RATE.cs:1886`). So any user can type the first rate | The web asks for the right as for any menu: with "Daily Rate asked first" on and no rate for the day, a user without the Daily Rate menu stays on the start page, and somebody with the right types the rate | Mac, 1 Jan 2027; no choice but Everything holds Daily Rate |
 | Who sees the rights | The grid is part of User Create, which any user with the View right of its menu opens (`MS_USER.cs:1303-1310`) | Administrators only: a user sees no grid, and the API refuses the rights routes to him (`/admin/users/:name/menu-rights`, routePolicy ADMIN_ONLY) | Owner decision, 31 Dec |
 | A user's own password | A user who may open User Create types his name, old and new password and saves (`MS_USER.cs:1820-2065`) | User Create stays with administrators (N231); a user's User Create shows "Change my password", which opens Change Password (current, new and confirm) | Owner decision, 31 Dec: change password through the screens with a second user |
 | Small letters in the login name | The login box turns every typed letter into a capital (`MS_LOGIN.cs:309-321`) | The sign-in matches the name without regard to case when no login has exactly the typed name, so "clerk6" signs in as CLERK6; two logins differing only in case sign neither in that way. The password is compared as typed (USR-012) | B374: a user made on User Create (capitals) could not sign in typing small letters |

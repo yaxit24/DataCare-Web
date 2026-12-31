@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
 import { USERS } from '../fixtures/catalogue.mjs';
+<<<<<<< HEAD
 import { mustSet } from './settingsEffects.mjs';
 
 /**
  * B407: the fixture's clerk has no row of Utilities/Settings (catalogue.mjs gives Sales, Purchase, Sales Return and a
  * few more), the case of a user Lite's rights table cannot give that row. The desktop loads CO_SET for every user when
+=======
+
+/**
+ * B407: the fixture's clerk has no row of Utilities/Settings (catalogue.mjs gives it Sales / Sales Invoice; a case
+ * gives the clerk its own screen's right through `grant`), the case of a user Lite's rights table cannot give that row. The desktop loads CO_SET for every user when
+>>>>>>> agent/w3-o12-new-user-rights
  * a company opens (`MS_OPNCOMP.cs:657-684`), so the clerk's screen must read the same settings as the administrator's:
  * `GET /settings` answers 200, the three settings set away from their blank defaults arrive as set, and the screen shows
  * no "could not be loaded" alert. Screen only: nothing is saved, and the settings are put back by SQL.
@@ -24,12 +31,22 @@ const as = (user) => ({
 
 /** What one user's screen read: the status and the three values of `GET /settings`, the alert, and the figures. */
 async function readOn(page, open, figures) {
+<<<<<<< HEAD
+=======
+  // The page a session opens (the dashboard) reads the settings too: let its answers finish first, so the answer
+  // caught below is the screen's own read after `open` navigates.
+  await page.waitForLoadState('networkidle');
+>>>>>>> agent/w3-o12-new-user-rights
   const answer = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/settings' && r.request().method() === 'GET',
   );
   await open(page);
   const response = await answer;
+<<<<<<< HEAD
   const body = await response.json().catch(() => ({}));
+=======
+  const body = await response.json();
+>>>>>>> agent/w3-o12-new-user-rights
   const values = Object.fromEntries(
     SET.map(([table, key]) => [key, body.values?.[`${table}.${key}`] ?? null]),
   );
@@ -70,7 +87,18 @@ export function settingsClerkReadCase({ C, id, group, screen, open, figures, gra
           )[0]?.v ?? null;
       let granted = [];
       try {
+<<<<<<< HEAD
         for (const [table, key, value] of SET) await mustSet(admin, `${table}.${key}`, value);
+=======
+        // Set by SQL as the owner role (the finally puts them back the same way): what is tested is the reading, not
+        // the Settings page, which Lite has as Company / Settings without LBR_WITH_GHT.
+        for (const [table, key, value] of SET)
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "${table}" SET "${key}"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+            ctx.tenantId,
+            value,
+          );
+>>>>>>> agent/w3-o12-new-user-rights
         if (grant)
           granted = await ctx.rows(
             `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")

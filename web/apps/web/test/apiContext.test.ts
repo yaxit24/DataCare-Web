@@ -61,6 +61,25 @@ describe('page-pinned API transport (controlled fetch; no real HTTP/browser acce
     },
   );
 
+  it('gives a bare code its sentence on a read, a write and a download, also as the error text (Z10)', async () => {
+    api.pinPageContext(A);
+    const body = { error: 'pdf-renderer-busy', retryable: true };
+    const text = 'The printer service is busy. Try again in a moment.';
+    fetcher.mockImplementation(async () => response(body, 503));
+    for (const request of [
+      () => api.get('/sales/1/print'),
+      () => api.getDownload('/reports/stock/export.pdf'),
+    ]) {
+      const result = await settle(request());
+      expect(result.error).toBeInstanceOf(api.ApiError);
+      expect(result.error).toMatchObject({ message: text, status: 503 });
+      expect((result.error as InstanceType<typeof api.ApiError>).body).toMatchObject({
+        error: 'pdf-renderer-busy',
+        message: text,
+      });
+    }
+  });
+
   it('A01 GET/POST/PUT/DELETE carry page headers while complete business payload bytes stay unchanged', async () => {
     api.pinPageContext(A);
     fetcher.mockImplementation(async () => response({ ok: true }));
