@@ -1510,7 +1510,7 @@ export const sharedLookup = {
           const keys = {};
           for (const key of [
             ...['F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F12'],
-            ...['Control+F1', 'Control+F6', 'Control+F8'],
+            ...['Control+F1', 'Control+F8', 'Control+F9', 'Control+F11'],
           ]) {
             await page.goto('/dashboard');
             await page.locator('nav a').first().waitFor();

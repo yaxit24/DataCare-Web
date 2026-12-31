@@ -126,9 +126,7 @@ async function cancelToNew(page) {
     );
   });
 }
-// A login without the Company FRM_VIEW right never opens the form on the desktop (MDI_FORM.cs:7032-7049 shows
-// "You Have No Rights....." and returns), so the web page stays blank with that message while the list still loads.
-async function open(page, { noRights = false } = {}) {
+async function open(page) {
   const response = page.waitForResponse(
     (item) =>
       item.request().method() === 'GET' &&
@@ -137,11 +135,6 @@ async function open(page, { noRights = false } = {}) {
   await page.goto('/masters/companies');
   await page.getByRole('heading', { name: 'Company Master', exact: true }).waitFor();
   assert.equal((await response).status(), 200);
-  if (noRights) {
-    await page.getByRole('status').filter({ hasText: 'You Have No Rights.....' }).waitFor();
-    assert.equal(await page.locator('#company-code').inputValue(), '');
-    return;
-  }
   await recordShown(page);
 }
 // tCoType is disabled until Ctrl+O (MS_COMPANY.cs:4253,6471-6476), which also disables Save until Enter on it
@@ -1302,11 +1295,16 @@ export const companyMaster = {
           const { page: restrictedPage } = await ctx.session(
             as(USERS.clerk.user, 'company-master-scoped-clerk'),
           );
-          await open(restrictedPage, { noRights: true });
-          const restrictedCodes = await restrictedPage
-            .getByTestId('company-list')
-            .locator('tbody tr[data-code]')
-            .evaluateAll((items) => items.map((item) => item.getAttribute('data-code')));
+          // O12: without the View right the screen does not open; the companies this login may choose are the header's.
+          await restrictedPage.goto('/masters/companies');
+          await restrictedPage
+            .getByTestId('menu-refused')
+            .filter({ hasText: 'You Have No Rights.....' })
+            .waitFor();
+          const answer = await restrictedPage.request.get('/api/context/companies');
+          assert.equal(answer.status(), 200);
+          const listed = await answer.json();
+          const restrictedCodes = (listed.companies ?? listed).map((c) => c.coCode ?? c.code);
           assert.deepEqual(restrictedCodes, ['01']);
           return {
             observation:
