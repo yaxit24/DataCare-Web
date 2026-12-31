@@ -1,4 +1,5 @@
 'use client';
+import { START_PAGE } from '../../../../lib/keptScreens';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
@@ -968,7 +969,7 @@ export default function SalesOrderPage() {
       ...{ upi: upiRows, oldMetal: oldMetalRows, rows },
     },
     selected?.original,
-    () => (fromReport.current ? router.back() : router.push('/')),
+    () => (fromReport.current ? router.back() : router.push(START_PAGE)),
   );
 
   return (
@@ -1363,7 +1364,7 @@ export default function SalesOrderPage() {
           }}
           onDelete={selected && !selected.blocked ? () => void removeOrder() : undefined}
           onExit={() => {
-            if (!upiChanged()) router.push('/');
+            if (!upiChanged()) router.push(START_PAGE);
           }}
         />
       </form>

@@ -65,7 +65,11 @@ export function KeptScreens() {
   useEffect(() => {
     const focused = (event: FocusEvent) => keptScreens.focused(event.target);
     document.addEventListener('focusin', focused);
-    return () => document.removeEventListener('focusin', focused);
+    return () => {
+      document.removeEventListener('focusin', focused);
+      // The program's frame was left (login, Open Company): React's memory of the entries is gone, so none is shown as one.
+      keptScreens.clear();
+    };
   }, []);
   return (
     <>

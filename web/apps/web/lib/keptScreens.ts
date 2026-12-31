@@ -205,6 +205,12 @@ export function createKeptScreens() {
   };
 }
 
+/**
+ * Where Exit of a form goes that was not opened by a report. Not `/`: that address lies outside the program's frame, which
+ * would be taken down with every entry that waits in it.
+ */
+export const START_PAGE = '/dashboard';
+
 /** A waiting screen is open again: what the server alone knows (the book's next number) is read anew. */
 export const SCREEN_RETURNED = 'datacare:screen-returned';
 

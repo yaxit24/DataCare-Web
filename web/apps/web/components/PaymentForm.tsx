@@ -1,4 +1,5 @@
 'use client';
+import { START_PAGE } from '../lib/keptScreens';
 import { cashBankForms, cashGridTotals, toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from './ActionBar';
@@ -494,7 +495,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       escapeAction({ entered, loaded: !!loadedVch, edited: entrySig !== loadedSig.current }) ===
       'close'
     )
-      router.push('/');
+      router.push(START_PAGE);
     else focusLabel('Employee');
   }
   function formKey(e: React.KeyboardEvent<HTMLFormElement>) {
@@ -727,7 +728,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           saveLabel={loadedVch ? `Update #${loadedVch}` : 'Save'}
           onCancel={resetForm}
           onDelete={loadedVch ? () => void removeVoucher() : undefined}
-          onExit={() => router.push('/')}
+          onExit={() => router.push(START_PAGE)}
         />
       </form>
       {err && <div className="msg err">{err}</div>}
