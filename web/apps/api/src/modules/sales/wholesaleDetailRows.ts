@@ -209,6 +209,12 @@ export interface CopiedLineFields {
    * stored voucher's SL_IDTL), written as they came on a tagged or loose line (`copiedDetail`).
    */
   detailsCopied?: boolean;
+  /**
+   * G357: the line came copied (the reopen, the Approval or quotation import) and the operator then edited its stones, so
+   * its rows are typed again (`detailsCopied` false) and the Enter walk ran only from OthWt (col 16) on
+   * (wholesaleHiddenCells.ts `STONE_RETURN_COL`): the hidden cells before it keep their values.
+   */
+  stonesEdited?: boolean;
   /** Grid col 62, stored as OLD_SRNO: kept from the line's source or the reopen (`lineOldSrNos`). */
   oldSrNo?: number;
   /** Grid col 0, stored as SR_NO: the row's number while a removed row above it stays empty (`lineRowNos`). */

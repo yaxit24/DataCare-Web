@@ -22,6 +22,7 @@ import {
   voucherPayload,
   wholesaleSettings,
   withoutHiddenCells,
+  withEditedDetails,
   itemAmountKey,
   type VoucherLine,
   type VoucherState,
@@ -879,6 +880,44 @@ describe('WP-30: fine kasar and the item-detail rows', () => {
       // Retyping the tag keeps the row's col 62 and drops the old tag's rows.
       const retyped = editLine(tagged!, 'tagNo', 'OTHER01');
       expect([retyped.oldSrNo, retyped.details, retyped.detailsCopied]).toEqual(['2', [], false]);
+    });
+
+    it('G357: stones edited on a reopened line are typed rows and tell the server the walk ran from OthWt on', () => {
+      // GrWt Enter opens the stone grid (TR_WH_SALE.cs:11259-11285), which closes onto col 16 (:7398-7405).
+      const state = voucherFromSaved({
+        voucherNo: '00004',
+        lines: [
+          {
+            tagNo: 'N',
+            itCode: 'LR916',
+            grossWt: 4,
+            oldSrNo: 1,
+            itemStyle: 'ST1',
+            itemColor: 'RED',
+            bagWt: 0.25,
+            details: [DIAMOND],
+          },
+        ],
+      });
+      const edited = withEditedDetails(state.issued[0]!, [blankDetail()]);
+      expect([edited.detailsCopied, edited.detailsTyped, edited.stonesEdited]).toEqual([
+        false,
+        true,
+        true,
+      ]);
+      const sent = linePayload(edited, 'issue') as Record<string, unknown>;
+      expect(sent).toMatchObject({
+        stonesEdited: true,
+        itemStyle: 'ST1',
+        itemColor: 'RED',
+        bagWt: 0.25,
+      });
+      expect(sent.detailsCopied).toBeUndefined();
+      // Edited again it stays so; a new row's stones are walked from the tag as before.
+      expect(withEditedDetails(edited, []).stonesEdited).toBe(true);
+      const fresh = withEditedDetails({ ...blankLine(), itCode: 'LR916' }, [blankDetail()]);
+      expect(fresh.stonesEdited).toBeUndefined();
+      expect((linePayload(fresh, 'issue') as Record<string, unknown>).stonesEdited).toBeUndefined();
     });
   });
 });
