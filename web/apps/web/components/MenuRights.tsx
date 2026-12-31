@@ -32,8 +32,8 @@ export function useMenuRights() {
   };
 }
 
-/** User Create offers everyone Change my password (O6), so its page answers for itself. */
-const ANSWERS_ITSELF = '/admin/users';
+/** User Create offers everyone Change my password (O6); Settings says that only an administrator opens it (O1). */
+const ANSWERS_ITSELF = ['/admin/users', '/company/settings'];
 
 /**
  * Whether the address is a menu the user may not open. In Lite only: there each menu's form is the right its calls ask for.
@@ -46,7 +46,7 @@ export function addressRefused(
   pathname: string,
   search: string,
 ): boolean {
-  if (edition !== 'L' || allowed === null || pathname === ANSWERS_ITSELF) return false;
+  if (edition !== 'L' || allowed === null || ANSWERS_ITSELF.includes(pathname)) return false;
   const active = activeNavHrefs(
     pathname,
     search,
