@@ -1871,7 +1871,7 @@ export const purchaseInvoice = {
     C(
       'print.dup-print-leaves-duplicate',
       'T16',
-      'output',
+      'mutation',
       'G355 (Mac, 31 Dec): the Lite desktop Purchase opens MS_PRINT without MsDupPrintStatus (TR_PURC.cs:13541-13551 of the NextDm copy), so CO_SET.DUP_PRINT = Y does not tick Duplicate there, after a save or on a reopened bill',
       async (ctx) => {
         const [{ v: was }] = await ctx.rows(
@@ -1902,9 +1902,24 @@ export const purchaseInvoice = {
             false,
             'on the reopened bill',
           );
+          // What the operator gets from Print as the menu stands: the Original only.
+          const [printed] = await Promise.all([
+            page
+              .context()
+              .waitForEvent('request', (r) => /\/api\/purchases\/invoice\?/.test(r.url())),
+            menu.getByRole('button', { name: 'Print', exact: true }).click(),
+          ]);
+          const copies = new URL(printed.url()).searchParams.get('copies');
+          assert.equal(copies, 'O');
+          const [{ v: dup }] = await ctx.rows(
+            `SELECT "DUP_PRINT" v FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+          );
+          assert.equal(dup, 'Y');
           return {
-            observation: `voucher ${vchNo}: DUP_PRINT Y, Duplicate not ticked after the save or on the reopened bill`,
+            observation: `voucher ${vchNo}: DUP_PRINT Y, Duplicate not ticked after the save or on the reopened bill; Print asks for copies=${copies}`,
             expected: 'Original only, as the Lite desktop Purchase',
+            database: { voucher: vchNo, dupPrint: dup },
+            downstream: { copies },
           };
         } finally {
           await setDup(was);
