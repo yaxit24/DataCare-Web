@@ -276,8 +276,9 @@ describe('route policy registry', () => {
     // The two old party photo routes, which no screen used, are gone (F-11): 983 - 2 = 981.
     // The Approval Rpt print in the desktop's layout, before the shared /reports/:report/export.pdf (G340): 981 + 1 = 982.
     // The list of new and old tag numbers as TagReNumberVch.rpt draws it (U358): 982 + 1 = 983.
-    expect(routes).toHaveLength(983);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(983);
+    // The Company screen's next Co Code, deleted companies included (MS_COMPANY.cs:5691-5699; O5): 983 + 1 = 984.
+    expect(routes).toHaveLength(984);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(984);
 
     const policies = routes.map((route) => ({
       ...route,
