@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useWindowHome } from './KeptScreens';
 import { ApiError, postCommand, put } from '../lib/api';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 
@@ -95,6 +96,7 @@ export function useOrderAdvanceConfirm() {
   const [asking, setAsking] = useState<(Refusal & { answer: (yes: boolean) => void }) | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
   const marker = useRef<HTMLSpanElement>(null);
+  const home = useWindowHome();
   // While the question is open the sale form is inert, so what Yes saves is exactly what is on screen.
   useEffect(() => {
     const form = marker.current?.closest('form');
@@ -187,7 +189,7 @@ export function useOrderAdvanceConfirm() {
               No
             </button>
           </div>,
-          document.body,
+          home,
         )}
     </>
   );

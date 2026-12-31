@@ -1,11 +1,14 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import {
+  createContext,
   memo,
   Suspense,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type ComponentType,
 } from 'react';
@@ -25,6 +28,10 @@ export function keptScreen(menu: KeptMenu, Screen: ComponentType) {
   };
 }
 
+/** Where a screen draws a window over the whole page (createPortal): it goes away and comes back with the screen. */
+const WindowsOf = createContext<HTMLElement | null>(null);
+export const useWindowHome = (): HTMLElement => useContext(WindowsOf) ?? document.body;
+
 /** Boxes of their own would change the page's layout. */
 const NO_BOX = { display: 'contents' } as const;
 
@@ -34,12 +41,20 @@ const NO_BOX = { display: 'contents' } as const;
  */
 const Frame = memo(function Frame({ screen }: { screen: KeptScreen }) {
   const { key, Screen } = screen;
+  const [windows] = useState(() => document.createElement('div'));
+  useLayoutEffect(() => {
+    document.body.append(windows);
+    keptScreens.windows(key, windows);
+    return () => windows.remove();
+  }, [key, windows]);
   return (
     <div style={NO_BOX} ref={(element) => keptScreens.place(key, element)}>
       <div style={NO_BOX} ref={(element) => keptScreens.body(key, element)}>
-        <Suspense fallback={null}>
-          <Screen />
-        </Suspense>
+        <WindowsOf.Provider value={windows}>
+          <Suspense fallback={null}>
+            <Screen />
+          </Suspense>
+        </WindowsOf.Provider>
       </div>
     </div>
   );

@@ -189,8 +189,10 @@ export async function footCells(page) {
   return (await row.locator('td').allInnerTexts()).map((c) => c.trim());
 }
 
-export async function openScreen(page) {
-  await page.goto(ROUTE);
+/** `byMenu`: without loading the page anew, so an entry that waits on another screen stays (O3). */
+export async function openScreen(page, { byMenu = false } = {}) {
+  if (byMenu) await page.locator(`nav a[href="${ROUTE}"]`).first().click();
+  else await page.goto(ROUTE);
   await page.getByRole('heading', { name: 'Ledger Report', exact: true }).waitFor();
   // Run (the screen's one primary button) is off until the form defaults are in: a key pressed before that runs nothing.
   await page.locator('button.primary:not([disabled])').waitFor();
@@ -207,7 +209,7 @@ const literally = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '
  * (DGV_DETL_DoubleClick, RP_LEDR.cs:11120), which opens the voucher's entry screen. The row is told apart by its Book
  * cell (the name of the leg's book, BOOK_DATA.BOOK_NAME, RP_LEDR.cs:6889) and its Vch No. Returns the address that opened.
  */
-export async function zoomFromLedger(ctx, page, { account, book, vchNo }) {
+export async function zoomFromLedger(ctx, page, { account, book, vchNo, byMenu }) {
   const [leg] = await ctx.rows(
     `SELECT max(coalesce(b."BOOK_NAME", d."BOOK_NAME")) AS name
        FROM "AC_DATA" d
@@ -219,7 +221,7 @@ export async function zoomFromLedger(ctx, page, { account, book, vchNo }) {
     account,
   );
   assert.ok(leg?.name, `voucher ${book} ${vchNo} posted a ledger leg of ${account}`);
-  await openScreen(page);
+  await openScreen(page, { byMenu });
   await page.locator('#al-view').selectOption('detail');
   await page.getByLabel('Account', { exact: true }).fill(account);
   await button(page, 'Run').click();

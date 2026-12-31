@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useWindowHome } from './KeptScreens';
 import {
   isCashSaleParty,
   linkedPurchaseParty,
@@ -630,6 +631,7 @@ function LinkedOldPurchaseModal({
   const hm = hallmark && hallmarkFigures(lines, hallmark);
   const [msg, setMsg] = useState('');
   const box = useRef<HTMLDivElement>(null);
+  const home = useWindowHome();
   const setLine = pricing.lineSetter(setLines);
   const { taxable, taxPrev, hmTax, totalPrev } = pricing.bill({
     lines,
@@ -705,6 +707,7 @@ function LinkedOldPurchaseModal({
     const onDoc = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || box.current?.contains(e.target as Node))
         return;
+      if (!box.current?.isConnected) return; // its screen waits (lib/keptScreens.ts)
       e.preventDefault();
       onCancel();
     };
@@ -930,6 +933,6 @@ function LinkedOldPurchaseModal({
         </button>
       </div>
     </div>,
-    document.body,
+    home,
   );
 }

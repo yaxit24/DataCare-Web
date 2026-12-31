@@ -1,0 +1,415 @@
+import assert from 'node:assert/strict';
+import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
+import { zoomFromLedger } from './accountLedgerShared.mjs';
+import { closePrintMenu } from './printMenu.mjs';
+import { purchaseInvoiceSetup as P } from './purchaseInvoice.mjs';
+import { salesScreen as S } from './salesInvoice.mjs';
+
+/**
+ * O3 (owner decision, 31 Dec): a half-made Sales or Purchase stays while another menu is open. The rule of every case:
+ * what was typed comes back box for box, the server got no write, and nothing is saved twice.
+ */
+const menu = (page, href) => page.locator(`nav a[href="${href}"]`).first();
+const mark = (page, href) => menu(page, href).getByTestId('waiting-entry');
+const form = (page) => page.locator('main.content');
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const go = async (page, href, heading) => {
+  await menu(page, href).click();
+  await page.waitForURL((url) => url.pathname === href);
+  await page.getByRole('heading', { name: heading, exact: true }).waitFor();
+};
+
+/** Every box of the open screen, by its place and name. The clock runs on, as on the desktop. */
+const boxes = (page) =>
+  form(page).evaluate((root) =>
+    [...root.querySelectorAll('input,select,textarea')].map((box, at) => {
+      const name = box.getAttribute('aria-label') || box.id || box.placeholder || '';
+      const value = box.type === 'checkbox' ? box.checked : box.value;
+      return `${at} ${name}: ${/time/i.test(name) ? '' : value}`;
+    }),
+  );
+const settled = async (page) => {
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(700);
+  await page.waitForLoadState('networkidle');
+};
+
+const SCREENS = {
+  sales: {
+    href: '/txn/sales',
+    heading: 'Sales',
+    label: 'Sales',
+    path: '/api/sales',
+    table: 'SL_DATA',
+    async type(page, party = PARTIES.local.code) {
+      await S.pickParty(page, party);
+      await S.fillLine(page, 0, S.LINE_A);
+    },
+    open: S.openSales,
+    save: S.save,
+  },
+  purchase: {
+    href: '/txn/purchase',
+    heading: 'Purchase',
+    label: 'Purchase',
+    path: '/api/purchases',
+    table: 'PR_DATA',
+    async type(page, party = PARTIES.local.code) {
+      await P.pickSupplier(page, party);
+      await P.fillLine(page, 0, P.LINE_G);
+    },
+    open: P.openPurchase,
+    save: P.save,
+  },
+};
+const count = async (ctx, { table }) =>
+  (await ctx.rows(`SELECT count(*)::int n FROM "${table}" WHERE tenant_id=$1`))[0].n;
+const writes = (requests, { path }) =>
+  requests.filter((r) => r.method !== 'GET' && (r.path === path || r.path.startsWith(`${path}/0`)));
+
+const stays = (C, one, other) =>
+  C(
+    `kept.${one.label.toLowerCase()}-stays-while-another-menu-is-open`,
+    'T18',
+    'read-only',
+    `O3: a half-made ${one.label} comes back box for box; the keys pressed on ${other.label} never reach it, no look-up over the page finds it, and nothing is written`,
+    async (ctx) => {
+      const { page, requests } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const before = await count(ctx, one);
+      await one.open(page);
+      await one.type(page);
+      await settled(page);
+      const typed = await boxes(page);
+      await go(page, other.href, other.heading);
+      await mark(page, one.href).waitFor();
+      await other.type(page, PARTIES.interState.code);
+      await settled(page);
+      await ctx.shot(page, 'the-other-screen');
+      // Two halves in the page: every name, id and test id there belongs to the screen that is open.
+      const page2 = await page.evaluate(() => {
+        const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+        return {
+          saves: document.querySelectorAll('[data-mnemonic="save"]').length,
+          twice: ids.filter((id, at) => ids.indexOf(id) !== at),
+          suppliers: document.querySelectorAll('main.content h1').length,
+        };
+      });
+      assert.deepEqual(page2, { saves: 1, twice: [], suppliers: 1 });
+      const asked = [];
+      page.on('dialog', async (dialog) => {
+        asked.push(dialog.message());
+        await dialog.dismiss();
+      });
+      // Every key a form knows, except those that open another screen: they are the menu again.
+      for (const key of ['Tab', 'Shift+Tab', 'ArrowDown', 'ArrowUp', 'End', 'Alt+p', 'Escape'])
+        await page.keyboard.press(key);
+      await go(page, one.href, one.heading);
+      await settled(page);
+      assert.deepEqual(await boxes(page), typed);
+      assert.equal(await mark(page, one.href).count(), 0);
+      await ctx.shot(page, 'back-with-the-entry');
+      assert.deepEqual(writes(requests, one), []);
+      assert.equal(await count(ctx, one), before);
+      return {
+        observation: `${typed.length} boxes of ${one.label} are the same after ${other.label} was used; questions: ${asked.length}`,
+        expected: { boxes: 'the same', writes: 0 },
+      };
+    },
+  );
+
+export const keptEntryCases = (C) => [
+  stays(C, SCREENS.sales, SCREENS.purchase),
+  stays(C, SCREENS.purchase, SCREENS.sales),
+  C(
+    'kept.save-on-one-screen-never-saves-the-other',
+    'T07',
+    'mutation',
+    'O3: Alt+S on Purchase saves the purchase only, although a sale waits; the sale is then saved once and does not wait any more',
+    async (ctx) => {
+      const { page, requests } = await ctx.session();
+      const { sales, purchase } = SCREENS;
+      const before = [await count(ctx, sales), await count(ctx, purchase)];
+      await sales.open(page);
+      await sales.type(page);
+      await go(page, purchase.href, purchase.heading);
+      await purchase.type(page);
+      await settled(page);
+      const [bought] = await Promise.all([
+        page.waitForResponse(
+          (r) => new URL(r.url()).pathname === purchase.path && r.request().method() === 'POST',
+        ),
+        page.keyboard.press('Alt+s'),
+      ]);
+      assert.equal(bought.status(), 201, await bought.text());
+      await closePrintMenu(page, bought);
+      assert.deepEqual(writes(requests, sales), []);
+      await go(page, sales.href, sales.heading);
+      assert.equal(await mark(page, purchase.href).count(), 0, 'a saved purchase does not wait');
+      const sold = await sales.save(page);
+      assert.equal(sold.status(), 201, await sold.text());
+      await go(page, purchase.href, purchase.heading);
+      assert.equal(await mark(page, sales.href).count(), 0, 'a saved sale does not wait');
+      const database = {
+        sales: (await count(ctx, sales)) - before[0],
+        purchases: (await count(ctx, purchase)) - before[1],
+      };
+      assert.deepEqual(database, { sales: 1, purchases: 1 });
+      return {
+        observation: 'one purchase and one sale, each saved by its own Save',
+        expected: { sales: 1, purchases: 1 },
+        database,
+        downstream: { posts: writes(requests, sales).length },
+      };
+    },
+  ),
+  C(
+    'kept.left-during-the-save',
+    'T13',
+    'mutation',
+    'O3: Sales is left while its Save is under way: one bill, the other screen says so, its entry stays, and Sales opens empty',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const { sales, purchase } = SCREENS;
+      const before = await count(ctx, sales);
+      await sales.open(page);
+      await sales.type(page);
+      await settled(page);
+      let answer;
+      const held = new Promise((resolve) => (answer = resolve));
+      await page.route(
+        (url) => url.pathname === sales.path,
+        async (route) => {
+          if (route.request().method() !== 'POST') return route.continue();
+          const response = await route.fetch();
+          await held;
+          return route.fulfill({ response });
+        },
+      );
+      await button(page, 'Save').click();
+      await page.waitForTimeout(500);
+      await go(page, purchase.href, purchase.heading);
+      await purchase.type(page);
+      answer();
+      const notice = page.getByTestId('left-entry-notice');
+      await notice.waitFor();
+      await ctx.shot(page, 'saved-meanwhile');
+      const said = await notice.innerText();
+      assert.match(said, /^Sales: the entry you left is saved — Voucher #\d+\./);
+      assert.equal(await page.getByRole('dialog', { name: 'Print Menu' }).count(), 0);
+      assert.equal(await mark(page, sales.href).count(), 0);
+      await go(page, sales.href, sales.heading);
+      assert.equal(await mark(page, purchase.href).count(), 1, 'the purchase is not saved');
+      assert.equal(await S.cell(page, 0, 0).inputValue(), '');
+      const database = { sales: (await count(ctx, sales)) - before };
+      assert.deepEqual(database, { sales: 1 });
+      return { observation: said, expected: { sales: 1 }, database, downstream: { said } };
+    },
+  ),
+  C(
+    'kept.report-opens-a-voucher-over-the-entry',
+    'T18',
+    'mutation',
+    'O3: a report opens a saved bill while a new one waits: the question starts on No; No goes back and the entry stays, Yes opens the bill',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const { sales } = SCREENS;
+      await sales.open(page);
+      await sales.type(page);
+      const saved = await sales.save(page);
+      assert.equal(saved.status(), 201, await saved.text());
+      const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+      const [{ book }] = await ctx.rows(
+        `SELECT "CO_BOOK" book FROM "SL_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2 ORDER BY row_id DESC LIMIT 1`,
+        vchNo,
+      );
+      await sales.type(page, PARTIES.interState.code);
+      await settled(page);
+      const typed = await boxes(page);
+      const zoom = () =>
+        zoomFromLedger(ctx, page, { account: PARTIES.local.code, book, vchNo, byMenu: true });
+      await zoom();
+      const question = page.getByRole('alertdialog');
+      await question.waitFor();
+      assert.equal(
+        await question.getAttribute('aria-label'),
+        `An entry in Sales is not saved. Leave it and open voucher ${vchNo}?`,
+      );
+      await ctx.shot(page, 'the-question');
+      await page.waitForFunction(() => document.activeElement?.textContent === 'No');
+      await page.keyboard.press('Enter');
+      await page.waitForURL((url) => url.pathname === '/reports/account-ledger');
+      await go(page, sales.href, sales.heading);
+      await settled(page);
+      assert.deepEqual(await boxes(page), typed);
+      await zoom();
+      await question.getByRole('button', { name: 'Yes', exact: true }).click();
+      await page.getByTestId('sales-loaded').filter({ hasText: vchNo }).waitFor();
+      assert.equal(await mark(page, sales.href).count(), 0);
+      return {
+        observation: `No kept the entry, Yes opened voucher ${vchNo}`,
+        expected: { no: 'the entry stays', yes: 'the voucher opens' },
+        database: { vchNo },
+        downstream: { vchNo },
+      };
+    },
+  ),
+  C(
+    'kept.masters-made-meanwhile-are-found',
+    'T05',
+    'mutation',
+    'O3: a party and an item made while a sale waits are found in it after coming back, without a reload',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const { sales } = SCREENS;
+      await sales.open(page);
+      await sales.type(page);
+      await settled(page);
+      await menu(page, '/masters/party').click();
+      await page.waitForURL((url) => url.pathname === '/masters/party');
+      const clone = async (table, key, from, to, name) => {
+        const cols = (
+          await ctx.rows(
+            `SELECT column_name c FROM information_schema.columns WHERE table_name='${table}' AND is_generated='NEVER' AND column_name<>'row_id' AND $1::text IS NOT NULL`,
+          )
+        ).map(({ c }) => `"${c}"`);
+        const values = cols.map((c) =>
+          c === `"${key[0]}"` ? '$2' : c === `"${key[1]}"` ? '$3' : c,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "${table}"(${cols}) SELECT ${values} FROM "${table}" WHERE tenant_id=$1 AND "${key[0]}"=$4`,
+          ctx.tenantId,
+          to,
+          name,
+          from,
+        );
+      };
+      await clone('AC_MAST', ['AC_CODE', 'AC_NAME'], PARTIES.local.code, 'O3NEW', 'MADE MEANWHILE');
+      await clone('ITEM_MAST', ['IT_CODE', 'IT_NAME'], ITEMS.gold.code, 'O3ITM', 'ITEM MEANWHILE');
+      try {
+        await go(page, sales.href, sales.heading);
+        await S.pickParty(page, 'O3NEW');
+        await page.waitForFunction(() =>
+          [...document.querySelectorAll('main.content input')].some(
+            (box) => box.value === 'MADE MEANWHILE',
+          ),
+        );
+        await S.cell(page, 0, 0).fill('O3ITM');
+        await S.cell(page, 0, 0)
+          .locator('xpath=..')
+          .getByText('O3ITM', { exact: true })
+          .first()
+          .waitFor();
+        await ctx.shot(page, 'found');
+        return {
+          observation: 'the new party filled its name and the new item is in the list',
+          expected: { party: 'O3NEW', item: 'O3ITM' },
+          database: { party: 'O3NEW', item: 'O3ITM' },
+          downstream: { party: 'MADE MEANWHILE' },
+        };
+      } finally {
+        await page.goto('/dashboard').catch(() => {});
+        for (const [table, key, code] of [
+          ['AC_MAST', 'AC_CODE', 'O3NEW'],
+          ['ITEM_MAST', 'IT_CODE', 'O3ITM'],
+        ])
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "${table}" WHERE tenant_id=$1 AND "${key}"=$2`,
+            ctx.tenantId,
+            code,
+          );
+      }
+    },
+  ),
+  C(
+    'kept.changed-by-another-user-meanwhile',
+    'T12',
+    'refusal',
+    'O3: an opened bill keeps the version it was read with: changed by somebody else while it waited, its Save is refused',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const { sales, purchase } = SCREENS;
+      await sales.open(page);
+      await sales.type(page);
+      const saved = await sales.save(page);
+      const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+      const load = async (at) => {
+        const box = at.getByLabel('Voucher No', { exact: true });
+        await box.dblclick();
+        await box.fill(vchNo);
+        await button(at, 'Load').click();
+        await at.getByTestId('sales-loaded').filter({ hasText: vchNo }).waitFor();
+        await settled(at);
+      };
+      await load(page);
+      await S.cell(page, 0, 6).fill('6200');
+      await S.cell(page, 0, 6).press('Tab');
+      await go(page, purchase.href, purchase.heading);
+      const { page: second } = await ctx.session();
+      await sales.open(second);
+      await load(second);
+      await S.cell(second, 0, 6).fill('6300');
+      await S.cell(second, 0, 6).press('Tab');
+      assert.equal((await sales.save(second)).status(), 200);
+      await go(page, sales.href, sales.heading);
+      const refused = await sales.save(page, 'Save', { keepMenu: true });
+      assert.equal(refused.status(), 409, await refused.text());
+      await ctx.shot(page, 'refused');
+      const [{ rate }] = await ctx.rows(
+        `SELECT "ITM_RATE"::float rate FROM "SL_DETL" WHERE tenant_id=$1 AND "VCH_NO"=$2 ORDER BY row_id DESC LIMIT 1`,
+        vchNo,
+      );
+      assert.equal(rate, 6300);
+      return {
+        observation: `the second Save got ${refused.status()}`,
+        expected: { status: 409, rate: 6300 },
+        database: { rate },
+      };
+    },
+  ),
+  C(
+    'kept.cancel-exit-reload-and-logout',
+    'T18',
+    'read-only',
+    'O3: Cancel and Exit leave nothing behind; reload is asked by the browser and Logout names the menu',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const { sales, purchase } = SCREENS;
+      await page.goto('/dashboard');
+      for (const way of ['Cancel', 'Exit']) {
+        await go(page, sales.href, sales.heading);
+        await sales.type(page);
+        await button(page, way).click();
+        if (way === 'Cancel') await go(page, purchase.href, purchase.heading);
+        else await page.waitForURL((url) => url.pathname !== sales.href);
+        assert.equal(await mark(page, sales.href).count(), 0, way);
+        await go(page, sales.href, sales.heading);
+        assert.equal(await S.cell(page, 0, 0).inputValue(), '', way);
+      }
+      await sales.type(page);
+      await go(page, purchase.href, purchase.heading);
+      const asked = [];
+      page.on('dialog', async (dialog) => {
+        asked.push(`${dialog.type()} ${dialog.message()}`);
+        // The backup question is answered No; the one about the entry too, so the page stays.
+        await dialog.dismiss().catch(() => {});
+      });
+      await button(page, 'Logout').click();
+      await page.waitForTimeout(500);
+      assert.ok(
+        asked.some((text) => /Not saved yet: Sales\./.test(text)),
+        asked.join(' | '),
+      );
+      await mark(page, sales.href).waitFor();
+      await page.reload({ timeout: 5000 }).catch(() => {});
+      assert.ok(
+        asked.some((text) => text.startsWith('beforeunload')),
+        asked.join(' | '),
+      );
+      return {
+        observation: asked.join(' | '),
+        expected: { logout: 'names Sales', reload: 'asked' },
+      };
+    },
+  ),
+];

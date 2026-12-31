@@ -39,6 +39,8 @@ export interface KeptState {
 interface Nodes {
   place: HTMLElement | null;
   body: HTMLElement | null;
+  /** Its windows that are drawn over the whole page, in an element of their own under the page's body. */
+  windows: HTMLElement | null;
   focus: HTMLElement | null;
   scrolled: [Element, number, number][];
 }
@@ -59,11 +61,16 @@ export function createKeptScreens() {
   };
   const nodesOf = (key: number): Nodes => {
     let found = nodes.get(key);
-    if (!found) nodes.set(key, (found = { place: null, body: null, focus: null, scrolled: [] }));
+    if (!found)
+      nodes.set(
+        key,
+        (found = { place: null, body: null, windows: null, focus: null, scrolled: [] }),
+      );
     return found;
   };
   const drop = (key: number): KeptScreen[] => {
     nodes.get(key)?.body?.remove();
+    nodes.get(key)?.windows?.remove();
     nodes.delete(key);
     return state.screens.filter((screen) => screen.key !== key);
   };
@@ -78,8 +85,9 @@ export function createKeptScreens() {
     set({ question: null, screens: [...screens, { key, menu, Screen, search, waiting: false }] });
   };
   const showAgain = (screen: KeptScreen) => {
-    const { place, body, focus, scrolled } = nodesOf(screen.key);
+    const { place, body, windows, focus, scrolled } = nodesOf(screen.key);
     if (place && body) place.append(body);
+    if (windows) document.body.append(windows);
     for (const [element, top, left] of scrolled) {
       element.scrollTop = top;
       element.scrollLeft = left;
@@ -110,6 +118,9 @@ export function createKeptScreens() {
     },
     body: (key: number, element: HTMLElement | null) => {
       if (element) nodesOf(key).body = element;
+    },
+    windows: (key: number, element: HTMLElement) => {
+      nodesOf(key).windows = element;
     },
     /** The menu was opened. */
     arrive(menu: KeptMenu, Screen: ComponentType, search: string) {
@@ -146,6 +157,7 @@ export function createKeptScreens() {
             .map((element) => [element, element.scrollTop, element.scrollLeft])
         : [];
       its.body?.remove();
+      its.windows?.remove();
       set({ screens: state.screens.map((s) => (s === screen ? { ...s, waiting: true } : s)) });
     },
     /** The cursor's last box, for the way back: the click on the menu has already taken the focus. */
