@@ -21,6 +21,7 @@ import { purchaseTagOrderCases } from './purchaseTagOrder.mjs';
 import { purchaseProofCases } from './purchaseProofs.mjs';
 import { purchaseGridWalkCases } from './purchaseGridWalk.mjs';
 import { closePrintMenu, printedFromMenu } from './printMenu.mjs';
+import { settingsClerkReadCase } from './settingsClerkRead.mjs';
 
 /**
  * Feature: Purchase → Purchase Invoice (desktop TR_PURC, CurBookHelp("PURCHASE")).
@@ -547,6 +548,13 @@ export const purchaseInvoice = {
     TAX_ROF: 'blank → 2dp',
   },
   cases: [
+    // openPurchase also proves Save is enabled, which 'settings could not be loaded' held before B407.
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Purchase' },
+      open: openPurchase,
+      // The fixture clerk has Sales only (catalogue.mjs); the case gives the screen's own right, never Utilities/Settings.
+      grant: ['Purchase', 'Purchase Invoice'],
+    }),
     blankEnterHelpCase(C, {
       source: 'TR_PURC.cs:14801 tEmpCode_KeyDown',
       boxes: [['/txn/purchase', 'Employee', 'label']],

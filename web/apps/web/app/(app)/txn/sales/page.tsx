@@ -31,7 +31,13 @@ import { VoucherList, type VoucherIdentity } from '../../../../components/Vouche
 import { VoucherDayTime } from '../../../../components/VoucherDayTime';
 import { useVoucherNumberKeys } from '../../../../components/VoucherNumberKeys';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
-import { companyFlag, useCompanySettings, companySetting } from '../../../../lib/companySettings';
+import {
+  companyFlag,
+  companySetting,
+  companySettingsSaveBlock,
+  useCompanySettingsState,
+} from '../../../../lib/companySettings';
+import { CompanySettingsAlert } from '../../../../components/CompanySettingsAlert';
 import {
   editSaleGridRow,
   recalcSaleGridRow,
@@ -212,7 +218,8 @@ function SalesEntryPage() {
   const [residual, setResidual] = useState(wp26.emptySaleResidual);
   const todayRates = useOldMetalTodayRates(vchDate);
   const [lines, setLines] = useState<Line[]>([blank()]);
-  const companySettings = useCompanySettings();
+  const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
+  const companySettings = settingsState.values;
   // B386: SL_NWT_LOCK (blank 'N', MS_OPNCOMP.cs:1051-1053) locks a tagged row's weights for a non-administrator.
   const weightLock = saleWeightLockOn(
     companyFlag(companySettings, 'SL_NWT_LOCK', 'N'),
@@ -787,6 +794,8 @@ function SalesEntryPage() {
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const settingsBlock = companySettingsSaveBlock(settingsState);
+    if (settingsBlock) return setErr(settingsBlock);
     setErr('');
     setResult(null);
     setBusy(true);
@@ -1368,6 +1377,7 @@ function SalesEntryPage() {
         </div>
       </form>
 
+      <CompanySettingsAlert status={settingsState.status} />
       {err && <div className="msg err">{err}</div>}
       {pan.node}
       {rowHelps.dialog}
