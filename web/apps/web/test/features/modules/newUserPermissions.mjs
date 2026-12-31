@@ -142,7 +142,7 @@ async function saveUser(page) {
 }
 
 /** What a case saved goes again: the modules that follow count on the opening stock. */
-async function forget(ctx, name, vouchers, tags) {
+async function forget(ctx, name, vouchers, tags, parties = []) {
   const tables = await ctx.owner.$queryRawUnsafe(
     `SELECT table_name t, array_agg(column_name::text) c FROM information_schema.columns
       WHERE table_schema='public' AND table_name IN (SELECT tablename FROM pg_tables WHERE schemaname='public')
@@ -161,6 +161,8 @@ async function forget(ctx, name, vouchers, tags) {
         await wipe(row.t, `"CO_BOOK"=$2 AND "VCH_NO"=$3`, book, vchNo);
     if (has(row, 'TAG_NO')) for (const tag of tags) await wipe(row.t, `"TAG_NO"=$2`, tag);
   }
+  for (const code of parties)
+    for (const table of ['AC_MAST', 'AC_MAST_SRNO']) await wipe(table, `"AC_CODE"=$2`, code);
   await wipe('USER_SET', `"USER_NAME"=$2`, name);
   await wipe('auth_session', `login_name=$2`, name);
   await wipe('LOGIN_MAST', `"LOGIN_NAME"=$2`, name);
@@ -211,7 +213,38 @@ const WORK = {
   },
   async Purchase(page, { keep }) {
     await P.openPurchase(page);
-    await P.pickSupplier(page, PARTIES.local.code);
+    // A new party from the help of the supplier box, then the helps of the item and of the employee.
+    const help = page.getByLabel('Help search', { exact: true });
+    const supplier = page.getByPlaceholder('search accounts… (F1)').first();
+    await supplier.focus();
+    await page.keyboard.press('F1');
+    await help.waitFor();
+    await page.getByRole('button', { name: 'New Account (F1)', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'New Account' });
+    await dialog.getByLabel('Account Name', { exact: true }).fill('QT12 NEW SUPPLIER');
+    const [made] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          new URL(r.url()).pathname === '/api/masters/party-master' &&
+          r.request().method() === 'POST',
+      ),
+      dialog.getByRole('button', { name: 'Save', exact: true }).click(),
+    ]);
+    assert.ok(made.ok(), await made.text());
+    const { code } = await made.json();
+    keep.parties.push(code);
+    await dialog.waitFor({ state: 'detached' });
+    await P.pickSupplier(page, code);
+    for (const box of [
+      page.locator('input[aria-label="Employee"]'),
+      P.cell(page, 0, P.COL.item),
+    ]) {
+      await box.focus();
+      await page.keyboard.press('F1');
+      await help.waitFor();
+      await page.keyboard.press('Escape');
+      await help.waitFor({ state: 'detached' });
+    }
     await P.fillLine(page, 0, P.LINE_G);
     const vchNo = await vchOf(await P.save(page));
     keep.vouchers.push([P.BOOK, vchNo]);
@@ -221,7 +254,7 @@ const WORK = {
     await P.loadVoucher(page, vchNo);
     const html = await printLoaded(page);
     assert.match(html, /Purchase/i);
-    return `purchase ${vchNo} saved, changed and printed`;
+    return `new party ${code}; purchase ${vchNo} saved, changed and printed`;
   },
   async 'Cash and Bank'(page, { keep }) {
     const money = await Cash.enter(page, {
@@ -250,13 +283,39 @@ const WORK = {
     return `tag opening ${vchNo} (${tagNos.join(', ')}) saved and changed`;
   },
   async 'Reports only'(page) {
-    await page.goto('/reports/stock-report');
-    await page
-      .getByRole('button', { name: /^(View|Show|Display)/ })
-      .first()
-      .click();
-    await page.waitForLoadState('networkidle');
-    return 'Stock Report shown';
+    const shown = [];
+    for (const [route, caption, api = route] of [
+      ['/reports/account-ledger', 'Run'],
+      ['/reports/stock-report', 'Item'],
+      ['/reports/tag-stock', 'Stock Tag'],
+      ['/reports/sales-report', 'Group Sales'],
+      ['/reports/purchase-report', 'Purc Reg'],
+      ['/reports/approval-report', 'Approval Isu'],
+      ['/reports/order-report', 'Order Report'],
+      ['/reports/cash-book', null],
+      ['/reports/gst-report', 'Grid Gstr 1'],
+      ['/reports/huid', 'Stock Tag'],
+    ]) {
+      const answer = page.waitForResponse(
+        (r) =>
+          new URL(r.url()).pathname.startsWith(`/api${api}`) &&
+          !/\/(defaults|options|filters|help)/.test(r.url()),
+      );
+      await page.goto(route);
+      // Cash Bank fills its grid as it opens; the others wait for their button.
+      if (caption) {
+        await page.waitForLoadState('networkidle');
+        await page.getByRole('button', { name: caption, exact: true }).click();
+      }
+      assert.equal((await answer).status(), 200, route);
+      shown.push(route.split('/').pop());
+    }
+    const file = await page.evaluate(async () => {
+      const answer = await fetch('/api/reports/account-ledger/export.csv?view=summary');
+      return answer.status;
+    });
+    assert.equal(file, 200, 'the ledger as a file');
+    return `${shown.join(', ')} shown, the ledger taken as a file`;
   },
 };
 
@@ -385,7 +444,7 @@ export const newUserPermissionCases = (C) => [
       `Owner decision, 1 Jan 2027 (O12): a user made with "${choice}" can do that work end to end and nothing else; MDI_FORM.cs:7028-7050 asks for the View right before a menu opens`,
       async (ctx) => {
         const name = `QT12${slug(choice).slice(0, 5).toUpperCase().replace('-', '')}`;
-        const keep = { vouchers: [], tags: [] };
+        const keep = { vouchers: [], tags: [], parties: [] };
         await forget(ctx, name, [], []);
         try {
           const page = await openCreate(ctx);
@@ -433,7 +492,7 @@ export const newUserPermissionCases = (C) => [
             downstream: { refusedAddresses: others.length },
           };
         } finally {
-          await forget(ctx, name, keep.vouchers, keep.tags);
+          await forget(ctx, name, keep.vouchers, keep.tags, keep.parties);
         }
       },
     ),
