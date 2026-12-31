@@ -174,7 +174,8 @@ export function SaleItemRowExtras<L extends RowLine>({
               // tItDesc_KeyDown: Enter goes on to the row (Counter, then Design; :19656-19665).
               if (e.key !== 'Enter') return;
               e.preventDefault();
-              focusSaleGridCell(at, SALE_GRID_COLUMN.designNo);
+              for (const key of ['designNo', 'itmSize', 'huid', 'pcs', 'grossWt'] as const)
+                if (focusSaleGridCell(at, SALE_GRID_COLUMN[key])) break;
             }}
           />
         </div>
