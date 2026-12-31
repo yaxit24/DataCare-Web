@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readVoucherHelp } from './voucherHelpShared.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
+import { closePrintMenu } from './printMenu.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
   BOOK,
@@ -190,6 +191,7 @@ export const contraEntry = {
           await ctx.shot(page, `refusal-gone-${key}`);
           const red = await page.locator('.msg.err').allTextContents();
           assert.deepEqual(red, [], `after the save by ${key}`);
+          await closePrintMenu(page, response);
         }
         // Save once more, on the form the save emptied: 0 equals 0 (:2692) and nothing is written (:2740), without a word.
         const count = async () =>

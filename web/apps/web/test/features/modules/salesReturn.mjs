@@ -159,20 +159,22 @@ async function fillLine(page, row, line) {
   ])
     if (value !== undefined) await cell(page, row, label).fill(value);
 }
-async function saveReturn(page) {
+/** Saves and leaves the Print Menu by Exit: the form is out of reach until it closes (O2). `keepMenu`: the case uses the menu. */
+async function saveReturn(page, { keepMenu = false } = {}) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) => new URL(r.url()).pathname === '/api/sales-returns' && r.request().method() === 'POST',
     ),
     page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 async function createReturn(
   ctx,
   page,
   // The provisioned SRT book opens with no tax (B211); these cases take the GST row from the list, as the operator does.
-  { party = PARTIES.local.code, lines = [LINE_R], cash, tax = 'GST 3%' } = {},
+  { party = PARTIES.local.code, lines = [LINE_R], cash, tax = 'GST 3%', keepMenu } = {},
 ) {
   await openReturn(page);
   await pickParty(page, party);
@@ -182,7 +184,7 @@ async function createReturn(
     await fillLine(page, i, line);
   }
   if (cash) await field(page, 'Cash Amt').fill(cash);
-  const response = await saveReturn(page);
+  const response = await saveReturn(page, { keepMenu });
   assert.equal(response.status(), 201, await response.text());
   const vchNo = String((await response.json()).vchNo).padStart(5, '0');
   const banner = page.getByText(`Return saved — Voucher #${Number(vchNo)}`, { exact: false });
@@ -2516,7 +2518,7 @@ export const salesReturn = {
         await fillGiven(page, 0, GIVEN_W);
         await fillLine(page, 0, LINE_X);
         await field(page, 'Cash Amt').fill('6450');
-        const response = await saveReturn(page);
+        const response = await saveReturn(page, { keepMenu: true });
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const menu = page.getByRole('dialog', { name: 'Print Menu' });
@@ -2572,7 +2574,7 @@ export const salesReturn = {
       'U20: after a save the form is cleared and BtnPrint_Click opens the Print Menu (TR_SALE_RTN.cs:13612-13616, :15180): Original ticked (MS_PRINT.cs:314), Duplicate only with DUP_PRINT=Y; View shows the voucher just saved',
       async (ctx) => {
         const { page } = await ctx.session();
-        const vchNo = await createReturn(ctx, page);
+        const vchNo = await createReturn(ctx, page, { keepMenu: true });
         const menu = page.getByRole('dialog', { name: 'Print Menu' });
         await menu.waitFor();
         assert.equal(await menu.getByLabel('Original').isChecked(), true);
@@ -2704,7 +2706,7 @@ export const salesReturn = {
         );
         assert.equal(await cell(page, 1, 'LRate').inputValue(), '120.00');
         await ctx.shot(page, 'b261-picked');
-        const response = await saveReturn(page);
+        const response = await saveReturn(page, { keepMenu: true });
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const returned = await ctx.rows(

@@ -1,4 +1,4 @@
-import { leavePrintMenuByEnter } from './printMenu.mjs';
+import { closePrintMenu, leavePrintMenuByEnter } from './printMenu.mjs';
 import { newRow } from './gridRows.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { cancelNumberCase } from './returnFormProofs.mjs';
@@ -221,7 +221,7 @@ async function fillRow(page, row, { ordNo, desc, adj, kasar, paidAc }) {
   if (paidAc) await setPaidAc(page, row, paidAc);
 }
 
-async function save(page, method = 'POST') {
+async function save(page, method = 'POST', { keepMenu } = {}) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -232,6 +232,7 @@ async function save(page, method = 'POST') {
     ),
     page.locator('button[data-save-mnemonic]').click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 
@@ -1297,7 +1298,7 @@ export const orderCancel = {
           await active('order-cancel-tag-0');
           await page.keyboard.press('Escape');
           await active('Employee');
-          const response = await save(page);
+          const response = await save(page, 'POST', { keepMenu: true });
           assert.equal(response.status(), 201, await response.text());
           const vchNo = String((await response.json()).vchNo).padStart(5, '0');
           const menu = page.getByRole('dialog', { name: 'Print Menu' });

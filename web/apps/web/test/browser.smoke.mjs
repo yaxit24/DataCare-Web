@@ -1,3 +1,4 @@
+import { closePrintMenu } from './features/modules/printMenu.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1007,6 +1008,7 @@ try {
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.waitForFunction(() => true);
   await page.getByText('Saved — Voucher #1').waitFor();
+  await closePrintMenu(page);
   assert.equal(salesEditPath, '/sales/00001');
   assert.equal(Array.isArray(salesEditBody?.lines), true);
   // B38 / B122: the desktop clears the form after every save, an edit included (CLEAR_DATA, TR_SALE.cs:16262-16263),

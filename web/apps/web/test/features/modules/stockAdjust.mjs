@@ -1,3 +1,4 @@
+import { closePrintMenu } from './printMenu.mjs';
 import assert from 'node:assert/strict';
 import { stoneNameHeading } from './gridRows.mjs';
 import { stockAdjustC5Cases } from './tagScreensC5.mjs';
@@ -263,7 +264,7 @@ async function looseLine(page, line, { gross, less = 0, touch = 0, sign }) {
   }
 }
 
-async function save(page, method = 'POST') {
+async function save(page, method = 'POST', { keepMenu } = {}) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -272,6 +273,7 @@ async function save(page, method = 'POST') {
     ),
     page.getByTestId('stock-adjust-save').click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 
@@ -313,13 +315,13 @@ async function reopen(page, voucherNo) {
 }
 
 /** A voucher with a + loose line of 10 g net and a - line of a fresh tag. */
-async function createMixed(ctx, user) {
+async function createMixed(ctx, user, options) {
   const t = await seedTag(ctx, { gross: 9.5, net: 9 });
   const { page } = await open(ctx, user);
   await looseLine(page, 1, { gross: 10.5, less: 0.5, touch: 91.6, sign: '+' });
   await pickTag(page, 2, t.tag);
   await cell(page, 'Sign', 2).fill('-');
-  const response = await save(page);
+  const response = await save(page, 'POST', options);
   assert.equal(response.status(), 201, await response.text());
   const { voucherNo } = await response.json();
   return { page, t, voucherNo: String(voucherNo), response };
@@ -1257,7 +1259,6 @@ export const stockAdjust = {
             { lot, it: ITEMS.gold.code, sign: '-', et: 'L', vt: 'STADJ', nwt: 6.2 },
           ]);
           // MSG_EnterCell cols 2 and 3 (TR_TAG_CAN.cs:2969-2987): the lots of a saved voucher are read-only (STA-021).
-          await page.keyboard.press('Escape');
           await reopen(page, voucherNo);
           assert.equal(await cell(page, 'TagLot', 1).inputValue(), lot);
           assert.equal(await cell(page, 'TagLot', 1).isEditable(), false);
@@ -1975,7 +1976,7 @@ export const stockAdjust = {
       'mutation',
       'U229, BtnSave_Click (TR_TAG_CAN.cs:5296-5306): Stock Adjust clears to the next voucher and opens the print choice',
       async (ctx) => {
-        const { page, voucherNo } = await createMixed(ctx);
+        const { page, voucherNo } = await createMixed(ctx, undefined, { keepMenu: true });
         try {
           await page.setViewportSize({ width: 1366, height: 768 });
           const nextNo = String(Number(voucherNo) + 1).padStart(5, '0');

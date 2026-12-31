@@ -1,3 +1,4 @@
+import { closePrintMenu } from './features/modules/printMenu.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -627,6 +628,7 @@ export async function exerciseTagCancelTransfer(page, { checkpoint, owner, tenan
   await checkpoint('tag-cancel-before-save', page);
   await page.getByTestId('tag-cancel-save').click();
   await text(page, 'tag-cancel-status', 'Saved voucher 00001');
+  await closePrintMenu(page);
 
   // ---- the stored voucher, read back from the database ------------------------------------------
   assert.deepEqual(await header('TGC'), [
@@ -776,6 +778,7 @@ export async function exerciseTagCancelTransfer(page, { checkpoint, owner, tenan
   await checkpoint('tag-cancel-edited', page);
   await page.getByTestId('tag-cancel-save').click();
   await text(page, 'tag-cancel-status', 'Updated voucher 00001');
+  await closePrintMenu(page);
   // The edit keeps the voucher's hidden number, clock and user (DISPLAY_DATA); a kept line keeps its OLD_SRNO.
   assert.deepEqual(
     (await header('TGC')).map(({ HD_VCH_NO, MAIN_USER, day, clockSet }) => ({

@@ -1,6 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
-import { PrintMenuButtons, usePrintMenuStart } from './PrintMenuButtons';
+import { PrintMenu } from './WholesalePrintBar';
 
 /**
  * The desktop "Print Menu" (MS_PRINT) that TR_SALE_RTN opens after every save (U20): BtnSave_Click clears the form
@@ -10,8 +9,8 @@ import { PrintMenuButtons, usePrintMenuStart } from './PrintMenuButtons';
  * (MS_PRINT.cs:283-310). Print prints one copy per ticked box with its InVoiceType caption (TR_SALE_RTN.cs:15228-15259);
  * View shows the document once without a caption (:15262-15266); Exit prints nothing (MsPrintOpt CANCEL, :15187).
  *
- * Web: Print and View open the credit-note document in a new window (Print once per ticked copy, with `copy=O/D/T`);
- * the browser prints it.
+ * The window is `PrintMenu`. Web: Print and View open the credit-note document in a new window (Print once per ticked
+ * copy, with `copy=O/D/T`); the browser prints it.
  */
 export function SaleReturnPrintMenu({
   duplicate,
@@ -24,53 +23,14 @@ export function SaleReturnPrintMenu({
   onPrint: (copy?: 'O' | 'D' | 'T') => void;
   onExit: () => void;
 }) {
-  const [copies, setCopies] = useState({ O: true, D: duplicate, T: false });
-  const start = usePrintMenuStart();
-  const startButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => startButton.current?.focus(), [start]);
-  const print = () => {
-    for (const copy of ['O', 'D', 'T'] as const) if (copies[copy]) onPrint(copy);
-    onExit();
-  };
-  const box = (copy: 'O' | 'D' | 'T', label: string) => (
-    <label style={{ marginRight: 12 }}>
-      <input
-        type="checkbox"
-        checked={copies[copy]}
-        onChange={(e) => setCopies((c) => ({ ...c, [copy]: e.target.checked }))}
-      />{' '}
-      {label}
-    </label>
-  );
   return (
-    <div
-      className="panel"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Print Menu"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          onExit();
-        }
+    <PrintMenu
+      duplicate={duplicate}
+      onPrint={(copies) => {
+        for (const copy of copies) onPrint(copy as 'O' | 'D' | 'T');
       }}
-    >
-      <h2 style={{ marginTop: 0 }}>Print Menu</h2>
-      <div style={{ marginBottom: 8 }}>
-        {box('O', 'Original')}
-        {box('D', 'Duplicate')}
-        {box('T', 'Triplicate')}
-      </div>
-      <PrintMenuButtons
-        start={start}
-        startRef={startButton}
-        onPrint={print}
-        onView={() => {
-          onPrint();
-          onExit();
-        }}
-        onExit={onExit}
-      />
-    </div>
+      onView={() => onPrint()}
+      onExit={() => onExit()}
+    />
   );
 }

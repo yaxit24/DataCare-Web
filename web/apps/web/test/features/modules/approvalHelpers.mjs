@@ -1,3 +1,4 @@
+import { closePrintMenu } from './printMenu.mjs';
 import assert from 'node:assert/strict';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
@@ -216,7 +217,8 @@ export async function fillIssue(page, tag, description = 'browser approval') {
   });
 }
 
-export async function saveApproval(page, kind = 'issue', method = 'POST') {
+/** Saves and leaves the Print Menu by Exit: the form is out of reach until it closes (O2). `keepMenu`: the case uses the menu. */
+export async function saveApproval(page, kind = 'issue', method = 'POST', { keepMenu } = {}) {
   const expectedPath = kind === 'issue' ? '/tour/issue' : '/tour/return';
   const [response] = await Promise.all([
     page.waitForResponse((answer) => {
@@ -229,6 +231,7 @@ export async function saveApproval(page, kind = 'issue', method = 'POST') {
     }),
     page.getByTestId(`approval-${kind}-save`).click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 
@@ -247,13 +250,14 @@ export async function savePartReturn(page) {
       .getByRole('button', { name: 'Yes', exact: true })
       .click(),
   ]);
+  if (response.ok()) await closePrintMenu(page, response);
   return response;
 }
 
-export async function createIssue(ctx, tag, description = 'browser approval', session) {
+export async function createIssue(ctx, tag, description = 'browser approval', session, options) {
   const { page } = await openApproval(ctx, 'issue', session);
   await fillIssue(page, tag, description);
-  const response = await saveApproval(page, 'issue');
+  const response = await saveApproval(page, 'issue', 'POST', options);
   assert.equal(response.status(), 201, await response.text());
   const result = await response.json();
   await page.getByText(`Saved — Approval Issue #${result.vchNo}`, { exact: true }).waitFor();
@@ -380,10 +384,10 @@ export async function prepareReturn(ctx, issue, session) {
   return page;
 }
 
-export async function createReturn(ctx, issue, description = 'browser return', session) {
+export async function createReturn(ctx, issue, description = 'browser return', session, options) {
   const page = await prepareReturn(ctx, issue, session);
   await label(page, 'Vch Desc').fill(description);
-  const response = await saveApproval(page, 'return');
+  const response = await saveApproval(page, 'return', 'POST', options);
   assert.equal(response.status(), 201, await response.text());
   const result = await response.json();
   await page.getByText(`Saved — Approval Return #${result.vchNo}`, { exact: true }).waitFor();
@@ -519,6 +523,7 @@ export async function billApprovalInSales(page, issue, { rate = '6123.45' } = {}
   assert.equal(response.status(), 201, await response.text());
   const saved = await response.json();
   await page.getByText(`Saved — Voucher #${saved.vchNo}`, { exact: false }).waitFor();
+  await closePrintMenu(page);
   return {
     vchNo: String(saved.vchNo).padStart(5, '0'),
     version: String(saved.version ?? ''),
