@@ -6,10 +6,7 @@ import assert from 'node:assert/strict';
  */
 export async function menuRefused(page, address, api) {
   await page.goto(address);
-  await page
-    .getByTestId('menu-refused')
-    .filter({ hasText: 'You Have No Rights.....' })
-    .waitFor();
+  await page.getByTestId('menu-refused').filter({ hasText: 'You Have No Rights.....' }).waitFor();
   assert.equal(await page.locator('main input').count(), 0, `${address}: no box is shown`);
   const refused = await page.request.get(`/api${api}`);
   assert.equal(refused.status(), 403, `${api} refuses`);
