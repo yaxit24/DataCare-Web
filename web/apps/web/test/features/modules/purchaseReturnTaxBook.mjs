@@ -91,7 +91,7 @@ export const purchaseReturnTaxBookCases = (C, setup) => {
       `b397.non-tax-book-${name}-held`,
       group,
       'read-only',
-      `B397: TR_KR_ISU proposes code 10 only on its own 'T' book (TR_KR_ISU.cs:4396, :4505-4521). With ${name} held, PRN chosen ${name === 'books' ? 'as soon as the book box takes a pick' : 'before the answer is let go'} keeps Tax % 0 after it lands; PRT then proposes 3 and PRN 0 again`,
+      `B397: TR_KR_ISU proposes code 10 only on its own 'T' book (TR_KR_ISU.cs:4396, :4505-4521). With ${name} held, PRN chosen ${name === 'books' ? 'as soon as the book box takes a pick' : 'before the answer is let go'} keeps Tax % 0 after it lands; PRT then proposes 3 and PRN 0 again.${name === 'entry-helps' ? ' Ordering A (the list drawn with PRT, PRN picked before React runs the list effect) is a gap of one task and cannot be held on purpose from a browser: holding the list and releasing it before or after the pick both miss it. The unit test bookTaxProposal.test.ts proves it in that order (list arrives, book changes, effect runs).' : ''}`,
       async (ctx) => {
         const { BOOK } = S();
         const drop = await nonTaxBook(ctx, BOOK);
@@ -142,6 +142,57 @@ export const purchaseReturnTaxBookCases = (C, setup) => {
     heldCase('books', 'T05'),
     heldCase('entry-helps', 'T05'),
     heldCase('settings', 'T05'),
+    // (1) A tax the operator picks stays through a late tax list: the picker's rows ARE that list, so nothing can be
+    // picked while it is held; bookTaxProposal.test.ts proves it on createTaxProposer, as the screen drives it.
+    C(
+      'b397.opened-voucher-keeps-tax-late-list',
+      'T05',
+      'mutation',
+      "B397: DISPLAY_DATA shows the stored tax of an opened return (TR_KR_ISU.cs:4612); the tax list answering after the open proposes nothing over it. A return on PRT stored with no tax (TAX_CODE blank, TAX_PRC 0), opened while /purchase-returns/entry-helps is held: Tax % 0 before and after the list lands, not the T book's 3",
+      async (ctx) => {
+        const { BOOK, createReturn, loadReturn } = S();
+        const { page } = await ctx.session();
+        const vchNo = await createReturn(ctx, page);
+        const where = `tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`;
+        const [prior] = await ctx.rows(
+          `SELECT "TAX_CODE" code,"TAX_PRC"::float prc FROM "PR_DATA" WHERE ${where}`,
+          vchNo,
+        );
+        assert.equal(prior?.prc, 3, `return ${vchNo} was saved with the T book's 3 %`);
+        await ctx.rows(
+          `UPDATE "PR_DATA" SET "TAX_CODE"=NULL,"TAX_PRC"=0 WHERE ${where} RETURNING 1`,
+          vchNo,
+        );
+        const held = await hold(page, HELD['entry-helps']);
+        let before;
+        let after;
+        try {
+          await page.goto('/txn/purchase-return');
+          await held.asked;
+          const book = bookBox(page);
+          for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++)
+            await page.waitForTimeout(100);
+          await loadReturn(page, vchNo);
+          before = await taxIs(page, '0', `on opened ${vchNo} while the list is held`);
+          await held.release();
+          after = await taxStays(page, '0', `on opened ${vchNo} after the list answered`);
+        } finally {
+          await held.stop();
+          await ctx.rows(
+            `UPDATE "PR_DATA" SET "TAX_CODE"=$3,"TAX_PRC"=$4 WHERE ${where} RETURNING 1`,
+            vchNo,
+            prior.code,
+            prior.prc,
+          );
+        }
+        return {
+          observation: `return ${vchNo} stored with no tax, opened with the list held: Tax % ${before}, after the list ${after}`,
+          expected: { before: '0', after: '0' },
+          database: { prior, stored: { code: null, prc: 0 } },
+          downstream: { reopenedTax: after },
+        };
+      },
+    ),
     C(
       'b397.non-tax-book-neighbour-held',
       'T05',

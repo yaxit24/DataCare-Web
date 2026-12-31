@@ -806,7 +806,12 @@ function PurchaseReturnPage() {
           <div className="desk-right">
             <PurchaseReturnTotals
               value={totals}
-              onChange={setTotals}
+              onChange={(next) => {
+                // A tax the operator picks stays through a late tax list (B397).
+                if (next.taxCode !== totals.taxCode || next.taxRatePct !== totals.taxRatePct)
+                  bookTax.touch();
+                setTotals(next);
+              }}
               labour={grid.labourAmount}
               bill={bill}
               taxCodes={taxCodes}

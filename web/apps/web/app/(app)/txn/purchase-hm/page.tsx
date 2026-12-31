@@ -826,6 +826,7 @@ export default function HallmarkPurchasePage() {
                   rows={taxCodes}
                   code={f.taxCode}
                   onChange={(code, pct) => {
+                    bookTax.touch(); // stays through a late tax list (B397)
                     set('taxCode', code);
                     if (pct != null) set('taxRatePct', pct);
                   }}

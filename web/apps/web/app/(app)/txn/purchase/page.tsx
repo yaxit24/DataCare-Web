@@ -1269,6 +1269,7 @@ function PlainPurchasePage() {
                       rows={taxCodes}
                       code={taxCode}
                       onChange={(code, pct) => {
+                        bookTax.touch(); // stays through a late tax list (B397)
                         setTaxCode(code);
                         if (pct != null) setTaxRatePct(pct);
                         // Picking a tax row computes the tax again (OldNetAmt = 0, TR_PURC.cs:15226-15299).
