@@ -6,13 +6,20 @@ import { del, get, post, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import {
   passwordReasonText,
+  rightsGridKind,
   typedUserName,
   USER_TEXT,
   USER_TYPES,
   userTypeOf,
   type UserType,
 } from '../../../../lib/userCreate';
+import { useMenuRights } from '../../../../components/MenuRights';
 import { UserRightsPanel } from '../../../../components/UserRightsPanel';
+import {
+  everyRight,
+  NewUserPermissions,
+  rightsToSend,
+} from '../../../../components/MenuRightsGrid';
 import { useEditionCode } from '../../../../components/BusinessScope';
 
 interface UserRow {
@@ -50,7 +57,7 @@ const same = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
  * - Save, Delete and Print answer with the desktop's texts (:1820-2093); Print has no report on the desktop either.
  * - D36: the desktop's rights grid and Update User Right are hidden in the Lite edition (:1489-1495); U278: so are the
  *   data types. Owner addition of 31 Dec 2026: in Lite an administrator sees the picked user's rights per Lite menu
- *   (MenuRightsGrid); a non-administrator sees no grid and is offered Change Password for his own password.
+ *   (MenuRightsGrid), and chooses those of a new user before its first Save (O12); a non-administrator sees no grid and is offered Change Password for his own password.
  *
  * Deliberate differences: a wrong old password is reported at Save (no endpoint answers "is this the password?");
  * a blank New Password in edit mode keeps the current one (the desktop would store a blank password); F1 in Old
@@ -73,6 +80,12 @@ export default function UserCreatePage() {
   const [access, setAccess] = useState({ allowed: 'ABC', defaultType: 'C' });
   const [userType, setUserType] = useState<UserType>('User');
   const [entryMode, setEntryMode] = useState<'A' | 'E'>('A');
+  /** O12: the rights the first Save of a new user writes; "Everything", as on the desktop, until another is chosen. */
+  const [rights, setRights] = useState(everyRight);
+  const { isAdmin } = useMenuRights();
+  const permissionsRef = useRef<HTMLSelectElement>(null);
+  /** The choice and its table are for an administrator who types a new user in Lite (rightsGridKind). */
+  const choosing = entryMode === 'A' && rightsGridKind({ code: edition }, isAdmin) === 'menus';
   const [picked, setPicked] = useState('');
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -97,6 +110,7 @@ export default function UserCreatePage() {
     setUserType('User');
     setAccess({ allowed: 'ABC', defaultType: 'C' });
     setEntryMode('A');
+    setRights(everyRight());
     setPicked('');
     nameRefused.current = false;
     try {
@@ -137,7 +151,11 @@ export default function UserCreatePage() {
         allowed: found.allowedDataTypes ?? 'ABC',
         defaultType: found.defaultDataType ?? 'C',
       });
-    } else setEntryMode('A');
+    } else if (name || !picked) {
+      // A picked user stays picked while the name box is only passed through: his rights are on the screen (O12).
+      setEntryMode('A');
+      setPicked('');
+    }
   }
 
   /** tOldPasword_Validating: an existing user's old password may not be left blank. */
@@ -202,6 +220,7 @@ export default function UserCreatePage() {
           userType,
           allowedDataTypes: access.allowed,
           defaultDataType: access.defaultType,
+          ...(choosing && userType === 'User' ? { rights: rightsToSend(rights) } : {}),
         });
       await clear();
       say('ok', USER_TEXT.CREATED);
@@ -261,6 +280,7 @@ export default function UserCreatePage() {
     if (box === 'name' && !values.name.trim()) return;
     const next = ORDER[ORDER.indexOf(box) + 1];
     if (next) boxes.current[next]?.focus();
+    else if (permissionsRef.current) permissionsRef.current.focus();
     else saveRef.current?.focus();
   }
 
@@ -364,6 +384,27 @@ export default function UserCreatePage() {
               ))}
             </select>,
           )}
+          {choosing && (
+            <div className="row" style={{ alignItems: 'center', gap: 8, marginBottom: 6 }}>
+              <label htmlFor="user-permissions" style={{ width: 140 }}>
+                Permissions
+              </label>
+              {userType === 'User' ? (
+                <NewUserPermissions
+                  cells={rights}
+                  onChange={setRights}
+                  selectRef={permissionsRef}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter') return;
+                    event.preventDefault();
+                    saveRef.current?.focus();
+                  }}
+                />
+              ) : (
+                <span>An Admin has every right.</span>
+              )}
+            </div>
+          )}
         </div>
         <div className="row" style={{ alignItems: 'center', gap: 8, alignSelf: 'flex-start' }}>
           <label htmlFor="user-pick">User Name</label>
@@ -387,7 +428,15 @@ export default function UserCreatePage() {
           </select>
         </div>
       </div>
-      <UserRightsPanel user={picked} edition={edition} onMessage={say} />
+      <UserRightsPanel
+        user={picked}
+        edition={edition}
+        isAdmin={isAdmin}
+        onMessage={say}
+        fresh={
+          choosing ? { cells: userType === 'User' ? rights : null, onChange: setRights } : undefined
+        }
+      />
       <div className="toolbar">
         <button ref={saveRef} className="primary" disabled={busy} onClick={() => void save()}>
           Save

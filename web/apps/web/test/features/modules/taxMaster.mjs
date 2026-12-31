@@ -1,5 +1,6 @@
 import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
+import { menuRefused } from './menuRefused.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
@@ -1078,9 +1079,7 @@ export const taxMaster = {
             );
             assert.deepEqual(sentinel, [{ name: 'SENTINEL' }]);
             const printer = await ctx.session(as(USERS.printViewer.user));
-            const refused = await openScreen(printer.page);
-            assert.equal(refused.status(), 403);
-            await message(printer.page, 'You Have No Rights.....');
+            const refused = await menuRefused(printer.page, '/masters/taxes', API);
             return {
               observation: `clerk refused on screen; direct ${direct.join('/')}; clerk created 18; e2eprint refused ${refused.status()}`,
               expected:

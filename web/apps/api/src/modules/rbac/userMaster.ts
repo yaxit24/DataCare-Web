@@ -2,7 +2,8 @@ import { validateDataTypeAccess } from '../auth/dataTypePolicy.js';
 import { withTxBudget, type Tx } from '../shared/txBudget.js';
 import { assertStrongPassword, hashPassword, verifyPassword } from '../auth/password.js';
 import { startTagCounterTx } from '../stock/srnoMastTags.js';
-import { FORM_CATALOG } from './formCatalog.js';
+import { FORM_CATALOG, formKey } from './formCatalog.js';
+import { rightsByForm, seededLocations, type MenuRight } from './menuRights.js';
 import { isAdminRole, LastAdministratorValidationError } from './users.js';
 
 /**
@@ -117,12 +118,16 @@ async function findLogin(tx: Tx, scope: UserMasterScope, loginName: string): Pro
   );
 }
 
-/** USER_SET for one location: every menu of the catalogue, all four rights 'Y' (:2012-2040, D36). */
+/**
+ * USER_SET for one location: every menu of the catalogue, all four rights 'Y' (:2012-2040, D36). With `chosen` (O12) each
+ * menu has the rights chosen for it, and a menu that is not in the choice has none.
+ */
 async function seedRights(
   tx: Tx,
   scope: UserMasterScope,
   lcCode: string,
   loginName: string,
+  chosen?: Map<string, Partial<MenuRight>>,
 ): Promise<void> {
   await tx.$executeRawUnsafe(
     `DELETE FROM "USER_SET" WHERE "CO_CODE"=$1 AND "LC_CODE"=$2 AND "USER_NAME"=$3`,
@@ -133,11 +138,13 @@ async function seedRights(
   let index = 0;
   for (const form of FORM_CATALOG) {
     index += 1;
+    const right = chosen?.get(formKey(form.mainMenu, form.subMenu));
+    const yn = (on: unknown) => (!chosen || on === true ? 'Y' : 'N');
     await tx.$executeRawUnsafe(
       `INSERT INTO "USER_SET"(
          tenant_id,"CO_CODE","LC_CODE","MAIN_SRNO","SUB_SRNO","USER_NAME","MAIN_MENU",
          "SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT"
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'Y','Y','Y','Y')`,
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
       scope.tenantId,
       scope.coCode,
       lcCode,
@@ -146,12 +153,13 @@ async function seedRights(
       loginName,
       form.mainMenu,
       form.subMenu,
+      yn(right?.view),
+      yn(right?.edit),
+      yn(right?.del),
+      yn(right?.print),
     );
   }
 }
-
-/** The locations the desktop seeds: the template location '00' and the operator's own (:2012-2040). */
-const seededLocations = (scope: UserMasterScope) => [...new Set(['00', scope.lcCode])];
 
 export interface CreateDesktopUserInput {
   loginName: string;
@@ -163,6 +171,8 @@ export interface CreateDesktopUserInput {
   defaultDataType?: string;
   /** MAIN_USER: the operator saving the user (MainUser = MCo_User, :1569). */
   mainUser: string;
+  /** The rights per menu chosen on the screen (O12). Without them, and for an administrator, every right as on the desktop. */
+  rights?: unknown;
 }
 
 /** Save in add mode. A deleted login of the same name is reactivated (D35). */
@@ -178,6 +188,7 @@ export async function createDesktopUser(
     throw new UserMasterValidationError(USER_TEXT.PASSWORD_MISMATCH, 'confirmPassword');
   const userType = desktopUserType(input.userType);
   if (!userType) throw new UserMasterValidationError(USER_TEXT.NAME_REQUIRED, 'userType');
+  const rights = input.rights === undefined ? undefined : rightsByForm(input.rights);
   assertStrongPassword(password, { loginName, coCode: scope.coCode });
   const passwordHash = await hashPassword(password);
   const mainUser = nameOf(input.mainUser).slice(0, USER_NAME_MAX) || null;
@@ -229,7 +240,14 @@ export async function createDesktopUser(
       scope.coCode,
       storedName,
     );
-    for (const lcCode of seededLocations(scope)) await seedRights(tx, scope, lcCode, storedName);
+    // The desktop's Delete removed the rights at every location (:2082); a name made again starts without them.
+    await tx.$executeRawUnsafe(
+      `DELETE FROM "USER_SET" WHERE "CO_CODE"=$1 AND "USER_NAME"=$2`,
+      scope.coCode,
+      storedName,
+    );
+    for (const lcCode of seededLocations(scope))
+      await seedRights(tx, scope, lcCode, storedName, userType === 'A' ? undefined : rights);
     return { created: true as const, loginName: storedName, userType, message: USER_TEXT.CREATED };
   });
 }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { menuRefused } from './menuRefused.mjs';
 import { readFile } from 'node:fs/promises';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, USERS } from '../fixtures/catalogue.mjs';
@@ -1869,9 +1870,7 @@ export const books = {
       async (ctx) =>
         withBooks(ctx, async () => {
           const { page } = await ctx.session(as(USERS.printViewer.user));
-          const refused = await openScreen(page);
-          assert.equal(refused.status(), 403);
-          await message(page, NO_RIGHTS);
+          await menuRefused(page, ROUTE, API);
           const direct = [
             (await page.request.get(`/api${API}`)).status(),
             (await page.request.post(`/api${API}`, { data: { code: 'Z44' } })).status(),

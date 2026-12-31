@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { get } from '../../../lib/api';
 import { useBusinessScope, useEditionCode } from '../../../components/BusinessScope';
+import { useMenuRights } from '../../../components/MenuRights';
 import { DASHBOARD_REPORTS, dashboardOffers, tileFailure } from '../../../lib/dashboardTiles';
 import { DailyRateFirst } from '../../../components/DailyRateFirst';
 import { DailyRateLabels } from '../../../components/DailyRateLabels';
@@ -18,8 +19,17 @@ export default function Dashboard() {
   // their report is not asked for.
   const edition = useEditionCode();
   const offers = (path: string) => dashboardOffers(path, edition);
-  const salesOn = offers(DASHBOARD_REPORTS.sales);
-  const trialOn = offers(DASHBOARD_REPORTS.trialBalance);
+  // O12: and only for a user who may view that report; the quick actions are the menus the user may open.
+  const { mayView, mayOpen } = useMenuRights();
+  const salesOn = offers(DASHBOARD_REPORTS.sales) && mayView('Reports/Sales Register');
+  const trialOn = offers(DASHBOARD_REPORTS.trialBalance) && mayView('Reports/Trial Balance');
+  const actions = [
+    ['/txn/sales', 'New Sale'],
+    ['/masters/items', 'Items'],
+    ['/masters/accounts', 'Accounts'],
+    ['/reports/sales-register', 'Sales Register'],
+    ['/reports/trial-balance', 'Trial Balance'],
+  ].filter(([href]) => mayOpen(href!));
 
   useEffect(() => {
     (async () => {
@@ -96,46 +106,23 @@ export default function Dashboard() {
         )}
       </div>
 
-      <div className="panel">
-        <h2>Quick actions</h2>
-        <div className="toolbar">
-          <Link
-            className="primary"
-            href="/txn/sales"
-            style={{ padding: '7px 14px', borderRadius: 4 }}
-          >
-            New Sale
-          </Link>
-          <Link
-            className="ghost"
-            href="/masters/accounts"
-            style={{ padding: '7px 12px', borderRadius: 4 }}
-          >
-            Accounts
-          </Link>
-          <Link
-            className="ghost"
-            href="/masters/items"
-            style={{ padding: '7px 12px', borderRadius: 4 }}
-          >
-            Items
-          </Link>
-          <Link
-            className="ghost"
-            href="/reports/sales-register"
-            style={{ padding: '7px 12px', borderRadius: 4 }}
-          >
-            Sales Register
-          </Link>
-          <Link
-            className="ghost"
-            href="/reports/trial-balance"
-            style={{ padding: '7px 12px', borderRadius: 4 }}
-          >
-            Trial Balance
-          </Link>
+      {actions.length > 0 && (
+        <div className="panel">
+          <h2>Quick actions</h2>
+          <div className="toolbar">
+            {actions.map(([href, name], i) => (
+              <Link
+                key={href}
+                className={i ? 'ghost' : 'primary'}
+                href={href!}
+                style={{ padding: '7px 14px', borderRadius: 4 }}
+              >
+                {name}
+              </Link>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -68,6 +68,8 @@ export function registerUserMasterRoutes(app: FastifyInstance, h: UserRouteHelpe
           .send({ error: error.name, message: error.message, field: error.field });
       if (error instanceof UserMasterNotFoundError)
         return reply.code(404).send({ error: error.name, message: error.message });
+      if (error instanceof FormRightsValidationError)
+        return reply.code(400).send({ error: 'invalid-form-rights', forms: error.invalidForms });
       if (error instanceof PasswordPolicyError)
         return reply.code(400).send({ error: 'weak-password', reasons: error.reasons });
       return run(reply, okCode, () => Promise.reject(error));
@@ -91,6 +93,7 @@ export function registerUserMasterRoutes(app: FastifyInstance, h: UserRouteHelpe
         defaultDataType: b.defaultDataType,
         userType: b.userType ?? b.role,
         mainUser: sessionOf(req).sub,
+        rights: b.rights,
       }),
     );
   });
@@ -175,16 +178,9 @@ export function registerUserMasterRoutes(app: FastifyInstance, h: UserRouteHelpe
   });
   app.post('/admin/users/:loginName/menu-rights', auth, async (req, reply) => {
     if (!guard(req, reply, 'update')) return;
-    const b = body(req);
-    try {
-      return reply
-        .code(200)
-        .send(await setMenuRights(prisma, scope(req), nameParam(req), b.rights ?? []));
-    } catch (error) {
-      if (error instanceof FormRightsValidationError)
-        return reply.code(400).send({ error: 'invalid-form-rights', forms: error.invalidForms });
-      return run(reply, 200, () => Promise.reject(error));
-    }
+    return write(reply, 200, () =>
+      setMenuRights(prisma, scope(req), nameParam(req), body(req).rights ?? []),
+    );
   });
   app.post('/admin/users/:loginName/password-reset', auth, async (req, reply) => {
     if (!guard(req, reply, 'update')) return;
