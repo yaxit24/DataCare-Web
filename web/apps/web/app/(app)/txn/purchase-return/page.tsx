@@ -20,9 +20,8 @@ import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
 import {
   EmployeeField,
   NarrationField,
-  proposedTaxRow,
+  useBookTaxProposal,
   useProposedEmployee,
-  useTaxCodes,
 } from '../../../../components/PurchaseVoucherHelps';
 import { UserRequestDialog } from '../../../../components/PurchaseUserRequest';
 import { userRequestOffered } from '../../../../lib/userRequestGate';
@@ -110,11 +109,20 @@ function PurchaseReturnPage() {
   const companySettings = settingsState.values;
   const { coYear, lcCode } = useBusinessScope();
   const roundingPolicy = useRoundingPolicy();
-  const [coBook, setCoBook] = useState('');
+  const [coBook, setCoBookState] = useState('');
+  // B397: the book and the opened voucher reach the tax proposal at the moment they are set (useBookTaxProposal).
+  function setCoBook(code: string) {
+    bookTax.showBook(code);
+    setCoBookState(code);
+  }
   // TR_KR_ISU reopens a saved voucher by number (tVchNo_KeyDown -> DISPLAY_DATA, :5709, :4612) and saves it
   // through the same handler as a new one; loadedVchNo is the voucher being edited ('' for a new one).
   const [voucherLookup, setVoucherLookup] = useState('');
-  const [loadedVchNo, setLoadedVchNo] = useState('');
+  const [loadedVchNo, setLoadedVchNoState] = useState('');
+  function setLoadedVchNo(vchNo: string) {
+    bookTax.showVoucher(vchNo);
+    setLoadedVchNoState(vchNo);
+  }
   const [savedVchNo, setSavedVchNo] = useState<number | undefined>();
   // N245 (D5): the version the loaded voucher was read with; an edit and a delete send it back.
   const [loadedVersion, setLoadedVersion] = useState('');
@@ -176,18 +184,11 @@ function PurchaseReturnPage() {
   const [note, setNote] = useState('');
   const booksRef = useRef<ScopeBook[]>([]);
   // B113: the tax row by code (TR_KR_ISU.cs:6396); a new return proposes code 10 on a 'T' book (:4563-4577).
-  const taxCodes = useTaxCodes('/purchase-returns');
-  const taxCodesRef = useRef(taxCodes);
-  taxCodesRef.current = taxCodes;
-  function proposeTax(book: string) {
-    const row = booksRef.current.find((b) => b.CO_BOOK === book);
-    const proposed = proposedTaxRow(row?.BOOK_TYPE, book, taxCodesRef.current);
-    setTotals((t) => ({ ...t, taxCode: proposed.code, taxRatePct: proposed.pct }));
-  }
-  useEffect(() => {
-    if (!loadedVchNo && taxCodes.length && coBook) proposeTax(coBook);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taxCodes]);
+  // B397: always for the book on the screen, never one a closure remembers.
+  const bookTax = useBookTaxProposal('/purchase-returns', booksRef, (proposed) =>
+    setTotals((t) => ({ ...t, taxCode: proposed.code, taxRatePct: proposed.pct })),
+  );
+  const taxCodes = bookTax.taxCodes;
   const numberRef = useRef<HTMLInputElement>(null);
   const origVchRef = useRef<HTMLInputElement>(null);
   const billNoRef = useRef<HTMLInputElement>(null);
@@ -196,7 +197,7 @@ function PurchaseReturnPage() {
   function chooseBook(code: string) {
     setCoBook(code);
     setBooksRead((read) => ({ ...read, own: true }));
-    if (!loadedVchNo) proposeTax(code);
+    bookTax.propose(); // nothing on an opened voucher
   }
 
   useProposedEmployee('/purchase-returns', freshKey, (code, name) => {
@@ -255,7 +256,7 @@ function PurchaseReturnPage() {
     setBankName('');
     setAddress(blankAddress());
     setTotals(blankReturnTotals());
-    proposeTax(coBook);
+    bookTax.propose(); // the book shown now: newReturn may run after an await (B397)
     setFacts(noFacts());
     setShowHidden(false);
     setInterState(false);

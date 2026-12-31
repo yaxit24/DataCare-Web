@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, get } from '../lib/api';
 import { LookupPicker } from './LookupPicker';
+import { screenTaxProposal, type ProposalBook, type TaxScreen } from '../lib/bookTaxProposal';
 
 const errorText = (error: unknown): string =>
   error instanceof ApiError
@@ -201,23 +202,48 @@ export function useTaxCodes(basePath: '/purchases' | '/purchase-returns'): TaxCo
 }
 
 /**
- * The tax a new voucher proposes: TAX_MAST code 10 on a tax-invoice book (TR_PURC.cs:12017-12058,
- * TR_KR_ISU.cs:4563-4577), none on any other book or on the URD books 043/044 (TR_PURC.cs:12043).
+ * B397: the tax a NEW voucher proposes follows the book ON THE SCREEN. The screen tells the hook each book it shows and
+ * each voucher it opens at the moment it sets its own state (`showBook`, `showVoucher`); `propose` and the late tax list
+ * then read that, never the book of the render that started them. Before this, the list answering in the render after
+ * a book change, or a Cancel finishing after an `await`, proposed the OLD book's 3 % on a non-tax book (B397).
  */
-export function proposedTaxRow(
-  bookType: unknown,
-  coBook: unknown,
-  rows: readonly TaxCodeRow[],
-): { code: string; pct: string } {
-  const isTax =
-    String(bookType ?? '')
-      .trim()
-      .toUpperCase() === 'T';
-  const urd = ['043', '044'].includes(String(coBook ?? '').trim());
-  if (!isTax || urd) return { code: '', pct: '0' };
-  const row = rows.find((r) => r.code === '10');
-  // No code 10: the desktop leaves the tax row unfilled (TR_PURC.cs:12045-12058, TR_KR_ISU.cs:4563-4577).
-  return row ? { code: row.code, pct: String(row.pct) } : { code: '', pct: '0' };
+export function useBookTaxProposal(
+  basePath: '/purchases' | '/purchase-returns',
+  books: { readonly current: readonly ProposalBook[] },
+  apply: (proposed: { code: string; pct: string }) => void,
+) {
+  const taxCodes = useTaxCodes(basePath);
+  const screen = useRef<TaxScreen>({ book: '', loadedVchNo: '' });
+  const codes = useRef(taxCodes);
+  const applyRef = useRef(apply);
+  useEffect(() => {
+    codes.current = taxCodes;
+    applyRef.current = apply;
+  });
+  const propose = () => {
+    const proposed = screenTaxProposal(screen.current, books.current, codes.current);
+    if (proposed) applyRef.current(proposed);
+  };
+  useEffect(() => {
+    // The tax list may arrive after the book: propose again for the book shown now, on a new voucher only.
+    codes.current = taxCodes;
+    if (taxCodes.length && screen.current.book) propose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taxCodes]);
+  return {
+    taxCodes,
+    propose,
+    /** The book and the opened voucher on the screen now, for a result that lands after an `await`. */
+    shown: (): Readonly<TaxScreen> => ({ ...screen.current }),
+    /** The tax list as last read, for a handler that runs after an `await`. */
+    codes: (): readonly TaxCodeRow[] => codes.current,
+    showBook: (book: string) => {
+      screen.current.book = book;
+    },
+    showVoucher: (vchNo: string) => {
+      screen.current.loadedVchNo = vchNo;
+    },
+  };
 }
 
 /**
