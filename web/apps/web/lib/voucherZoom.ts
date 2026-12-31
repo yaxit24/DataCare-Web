@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import { closeToHome } from './keptScreens';
 
 /**
  * The target of a zoom from a report: `?vchNo=&coBook=` on an entry screen opens that voucher (the desktop report
@@ -47,5 +48,5 @@ export const openedByZoom = (): boolean =>
 /** The form's Close after such a save (TR_CONTRA.cs:2891-2895): back to the report that opened it. */
 export function closeZoomed(router: { back(): void; push(href: string): void }): void {
   if (window.history.length > 1) router.back();
-  else router.push('/');
+  else closeToHome(router);
 }

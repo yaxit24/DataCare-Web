@@ -18,9 +18,14 @@ export const useKeptState = () =>
   useSyncExternalStore(keptScreens.subscribe, keptScreens.read, keptScreens.read);
 
 /** The page of a voucher menu whose half-made entry stays (O3): the screen itself is drawn by `KeptScreens` in the shell. */
-export function keptScreen(menu: KeptMenu, Screen: ComponentType) {
+export function keptScreen(
+  of: KeptMenu | ((search: URLSearchParams) => KeptMenu),
+  Screen: ComponentType,
+) {
   return function KeptScreenPage() {
     useLayoutEffect(() => {
+      // Two menus can share a page (Cash and Bank Received): the address says which one is open.
+      const menu = typeof of === 'function' ? of(new URLSearchParams(window.location.search)) : of;
       keptScreens.arrive(menu, Screen, window.location.search);
       return () => keptScreens.leave(menu);
     }, []);

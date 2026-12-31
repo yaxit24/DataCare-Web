@@ -47,7 +47,7 @@ describe('the entry that waits while another screen is open', () => {
     expect(kept.read().screens).toEqual([]);
     kept.arrive(SALES, Screen, '');
     markUnsavedEntry();
-    expect(kept.saved('POST /sales', { vchNo: 7 })).toBe(false);
+    expect(kept.saved(kept.owner(), 'POST /sales', { vchNo: 7 })).toBe(false);
     kept.leave(SALES);
     expect(kept.read().screens).toEqual([]);
   });
@@ -79,15 +79,35 @@ describe('the entry that waits while another screen is open', () => {
 
   it('closes the waiting screen when its own Save is answered, and only then', () => {
     const kept = typedAndLeft();
+    const sale = kept.read().screens[0]!.key;
     kept.arrive(PURCHASE, Screen, '');
     markUnsavedEntry();
-    expect(kept.saved('POST /purchases', { vchNo: 3 })).toBe(false);
+    expect(kept.saved(kept.owner(), 'POST /purchases', { vchNo: 3 })).toBe(false);
     expect(waits(kept)).toEqual(['Sales']);
     markUnsavedEntry();
-    expect(kept.saved('POST /sales', { vchNo: 12 })).toBe(true);
+    expect(kept.saved(sale, 'POST /masters/party-master', {})).toBe(false); // a new party is no Save of the bill
+    expect(waits(kept)).toEqual(['Sales']);
+    expect(kept.saved(sale, 'POST /sales', { vchNo: 12 })).toBe(true);
     expect(waits(kept)).toEqual([]);
     expect(kept.read().notice).toBe('Sales: the entry you left is saved — Voucher #12.');
     expect(hasUnsavedEntry()).toBe(true); // the purchase on the screen is not
+  });
+
+  it('tells two menus apart that save under one address', () => {
+    const CASH = { href: '/txn/receipt', label: 'Cash Received', api: '/receipts' };
+    const BANK = { href: '/txn/receipt?mode=BANK', label: 'Bank Received', api: '/receipts' };
+    const kept = createKeptScreens();
+    kept.arrive(CASH, Screen, '');
+    const cash = kept.owner();
+    markUnsavedEntry();
+    kept.leave(CASH);
+    kept.arrive(BANK, Screen, '?mode=BANK');
+    markUnsavedEntry();
+    expect(kept.saved(kept.owner(), 'POST /receipts/multi', { vchNo: 4 })).toBe(false);
+    expect(waits(kept)).toEqual(['Cash Received']);
+    expect(hasUnsavedEntry()).toBe(false);
+    expect(kept.saved(cash, 'POST /receipts/multi', { vchNo: 5 })).toBe(true);
+    expect(waits(kept)).toEqual([]);
   });
 
   it('forgets every waiting entry with the company, the year or the user', () => {
@@ -110,11 +130,13 @@ describe('the entry that waits while another screen is open', () => {
           () => false,
         )
         .catch(() => {});
-    await lost('POST /sales');
-    await lost('POST /contra');
+    const sale = kept.saveName(kept.read().screens[0]!.key, 'POST /sales');
+    const contra = kept.saveName(null, 'POST /contra');
+    await lost(sale);
+    await lost(contra);
     saves.reset(kept.keepsKeyOf);
-    await lost('POST /sales');
-    await lost('POST /contra');
+    await lost(sale);
+    await lost(contra);
     expect(sent).toEqual(['key-1', 'key-2', 'key-1', 'key-3']);
   });
 });

@@ -266,7 +266,7 @@ async function call<T = any>(
   if (method !== 'GET') {
     notifyDataChanged();
     notifyYearCarried(res.headers.get(YEAR_CARRIED_HEADER));
-  } else openedVersions.opened(path, body);
+  }
   // /context/select is an intentional transition; its caller owns explicit navigation.
   return body as T;
 }
@@ -282,7 +282,8 @@ export const leaveSaves = () => saves.reset(keptScreens.keepsKeyOf);
 
 /** Every write: a guarded one carries its key, waits for its own first press, and is sent again under the same key. */
 function write<T>(method: string, path: string, body?: Json, pageKey?: string): Promise<T> {
-  const sent = method === 'POST' ? body : openedVersions.bodyFor(path, body);
+  const owner = keptScreens.owner();
+  const sent = method === 'POST' ? body : openedVersions.bodyFor(owner, path, body);
   const text = JSON.stringify(sent ?? {});
   const send = (key?: string) =>
     call<T>(path, {
@@ -294,7 +295,7 @@ function write<T>(method: string, path: string, body?: Json, pageKey?: string): 
   if (!address) return send(pageKey);
   return saves
     .run<T>(
-      address,
+      keptScreens.saveName(owner, address),
       `${path}\n${text}`,
       send,
       (error) => error instanceof ApiError && error.body?.error === 'idempotency-key-reused',
@@ -302,9 +303,9 @@ function write<T>(method: string, path: string, body?: Json, pageKey?: string): 
     )
     .then(
       (answer) => {
-        openedVersions.written(path, sent);
+        openedVersions.written(owner, path, sent);
         // Its screen was left and has closed: nothing there may print or go back to a report any more.
-        if (keptScreens.saved(address, answer)) return new Promise<T>(() => {});
+        if (keptScreens.saved(owner, address, answer)) return new Promise<T>(() => {});
         return answer;
       },
       (error: unknown) => {
@@ -318,7 +319,12 @@ function write<T>(method: string, path: string, body?: Json, pageKey?: string): 
     );
 }
 
-export const get = <T = any>(p: string) => call<T>(p);
+export const get = async <T = any>(p: string) => {
+  const owner = keptScreens.owner();
+  const answer = await call<T>(p);
+  openedVersions.opened(owner, p, answer);
+  return answer;
+};
 /** Bootstrap-only retry for overlapping /me loads; never retries a business draft. */
 export async function loadPageSession<T = any>(): Promise<T> {
   try {

@@ -36,7 +36,8 @@ export function NewAccountDialog({
   // A window of its own on the desktop: the voucher behind it must not take Alt+P/S/C/D/X (see HelpDialog).
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (!voucherMnemonicOf(event)) return;
+      // Left open on a screen that waits (lib/keptScreens.ts), it holds no key.
+      if (!voucherMnemonicOf(event) || !nameBox.current?.isConnected) return;
       event.preventDefault();
       event.stopPropagation();
     };

@@ -13,7 +13,7 @@ export interface KeptMenu {
   /** The menu's address. One entry waits per menu. */
   href: string;
   label: string;
-  /** The API address of its vouchers: a Save under it is this screen's, however late its answer comes. */
+  /** The API address of its vouchers: a Save under it saves this screen's entry, another write (a new party) does not. */
   api: string;
 }
 
@@ -101,9 +101,9 @@ export function createKeptScreens() {
     focus?.focus();
     if (typeof window !== 'undefined') window.dispatchEvent(new Event(SCREEN_RETURNED));
   };
-  const holderOf = (address: string): KeptScreen | undefined => {
+  const isIts = ({ menu }: KeptScreen, address: string): boolean => {
     const path = address.replace(/^[A-Z]+ /, '').split('?', 1)[0]!;
-    return state.screens.find(({ menu }) => path === menu.api || path.startsWith(`${menu.api}/`));
+    return path === menu.api || path.startsWith(`${menu.api}/`);
   };
 
   return {
@@ -127,7 +127,8 @@ export function createKeptScreens() {
       if (state.notice) set({ notice: '' });
       const held = state.screens.find((screen) => screen.menu.href === menu.href);
       if (!held) return open(state.screens, menu, Screen, search);
-      const vchNo = new URLSearchParams(search).get('vchNo');
+      const named = new URLSearchParams(search);
+      const vchNo = named.get('vchNo') ?? named.get('vch');
       if (!vchNo || search === held.search) return showAgain(held);
       asked = { menu, Screen, search };
       set({ question: { label: menu.label, vchNo } });
@@ -172,17 +173,19 @@ export function createKeptScreens() {
     inShown: (target: Node): boolean =>
       shown !== null && !!nodes.get(shown)?.body?.contains(target),
     isShown: (): boolean => shown !== null,
+    /** The open screen, to say later whose request it was: Cash and Bank Received save under one address. */
+    owner: (): number | null => shown,
     /** A picked code is an entry too, although nothing was typed. */
     noteEntry() {
       if (shown !== null) markUnsavedEntry();
     },
     /**
-     * A Save, change or Delete under `address` succeeded. Its own screen's entry is saved. True when that screen was left
+     * A Save, change or Delete that screen `owner` sent to `address` succeeded: its entry is saved. True when it was left
      * meanwhile: it closes, and the caller keeps the answer from the code that would print or close a form there.
      */
-    saved(address: string, answer: unknown): boolean {
-      const screen = holderOf(address);
-      if (!screen) return false;
+    saved(owner: number | null, address: string, answer: unknown): boolean {
+      const screen = state.screens.find(({ key }) => key === owner);
+      if (!screen || !isIts(screen, address)) return false;
       if (!screen.waiting) {
         clearUnsavedEntry();
         return false;
@@ -194,8 +197,11 @@ export function createKeptScreens() {
       });
       return true;
     },
-    /** A Save under `address` belongs to a screen that waits, so its key stays (lib/saveCommand.ts). */
-    keepsKeyOf: (address: string): boolean => !!holderOf(address)?.waiting,
+    /** The name of a Save in the ledger (lib/saveCommand.ts): two screens never share one. */
+    saveName: (owner: number | null, address: string): string => `${owner ?? ''} ${address}`,
+    /** The Save `name` belongs to a screen that waits, so its key stays. */
+    keepsKeyOf: (name: string): boolean =>
+      state.screens.some(({ key, waiting }) => waiting && name.startsWith(`${key} `)),
     closeNotice: () => set({ notice: '' }),
     /** Another company, year, data type or user, or the browser's own question answered: nothing waits any more. */
     clear() {
@@ -223,6 +229,12 @@ export function waitingWords(): string {
 export function mayClosePage(what: string): boolean {
   const waits = waitingWords();
   return !waits || window.confirm(`${what} closes this page. ${waits}Continue?`);
+}
+
+/** Exit of a form that closes to the start page: its entry is given up, not kept. */
+export function closeToHome(router: { push(href: string): void }): void {
+  clearUnsavedEntry();
+  router.push('/');
 }
 
 /** The page closes on the operator's word: the browser asks nothing more. */
