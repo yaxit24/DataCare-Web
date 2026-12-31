@@ -132,7 +132,7 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
         t: 'T',
         it: 'G',
         u: 'Y',
-        s1: 'PURCHASE',
+        s1: '00008', // the installer's 041 SR_NO 1 (O7)
       },
       {
         b: '042',

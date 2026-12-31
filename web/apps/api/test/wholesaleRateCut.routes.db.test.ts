@@ -165,10 +165,10 @@ const DAY = `${startYear}-06-15`;
          FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' ORDER BY "LEDR_KEY"`,
       tenantId,
     );
-    // Provisioned slots: 1 SALES, 2 PURCHASE, 3 CASH.
+    // Provisioned slots: 1 00003 SALES GOLD, 2 00008 PURCHASE GOLD (the installer's 034, O7), 3 CASH.
     expect(legs).toEqual([
       { leg: '01', ac: 'WHCUST', dr: 12358, cr: 0 },
-      { leg: '02', ac: 'SALES', dr: 0, cr: 12358 },
+      { leg: '02', ac: '00003', dr: 0, cr: 12358 },
       { leg: '23', ac: 'WHCUST', dr: 0, cr: 0 },
       { leg: '29', ac: 'WHCUST', dr: 0, cr: 0 },
       { leg: '43', ac: 'WHCUST', dr: 0, cr: 12000 },
@@ -251,7 +251,7 @@ const DAY = `${startYear}-06-15`;
     );
     expect(legs).toEqual([
       { leg: '08', ac: 'WHCUST', dr: 0, cr: 14965 },
-      { leg: '09', ac: 'PURCHASE', dr: 14965, cr: 0 },
+      { leg: '09', ac: '00008', dr: 14965, cr: 0 },
       { leg: '45', ac: 'WHCUST', dr: 14965, cr: 0 },
       { leg: '46', ac: 'CASH', dr: 0, cr: 14965 },
     ]);

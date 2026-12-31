@@ -216,16 +216,16 @@ interface Leg {
       // PURCHASE / TAG PURCHASE 5 discount (MS_UPDATE.cs:25022, :30221).
       for (const book of ['PR', 'TPR'])
         expect(of(book)).toEqual([
-          [1, 'PURCHASE'],
+          [1, '00008'],
           [2, 'CASH'],
           [3, 'ROUNDOFF'],
           [4, 'LBREXP'],
           [5, 'DISCOUNT'],
         ]);
       // LABOUR WORK 8 to 11 (MS_UPDATE.cs:23749-23761).
-      // Slot 1 SALES, the web's account for 00003 SALES GOLD A/C (MS_UPDATE.cs:23741; WP-D6 G48).
+      // Slot 1 00003 SALES GOLD A/C (O7) (MS_UPDATE.cs:23741; WP-D6 G48).
       expect(of('LBR')).toEqual([
-        [1, 'SALES'],
+        [1, '00003'],
         [6, 'LBRINC'],
         [8, 'SLVSALE'],
         [9, 'SLVPURC'],

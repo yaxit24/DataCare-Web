@@ -42,7 +42,7 @@ export const LITE_PURCHASE_BOOKS: readonly LitePurchaseBook[] = (
     ['038', 'Old Silver Purchase', 'FOSPR', 'PURCHASE', 'S', 'F', 'Y', 'OLDSLVPR'],
     ['039', 'Other Purchase', 'FOPR', 'PURCHASE', 'A', 'F', 'Y', 'OTHPURC'],
     ['049', 'Purches Return Silver', 'SPRTN', 'PURCHASE RETURN', 'S', 'F', 'Y', 'OLDSLVPR'],
-    ['348', 'Debit Note', 'DRNOT', 'PURCHASE RETURN', 'A', 'T', 'N', 'PURCHASE'],
+    ['348', 'Debit Note', 'DRNOT', 'PURCHASE RETURN', 'A', 'T', 'N', GOLD_PURCHASE],
   ] as const
 ).map(([book, name, shortName, workflow, itmType, bookType, inUse, acCode, series]) => ({
   ...{ book, name, shortName, workflow, itmType, bookType, inUse, acCode, series },
