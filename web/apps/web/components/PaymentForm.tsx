@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { ActionBar } from './ActionBar';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { closeToHome } from '../lib/keptScreens';
-import { postCommand, put, get, del, ApiError } from '../lib/api';
+import { ApiError } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { financeMainBooks, initialFinanceMode } from '../lib/financeBooks';
 import { BookSelect, type ScopeBook } from './BookSelect';
@@ -61,6 +62,7 @@ import {
 } from '../lib/cashBankEntry';
 
 export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
+  const { del, get, postCommand, put } = useScreenApi();
   const router = useRouter();
   const ep = kind === 'receipt' ? '/receipts' : '/payments';
   // N52: one key per draft; a retried save of the same draft replays instead of posting twice.
@@ -353,7 +355,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     void get<CashBankF1Row[]>(`${ep}/list?coBook=${encodeURIComponent(coBook)}`)
       .then(setF1)
       .catch((e) => setErr(e instanceof ApiError ? e.body?.message || e.message : 'failed'));
-  }, [numberKeys.listKey, coBook, ep]);
+  }, [numberKeys.listKey, coBook, ep, get]);
 
   async function removeVoucher() {
     if (!loadedVch) return;

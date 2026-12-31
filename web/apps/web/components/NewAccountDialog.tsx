@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { get, post, ApiError } from '../lib/api';
+import { get, ApiError } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import { voucherMnemonicOf } from '../lib/voucherMnemonics';
 
 /**
@@ -26,6 +27,7 @@ export function NewAccountDialog({
   onCreated: (account: Created) => void;
   onClose: () => void;
 }) {
+  const { post } = useScreenApi();
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [groupCode, setGroupCode] = useState(group);

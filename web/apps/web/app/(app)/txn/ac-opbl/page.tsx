@@ -2,7 +2,8 @@
 import { keptScreen } from '../../../../components/KeptScreens';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { del, get, postCommand, ApiError } from '../../../../lib/api';
+import { get, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { fetchCanDelete, useFormRights } from '../../../../lib/formRights';
@@ -142,6 +143,7 @@ function SignSelect({
 }
 
 function PartyOpeningPage() {
+  const { del, postCommand } = useScreenApi();
   const command = useIdempotencyKey();
   const [acCode, setAcCode] = useState('');
   const [loaded, setLoaded] = useState<Opening | null>(null);

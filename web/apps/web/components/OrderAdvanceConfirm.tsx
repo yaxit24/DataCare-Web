@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useWindowHome } from './KeptScreens';
-import { ApiError, postCommand, put } from '../lib/api';
+import { ApiError, type ScreenApi } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 
 /**
@@ -81,7 +82,12 @@ function focusOrderAmount(ordNo: string) {
 
 /** The retail sale save: PUT over a loaded voucher (with its version), else POST; `extra` adds the acknowledgement. */
 export const saleSaveRequest =
-  <T,>(vchNo: string, version: string, body: Record<string, unknown>) =>
+  <T,>(
+    { put, postCommand }: ScreenApi,
+    vchNo: string,
+    version: string,
+    body: Record<string, unknown>,
+  ) =>
   (extra: Record<string, unknown>, key: string) =>
     vchNo
       ? put<T>(`/sales/${encodeURIComponent(vchNo)}`, {
@@ -92,6 +98,7 @@ export const saleSaveRequest =
       : postCommand<T>('/sales', { ...body, ...extra }, key);
 
 export function useOrderAdvanceConfirm() {
+  const api = useScreenApi();
   const command = useIdempotencyKey();
   const [asking, setAsking] = useState<(Refusal & { answer: (yes: boolean) => void }) | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
@@ -198,7 +205,7 @@ export function useOrderAdvanceConfirm() {
     save,
     /** The Sales Invoice save (saleSaveRequest) through `save`. */
     saveSale: <T,>(vchNo: string, version: string, body: Record<string, unknown>) =>
-      save(saleSaveRequest<T>(vchNo, version, body)),
+      save(saleSaveRequest<T>(api, vchNo, version, body)),
     node,
     /** The reopened sale's confirmation notes (GET /sales/:vchNo `orderAdvanceNotes`); null clears them. */
     load: (view: { orderAdvanceNotes?: unknown } | null) =>

@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useWindowHome } from './KeptScreens';
-import { ApiError, get, post } from '../lib/api';
+import { ApiError, get } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import { openDocument } from '../lib/openDocument';
 import { PrintMenuButtons, usePrintMenuStart } from './PrintMenuButtons';
 
@@ -48,6 +49,7 @@ export function WholesalePrintBar({
   /** A status line, or an error when `error` is set. */
   onMessage: (text: string, error?: boolean) => void;
 }) {
+  const { post } = useScreenApi();
   const [files, setFiles] = useState<string[]>(['']);
   const [file, setFile] = useState('');
   const [duplicate, setDuplicate] = useState(false);

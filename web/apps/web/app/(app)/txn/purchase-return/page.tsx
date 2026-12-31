@@ -1,7 +1,8 @@
 'use client';
 import { keptScreen } from '../../../../components/KeptScreens';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { del, get, getDownload, post, put, ApiError } from '../../../../lib/api';
+import { get, getDownload, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { usePrintGate } from '../../../../lib/formRights';
 import {
   useBusinessScope,
@@ -94,6 +95,7 @@ const DELETE_DONE = 'Delete Success.';
 const IMPORT_QUESTION = 'All Item In This Voucher Import?';
 
 function PurchaseReturnPage() {
+  const { del, post, put } = useScreenApi();
   const router = useRouter();
   const noFirst = useNoFirstQuestion();
   const add1Ref = useRef<HTMLInputElement>(null);

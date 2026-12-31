@@ -1,7 +1,8 @@
 'use client';
 import { useCallback, useRef, useState } from 'react';
 import { useCameraCapture } from './CameraCapture';
-import { get, post } from '../lib/api';
+import { get } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import { MAX_PHOTO_BYTES, shrinkPhoto } from '../lib/shrinkPhoto';
 
 /**
@@ -10,6 +11,7 @@ import { MAX_PHOTO_BYTES, shrinkPhoto } from '../lib/shrinkPhoto';
  * picture waits with the row and is stored right after the save, through the saved order's own picture route.
  */
 export function useNewOrderPictures() {
+  const { post } = useScreenApi();
   const files = useRef(new Map<string, File>());
   const [, redraw] = useState(0);
   const put = (clientKey: string, file: File | null) => {

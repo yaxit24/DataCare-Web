@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation';
 import { ActionBar } from '../../../../components/ActionBar';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { post, put, get, del, ApiError } from '../../../../lib/api';
+import { get, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { VoucherLinesHelp } from '../../../../components/VoucherLinesHelp';
@@ -67,6 +68,7 @@ const sideOf = (first: Side, index: number): Side => (index === 0 ? first : oppo
  * print (:2891-2895).
  */
 function ContraPage() {
+  const { del, post, put } = useScreenApi();
   const { coYear } = useBusinessScope();
   const router = useRouter();
   const [coBook, setCoBook] = useState('');

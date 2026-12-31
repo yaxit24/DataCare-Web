@@ -10,7 +10,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
-import { del, get, post, postCommand, put, ApiError } from '../../../../lib/api';
+import { get, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
 import { TagRowCells } from './TagRowCells';
@@ -170,6 +171,7 @@ const gridCell = (row: number, column: number) => ({
 });
 
 function TagOpeningPage() {
+  const { del, post, postCommand, put } = useScreenApi();
   const router = useRouter();
   const formKeys = desktopGlobalFormKeyActions((href) => router.push(href));
   const { coYear, lcCode } = useBusinessScope();

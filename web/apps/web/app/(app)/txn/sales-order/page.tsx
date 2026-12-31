@@ -6,7 +6,8 @@ import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { useNoFirstQuestion } from '../../../../components/useNoFirstQuestion';
 import { ActionBar } from '../../../../components/ActionBar';
-import { get, post, postCommand, put, del, ApiError } from '../../../../lib/api';
+import { get, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { PartyPicker } from '../../../../components/LookupPicker';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -105,6 +106,7 @@ const money = (value: number) =>
 const UPI_CHANGED = 'Please First Save Voucher... Because Upi Entery is Change In Upi Form...';
 
 function SalesOrderPage() {
+  const { del, post, postCommand, put } = useScreenApi();
   const router = useRouter();
   const noFirst = useNoFirstQuestion();
   const scope = useBusinessScope();

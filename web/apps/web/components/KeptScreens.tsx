@@ -13,6 +13,7 @@ import {
   type ComponentType,
 } from 'react';
 import { ScreenFaultBoundary } from './ScreenFault';
+import { ScreenKey } from '../lib/screenApi';
 import { keptScreens, type KeptMenu, type KeptScreen } from '../lib/keptScreens';
 
 export const useKeptState = () =>
@@ -66,13 +67,15 @@ const Frame = memo(function Frame({ screen }: { screen: KeptScreen }) {
   return (
     <div style={NO_BOX} ref={(element) => keptScreens.place(key, element)}>
       <div style={NO_BOX} ref={(element) => keptScreens.body(key, element)}>
-        <WindowsOf.Provider value={windows}>
-          <ScreenFaultBoundary>
-            <Suspense fallback={null}>
-              <Screen />
-            </Suspense>
-          </ScreenFaultBoundary>
-        </WindowsOf.Provider>
+        <ScreenKey.Provider value={key}>
+          <WindowsOf.Provider value={windows}>
+            <ScreenFaultBoundary>
+              <Suspense fallback={null}>
+                <Screen />
+              </Suspense>
+            </ScreenFaultBoundary>
+          </WindowsOf.Provider>
+        </ScreenKey.Provider>
       </div>
     </div>
   );

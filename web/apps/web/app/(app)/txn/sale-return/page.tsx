@@ -1,7 +1,8 @@
 'use client';
 import { keptScreen } from '../../../../components/KeptScreens';
 import { useEffect, useRef, useState } from 'react';
-import { get, post, put, del, ApiError } from '../../../../lib/api';
+import { get, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { usePrintGate } from '../../../../lib/formRights';
 import { useNoFirstQuestion } from '../../../../components/useNoFirstQuestion';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
@@ -133,6 +134,7 @@ function SaleReturnPage() {
 }
 
 function LegacySaleReturnForm() {
+  const { del, post, put } = useScreenApi();
   const router = useRouter();
   const noFirst = useNoFirstQuestion();
   const { coCode, coYear, lcCode } = useBusinessScope();

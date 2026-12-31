@@ -8,7 +8,8 @@ import {
   type KeyboardEvent,
 } from 'react';
 import type { WholesaleLineResult } from '@datacare/core';
-import { ApiError, del, get, post, postCommand, put } from '../lib/api';
+import { ApiError, get } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { useFormRights } from '../lib/formRights';
 import { useCompanySettings } from '../lib/companySettings';
@@ -144,6 +145,7 @@ const message = (caught: unknown, fallback: string): string =>
     : fallback;
 
 export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow }) {
+  const { del, post, postCommand, put } = useScreenApi();
   const cfg = WHOLESALE_WORKFLOWS[workflow];
   const command = useIdempotencyKey();
   // TR_WH_SALE reads USER_SET under the caption it was opened with (MDI_FORM.cs:8149-8156: Wh Quotation).

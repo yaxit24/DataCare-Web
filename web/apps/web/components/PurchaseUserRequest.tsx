@@ -6,7 +6,8 @@
  * that form (lib/userRequestGate.ts); in Lite it is never mounted (desktop-adaptations.md).
  */
 import { useEffect, useState } from 'react';
-import { ApiError, post } from '../lib/api';
+import { ApiError } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 
 const errorText = (error: unknown): string =>
   error instanceof ApiError
@@ -30,6 +31,7 @@ export function UserRequestDialog({
   vchNo: string;
   acCode: string;
 }) {
+  const { post } = useScreenApi();
   const [remark, setRemark] = useState('');
   const [requestType, setRequestType] = useState<'E' | 'D'>('E');
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);

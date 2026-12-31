@@ -6,7 +6,8 @@ import { ActionBar } from '../../../../components/ActionBar';
 import { openDocument } from '../../../../lib/openDocument';
 import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { get, postCommand, put, del, ApiError } from '../../../../lib/api';
+import { get, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -93,6 +94,7 @@ const errorText = (e: unknown, fallback: string) =>
 type SaveAnswer = { vchNo: number; emptied?: boolean };
 
 function OrderCancelPage() {
+  const { del, postCommand, put } = useScreenApi();
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const [coBook, setCoBook] = useState('');

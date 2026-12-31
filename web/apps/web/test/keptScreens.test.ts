@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createKeptScreens, unsavedLabels, waitingMenus } from '../lib/keptScreens';
 import { createSaveLedger } from '../lib/saveCommand';
@@ -167,4 +167,32 @@ it('no screen goes to `/`: that address takes the frame down with every waiting 
     /\.(push|replace)\(\s*['"`]\/['"`]|href=["']\/["']/.test(readFileSync(file, 'utf8')),
   );
   expect(away).toEqual([]);
+});
+
+it('everything a kept screen writes goes out as that screen (lib/screenApi.ts), also when it was left before', () => {
+  const root = join(import.meta.dirname, '..');
+  const read = (file: string) => readFileSync(join(root, file), 'utf8');
+  const pages = readdirSync(join(root, 'app/(app)'), { recursive: true, encoding: 'utf8' })
+    .map((name) => join('app/(app)', name))
+    .filter((name) => name.endsWith('page.tsx') && read(name).includes('keptScreen('));
+  expect(pages.length).toBe(18);
+  // Every file the pages use, helpers of helpers too.
+  const seen = new Set<string>();
+  const queue = [...pages];
+  for (let file = queue.pop(); file; file = queue.pop()) {
+    if (seen.has(file)) continue;
+    seen.add(file);
+    for (const [, path] of read(file).matchAll(/from '(\.[^']+)'/g)) {
+      const base = join(dirname(file), path!);
+      const found = [`${base}.tsx`, `${base}.ts`].find((name) => existsSync(join(root, name)));
+      if (found) queue.push(found);
+    }
+  }
+  expect(seen.size).toBeGreaterThan(200);
+  const direct = [...seen].filter((file) =>
+    [...read(file).matchAll(/import \{([^}]*)\} from '[./]*(?:lib\/)?api'/g)].some(([, names]) =>
+      /\b(post|postCommand|put|del)\b/.test(names!),
+    ),
+  );
+  expect(direct).toEqual([]);
 });

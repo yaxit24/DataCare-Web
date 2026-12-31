@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { ApiError, get, post } from '../lib/api';
+import { ApiError, get } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import {
   APPROVAL_COLUMNS,
   APPROVAL_IMPORT_PROMPT,
@@ -68,6 +69,7 @@ export function useWholesaleLinks(options: {
   /** After a tag landed on the row: its stones are read for the Detail panel. */
   picked?: (index: number, line: VoucherLine) => void;
 }) {
+  const { post } = useScreenApi();
   const {
     enabled,
     coBook,
