@@ -1850,7 +1850,8 @@ export const salesInvoice = {
         const after = await header(ctx, vchNo);
         const observation = `asked ${JSON.stringify(asked)}; delete ${status}; header rows left ${after.length}`;
         const expected =
-          'asked ["Are You Sure To Delete This Voucher now?"]; delete 200; header rows left 0';
+          // The question, then the desktop's 'Delete Success.' (TR_SALE.cs:16201).
+          'asked ["Are You Sure To Delete This Voucher now?","Delete Success."]; delete 200; header rows left 0';
         assert.equal(observation, expected);
         return {
           observation,
