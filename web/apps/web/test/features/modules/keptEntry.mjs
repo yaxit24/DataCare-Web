@@ -183,6 +183,11 @@ export const keptEntryCases = (C) => [
       const { page, requests } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });
       await answerBookList(page);
+      const openings = [];
+      page.on('request', (request) => {
+        if (request.url().endsWith('/api/ac-opbl/contra-opening'))
+          openings.push(request.postDataJSON());
+      });
       await page.goto('/dashboard');
       const typed = new Map();
       for (const [href, label] of OTHERS) {
@@ -213,9 +218,15 @@ export const keptEntryCases = (C) => [
       const written = requests.filter(
         (r) => r.method !== 'GET' && /^\/api\/(?!me|auth)/.test(r.path),
       );
-      const sent = written.map((r) => `${r.method} ${r.path}`);
-      // Party Opening moves the closing stock to the opening when it opens, as the desktop (TR_AC_OPBL.cs:2246); once only.
-      assert.deepEqual(sent, ['POST /api/ac-opbl/contra-opening'], sent.join('; '));
+      const sent = new Set(written.map((r) => `${r.method} ${r.path}`));
+      assert.deepEqual([...sent], ['POST /api/ac-opbl/contra-opening'], [...sent].join('; '));
+      // Party Opening moves the closing stock to the opening when it opens, as the desktop (TR_AC_OPBL.cs:2246); once
+      // only. A company with more than one location is asked first (:3319-3322), and Yes sends it again.
+      assert.deepEqual(
+        openings,
+        openings.length > 1 ? [{}, { confirmed: true }] : [{}],
+        JSON.stringify(openings),
+      );
       return {
         observation: [...typed].map(([href, { name }]) => `${href}: ${name}`).join('; '),
         expected: { menus: OTHERS.length, saves: 0 },
