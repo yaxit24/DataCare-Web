@@ -118,7 +118,7 @@ describe('Voucher No box: the late next number (lib/voucherNoBox)', () => {
     ])
       expect(read(path), path).toContain('numberBox.write(nextNo);\n    rereadNextNo();');
     expect(read('lib/cashBankNextNumber.ts')).toContain(
-      '[table, coBook, loadedVch, savedVchNo, reads]',
+      '[table, coBook, loadedVch, savedVchNo, reads, returns]',
     );
     const hook = read('lib/useSaleNextNumber.ts');
     expect(hook).toContain('`${savedVchNo}:${reads}`');

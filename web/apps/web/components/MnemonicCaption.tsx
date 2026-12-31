@@ -35,7 +35,8 @@ export function useReportMnemonics(root: RefObject<HTMLElement | null>): void {
     const onKey = (event: KeyboardEvent) => {
       const letter = mnemonicLetter(event);
       const container = root.current;
-      if (!letter || !container || event.defaultPrevented) return;
+      // A screen that waits (lib/keptScreens.ts) is out of the document: its buttons take no key.
+      if (!letter || !container?.isConnected || event.defaultPrevented) return;
       const buttons = Array.from(
         container.querySelectorAll<HTMLButtonElement>(`button[${REPORT_KEY_ATTRIBUTE}]`),
       );

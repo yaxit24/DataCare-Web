@@ -4,6 +4,7 @@ import { cashBankForms, cashGridTotals, toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from './ActionBar';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { closeToHome } from '../lib/keptScreens';
 import { postCommand, put, get, del, ApiError } from '../lib/api';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { financeMainBooks, initialFinanceMode } from '../lib/financeBooks';
@@ -495,7 +496,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       escapeAction({ entered, loaded: !!loadedVch, edited: entrySig !== loadedSig.current }) ===
       'close'
     )
-      router.push(START_PAGE);
+      closeToHome(router);
     else focusLabel('Employee');
   }
   function formKey(e: React.KeyboardEvent<HTMLFormElement>) {
@@ -728,7 +729,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           saveLabel={loadedVch ? `Update #${loadedVch}` : 'Save'}
           onCancel={resetForm}
           onDelete={loadedVch ? () => void removeVoucher() : undefined}
-          onExit={() => router.push(START_PAGE)}
+          onExit={() => closeToHome(router)}
         />
       </form>
       {err && <div className="msg err">{err}</div>}

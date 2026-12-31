@@ -125,6 +125,15 @@ h2 {
   font-size: 10px;
   color: #8aa0b6;
 }
+/* A half-made entry waits in this menu (O3). */
+.sidebar a .waiting {
+  float: right;
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: #ffb020;
+}
 .content {
   overflow: auto;
   padding: 18px 22px;
