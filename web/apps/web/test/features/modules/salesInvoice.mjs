@@ -2404,6 +2404,7 @@ export const salesInvoice = {
 /** The Sales Invoice screen helpers, for modules that observe a sale (settings effects, journeys). */
 export const salesScreen = {
   openSales,
+  loadVoucher,
   pickParty,
   fillLine,
   save,

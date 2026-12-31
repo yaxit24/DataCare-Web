@@ -38,14 +38,30 @@ const NONE = { view: false, edit: false, del: false, print: false };
 /** The locations the desktop seeds: the template location '00' and the operator's own (MS_USER.cs:2012-2040). */
 export const seededLocations = (scope: Scope): string[] => [...new Set(['00', scope.lcCode])];
 
-/** The rights of a request by their form; a form outside the catalogue refuses them all. */
+const caption = (name: string) => name.trim().toUpperCase();
+
+/**
+ * The rights of a request by their form; a form outside the catalogue refuses them all. Where the web has several pages for
+ * one desktop menu (Sales Report, Purchase Rpt, Gst Report), these take the right of that menu, unless they are named too.
+ */
 export function rightsByForm(rights: unknown): Map<string, Partial<MenuRight>> {
   if (!Array.isArray(rights)) throw new FormRightsValidationError(['rights']);
   const invalid = rights
     .map((right) => String(right?.form ?? ''))
     .filter((form) => !getFormEntry(form));
   if (invalid.length) throw new FormRightsValidationError(invalid);
-  return new Map(rights.map((right) => [String(right.form), right]));
+  const named = new Map<string, Partial<MenuRight>>(
+    rights.map((right) => [String(right.form), right]),
+  );
+  const byForm = new Map(named);
+  for (const entry of FORM_CATALOG) {
+    const form = formKey(entry.mainMenu, entry.subMenu);
+    if (named.has(form)) continue;
+    const captions = rightNamesForForm(form).map(caption);
+    for (const [menu, right] of named)
+      if (captions.includes(caption(getFormEntry(menu)!.subMenu))) byForm.set(form, right);
+  }
+  return byForm;
 }
 
 /** Every catalogue form with the user's rights on it; a form without a row has none (a missing row denies). */
@@ -108,9 +124,15 @@ export async function setMenuRights(
         scope.coCode,
       );
       let srno = Number(next);
+      const written = new Set(
+        [...byForm.keys()].map((form) => caption(getFormEntry(form)!.subMenu)),
+      );
       for (const [form, right] of byForm) {
         const entry = getFormEntry(form)!;
-        const names = rightNamesForForm(form).map((name) => name.trim().toUpperCase());
+        // The row of this form alone, and of its captions that are no other form of this save.
+        const names = rightNamesForForm(form)
+          .map(caption)
+          .filter((name) => name === caption(entry.subMenu) || !written.has(name));
         await tx.$executeRawUnsafe(
           `DELETE FROM "USER_SET" WHERE "LC_CODE"=$1 AND "USER_NAME"=$2 AND "CO_CODE"=$3
               AND UPPER(TRIM(COALESCE("SUB_MENU",''))) = ANY($4::text[])`,
@@ -140,6 +162,6 @@ export async function setMenuRights(
         );
       }
     }
-    return { saved: byForm.size };
+    return { saved: rights.length };
   });
 }

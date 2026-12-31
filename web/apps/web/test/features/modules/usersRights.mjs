@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { tenantFingerprint, changedTables } from '../faults.mjs';
+import { newUserPermissionCases } from './newUserPermissions.mjs';
 
 /**
  * Feature: Company → User Create (desktop MS_USER, 5,312 lines; web /admin/users).
@@ -181,7 +182,10 @@ export const usersRights = {
     'web/apps/api/src/modules/rbac/userMaster.ts',
     'web/apps/api/src/routes/userMaster.ts',
     'web/apps/api/src/modules/auth/password.ts',
+    'web/packages/core/src/rightsChoices.ts',
+    'web/apps/web/components/MenuRights.tsx',
     'web/apps/web/test/features/modules/usersRights.mjs',
+    'web/apps/web/test/features/modules/newUserPermissions.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
@@ -1017,6 +1021,7 @@ export const usersRights = {
         };
       },
     ),
+    ...newUserPermissionCases(C),
     C(
       'history.moved-over-login-reset',
       'T15',

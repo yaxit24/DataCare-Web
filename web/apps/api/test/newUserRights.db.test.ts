@@ -26,6 +26,12 @@ const now = new Date();
 const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
 const YEAR = `${startYear}-${startYear + 1}`;
 const FIRST = 'Kesar-Bagh-77';
+/** One desktop menu, several pages on the web: they follow the right of the menu. */
+const PAGES_OF: Record<string, string[]> = {
+  'Reports/Sales Report': ['Sales Register', 'Sales by Group', 'Sales by Party', 'Sales by Item'],
+  'Reports/Purchase Rpt': ['Purchase Register', 'Purchase by Party', 'Purchase by Item'],
+  'Reports/GST Report': ['HSN Tax Summary', 'GSTR-2 (Purchase)', 'GSTR-1', 'GSTR-3B'],
+};
 const FORMS = FORM_CATALOG.map((entry) => formKey(entry.mainMenu, entry.subMenu));
 
 (enabled ? describe : describe.skip)('Permissions chosen while the user is made (O12)', () => {
@@ -123,7 +129,9 @@ const FORMS = FORM_CATALOG.map((entry) => formKey(entry.mainMenu, entry.subMenu)
     async (choice, user) => {
       const created = await create(user, { rights: rightsOf(choice) });
       expect(created.statusCode, created.body).toBe(201);
-      const wanted = rightsOfChoice(choice, FORMS);
+      const wanted = { ...rightsOfChoice(choice, FORMS) };
+      for (const [menu, pages] of Object.entries(PAGES_OF))
+        for (const page of pages) wanted[`Reports/${page}`] = wanted[menu]!;
       const principal = await loadPrincipal(runtime, {
         tenantId: TENANT,
         coCode: '01',
@@ -209,6 +217,23 @@ const FORMS = FORM_CATALOG.map((entry) => formKey(entry.mainMenu, entry.subMenu)
       expect(rights).toContain('Purchase InvoiceYYNY');
       expect(rights).toContain('Sales InvoiceNNNN');
     }
+  });
+
+  it('Update User Right on one desktop report covers its pages on the web', async () => {
+    expect((await create('PAGES')).statusCode).toBe(201);
+    const none = { view: false, edit: false, del: false, print: false };
+    const saved = await call('owner', 'POST', '/admin/users/PAGES/menu-rights', {
+      rights: Object.keys(PAGES_OF).map((form) => ({ form, ...none })),
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    await signIn('pages', 'PAGES', FIRST);
+    const { allowedForms } = (await call('pages', 'GET', '/me')).json();
+    const pages = Object.entries(PAGES_OF).flatMap(([menu, names]) => [
+      menu,
+      ...names.map((name) => `Reports/${name}`),
+    ]);
+    expect(pages.filter((form) => allowedForms.includes(form))).toEqual([]);
+    for (const { n } of await rows('PAGES')) expect(n).toBe(FORM_CATALOG.length);
   });
 
   it('Update User Right leaves no right behind at the template location', async () => {

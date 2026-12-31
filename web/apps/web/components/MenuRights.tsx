@@ -1,0 +1,60 @@
+'use client';
+import { createContext, useContext } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { activeNavHrefs } from '../lib/navActive';
+
+/**
+ * The rights of the session for the pages inside the Shell (O12). The desktop asks for the View right before it opens a menu
+ * and says "You Have No Rights....." (MDI_FORM.cs:7028-7050). In a browser an address can be typed, so the same question stands
+ * before the page: a menu the user may not open shows the desktop's words and none of its boxes. The server refuses its calls
+ * in any case.
+ */
+export interface OpenMenu {
+  href: string;
+  form: string;
+}
+interface Rights {
+  /** Null: an administrator, who may open everything. */
+  allowed: readonly string[] | null;
+  menus: readonly OpenMenu[];
+}
+const RightsContext = createContext<Rights>({ allowed: null, menus: [] });
+
+/** Whether the user may view the form, and whether an address is a menu this edition has and the user may open. */
+export function useMenuRights() {
+  const { allowed, menus } = useContext(RightsContext);
+  const mayView = (form: string) => allowed === null || allowed.includes(form);
+  return {
+    mayView,
+    mayOpen: (href: string) => menus.some((menu) => menu.href === href && mayView(menu.form)),
+  };
+}
+
+/** User Create offers everyone Change my password (O6), so its page answers for itself. */
+const ANSWERS_ITSELF = '/admin/users';
+
+export function MenuRights({ allowed, menus, children }: Rights & { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const search = useSearchParams()?.toString() ?? '';
+  const active = activeNavHrefs(
+    pathname,
+    search,
+    menus.map((menu) => menu.href),
+  );
+  const refused =
+    allowed !== null &&
+    pathname !== ANSWERS_ITSELF &&
+    active.length > 0 &&
+    !menus.some((menu) => active.includes(menu.href) && allowed.includes(menu.form));
+  return (
+    <RightsContext.Provider value={{ allowed, menus }}>
+      {refused ? (
+        <div className="msg err" role="alert" data-testid="menu-refused">
+          You Have No Rights.....
+        </div>
+      ) : (
+        children
+      )}
+    </RightsContext.Provider>
+  );
+}
