@@ -734,7 +734,7 @@ export const groupMaster = {
       'lookup.provisioned-ledgers',
       'T04',
       'read-only',
-      'WP-36: on a company exactly as seedCompany leaves it, the Sales Ac help lists the provisioned sale ledgers (group 25, tSalesAc_KeyDown :2204-2208) and the Purchase Ac help the purchase ledgers (group 30, :2242-2246); the tax ledgers are in neither',
+      "WP-36: on a company exactly as seedCompany leaves it, the Sales Ac help lists the provisioned sale ledgers (group 25, tSalesAc_KeyDown :2204-2208) and the Purchase Ac help the purchase ledgers (group 30, :2242-2246), with the installer's 00003 SALES GOLD A/C and 00008 PURCHASE GOLD A/C beside the silver ones (O7); the tax ledgers are in neither",
       async (ctx) => {
         const { page } = await ctx.session();
         await openScreen(page);
@@ -751,16 +751,30 @@ export const groupMaster = {
           await help.waitFor({ state: 'detached' });
           return codes;
         };
-        const PROVISIONED = ['FINESALE', 'SALES', 'SLVSALE', 'FINEPURC', 'PURCHASE', 'SLVPURC'];
+        const PROVISIONED = [
+          'FINESALE',
+          'SALES',
+          '00003',
+          'SLVSALE',
+          'FINEPURC',
+          'PURCHASE',
+          '00008',
+          'SLVPURC',
+        ];
         const TAX = ['GST', 'GSTINPUT', 'TCS'];
         const sale = await helpCodes('Sales Ac', 'SALES');
         const purc = await helpCodes('Purchase Ac', 'PURCHASE');
         const ours = (codes) => codes.filter((c) => PROVISIONED.includes(c));
-        // By AC_NAME: FINE METAL SALE, SALES A/C, SALES SILVER A/C; FINE METAL PURCHASE, PURCHASE A/C, PURCHASE SILVER A/C.
-        assert.deepEqual(ours(sale), ['FINESALE', 'SALES', 'SLVSALE'], 'group 25 sale ledgers');
+        // By AC_NAME: FINE METAL SALE, SALES A/C, SALES GOLD A/C, SALES SILVER A/C; FINE METAL PURCHASE, PURCHASE A/C,
+        // PURCHASE GOLD A/C, PURCHASE SILVER A/C.
+        assert.deepEqual(
+          ours(sale),
+          ['FINESALE', 'SALES', '00003', 'SLVSALE'],
+          'group 25 sale ledgers',
+        );
         assert.deepEqual(
           ours(purc),
-          ['FINEPURC', 'PURCHASE', 'SLVPURC'],
+          ['FINEPURC', 'PURCHASE', '00008', 'SLVPURC'],
           'group 30 purchase ledgers',
         );
         assert.deepEqual(
@@ -771,8 +785,8 @@ export const groupMaster = {
         return {
           observation: `sales help ${sale.join(',')}; purchase help ${purc.join(',')}`,
           expected: {
-            sale: ['FINESALE', 'SALES', 'SLVSALE'],
-            purchase: ['FINEPURC', 'PURCHASE', 'SLVPURC'],
+            sale: ['FINESALE', 'SALES', '00003', 'SLVSALE'],
+            purchase: ['FINEPURC', 'PURCHASE', '00008', 'SLVPURC'],
           },
         };
       },

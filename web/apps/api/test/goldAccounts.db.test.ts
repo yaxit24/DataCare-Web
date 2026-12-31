@@ -119,7 +119,9 @@ const migrationInsert = (() => {
     const purchase = await groupAccounts(runtime, scope, 'purchase', '', null);
     const names = (rows: Array<{ code: string; name: string }>) =>
       rows.map((r) => `${r.code} ${r.name}`);
-    expect(names(sale)).toEqual(expect.arrayContaining(['00003 SALES GOLD A/C', 'SLVSALE SALES SILVER A/C']));
+    expect(names(sale)).toEqual(
+      expect.arrayContaining(['00003 SALES GOLD A/C', 'SLVSALE SALES SILVER A/C']),
+    );
     expect(names(purchase)).toEqual(
       expect.arrayContaining(['00008 PURCHASE GOLD A/C', 'SLVPURC PURCHASE SILVER A/C']),
     );
@@ -142,7 +144,8 @@ const migrationInsert = (() => {
     const gold = '00003 SALES GOLD A/C';
     const goldPurchase = '00008 PURCHASE GOLD A/C';
     // Sales 026 / Estimate 032 / Sales Return 046 / Credit Note 346: SR_NO 1 00003.
-    for (const book of ['SL', '032', 'SRT', '346']) expect(await slot(NEW, '01', book, 1)).toEqual([gold]);
+    for (const book of ['SL', '032', 'SRT', '346'])
+      expect(await slot(NEW, '01', book, 1)).toEqual([gold]);
     // Purchase 041 / 035 / Purc Return 048 / Tag Purchase 122 / Karigar Receipt 052: SR_NO 1 00008.
     for (const book of ['PR', '041', '035', 'PRT', 'TPR', 'KRR'])
       expect(await slot(NEW, '01', book, 1)).toEqual([goldPurchase]);
@@ -189,12 +192,13 @@ const migrationInsert = (() => {
     );
     // Run under the tenant's row security, so only this tenant's companies are seen.
     const run = () =>
-      withTenant(runtime, OLD, (tx: any) => tx.$executeRawUnsafe(migrationInsert)) as Promise<number>;
+      withTenant(runtime, OLD, (tx: any) =>
+        tx.$executeRawUnsafe(migrationInsert),
+      ) as Promise<number>;
     expect(Number(await run())).toBe(2);
-    expect((await goldRows(OLD, '71')).map((r) => `${r.code} ${r.AC_NAME} ${r.AC_GR} ${r.AC_MAIN_GR}`)).toEqual([
-      '00003 SALES GOLD A/C 25 3',
-      '00008 PURCHASE GOLD A/C 30 4',
-    ]);
+    expect(
+      (await goldRows(OLD, '71')).map((r) => `${r.code} ${r.AC_NAME} ${r.AC_GR} ${r.AC_MAIN_GR}`),
+    ).toEqual(['00003 SALES GOLD A/C 25 3', '00008 PURCHASE GOLD A/C 30 4']);
     expect((await goldRows(OLD, '72')).map((r) => r.AC_NAME)).toEqual([
       'GOLD ORNAMENT SALES',
       'PURCHASE GOLD A/C',
