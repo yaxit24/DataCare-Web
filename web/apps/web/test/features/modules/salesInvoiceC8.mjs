@@ -125,7 +125,7 @@ export function salesInvoiceC8Cases(h) {
           await box.press('Tab');
         };
         await type(line('Gross'), '10');
-        await type(stone('ItCode'), LINE_A.itCode);
+        await type(stone('ItCode'), LINE_A.item);
         await type(stone('Weight'), '1');
         const caption = page.getByTestId('stone-caption');
         await type(stone('Con%'), '100');
