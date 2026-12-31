@@ -158,14 +158,34 @@ const FORMS: Form[] = [
       )
     )[0]!.n;
   const deleteParty = () => shop.call('DELETE', `/masters/party-master/${GONE}`);
-  /** The vouchers of the case, taken away under the application. */
+  /** The vouchers of the case with all their rows, and the party, taken away under the application. */
   const clear = async () => {
-    const tables = await shop.owner.$queryRawUnsafe<Array<{ name: string }>>(
-      `SELECT c.table_name AS name FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema,table_name)
-        WHERE c.table_schema='public' AND t.table_type='BASE TABLE' AND c.column_name IN ('tenant_id','AC_CODE')
-        GROUP BY 1 HAVING count(*)=2`,
-    );
-    for (const { name } of tables)
+    const tablesWith = async (...columns: string[]) =>
+      (
+        await shop.owner.$queryRawUnsafe<Array<{ name: string }>>(
+          `SELECT c.table_name AS name FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema,table_name)
+            WHERE c.table_schema='public' AND t.table_type='BASE TABLE' AND c.column_name = ANY($1::text[])
+            GROUP BY 1 HAVING count(*)=$2::int`,
+          columns,
+          columns.length,
+        )
+      ).map((row) => row.name);
+    const vouchers = new Map<string, { book: string; no: string }>();
+    for (const table of new Set([...FORMS.map((form) => form.table), 'APR_DATA']))
+      for (const row of await shop.rows<{ book: string; no: string }>(
+        `SELECT DISTINCT "CO_BOOK" AS book,"VCH_NO" AS no FROM "${table}" WHERE tenant_id=$1 AND "AC_CODE"=$2`,
+        GONE,
+      ))
+        vouchers.set(`${row.book}/${row.no}`, row);
+    if (vouchers.size)
+      for (const name of await tablesWith('tenant_id', 'CO_BOOK', 'VCH_NO'))
+        for (const { book, no } of vouchers.values())
+          await shop.exec(
+            `DELETE FROM "${name}" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+            book,
+            no,
+          );
+    for (const name of await tablesWith('tenant_id', 'AC_CODE'))
       await shop.exec(`DELETE FROM "${name}" WHERE tenant_id=$1 AND "AC_CODE"=$2`, GONE);
   };
 
@@ -175,6 +195,8 @@ const FORMS: Form[] = [
     await addParties(shop);
     const books = new DayBooks(shop, { from: '2025-04-01', to: DAY2 });
     for (const step of retailDay(shop, books).slice(0, 5)) await step.run();
+    // The installer's Debit Note book is out of use (MS_UPDATE.cs:27493).
+    await shop.exec(`UPDATE "BOOK_DATA" SET "CUR_USE"='Y' WHERE tenant_id=$1 AND "CO_BOOK"='348'`);
     shop.setClock('2026-03-31T06:00:00Z');
     await shop.openYear(YEAR);
   }, 90_000);
