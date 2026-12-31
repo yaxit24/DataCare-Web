@@ -421,6 +421,115 @@ const DAY = `${startYear}-06-15`;
       }
     });
 
+    /**
+     * G357: a reopened line whose stones are edited. GrWt Enter (col 15) opens the stone grid (TR_WH_SALE.cs:11259-11285);
+     * an empty ItCode Enter closes it onto OthWt (`MSG.Col = 16`, `MSG_EnterCell`, :7398-7405), so the walk blanks only
+     * hidden cells from col 16 on. Style, Color and BagWt (cols 7, 8, 11) keep what DISPLAY_DATA put back
+     * (:12439-12443), and the save writes them (:13067-13071); the hidden labour (cols 33-36) is walked over and blanked.
+     */
+    it('G357: a reopened line with edited stones keeps a hidden Style, Color and BagWt; the labour after GrWt is blanked', async () => {
+      const cells = async (vchNo: string) =>
+        (
+          await rows(
+            `SELECT btrim(coalesce("ITM_STYLE",'')) style,btrim(coalesce("ITM_COLOR",'')) color,"BAG_WT"::float8 bag,
+                    btrim(coalesce("LBR_TYPE",'')) ltype,"LBR_RATE"::float8 lrate,"LBR_AMT"::float8 lamt
+               FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+            tenantId,
+            vchNo,
+          )
+        )[0];
+      const stoneCount = async (vchNo: string) =>
+        Number(
+          (
+            await rows(
+              `SELECT count(*)::int n FROM "SL_IDTL" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+              tenantId,
+              vchNo,
+            )
+          )[0]!.n,
+        );
+      const line = {
+        itCode: 'LR916',
+        grossWt: 5,
+        touch: 92,
+        rate: 6000,
+        itemStyle: 'ST1',
+        itemColor: 'RED',
+        bagWt: 0.25,
+        lbrType: 'G',
+        lbrRate: 100,
+      };
+      // Saved while the company showed the three cells: they are stored.
+      await setShown(['BagWt', 'Color', 'Lbr%', 'LType', 'LbrRate', 'LbrAmt'], 'Y');
+      let vchNo = '';
+      try {
+        vchNo = await sell(line);
+      } finally {
+        await setShown(['BagWt', 'Color', 'Lbr%', 'LType', 'LbrRate', 'LbrAmt'], 'N');
+      }
+      expect(await cells(vchNo)).toEqual({
+        style: 'ST1',
+        color: 'RED',
+        bag: 0.25,
+        ltype: 'G',
+        lrate: 100,
+        lamt: 500,
+      });
+      // The template has no Style row (shown); hide it as well.
+      await exec(
+        `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","YES_NO") VALUES ($1,'01','WH_ISU','Style','N')`,
+        tenantId,
+      );
+      try {
+        const put = async (sent: Record<string, unknown>) => {
+          const read = await inject('GET', `/wholesale-sales/${vchNo}?coBook=WHS`);
+          expect(read.statusCode, read.body).toBe(200);
+          const answer = await inject('PUT', `/wholesale-sales/${vchNo}`, {
+            coBook: 'WHS',
+            vchDate: DAY,
+            acCode: 'WHCUST',
+            itType: 'G',
+            empCode: '001',
+            convPct: 99.5,
+            expectedVersion: (read.json() as { version: unknown }).version,
+            lines: [{ ...line, oldSrNo: 1, ...sent }],
+            pay: { cash: 5000 },
+          });
+          expect(answer.statusCode, answer.body).toBe(200);
+        };
+        // The screen sends the reopened line with its stored cells and the stone typed in the panel
+        // (lib/wholesaleVoucher.ts `withEditedDetails`, `linePayload`).
+        await put({
+          details: [{ itCode: 'LR916', pcs: 1, grossWt: 0.5, conPct: 1 }],
+          stonesEdited: true,
+        });
+        expect(await stoneCount(vchNo)).toBe(1);
+        expect(await cells(vchNo)).toEqual({
+          style: 'ST1',
+          color: 'RED',
+          bag: 0.25,
+          ltype: '',
+          lrate: 0,
+          lamt: 0,
+        });
+        // A typed row walked from the tag (a new row) still loses every hidden cell (B148).
+        await put({ details: [{ itCode: 'LR916', pcs: 1, grossWt: 0.5, conPct: 1 }] });
+        expect(await cells(vchNo)).toEqual({
+          style: '',
+          color: '',
+          bag: 0,
+          ltype: '',
+          lrate: 0,
+          lamt: 0,
+        });
+      } finally {
+        await exec(
+          `DELETE FROM "COL_MAST" WHERE tenant_id=$1 AND "BOOK_NAME"='WH_ISU' AND "COL_NAME"='Style'`,
+          tenantId,
+        );
+      }
+    });
+
     afterAll(async () => {
       if (app) await app.close();
       if (owner) await wipe();
