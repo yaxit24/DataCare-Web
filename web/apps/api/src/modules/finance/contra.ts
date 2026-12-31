@@ -1,3 +1,4 @@
+import { codeNotInCompanyTx } from '../shared/codesInCompany.js';
 import { contraTyped, round, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessDate, voucherDate } from '../shared/businessClock.js';
@@ -98,7 +99,6 @@ export const CONTRA_MESSAGES = {
   SAME_SIDE: 'A contra row after the first must take the opposite side of row 1',
   COMPANY_TYPE_B: 'You Cant Save This Voucher Becouse This Company Type is B......',
   accountRequired: (row: number) => `Account code is required on row ${row}`,
-  noAccount: (code: string) => `Account code ${code} is not in this company`,
 } as const;
 
 const numv = (v: unknown): number => Number(v ?? 0);
@@ -208,6 +208,8 @@ async function accountNamesTx(
   lines: ContraLine[],
 ): Promise<Map<string, string>> {
   const codes = [...new Set(lines.map((l) => l.acCode))];
+  const gone = await codeNotInCompanyTx(tx, scope, 'Account', codes);
+  if (gone) throw new FinanceValidationError(gone);
   const found: Array<{ code: string; name: string | null }> = await tx.$queryRawUnsafe(
     `SELECT DISTINCT ON (btrim("AC_CODE")) btrim("AC_CODE") code, "AC_NAME" name FROM "AC_MAST"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 AND btrim("AC_CODE")=ANY($3::text[])
@@ -217,10 +219,7 @@ async function accountNamesTx(
     codes,
     scope.lcCode,
   );
-  const names = new Map(found.map((r) => [r.code, text(r.name)]));
-  const missing = codes.find((code) => !names.has(code));
-  if (missing) throw new FinanceValidationError(CONTRA_MESSAGES.noAccount(missing));
-  return names;
+  return new Map(found.map((r) => [r.code, text(r.name)]));
 }
 
 /**
