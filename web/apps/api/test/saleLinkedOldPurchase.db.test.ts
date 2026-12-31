@@ -996,11 +996,14 @@ d('Sale with a linked old-gold purchase through HTTP: rights, idempotency, read'
     expect(helps.statusCode, helps.body).toBe(200);
     expect(Object.keys(helps.json()).sort()).toEqual([
       'columns',
+      'oldGoldWindowOnly',
       'tagColumns',
       'tagStoneColumns',
       'taxes',
     ]);
     const full = await call('og2both', 'GET', '/purchases/entry-helps');
+    expect(helps.json().oldGoldWindowOnly).toBe(true);
+    expect(full.json()).not.toHaveProperty('oldGoldWindowOnly');
     expect(full.json()).toHaveProperty('narrations');
     expect(helps.json().columns).toEqual(full.json().columns);
     const info = await call(

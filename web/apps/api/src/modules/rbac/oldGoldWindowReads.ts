@@ -51,11 +51,15 @@ export async function opensPurchase(
   }
 }
 
-/** `GET /purchases/entry-helps` as the Old Gold window draws it: the tax help and the grids' Column Setup. */
+/**
+ * `GET /purchases/entry-helps` as the Old Gold window draws it: the tax help and the grids' Column Setup, marked
+ * `oldGoldWindowOnly` so that the Purchase screen, which opens on this read, treats it as no View right (MDI_FORM.cs:7039).
+ */
 export function oldGoldWindowHelps<
   T extends { taxes: unknown; columns: unknown; tagColumns: unknown; tagStoneColumns: unknown },
 >(helps: T) {
   return {
+    oldGoldWindowOnly: true as const,
     taxes: helps.taxes,
     columns: helps.columns,
     tagColumns: helps.tagColumns,

@@ -2382,8 +2382,9 @@ for the same content in a web layout. What the web does and where it differs:
   left exactly as stored, and no right is asked. The window's reads (`GET /purchases/item-info`, `/entry-helps`,
   `/next-lot-no`, `/next-tag-no`) accept the View right of Purchase, the Sales Invoice or the Sales Order. A user who
   comes in through a sale's right gets only what the window draws: the tax help, the Column Setup, the item and the
-  day's fine rates, without the party details or the narration list. The Purchase vouchers, their print and their
-  save stay on the Purchase right (`web/apps/api/src/modules/rbac/oldGoldWindowReads.ts`). Still different: a user
+  day's fine rates, without the party details or the narration list. That answer says `oldGoldWindowOnly`, and the
+  Purchase screen, which opens on it, then shows "You Have No Rights....." and no form. The Purchase vouchers, their
+  print and their save stay on the Purchase right (`web/apps/api/src/modules/rbac/oldGoldWindowReads.ts`). Still different: a user
   without Purchase View reopens a bill with its old gold amount and weight but cannot open the stored purchase or add
   another one, where the desktop's changed Old Gold amount opens a new purchase (`TR_SALE.cs:18762`).
 - **Ledger Report voucher-wise Gold and Silver summaries and the With Weight print (WP-R1J, G111, G52).** With "Vch Summ"

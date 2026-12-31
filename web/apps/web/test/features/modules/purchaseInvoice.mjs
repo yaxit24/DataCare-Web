@@ -2123,21 +2123,25 @@ export const purchaseInvoice = {
         }
         // B389: the clerk's Sales right opens the reads of the sale's Old Gold window (oldGoldWindowReads.ts), never
         // the Purchase vouchers, their print or their save.
-        const reads = await clerk.page.evaluate(async (book) => {
-          const status = async (url, init) =>
-            (await fetch(url, { credentials: 'include', ...init })).status;
-          return {
-            itemInfo: await status('/api/purchases/item-info?date=2026-06-15'),
-            entryHelps: await status('/api/purchases/entry-helps'),
-            voucher: await status(`/api/purchases/00001?coBook=${book}`),
-            print: await status(`/api/purchases/00001/print?coBook=${book}`),
-            save: await status('/api/purchases', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ coBook: book, lines: [] }),
-            }),
-          };
-        }, BOOK);
+        // With the session context headers (as removeVoucher in purchaseProofs.mjs): without them a voucher call
+        // answers 409 before its rights are looked at.
+        const me = await (await clerk.page.request.get('/api/me')).json();
+        const headers = {
+          'x-session-context-id': me.context.sessionId,
+          'x-session-context-epoch': String(me.context.contextEpoch),
+        };
+        const answer = async (url, post) =>
+          (post
+            ? await clerk.page.request.post(url, { headers, data: post })
+            : await clerk.page.request.get(url, { headers })
+          ).status();
+        const reads = {
+          itemInfo: await answer('/api/purchases/item-info?date=2026-06-15'),
+          entryHelps: await answer('/api/purchases/entry-helps'),
+          voucher: await answer(`/api/purchases/00001?coBook=${BOOK}`),
+          print: await answer(`/api/purchases/00001/print?coBook=${BOOK}`),
+          save: await answer('/api/purchases', { coBook: BOOK, lines: [] }),
+        };
         assert.deepEqual(reads, {
           itemInfo: 200,
           entryHelps: 200,

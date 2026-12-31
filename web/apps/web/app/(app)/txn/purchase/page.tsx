@@ -254,8 +254,11 @@ function PlainPurchasePage() {
       columns?: PurchaseColumnSetup;
       tagColumns?: PurchaseColumnSetup;
       tagStoneColumns?: PurchaseColumnSetup;
+      oldGoldWindowOnly?: boolean;
     }>('/purchases/entry-helps')
       .then((helps) => {
+        // B389: a sale's right reads this for the sale's Old Gold window only; the Purchase menu still needs its View.
+        if (helps.oldGoldWindowOnly) return setNoRights(true);
         setRateUnfixOffered(!!helps.rateUnfixOffered);
         setColumns(helps.columns);
         setTagSetup({ tags: helps.tagColumns ?? {}, stones: helps.tagStoneColumns ?? {} });

@@ -45,13 +45,8 @@ export async function writeIfChangedTx<T>(
 ): Promise<{ changed: true; result: T } | { changed: false; version: string }> {
   const before = await contentTx(tx, scope, vchNo);
   await executeBound(tx, 'SAVEPOINT linked_purchase_rewrite');
-  let result: T;
-  try {
-    result = await write();
-  } catch (error) {
-    await executeBound(tx, 'ROLLBACK TO SAVEPOINT linked_purchase_rewrite');
-    throw error;
-  }
+  // A failed write throws on: the whole bill's transaction rolls back (a ROLLBACK TO here could hide the first error).
+  const result = await write();
   if ((await contentTx(tx, scope, vchNo)) === before) {
     await executeBound(tx, 'ROLLBACK TO SAVEPOINT linked_purchase_rewrite');
     return { changed: false, version: await purchaseVersionTx(tx, scope, vchNo) };

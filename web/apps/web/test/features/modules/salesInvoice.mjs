@@ -421,20 +421,25 @@ export const salesInvoice = {
       async (ctx) => {
         const clerk = await ctx.session(as(USERS.clerk.user));
         await openSales(clerk.page);
-        const read = await clerk.page.evaluate(async () => {
-          const helps = await fetch('/api/purchases/entry-helps', { credentials: 'include' });
-          const voucher = await fetch('/api/purchases/00001?coBook=043', {
-            credentials: 'include',
-          });
-          return {
-            helps: helps.status,
-            keys: Object.keys(await helps.json()).sort(),
-            voucher: voucher.status,
-          };
+        // The session context headers, as every voucher read sends them (purchaseProofs.mjs removeVoucher); without
+        // them a voucher read answers 409 before its rights are looked at.
+        const me = await (await clerk.page.request.get('/api/me')).json();
+        const headers = {
+          'x-session-context-id': me.context.sessionId,
+          'x-session-context-epoch': String(me.context.contextEpoch),
+        };
+        const helps = await clerk.page.request.get('/api/purchases/entry-helps', { headers });
+        const voucher = await clerk.page.request.get('/api/purchases/00001?coBook=043', {
+          headers,
         });
+        const read = {
+          helps: helps.status(),
+          keys: Object.keys(await helps.json()).sort(),
+          voucher: voucher.status(),
+        };
         assert.deepEqual(read, {
           helps: 200,
-          keys: ['columns', 'tagColumns', 'tagStoneColumns', 'taxes'],
+          keys: ['columns', 'oldGoldWindowOnly', 'tagColumns', 'tagStoneColumns', 'taxes'],
           voucher: 403,
         });
         return {

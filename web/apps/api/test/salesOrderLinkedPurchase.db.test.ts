@@ -396,14 +396,72 @@ d('Sales Order linked URD purchase on a T order book (G06)', () => {
     expect(await count('SL_ORD_DATA', 'OBK')).toBe(0);
   });
 
-  it('a refused Purchase right writes nothing', async () => {
-    const deny: PurchaseRightCheck = async () => {
-      throw new Error('no purchase right');
+  // B389: the Old Gold cell opens TR_PURC without the Purchase menu's View check (TR_SALE_ORD.cs:11127-11175), and its
+  // Save asks for Edit only in edit mode (TR_PURC.cs:12439-12441): a new linked purchase goes with the order's right.
+  it('B389: a denied Purchase right does not stop a new linked purchase', async () => {
+    const asked: string[] = [];
+    const deny: PurchaseRightCheck = async (_tx, action) => {
+      asked.push(action);
+      throw new Error(`no purchase ${action} right`);
     };
+    const saved = await createSalesOrder(
+      prisma,
+      withLink(order(), { gold: goldPurchase() as any }, deny),
+    );
+    expect(asked).toEqual([]);
+    expect(await purchases('043')).toHaveLength(1);
+    expect(await header(saved.vchNo)).toMatchObject({ gl_amt: 20000, adv: 21000 });
+  });
+
+  it('B389: with a denied Purchase right a changed or a removed linked purchase is refused and nothing changes', async () => {
+    const asked: string[] = [];
+    const deny: PurchaseRightCheck = async (_tx, action) => {
+      asked.push(action);
+      throw new Error(`no purchase ${action} right`);
+    };
+    const saved = await createSalesOrder(
+      prisma,
+      withLink(order(), { gold: goldPurchase() as any }),
+    );
+    const [purchase] = await purchases('043');
+    const state = async () => ({
+      order: (
+        await rows(
+          `SELECT xmin::text x,"ADV_AMT"::float adv,"OLD_GL_AMT"::float gl_amt FROM "SL_ORD_DATA"
+            WHERE tenant_id=$T AND "CO_BOOK"='OBK' AND "VCH_NO"=$1`,
+          fmt(saved.vchNo),
+        )
+      )[0],
+      purchase: (
+        await rows(
+          `SELECT xmin::text x,row_id::text id,"BILL_OS"::float os FROM "PR_DATA"
+            WHERE tenant_id=$T AND "CO_BOOK"='043' AND "VCH_NO"=$1`,
+          purchase.VCH_NO,
+        )
+      )[0],
+      legs: await count('AC_DATA', '043'),
+    });
+    const before = await state();
+    const read = await getSalesOrder(prisma, scopeOf('OBK'), saved.vchNo);
     await expect(
-      createSalesOrder(prisma, withLink(order(), { gold: goldPurchase() as any }, deny)),
-    ).rejects.toThrow('no purchase right');
-    expect(await count('PR_DATA', '043')).toBe(0);
-    expect(await count('SL_ORD_DATA', 'OBK')).toBe(0);
+      editSalesOrder(
+        prisma,
+        withLink(
+          { ...order(), expectedVersion: read.version },
+          { gold: goldPurchase(21000) as any },
+          deny,
+        ),
+        saved.vchNo,
+      ),
+    ).rejects.toThrow('no purchase update right');
+    await expect(
+      editSalesOrder(
+        prisma,
+        withLink({ ...order(), expectedVersion: read.version }, {}, deny),
+        saved.vchNo,
+      ),
+    ).rejects.toThrow('no purchase delete right');
+    expect(asked).toEqual(['update', 'delete']);
+    expect(await state()).toEqual(before);
   });
 });

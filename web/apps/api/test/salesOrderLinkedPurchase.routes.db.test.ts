@@ -335,6 +335,7 @@ d('Sales Order linked URD purchase through the routes (G06)', () => {
     expect(helps.statusCode, helps.body).toBe(200);
     expect(Object.keys(helps.json()).sort()).toEqual([
       'columns',
+      'oldGoldWindowOnly',
       'tagColumns',
       'tagStoneColumns',
       'taxes',
