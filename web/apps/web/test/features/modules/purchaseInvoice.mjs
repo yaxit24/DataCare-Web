@@ -22,10 +22,7 @@ import { purchaseProofCases } from './purchaseProofs.mjs';
 import { purchaseGridWalkCases } from './purchaseGridWalk.mjs';
 import { closePrintMenu, printedFromMenu } from './printMenu.mjs';
 import { settingsClerkReadCase } from './settingsClerkRead.mjs';
-<<<<<<< HEAD
-=======
 import { readablePinnedRefusal } from './pinnedRefusal.mjs';
->>>>>>> agent/w3-o12-new-user-rights
 
 /**
  * Feature: Purchase → Purchase Invoice (desktop TR_PURC, CurBookHelp("PURCHASE")).
@@ -556,11 +553,8 @@ export const purchaseInvoice = {
     settingsClerkReadCase({
       ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Purchase' },
       open: openPurchase,
-<<<<<<< HEAD
-=======
       // The fixture clerk has Sales only (catalogue.mjs); the case gives the screen's own right, never Utilities/Settings.
       grant: ['Purchase', 'Purchase Invoice'],
->>>>>>> agent/w3-o12-new-user-rights
     }),
     blankEnterHelpCase(C, {
       source: 'TR_PURC.cs:14801 tEmpCode_KeyDown',

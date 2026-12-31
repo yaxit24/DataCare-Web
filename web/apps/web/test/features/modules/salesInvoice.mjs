@@ -43,10 +43,7 @@ import { salesInvoiceFx15Cases } from './salesInvoiceFx15.mjs';
 import { salesProofCases } from './salesProofs.mjs';
 import { salesInvoiceFx14Cases } from './salesInvoiceFx14.mjs';
 import { settingsClerkReadCase } from './settingsClerkRead.mjs';
-<<<<<<< HEAD
-=======
 import { collectQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
->>>>>>> agent/w3-o12-new-user-rights
 
 /**
  * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.

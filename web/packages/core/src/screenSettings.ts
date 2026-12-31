@@ -8,13 +8,8 @@
  * blank defaults and Purchase cannot save.
  *
  * A user who is not an administrator gets only these: the settings that screens and prints of the web read (the web
-<<<<<<< HEAD
- * test `screenSettings.test.ts` scans the screens and fails when one reads a setting missing here). The rest of the list
- * is the Settings page's business.
-=======
  * test `apps/web/test/companySettingsRead.test.ts` scans the screens and fails when one reads a setting missing here).
  * The rest of the list is the Settings page's business.
->>>>>>> agent/w3-o12-new-user-rights
  */
 export const SCREEN_SETTING_IDS = [
   'CO_SET.ALL_ROF_REMOVE',
