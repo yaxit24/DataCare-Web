@@ -9,13 +9,14 @@ export interface SettingsKey {
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;
-  target: { tagName?: string } | null;
+  /** The control the key went to (an element, or anything with a `tagName`). */
+  target: unknown;
 }
 
 /** True when this key is an Enter that walks to the next box: a plain Enter in an input or a select. */
 export function settingsEnterWalks(event: SettingsKey): boolean {
   if (event.key !== 'Enter' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
     return false;
-  const tag = String(event.target?.tagName ?? '').toUpperCase();
+  const tag = String((event.target as { tagName?: unknown } | null)?.tagName ?? '').toUpperCase();
   return tag === 'INPUT' || tag === 'SELECT';
 }
