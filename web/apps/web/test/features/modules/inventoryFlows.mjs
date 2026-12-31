@@ -174,6 +174,7 @@ export async function cancelTag(page, tag) {
     page.getByTestId('tag-cancel-save').click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
+  await closePrintMenu(page, response);
   return String((await response.json()).voucherNo);
 }
 export async function deleteCancel(page, voucherNo) {

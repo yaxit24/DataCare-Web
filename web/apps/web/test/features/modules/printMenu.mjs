@@ -33,6 +33,24 @@ export async function answerNoFirst(page, text, yes) {
   await question.waitFor({ state: 'detached' });
 }
 
+/**
+ * O2: MS_PRINT is a window in the centre of the screen (StartPosition CenterScreen) over a form the mouse does not reach
+ * until it closes (`ShowDialog`).
+ */
+async function centredOverForm(page) {
+  const seen = await printMenu(page).evaluate((menu) => {
+    const box = menu.getBoundingClientRect();
+    const reached = document.elementFromPoint(4, innerHeight / 2);
+    return {
+      across: Math.abs(box.left + box.width / 2 - document.documentElement.clientWidth / 2) <= 2,
+      down: Math.abs(box.top + box.height / 2 - innerHeight / 2) <= 2,
+      covers:
+        !menu.contains(reached) && Boolean(reached?.contains(menu)) && reached !== document.body,
+    };
+  });
+  assert.deepEqual(seen, { across: true, down: true, covers: true });
+}
+
 /** The menu starts on Exit (MS_PRINT.cs:398-411 with the installed PRINT_FORM_BTN = E): Enter closes it without a print. */
 export async function leavePrintMenuByEnter(page) {
   const menu = printMenu(page);
@@ -41,6 +59,7 @@ export async function leavePrintMenuByEnter(page) {
   await page.waitForFunction(() => document.activeElement?.textContent === 'Exit', null, {
     timeout: 5000,
   });
+  await centredOverForm(page);
   const windows = page.context().pages().length;
   await page.keyboard.press('Enter');
   await menu.waitFor({ state: 'detached' });

@@ -1,3 +1,4 @@
+import { closePrintMenu } from './features/modules/printMenu.mjs';
 import { newRow } from './features/modules/gridRows.mjs';
 import assert from 'node:assert/strict';
 
@@ -112,6 +113,7 @@ export async function exerciseCashReceiptPayment(page, { checkpoint, owner, tena
   await checkpoint('cash-receipt-before-save', page);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Saved — Voucher #1', { exact: false }).waitFor();
+  await closePrintMenu(page);
   const [cash] = await rows(
     `SELECT "VCH_NO",left("VCH_DATE"::text,10) AS "vchDate","REC_AMT"::float AS rec,"KASAR_AMT"::float AS kasar,"REC_AC_CODE" AS "recAc" FROM "CASH_DATA"
       WHERE tenant_id=$1 AND "CO_BOOK"='CRB'`,
@@ -159,6 +161,7 @@ export async function exerciseCashReceiptPayment(page, { checkpoint, owner, tena
   await page.getByLabel('Line 1 amount', { exact: true }).fill('750');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Saved — Voucher #1', { exact: false }).waitFor();
+  await closePrintMenu(page);
   const [pay] = await rows(
     `SELECT "VCH_NO",left("VCH_DATE"::text,10) AS "vchDate","REC_AMT"::float AS rec,"INOUT_TYPE" AS inout FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='CPB'`,
   );
@@ -186,6 +189,7 @@ export async function exerciseCashReceiptPayment(page, { checkpoint, owner, tena
   await page.getByLabel('Amount row 2', { exact: true }).fill('500');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Contra posted — Voucher #1', { exact: false }).waitFor();
+  await closePrintMenu(page);
   const contra = await rows(
     `SELECT "AC_CODE" AS ac,"DR_AMT"::float AS dr,"CR_AMT"::float AS cr FROM "AC_DATA"
       WHERE tenant_id=$1 AND "CO_BOOK"='CNB' ORDER BY "DR_AMT" DESC`,

@@ -1,3 +1,4 @@
+import { closePrintMenu } from './printMenu.mjs';
 import { removeRow, stoneNameHeading } from './gridRows.mjs';
 import { returnRowCases } from './tagFormRows.mjs';
 import { approvalReturnC5Cases } from './tagScreensC5.mjs';
@@ -1223,7 +1224,7 @@ export const approvalReturn = {
       'U224: TR_APR_ISU.cs:6430-6445 BtnSave_Click ends with CLEAR_DATA and BtnPrint_Click; the return is not kept on screen.',
       async (ctx) => {
         const issue = await issueFor(ctx, 'ARC');
-        const returned = await createReturn(ctx, issue);
+        const returned = await createReturn(ctx, issue, undefined, undefined, { keepMenu: true });
         const { page } = returned;
         await page.getByRole('dialog', { name: 'Print Menu' }).waitFor();
         // CLEAR_DATA writes the book's next number into Vch No (TR_APR_ISU.cs:5697-5786, B244), at once, not later.
@@ -1235,7 +1236,7 @@ export const approvalReturn = {
         assert.equal(await label(page, 'TagNo line 1').inputValue(), '', 'empty lines');
         assert.equal(await page.getByTestId('approval-return-save').textContent(), 'Save');
         await ctx.shot(page, 'return-save-print-menu');
-        await page.getByRole('button', { name: 'Exit', exact: true }).first().click();
+        await closePrintMenu(page);
         return {
           observation: 'Save cleared the form and opened the Print Menu',
           expected: 'cleared form, Print Menu',
