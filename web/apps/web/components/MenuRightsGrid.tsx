@@ -6,7 +6,19 @@ import { USER_TEXT } from '../lib/userCreate';
 
 type Cell = { view: boolean; edit: boolean; del: boolean; print: boolean };
 type Right = Cell & { form: string };
+export type Answer = { kind: 'ok' | 'err'; text: string };
 const NONE: Cell = { view: false, edit: false, del: false, print: false };
+
+/**
+ * The grid's own scrolling box (Mac on #480, 31 Dec): the desktop DGV scrolls inside the form under a fixed header, so
+ * the 49 Lite rows must not push the answer of Update and the Save … Exit row below a 1366x768 screen. The header
+ * cells stay in view through `table.grid th { position: sticky }` (globals.css). UserRightsGrid uses the same box.
+ */
+export const RIGHTS_SCROLL_BOX: React.CSSProperties = {
+  overflow: 'auto',
+  maxHeight: 'max(160px, calc(100vh - 540px))',
+  marginTop: 8,
+};
 
 /**
  * Owner addition of 31 Dec 2026: the Lite User Create shows, to an administrator, the rights of the user picked in
@@ -32,9 +44,12 @@ export function MenuRightsGrid({
   const [known, setKnown] = useState<Set<string>>(new Set());
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** The answer of Update, shown beside its button; it also goes to the page's message area (onMessage). */
+  const [answer, setAnswer] = useState<Answer | null>(null);
 
   useEffect(() => {
     let live = true;
+    setAnswer(null);
     setCells({});
     setKnown(new Set());
     setLoaded(false);
@@ -64,11 +79,17 @@ export function MenuRightsGrid({
     };
   }, [user, onMessage]);
 
+  const tell = (kind: Answer['kind'], text: string) => {
+    setAnswer({ kind, text });
+    onMessage(kind, text);
+  };
+
   async function update() {
     if (!user) {
-      onMessage('err', 'User Name Is Not Selected,Please Select User Name First And Try Again..');
+      tell('err', 'User Name Is Not Selected,Please Select User Name First And Try Again..');
       return;
     }
+    setAnswer(null);
     setBusy(true);
     try {
       const forms = [...new Set(LITE_NAV.flatMap((g) => g.items.map((i) => i.form ?? '')))];
@@ -76,9 +97,9 @@ export function MenuRightsGrid({
         .filter((form) => form && known.has(form))
         .map((form) => ({ form, ...(cells[form] ?? NONE) }));
       await post(`/admin/users/${encodeURIComponent(user)}/menu-rights`, { rights });
-      onMessage('ok', 'Data Are Update.');
+      tell('ok', 'Data Are Update.');
     } catch (error) {
-      onMessage(
+      tell(
         'err',
         error instanceof ApiError && error.status === 403
           ? USER_TEXT.NO_RIGHTS
@@ -102,53 +123,82 @@ export function MenuRightsGrid({
 
   let srNo = 0;
   return (
-    <div className="panel" data-testid="user-rights-grid" style={{ overflow: 'auto' }}>
-      <button type="button" className="ghost" disabled={busy || !loaded} onClick={update}>
+    <div className="panel" data-testid="user-rights-grid">
+      <UpdateRow answer={answer} disabled={busy || !loaded} onClick={update} />
+      {user && loaded && (
+        <div style={RIGHTS_SCROLL_BOX} data-testid="user-rights-scroll">
+          <table className="grid">
+            <thead>
+              <tr>
+                <th>SrNo</th>
+                <th>Main Menu</th>
+                <th>Sub Menu</th>
+                <th>View</th>
+                <th>Edit</th>
+                <th>Delete</th>
+                <th>Print</th>
+              </tr>
+            </thead>
+            <tbody>
+              {LITE_NAV.map((group) => ({
+                ...group,
+                items: group.items.filter((item) => known.has(item.form ?? '')),
+              }))
+                .filter((group) => group.items.length > 0)
+                .map((group) => (
+                  <Fragment key={group.label}>
+                    <tr style={{ fontWeight: 600 }}>
+                      <td colSpan={7}>{group.label}</td>
+                    </tr>
+                    {group.items.map((item) => {
+                      const form = item.form ?? '';
+                      srNo += 1;
+                      return (
+                        <tr key={`${group.label}/${item.label}`}>
+                          <td>{srNo}</td>
+                          <td>{group.label}</td>
+                          <td>{item.label}</td>
+                          <td>{box(form, 'view', `View ${item.label}`)}</td>
+                          <td>{box(form, 'edit', `Edit ${item.label}`)}</td>
+                          <td>{box(form, 'del', `Delete ${item.label}`)}</td>
+                          <td>{box(form, 'print', `Print ${item.label}`)}</td>
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Update User Right and, beside it, its answer: on screen however long the grid is. */
+export function UpdateRow({
+  answer,
+  disabled,
+  onClick,
+}: {
+  answer: Answer | null;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <div className="row" style={{ alignItems: 'center', gap: 8 }}>
+      <button type="button" className="ghost" disabled={disabled} onClick={onClick}>
         Update User Right
       </button>
-      {user && loaded && (
-        <table className="grid" style={{ marginTop: 8 }}>
-          <thead>
-            <tr>
-              <th>SrNo</th>
-              <th>Main Menu</th>
-              <th>Sub Menu</th>
-              <th>View</th>
-              <th>Edit</th>
-              <th>Delete</th>
-              <th>Print</th>
-            </tr>
-          </thead>
-          <tbody>
-            {LITE_NAV.map((group) => ({
-              ...group,
-              items: group.items.filter((item) => known.has(item.form ?? '')),
-            }))
-              .filter((group) => group.items.length > 0)
-              .map((group) => (
-                <Fragment key={group.label}>
-                  <tr style={{ fontWeight: 600 }}>
-                    <td colSpan={7}>{group.label}</td>
-                  </tr>
-                  {group.items.map((item) => {
-                    const form = item.form ?? '';
-                    srNo += 1;
-                    return (
-                      <tr key={`${group.label}/${item.label}`}>
-                        <td>{srNo}</td>
-                        <td>{group.label}</td>
-                        <td>{item.label}</td>
-                        <td>{box(form, 'view', `View ${item.label}`)}</td>
-                        <td>{box(form, 'edit', `Edit ${item.label}`)}</td>
-                        <td>{box(form, 'del', `Delete ${item.label}`)}</td>
-                        <td>{box(form, 'print', `Print ${item.label}`)}</td>
-                      </tr>
-                    );
-                  })}
-                </Fragment>
-              ))}
-          </tbody>
-        </table>
+      {answer && (
+        <span
+          className={`msg ${answer.kind}`}
+          role={answer.kind === 'err' ? 'alert' : 'status'}
+          data-testid="user-rights-answer"
+          style={{ margin: 0 }}
+        >
+          {answer.text}
+        </span>
       )}
     </div>
   );
