@@ -112,15 +112,9 @@ export function registerPurchaseVoucherRoutes(
   // row's help by code (B113, TR_PURC.cs:15211) and the narration box's F1 list (U14, TR_PURC.cs:14857-14869).
   app.get('/purchases/entry-helps', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    // G04: `duplicatePrint` is CO_SET.DUP_PRINT, which ticks Duplicate in the Print Menu (TR_PURC.cs:13957-13960).
-    return run(reply, 200, async () => {
-      const scope = scopeOf(req);
-      const helps = await purchaseEntryHelps(prisma, scope, mainUserOf(req));
-      const settings = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
-        resolveSettingsBehaviorTx(tx, scope),
-      );
-      return { ...helps, duplicatePrint: settings.duplicatePrint };
-    });
+    // G355: no `duplicatePrint` here. The Lite desktop Purchase opens MS_PRINT without MsDupPrintStatus
+    // (TR_PURC.cs:13541-13551 of the NextDm copy), so CO_SET.DUP_PRINT does not tick Duplicate on this screen.
+    return run(reply, 200, async () => purchaseEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
   });
   // The item cell of the grid (TR_PURC.cs:6560-6700, :6757-6776): the item's own defaults, its stock and the day's rates.
   app.get(
