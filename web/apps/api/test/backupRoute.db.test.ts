@@ -98,7 +98,7 @@ const fiscalYear = `${yearStart}-${yearStart + 1}`;
     });
     expect(response.headers['content-disposition']).toMatch(
       new RegExp(
-        `^attachment; filename="Next${yearStart.toString().slice(-2)}_R_\\d{6}_\\d{2}\\.json\\.gz"$`,
+        `^attachment; filename="HemaCloud${yearStart.toString().slice(-2)}_R_\\d{6}_\\d{2}\\.json\\.gz"$`,
       ),
     );
 

@@ -47,7 +47,7 @@ describe('Data Backup download orchestration', () => {
     });
     const text = gunzipSync(await collect(download.stream)).toString('utf8');
     expect(events).toEqual(['clock', 'company-type', 'generate', 'record']);
-    expect(download.filename).toBe('Next24_R_021126_17.json.gz');
+    expect(download.filename).toBe('HemaCloud24_R_021126_17.json.gz');
     expect(text.startsWith('header\nrow\n')).toBe(true);
     expect(JSON.parse(text.trimEnd().split('\n').at(-1)!)).toMatchObject({
       end: true,
