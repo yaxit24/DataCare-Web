@@ -458,6 +458,26 @@ export const keptEntryCases = (C) => [
       );
       assert.equal((await page.request.get('/api/me')).status(), 200, 'still signed in');
       await mark(page, sales.href).waitFor();
+      // An import ends the program too: No to its question, and neither its own question nor a file box opens.
+      for (const [href, name] of [
+        ['/utilities/data-import', 'Lite Soft'],
+        ['/masters/party', 'Exel Import'],
+      ]) {
+        const from = asked.length;
+        // Ctrl+O lists the Data Import menu (U276), and shows the button on the masters.
+        if (!(await menu(page, href).count())) await page.keyboard.press('Control+o');
+        await menu(page, href).click();
+        await page.waitForURL((url) => url.pathname === href);
+        await settled(page);
+        if (!(await button(page, name).count())) await page.keyboard.press('Control+o');
+        await button(page, name).click();
+        await page.waitForTimeout(500);
+        assert.deepEqual(asked.slice(from), [
+          'confirm The import closes this page. Not saved yet: Sales. Continue?',
+        ]);
+        assert.equal(await page.getByRole('dialog').count(), 0, name);
+        await mark(page, sales.href).waitFor();
+      }
       await page.reload({ timeout: 5000 }).catch(() => {});
       assert.ok(
         asked.some((text) => text.startsWith('beforeunload')),
