@@ -66,6 +66,27 @@ export async function leavePrintMenuByEnter(page) {
   assert.equal(page.context().pages().length, windows, 'Enter opened a print');
 }
 
+/**
+ * Z11 (G347): Tab walks MS_PRINT's TabIndex order, Exit 0, Print 1, View 2, Original 3, Duplicate 4, Triplicate 5
+ * (MS_PRINT.cs:282-341), and wraps inside the window; Shift+Tab walks it back. Starts and ends on Exit.
+ */
+export async function printMenuTabWalk(page) {
+  const menu = printMenu(page);
+  await menu.waitFor();
+  const stop = () => page.evaluate(() => document.activeElement?.getAttribute('data-print-stop'));
+  const forward = [];
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Tab');
+    forward.push(await stop());
+  }
+  const back = [];
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Shift+Tab');
+    back.push(await stop());
+  }
+  return { forward: forward.join(''), back: back.join('') };
+}
+
 /** The cursor is in the number box again after the menu (CLEAR_DATA: TR_SALE.cs:14069, TR_SALE_ORD.cs:8521). */
 export const cursorInNumber = (page) =>
   page.waitForFunction(() => document.activeElement?.hasAttribute('data-initial-focus'), null, {

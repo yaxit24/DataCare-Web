@@ -1852,6 +1852,80 @@ export const salesInvoice = {
     ),
 
     C(
+      'rights.granted-bill-deletes-without-right',
+      'T11',
+      'mutation',
+      'B393, TR_SALE.cs:16124-16130 (`UsDelete != Y and UserDelete != Y`): a bill whose own USER_DELETE is \'Y\' is granted to a user without FRM_DELETE. The read returns it, so the screen asks "Are You Sure To Delete This Voucher now?" and the delete goes through, as the route allows it (G22)',
+      async (ctx) => {
+        const admin = await ctx.session();
+        const vchNo = await createOneLine(ctx, admin.page);
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "SL_DATA" SET "USER_DELETE"='Y' WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          ctx.tenantId,
+          vchNo,
+        );
+        const clerk = await ctx.session(as(USERS.clerk.user));
+        await clerk.page.setViewportSize({ width: 1366, height: 768 });
+        const asked = [];
+        clerk.page.removeAllListeners('dialog');
+        clerk.page.on('dialog', (dialog) => {
+          asked.push(dialog.message());
+          void dialog.accept();
+        });
+        await openSales(clerk.page);
+        await loadVoucher(clerk.page, vchNo);
+        const [answer] = await Promise.all([
+          clerk.page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && r.url().includes(`/api/sales/${vchNo}`),
+          ),
+          clerk.page.locator('.voucher-actions [data-mnemonic="delete"]').click(),
+        ]);
+        const status = answer.status();
+        const after = await header(ctx, vchNo);
+        const observation = `asked ${JSON.stringify(asked)}; delete ${status}; header rows left ${after.length}`;
+        const expected =
+          'asked ["Are You Sure To Delete This Voucher now?"]; delete 200; header rows left 0';
+        assert.equal(observation, expected);
+        return {
+          observation,
+          expected,
+          database: { header: after },
+          downstream: { deleteStatus: status },
+        };
+      },
+    ),
+    C(
+      'rights.unknown-rights-ask',
+      'T11',
+      'refusal',
+      'B393: when the read of the session rights (/me) fails, the screen does not say "You Have No Rights....."; Delete asks its question and leaves the decision to the route. Said No, nothing is deleted',
+      async (ctx) => {
+        const admin = await ctx.session();
+        const vchNo = await createOneLine(ctx, admin.page);
+        const asked = collectQuestions(admin.page);
+        await admin.page.route('**/api/me', (route) =>
+          route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"busy"}' }),
+        );
+        try {
+          await openSales(admin.page);
+          await loadVoucher(admin.page, vchNo);
+          await admin.page.locator('.voucher-actions [data-mnemonic="delete"]').click();
+          for (let i = 0; i < 20 && !asked.length; i++) await admin.page.waitForTimeout(100);
+        } finally {
+          await admin.page.unroute('**/api/me');
+        }
+        const refusal = await admin.page
+          .locator('.msg.err', { hasText: 'You Have No Rights.....' })
+          .count();
+        const after = await header(ctx, vchNo);
+        const observation = `asked ${JSON.stringify(asked)}; no-rights shown ${refusal}; header rows ${after.length}`;
+        const expected =
+          'asked ["Are You Sure To Delete This Voucher now?"]; no-rights shown 0; header rows 1';
+        assert.equal(observation, expected);
+        return { observation, expected, database: { header: after } };
+      },
+    ),
+    C(
       'rights.print-needs-frm-print',
       'T11',
       'refusal',

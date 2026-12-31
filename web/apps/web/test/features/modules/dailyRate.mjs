@@ -1,5 +1,5 @@
 import { exitCase } from './smallScreenRows.mjs';
-import { collectQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
+import { acceptQuestions, collectQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
 import assert from 'node:assert/strict';
 import { businessToday, dmy, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { isoOfBox } from './dateBox.mjs';
@@ -946,6 +946,61 @@ export const dailyRate = {
             expected: 'You Have No Rights..... in view, no question, the day stays',
             database: { before, after },
           };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Daily Rate'`,
+            ctx.tenantId,
+            USERS.clerk.user,
+          );
+        }
+      },
+    ),
+    C(
+      'delete.unknown-rights-ask',
+      'T11',
+      'refusal',
+      'B393: when the read of the session rights (/me) fails, the screen does not say "You Have No Rights....." on its own; Delete asks "Are You Sure To Delete This Day Rate?" and the route decides (MS_RATE.cs:2100-2103 is checked again there): for a user without FRM_DELETE it refuses 403 and the day stays',
+      async (ctx) => {
+        const date = nextDay();
+        const admin = await open(ctx, date);
+        await priceDay(admin);
+        assert.equal((await save(admin)).status(), 201);
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+           VALUES ($1,'01','01',$2,'Other','Daily Rate','Y','Y','N','Y')`,
+          ctx.tenantId,
+          USERS.clerk.user,
+        );
+        try {
+          const before = (await rowsAt(ctx, '01', date)).length;
+          const { page: clerk } = await ctx.session(as(USERS.clerk.user));
+          await clerk.route('**/api/me', (route) =>
+            route.fulfill({
+              status: 503,
+              contentType: 'application/json',
+              body: '{"error":"busy"}',
+            }),
+          );
+          await clerk.setViewportSize({ width: 1366, height: 768 });
+          await clerk.goto('/txn/daily-rate');
+          await clerk.getByRole('heading', { name: 'Rate Master', exact: true }).waitFor();
+          await label(clerk, 'Touch R22').waitFor();
+          await selectDay(clerk, date);
+          await clerk.waitForLoadState('networkidle');
+          const asked = acceptQuestions(clerk);
+          const [answer] = await Promise.all([
+            clerk.waitForResponse(
+              (r) => r.request().method() === 'DELETE' && r.url().includes('/api/daily-rate'),
+            ),
+            clerk.locator('.voucher-actions [data-mnemonic="delete"]').click(),
+          ]);
+          await clerk.unroute('**/api/me');
+          const after = (await rowsAt(ctx, '01', date)).length;
+          assert.ok(before > 0);
+          const observation = `asked ${JSON.stringify(asked.slice(0, 1))}; route ${answer.status()}; rows ${before} -> ${after}`;
+          const expected = `asked ["Are You Sure To Delete This Day Rate?"]; route 403; rows ${before} -> ${before}`;
+          assert.equal(observation, expected);
+          return { observation, expected, database: { before, after } };
         } finally {
           await ctx.owner.$executeRawUnsafe(
             `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Daily Rate'`,

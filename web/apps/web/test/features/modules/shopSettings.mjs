@@ -110,6 +110,40 @@ export const shopSettingsCases = (C) => [
     },
   ),
   C(
+    'settings.enter-walks-no-save',
+    'T04',
+    'read-only',
+    'G349, decided by the Mac, 1 Jan 2027: on Company / Settings (a web page of its own) Enter in a box goes to the next box, as on every other screen, and saves nothing; only Save or Alt+S saves. Before, Enter in a box submitted the page and saved every change at once',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await openShopSettings(page);
+      const posts = [];
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && r.url().includes('/api/shop-settings')) posts.push(r.url());
+      });
+      const box = page.locator('#setting-screen');
+      const other = await box.evaluate(
+        (el) => [...el.options].find((o) => o.value !== el.value)?.value ?? el.value,
+      );
+      await box.selectOption(other);
+      await page.getByTestId('setting-columns').getByRole('checkbox').first().click();
+      await box.focus();
+      await page.keyboard.press('Enter');
+      const moved = await page.evaluate(
+        () => document.activeElement?.closest('[data-testid="setting-columns"]') !== null,
+      );
+      await page.keyboard.press('Enter');
+      const saveWaits = await page.getByRole('button', { name: 'Save', exact: true }).isEnabled();
+      const message = await page.locator('.msg.ok').count();
+      const observation = `Enter moved to the first column box ${moved}; changes still unsaved ${saveWaits}; saves sent ${posts.length}; Settings saved shown ${message}`;
+      const expected =
+        'Enter moved to the first column box true; changes still unsaved true; saves sent 0; Settings saved shown 0';
+      assert.equal(observation, expected);
+      return { observation, expected };
+    },
+  ),
+  C(
     'settings.administrators-only',
     'T09',
     'refusal',
