@@ -506,7 +506,7 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
         ],
       });
       expect(changed.statusCode, changed.body).toBe(400);
-      expect(changed.body).toContain(`fine-jv account not found: ${TO2}`);
+      expect(changed.body).toContain(`Account code ${TO2} is not in this company`);
     } finally {
       await exec(
         `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR") VALUES ($1,'01','01',$2,$3,'10')`,

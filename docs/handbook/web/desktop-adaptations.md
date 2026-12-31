@@ -3234,6 +3234,8 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
   web Cash and Bank, Sales Order and Wh Sales refuse the save with Contra's words; a voucher may keep a code it was saved with, so
   old and imported vouchers stay open to edit. The delete of a party or item also counts these vouchers when they have no ledger
   or stock row, for example an order without an advance.
+  Sales, Purchase, both returns, Contra, Fine Jv and Goods out on approval refuse with the same words and hold the party in the
+  same way (B360).
 
 ## A grouped number in a number box (B402)
 
