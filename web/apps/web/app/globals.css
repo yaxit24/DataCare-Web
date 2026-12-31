@@ -186,6 +186,11 @@ table.grid td {
 table input {
   contain: paint;
 }
+/* Each table's heading and boxes stay together: two tables on one screen (Wh Sales) cost the whole gain otherwise. Not
+   while a help list or a window is open in it: those carry a z-index of their own and must stand over the other table. */
+.desk-items:not(:has([style*='z-index'])) {
+  isolation: isolate;
+}
 table.grid th {
   background: #f0f3f7;
   position: sticky;

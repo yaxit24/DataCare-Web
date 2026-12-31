@@ -91,9 +91,11 @@ const headingCovered = (page) =>
     box.scrollIntoView({ block: 'start' });
     return heads.flatMap((th) => {
       const at = th.getBoundingClientRect();
-      const [x, y] = [at.left + at.width / 2, at.bottom - 3];
-      const top = document.elementFromPoint(x, y);
-      return x > 0 && x < innerWidth && top?.closest('tbody') ? [th.textContent] : [];
+      const x = at.left + at.width / 2;
+      const over = [0.2, 0.4, 0.6, 0.8].some((part) =>
+        document.elementFromPoint(x, at.top + at.height * part)?.closest('tbody'),
+      );
+      return over ? [th.textContent] : [];
     });
   });
 
