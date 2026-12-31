@@ -3199,3 +3199,24 @@ is the desktop's and does not follow the places. The colours are the web's own. 
   opened by its address; Report, Account and the dates stand on the Ledger Report, which the desktop reaches by a double click.
 - **CSV and PDF** stand beside Print and Excel on the reports, because the web hands over a file and has no print preview window.
 - **Recent vouchers** is a drawer at the foot; the desktop has a help window for it, which the web has too.
+
+## Owner additions of 31 Dec to the Lite edition
+
+The owner tried the web app with a jeweller who knows the desktop, and decided:
+
+- **Menu.** The 49 menus and their captions stay; the groups stand as Company, Master, Transaction, Other, Report, and the
+  entries of the desktop's ExtraTran tab (`MDI_FORM.cs:11249-11322`) stand in Transaction. A group folds by its heading.
+- **Data view A, B, All.** The desktop switches it with Ctrl+A, Ctrl+B and Ctrl+C in its two largest editions
+  (`MDI_FORM.cs:12555-12620`). Lite has it on the web. The Mac's Command key does the same.
+- **Lbr% on Sales.** The installer hides the column (`COL_MAST`, `TR_SALE.cs:8963-8979`); a company made on the web shows it. A
+  company that has its own setup keeps it. The labour is worked out when Lbr% is typed and stays when the amount changes later,
+  as `CommPassTotal` does (`TR_SALE.cs:10999-11021`).
+- **Stone grid of Sales.** The desktop's grid has no title, and its Con% is a factor (`TR_SALE.cs:8493-8499`). The web names the
+  grid, says what Con% does and warns when the stones weigh more than the item. The figures are the desktop's.
+- **Wh Sales balances.** The words Opening and Closing stand before the party's money, gold and silver, and a nil balance is
+  written as 0; the desktop leaves the figure out (`TR_WH_SALE.cs:12316-12356`).
+- **New Account in the account help.** F1 in the help makes a new account, as on the desktop (`MS_HELP.cs:2240-2253`); a button
+  in the help says so and does the same.
+- **Book list on opening.** Purchase, Purchase Rtn, Sales, Sales Rtn and Sales Order ask for the book by name when the company
+  has several, as `CurBookHelp` does (`DC_Main.cs:1541-1562`). After Esc the web keeps the screen open with the Book box blank;
+  the desktop does not open it.

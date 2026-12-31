@@ -607,6 +607,50 @@ export const purchaseInvoice = {
     ),
 
     C(
+      'entry.book-list-on-opening',
+      'T04',
+      'read-only',
+      'CurBookHelp and MS_BOOKLIST (DC_Main.cs:1541-1562): with several PURCHASE books the screen opens on the list of them, by name; Enter takes one and gives the cursor back, Esc leaves the Book box to the operator',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        // The fixture company has one purchase book; the answer carries a second one here.
+        await page.route('**/api/context/books?family=purchase', async (route) => {
+          const answer = await route.fetch();
+          const books = await answer.json();
+          await route.fulfill({
+            response: answer,
+            json: [...books, { ...books[0], CO_BOOK: '037', BOOK_NAME: 'Old Gold Purchase' }],
+          });
+        });
+        const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
+        const list = page.getByTestId('book-list');
+        await page.goto('/txn/purchase');
+        await list.waitFor();
+        const offered = await list
+          .locator('tr')
+          .evaluateAll((rows) => rows.map((r) => r.dataset.code));
+        assert.deepEqual(offered, ['037', 'PR'], 'Old Gold Purchase stands before Purchase');
+        await ctx.shot(page, 'book-list');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await list.waitFor({ state: 'detached' });
+        assert.equal(await book.inputValue(), 'PR');
+        const inScreen = () => page.evaluate(() => document.activeElement !== document.body);
+        for (let i = 0; i < 20 && !(await inScreen()); i++) await page.waitForTimeout(50);
+        assert.equal(await inScreen(), true, 'the cursor is on the screen');
+        await page.goto('/txn/purchase');
+        await list.waitFor();
+        await page.keyboard.press('Escape');
+        await list.waitFor({ state: 'detached' });
+        assert.equal(await book.inputValue(), '');
+        return {
+          observation: `list ${offered.join(', ')}; Enter on the second took PR; Esc left the box blank`,
+          expected: { offered: ['037', 'PR'], book: 'PR', afterEsc: '' },
+        };
+      },
+    ),
+
+    C(
       'lookup.code-enter-at-once',
       'T17',
       'read-only',

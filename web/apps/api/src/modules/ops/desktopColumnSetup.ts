@@ -396,6 +396,20 @@ export const UPDATE_COLUMN_SETUP: typeof DESKTOP_COLUMN_SETUP = [
 ];
 
 /**
+ * Owner decision, 31 Dec: columns the installer hides and a company made on the web shows, [BOOK_NAME, COL_NAME]. Sales
+ * prices labour by Lbr% as well as by LbrRate. A company that already has its setup keeps it.
+ */
+export const SHOWN_ON_THE_WEB: ReadonlyArray<readonly [book: string, column: string]> = [
+  ['SALES', 'Lbr%'],
+];
+const setupOfNewCompany = () =>
+  [...DESKTOP_COLUMN_SETUP, ...UPDATE_COLUMN_SETUP].map((row) =>
+    SHOWN_ON_THE_WEB.some(([book, column]) => book === row[0] && column === row[1])
+      ? ([row[0], row[1], row[2], row[3], 'Y'] as const)
+      : row,
+  );
+
+/**
  * Called by seedDesktopCompanyMasters (seedCompany's freshChart guard), in its tenant transaction. Like the desktop, the company's setup is
  * the template as a whole: nothing is inserted when the company already has any COL_MAST row (a retry, or a setup
  * the operator or a data import made), so no operator row is ever duplicated or changed. One statement, the values
@@ -406,8 +420,8 @@ export async function seedDesktopColumnSetup(
   tenantId: string,
   coCode: string,
 ): Promise<number> {
-  const column = (index: number) =>
-    [...DESKTOP_COLUMN_SETUP, ...UPDATE_COLUMN_SETUP].map((row) => row[index]!);
+  const rows = setupOfNewCompany();
+  const column = (index: number) => rows.map((row) => row[index]!);
   return Number(
     await tx.$executeRawUnsafe(
       `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_RPT","COL_NEW_NAME","YES_NO")

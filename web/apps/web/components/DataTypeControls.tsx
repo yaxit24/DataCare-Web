@@ -1,5 +1,5 @@
 'use client';
-import { clearUnsavedEntry } from '../lib/unsavedEntry';
+import { clearUnsavedEntry, hasUnsavedEntry } from '../lib/unsavedEntry';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { holdRefreshForReload, post } from '../lib/api';
 export const DataTypesFeature = createContext(true);
@@ -13,6 +13,7 @@ export function DataTypeBadge({ type, allowed = [] }: { type?: string; allowed?:
     if (busy || !enabled || !allowed.includes(next) || next === type) return;
     // Same guard as the company switch: the page reloads, so unsaved work must be copied first.
     if (
+      hasUnsavedEntry() &&
       !window.confirm(
         'Changing the data type closes this page. Save or copy any unsaved work first. Continue?',
       )
@@ -36,9 +37,9 @@ export function DataTypeBadge({ type, allowed = [] }: { type?: string; allowed?:
       const target = event.target;
       if (
         !enabled ||
-        !event.ctrlKey ||
+        // Command is the Mac's Ctrl.
+        !(event.ctrlKey || event.metaKey) ||
         event.altKey ||
-        event.metaKey ||
         event.shiftKey ||
         event.repeat ||
         // Ctrl+C with selected text is a copy, not a switch.
@@ -48,7 +49,7 @@ export function DataTypeBadge({ type, allowed = [] }: { type?: string; allowed?:
       )
         return;
       const next = event.key.toUpperCase();
-      if (!['B', 'C'].includes(next) || !allowed.includes(next)) return;
+      if (!['A', 'B', 'C'].includes(next) || !allowed.includes(next)) return;
       event.preventDefault();
       void change(next);
     };
@@ -63,7 +64,7 @@ export function DataTypeBadge({ type, allowed = [] }: { type?: string; allowed?:
           type="button"
           data-testid="data-type-badge"
           disabled={busy || !allowed.includes('A')}
-          title={`Current data type: ${type === 'C' ? 'All' : 'B'}. Ctrl+B selects B; Ctrl+C selects All. Click to return to A when permitted.`}
+          title={`Current data type: ${type === 'C' ? 'All' : 'B'}. Ctrl+A selects A, Ctrl+B selects B, Ctrl+C selects All. Click to return to A when permitted.`}
           style={{ color: type === 'B' ? '#b91c1c' : '#15803d' }}
           onClick={() => void change('A')}
         >

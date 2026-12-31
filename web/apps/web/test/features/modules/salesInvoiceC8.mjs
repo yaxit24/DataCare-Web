@@ -108,6 +108,66 @@ export function salesInvoiceC8Cases(h) {
       },
     ),
     C(
+      'o9.labour-percent-and-less-weight',
+      'T04',
+      'mutation',
+      'Owner decision, 31 Dec: Lbr% is on the grid and the stone grid says what it is for. By hand: 10 g less a stone of 1 g with Con% 1 (ConWt = Weight x Con%, TR_SALE.cs:8493-8499) is 9 g; 9 x 6000 = 54000; 5% of it is 2700 labour; total 56700. A Con% of 100 warns',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await h.openSales(page);
+        await h.pickParty(page, PARTIES.local.code);
+        await h.fillLine(page, 0, { ...LINE_A, touch: undefined });
+        const line = (name) => page.getByLabel(`${name} line 1`, { exact: true });
+        const stone = (name) => page.getByLabel(`Stone ${name} 1`, { exact: true });
+        const type = async (box, value) => {
+          await box.fill(value);
+          await box.press('Tab');
+        };
+        await type(line('Gross'), '10');
+        await type(stone('ItCode'), LINE_A.item);
+        await type(stone('Weight'), '1');
+        const caption = page.getByTestId('stone-caption');
+        await type(stone('Con%'), '100');
+        await caption.filter({ hasText: 'Less Wt 100.000 is more than GrWt' }).waitFor();
+        await type(stone('Con%'), '1');
+        await caption.filter({ hasText: 'Con% 1 = full weight' }).waitFor();
+        await becomes(page, () => line('Net Wt').inputValue().then(Number), 9);
+        await type(line('Rate'), '6000');
+        await type(line('Making/g'), '');
+        await type(line('Lbr%'), '5');
+        await becomes(page, () => line('LbrAmt').inputValue().then(Number), 2700);
+        await ctx.shot(page, 'sales-o9-labour-percent');
+        const saved = await h.save(page);
+        assert.equal(saved.status(), 201, await saved.text());
+        const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+        const [row] = await ctx.rows(
+          `SELECT "ITM_GWT"::float gross,"ITM_NWT"::float net,"ITM_AMT"::float amount,"LBR_PRC"::float pct,"LBR_AMT"::float labour
+             FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const expected = { gross: 10, net: 9, amount: 54000, pct: 5, labour: 2700 };
+        assert.deepEqual(row, expected);
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await h.loadVoucher(page, vchNo);
+        assert.equal(Number(await line('Lbr%').inputValue()), 5);
+        assert.equal(Number(await line('Net Wt').inputValue()), 9);
+        const [deleted] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && /\/api\/sales\//.test(r.url()),
+          ),
+          page.getByRole('button', { name: 'Delete', exact: true }).click(),
+        ]);
+        assert.equal(deleted.status(), 200, await deleted.text());
+        return {
+          observation: `bill ${vchNo} ${JSON.stringify(row)}, opened again with Lbr% 5 and Net Wt 9`,
+          expected,
+          database: row,
+          downstream: { deletedAgain: true },
+        };
+      },
+    ),
+    C(
       'c8.refusal-cursor',
       'T07',
       'refusal',
