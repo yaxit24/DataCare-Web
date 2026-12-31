@@ -2,6 +2,7 @@
 import { createContext, useContext } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { activeNavHrefs } from '../lib/navActive';
+import { useEditionCode } from './BusinessScope';
 
 /**
  * The rights of the session for the pages inside the Shell (O12). The desktop asks for the View right before it opens a menu
@@ -34,19 +35,33 @@ export function useMenuRights() {
 /** User Create offers everyone Change my password (O6), so its page answers for itself. */
 const ANSWERS_ITSELF = '/admin/users';
 
-export function MenuRights({ allowed, menus, children }: Rights & { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const search = useSearchParams()?.toString() ?? '';
+/**
+ * Whether the address is a menu the user may not open. In Lite only: there each menu's form is the right its calls ask for.
+ * In the higher editions the two are not matched one by one yet (Hallmark Sale works with the right of the Sales Invoice), so
+ * the page and the API answer there; they come with their own turn.
+ */
+export function addressRefused(
+  { allowed, menus }: Rights,
+  edition: string | null,
+  pathname: string,
+  search: string,
+): boolean {
+  if (edition !== 'L' || allowed === null || pathname === ANSWERS_ITSELF) return false;
   const active = activeNavHrefs(
     pathname,
     search,
     menus.map((menu) => menu.href),
   );
-  const refused =
-    allowed !== null &&
-    pathname !== ANSWERS_ITSELF &&
+  return (
     active.length > 0 &&
-    !menus.some((menu) => active.includes(menu.href) && allowed.includes(menu.form));
+    !menus.some((menu) => active.includes(menu.href) && allowed.includes(menu.form))
+  );
+}
+
+export function MenuRights({ allowed, menus, children }: Rights & { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const search = useSearchParams()?.toString() ?? '';
+  const refused = addressRefused({ allowed, menus }, useEditionCode(), pathname, search);
   return (
     <RightsContext.Provider value={{ allowed, menus }}>
       {refused ? (
