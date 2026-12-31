@@ -1,4 +1,5 @@
 'use client';
+import { APP_NAME } from '@datacare/core';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { get, post, ApiError } from '../lib/api';
 import * as uploads from '../lib/backupUpload';
@@ -212,7 +213,7 @@ export function BackupRestorePanel() {
     try {
       if (!(await uploads.looksLikeBackup(file)))
         throw new Error(
-          'This file is not a DataCare company backup: it could not be read. Nothing was changed.',
+          `This file is not a ${APP_NAME} company backup: it could not be read. Nothing was changed.`,
         );
       if (upload.current?.file !== file) {
         discard();

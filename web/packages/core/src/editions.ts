@@ -9,6 +9,7 @@
  * `platform` marks web pages that belong to no desktop menu but every edition needs (the shell, audit log,
  * registration): they are always available.
  */
+import { APP_NAME } from './appName.js';
 import { FORM_EDITION, ROUTE_EDITION } from './editionTable.js';
 
 export type EditionCode = 'L' | 'B' | 'S' | 'U' | 'P' | 'A' | 'E';
@@ -98,11 +99,11 @@ export const COMPANY_LIMIT: Readonly<Record<EditionCode, number | null>> = Objec
 });
 
 /**
- * The desktop's refusal when an edition's companies are all in use, in the words of its Basic text (`MS_COMPANY.cs:5921`)
+ * The desktop's refusal when an edition's companies are all in use, in the words of its Basic text (`MS_COMPANY.cs:5921`; there "DataCare Next")
  * with the edition's own limit and name; null when another company may be added.
  */
 export function companyLimitRefusal(edition: EditionCode, companies: number): string | null {
   const limit = COMPANY_LIMIT[edition];
   if (limit === null || companies < limit) return null;
-  return `You Cant Creat More Then ${limit} New Company For DataCare Next ${EDITION_NAMES[edition]} Version...`;
+  return `You Cant Creat More Then ${limit} New Company For ${APP_NAME} ${EDITION_NAMES[edition]} Version...`;
 }

@@ -62,7 +62,7 @@ export function SalesOrderDetails({
                     readonlyHeaderFields.has(key)
                       ? {
                           backgroundColor: '#eef2f6',
-                          color: '#374151',
+                          color: 'var(--muted)',
                           borderStyle: 'dashed',
                           cursor: 'default',
                         }

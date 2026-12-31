@@ -1,3 +1,4 @@
+import { APP_NAME } from '@datacare/core';
 import type { PrismaClient } from '@datacare/db';
 import { withTxBudget } from '../shared/txBudget.js';
 
@@ -10,7 +11,7 @@ export interface BackupFilenameInput {
 }
 
 /**
- * Reproduce UT_BKP.cs:1216-1248 without accepting a browser path or other request input.
+ * Reproduce UT_BKP.cs:1216-1248, whose name starts with "Next", under the web app's own name, without accepting a browser path or other request input.
  * The API process uses its configured local business clock, matching desktop DateAndTime.Now; the suggestion
  * stays stable for the whole hour. The ending says what the file is: lines of JSON, packed (B275).
  */
@@ -30,7 +31,7 @@ export function buildBackupFilename({
   const stamp = `${two(now.getDate())}${two(now.getMonth() + 1)}${two(
     now.getFullYear() % 100,
   )}_${two(now.getHours())}`;
-  return `Next${year.slice(-2)}${type ? `_${type}` : ''}_${stamp}.json.gz`;
+  return `${APP_NAME}${year.slice(-2)}${type ? `_${type}` : ''}_${stamp}.json.gz`;
 }
 
 /** Read the selected company's persisted type. Ambiguous or blank values deliberately omit the segment. */

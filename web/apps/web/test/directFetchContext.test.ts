@@ -43,12 +43,12 @@ describe('guarded direct server reads (fetch doubles only)', () => {
     const raw = '{"raw":9007199254740993,"decimal":"9999999999999999.99","null":null}\n';
     fetcher.mockResolvedValueOnce(
       new Response(raw, {
-        headers: { 'content-disposition': 'attachment; filename="Next24_R_021126_17.json"' },
+        headers: { 'content-disposition': 'attachment; filename="HemaCloud24_R_021126_17.json"' },
       }),
     );
     const download = await api.getDownload('/backup');
     expect(await download.blob.text()).toBe(raw);
-    expect(download.filename).toBe('Next24_R_021126_17.json');
+    expect(download.filename).toBe('HemaCloud24_R_021126_17.json');
     expect(fetcher.mock.calls[0]?.[0]).toBe('/api/backup');
     const headers = new Headers(fetcher.mock.calls[0]?.[1]?.headers);
     expect(headers.get('x-session-context-id')).toBe(A.sessionId);
