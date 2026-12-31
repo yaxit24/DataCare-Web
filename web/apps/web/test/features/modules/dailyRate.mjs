@@ -1,5 +1,10 @@
 import { exitCase } from './smallScreenRows.mjs';
-import { acceptQuestions, collectQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
+import {
+  acceptQuestions,
+  collectQuestions,
+  readablePinnedRefusal,
+  withoutRights,
+} from './pinnedRefusal.mjs';
 import assert from 'node:assert/strict';
 import { businessToday, dmy, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { isoOfBox } from './dateBox.mjs';
@@ -974,27 +979,26 @@ export const dailyRate = {
         try {
           const before = (await rowsAt(ctx, '01', date)).length;
           const { page: clerk } = await ctx.session(as(USERS.clerk.user));
-          await clerk.route('**/api/me', (route) =>
-            route.fulfill({
-              status: 503,
-              contentType: 'application/json',
-              body: '{"error":"busy"}',
-            }),
-          );
           await clerk.setViewportSize({ width: 1366, height: 768 });
-          await clerk.goto('/txn/daily-rate');
-          await clerk.getByRole('heading', { name: 'Rate Master', exact: true }).waitFor();
-          await label(clerk, 'Touch R22').waitFor();
-          await selectDay(clerk, date);
-          await clerk.waitForLoadState('networkidle');
+          // One lost answer in a session that runs: the layout has read /me already (loadPageSession); the screen is
+          // opened from the menu (a client navigation), so only its own rights read fails.
+          await clerk.goto('/dashboard');
+          await clerk.locator('nav a[href="/txn/daily-rate"]').waitFor();
           const asked = acceptQuestions(clerk);
-          const [answer] = await Promise.all([
-            clerk.waitForResponse(
-              (r) => r.request().method() === 'DELETE' && r.url().includes('/api/daily-rate'),
-            ),
-            clerk.locator('.voucher-actions [data-mnemonic="delete"]').click(),
-          ]);
-          await clerk.unroute('**/api/me');
+          const answer = await withoutRights(clerk, async () => {
+            await clerk.locator('nav a[href="/txn/daily-rate"]').click();
+            await clerk.getByRole('heading', { name: 'Rate Master', exact: true }).waitFor();
+            await label(clerk, 'Touch R22').waitFor();
+            await selectDay(clerk, date);
+            await clerk.waitForLoadState('networkidle');
+            const [response] = await Promise.all([
+              clerk.waitForResponse(
+                (r) => r.request().method() === 'DELETE' && r.url().includes('/api/daily-rate'),
+              ),
+              clerk.locator('.voucher-actions [data-mnemonic="delete"]').click(),
+            ]);
+            return response;
+          });
           const after = (await rowsAt(ctx, '01', date)).length;
           assert.ok(before > 0);
           const observation = `asked ${JSON.stringify(asked.slice(0, 1))}; route ${answer.status()}; rows ${before} -> ${after}`;

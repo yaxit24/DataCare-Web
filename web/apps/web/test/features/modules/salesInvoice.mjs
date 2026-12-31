@@ -43,7 +43,7 @@ import { salesInvoiceFx15Cases } from './salesInvoiceFx15.mjs';
 import { salesProofCases } from './salesProofs.mjs';
 import { salesInvoiceFx14Cases } from './salesInvoiceFx14.mjs';
 import { settingsClerkReadCase } from './settingsClerkRead.mjs';
-import { collectQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
+import { collectQuestions, readablePinnedRefusal, withoutRights } from './pinnedRefusal.mjs';
 
 /**
  * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -124,8 +124,10 @@ const field = (page, label) =>
     .locator('input,select')
     .first();
 
-async function openSales(page) {
-  await page.goto('/txn/sales');
+/** `viaMenu`: by the Sales menu link from the page already open (a client navigation; the layout stays). */
+async function openSales(page, { viaMenu = false } = {}) {
+  if (viaMenu) await page.locator('nav a[href="/txn/sales"]').click();
+  else await page.goto('/txn/sales');
   await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++) await page.waitForTimeout(100);
@@ -1867,17 +1869,16 @@ export const salesInvoice = {
         const admin = await ctx.session();
         const vchNo = await createOneLine(ctx, admin.page);
         const asked = collectQuestions(admin.page);
-        await admin.page.route('**/api/me', (route) =>
-          route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"busy"}' }),
-        );
-        try {
-          await openSales(admin.page);
+        // One lost answer in a session that runs: the layout has read /me already (loadPageSession); the screen is opened
+        // from the menu (a client navigation), so only its own rights read fails.
+        await admin.page.goto('/dashboard');
+        await admin.page.locator('nav a[href="/txn/sales"]').waitFor();
+        await withoutRights(admin.page, async () => {
+          await openSales(admin.page, { viaMenu: true });
           await loadVoucher(admin.page, vchNo);
           await admin.page.locator('.voucher-actions [data-mnemonic="delete"]').click();
           for (let i = 0; i < 20 && !asked.length; i++) await admin.page.waitForTimeout(100);
-        } finally {
-          await admin.page.unroute('**/api/me');
-        }
+        });
         const refusal = await admin.page
           .locator('.msg.err', { hasText: 'You Have No Rights.....' })
           .count();
