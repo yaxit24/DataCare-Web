@@ -906,90 +906,94 @@ export const usersRights = {
       'T15',
       'mutation',
       'Mac on #480 (31 Dec 2026, follow-up to O6): with a user picked the Lite rights grid has 49 rows; like the desktop DGV (MS_USER.cs:1645-1672) it scrolls inside its own box under a fixed header, the answer of Update User Right ("Data Are Update.", :2354) stands beside the button, and at 1366x768 the button, the answer and Save, Print, Cancel, Delete, Exit are on screen without scrolling the page. Update sends the rights unchanged, so they stay as they were',
-      async (ctx) => {
-        if ((process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() || 'L') !== 'L')
-          return { observation: 'not Lite', expected: 'not applicable outside edition L' };
-        const { page } = await ctx.session();
-        await page.setViewportSize({ width: 1366, height: 768 });
-        await openUsers(page);
-        const path = `/admin/users/${USERS.clerk.user}/menu-rights`;
-        const rights = async () => (await page.request.get(`/api${path}`)).json();
-        await Promise.all([
-          page.waitForResponse((r) => isApi(r, 'GET', path)),
-          box(page, 'User Name').selectOption(USERS.clerk.user),
-        ]);
-        await page.getByRole('columnheader', { name: 'Sub Menu' }).waitFor();
-        const before = await rights();
-        const [saved] = await Promise.all([
-          page.waitForResponse((r) => isApi(r, 'POST', path)),
-          page.getByRole('button', { name: 'Update User Right' }).click(),
-        ]);
-        assert.equal(saved.status(), 200, await saved.text());
-        const answer = page.getByTestId('user-rights-answer');
-        await answer.filter({ hasText: 'Data Are Update.' }).waitFor();
-        await ctx.shot(page, 'rights-grid-1366');
+      async (ctx) =>
+        // Its own user: Update stores USER_SET rows (all N) for menus the user had none of, which a shared user such as
+        // the clerk would carry into the master cases that follow (they add their own row, and the N row is read first).
+        withUsers(ctx, ['QT21FIT'], async () => {
+          if ((process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() || 'L') !== 'L')
+            return { observation: 'not Lite', expected: 'not applicable outside edition L' };
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openUsers(page);
+          await createThroughScreen(page, 'QT21FIT', 'Kesar-Bagh-21');
+          const path = '/admin/users/QT21FIT/menu-rights';
+          const rights = async () => (await page.request.get(`/api${path}`)).json();
+          await Promise.all([
+            page.waitForResponse((r) => isApi(r, 'GET', path)),
+            box(page, 'User Name').selectOption('QT21FIT'),
+          ]);
+          await page.getByRole('columnheader', { name: 'Sub Menu' }).waitFor();
+          const before = await rights();
+          const [saved] = await Promise.all([
+            page.waitForResponse((r) => isApi(r, 'POST', path)),
+            page.getByRole('button', { name: 'Update User Right' }).click(),
+          ]);
+          assert.equal(saved.status(), 200, await saved.text());
+          const answer = page.getByTestId('user-rights-answer');
+          await answer.filter({ hasText: 'Data Are Update.' }).waitFor();
+          await ctx.shot(page, 'rights-grid-1366');
 
-        const inside = (b) =>
-          Boolean(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= 1366 && b.y + b.height <= 768);
-        const targets = {
-          'Update User Right': page.getByRole('button', { name: 'Update User Right' }),
-          answer,
-          ...Object.fromEntries(
-            ['Save', 'Print', 'Cancel', 'Delete', 'Exit'].map((name) => [
-              name,
-              page.getByRole('button', { name, exact: true }),
-            ]),
-          ),
-        };
-        const boxes = {};
-        for (const [name, locator] of Object.entries(targets)) {
-          boxes[name] = await locator.boundingBox();
+          const inside = (b) =>
+            Boolean(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= 1366 && b.y + b.height <= 768);
+          const targets = {
+            'Update User Right': page.getByRole('button', { name: 'Update User Right' }),
+            answer,
+            ...Object.fromEntries(
+              ['Save', 'Print', 'Cancel', 'Delete', 'Exit'].map((name) => [
+                name,
+                page.getByRole('button', { name, exact: true }),
+              ]),
+            ),
+          };
+          const boxes = {};
+          for (const [name, locator] of Object.entries(targets)) {
+            boxes[name] = await locator.boundingBox();
+            assert.ok(
+              inside(boxes[name]),
+              `${name} is inside 1366x768: ${JSON.stringify(boxes[name])}`,
+            );
+          }
+          const updateBox = boxes['Update User Right'];
           assert.ok(
-            inside(boxes[name]),
-            `${name} is inside 1366x768: ${JSON.stringify(boxes[name])}`,
+            Math.abs(
+              boxes.answer.y + boxes.answer.height / 2 - (updateBox.y + updateBox.height / 2),
+            ) < updateBox.height && boxes.answer.x > updateBox.x + updateBox.width,
+            'the answer stands beside the button',
           );
-        }
-        const updateBox = boxes['Update User Right'];
-        assert.ok(
-          Math.abs(
-            boxes.answer.y + boxes.answer.height / 2 - (updateBox.y + updateBox.height / 2),
-          ) < updateBox.height && boxes.answer.x > updateBox.x + updateBox.width,
-          'the answer stands beside the button',
-        );
-        const scroll = await page.evaluate(() => ({
-          document: document.scrollingElement?.scrollTop ?? 0,
-          content: document.querySelector('main.content')?.scrollTop ?? 0,
-        }));
-        assert.deepEqual(scroll, { document: 0, content: 0 }, 'the page was not scrolled');
+          const scroll = await page.evaluate(() => ({
+            document: document.scrollingElement?.scrollTop ?? 0,
+            content: document.querySelector('main.content')?.scrollTop ?? 0,
+          }));
+          assert.deepEqual(scroll, { document: 0, content: 0 }, 'the page was not scrolled');
 
-        // The rows scroll inside their own box; the header stays in view when they do.
-        const grid = page.getByTestId('user-rights-scroll');
-        const own = await grid.evaluate((el) => {
-          const sticky = getComputedStyle(el.querySelector('thead th')).position;
-          const sizes = { scrollHeight: el.scrollHeight, clientHeight: el.clientHeight };
-          el.scrollTop = el.scrollHeight;
-          return { sticky, ...sizes, scrolled: el.scrollTop };
-        });
-        assert.equal(own.sticky, 'sticky');
-        assert.ok(own.scrollHeight > own.clientHeight, `the box scrolls: ${JSON.stringify(own)}`);
-        assert.ok(own.scrolled > 0);
-        const gridBox = await grid.boundingBox();
-        const header = await page.getByRole('columnheader', { name: 'Sub Menu' }).boundingBox();
-        assert.ok(
-          header && Math.abs(header.y - gridBox.y) <= 2,
-          `the header stays at the top of the box: ${JSON.stringify({ header, gridBox })}`,
-        );
-        assert.ok(inside(await targets.Exit.boundingBox()), 'Exit still in view');
+          // The rows scroll inside their own box; the header stays in view when they do.
+          const grid = page.getByTestId('user-rights-scroll');
+          const own = await grid.evaluate((el) => {
+            const sticky = getComputedStyle(el.querySelector('thead th')).position;
+            const sizes = { scrollHeight: el.scrollHeight, clientHeight: el.clientHeight };
+            el.scrollTop = el.scrollHeight;
+            return { sticky, ...sizes, scrolled: el.scrollTop };
+          });
+          assert.equal(own.sticky, 'sticky');
+          assert.ok(own.scrollHeight > own.clientHeight, `the box scrolls: ${JSON.stringify(own)}`);
+          assert.ok(own.scrolled > 0);
+          const gridBox = await grid.boundingBox();
+          const header = await page.getByRole('columnheader', { name: 'Sub Menu' }).boundingBox();
+          assert.ok(
+            header && Math.abs(header.y - gridBox.y) <= 2,
+            `the header stays at the top of the box: ${JSON.stringify({ header, gridBox })}`,
+          );
+          assert.ok(inside(await targets.Exit.boundingBox()), 'Exit still in view');
 
-        const after = await rights();
-        assert.deepEqual(after, before, 'Update sent the rights unchanged');
-        return {
-          observation: `after Update at 1366x768 the button, "Data Are Update." beside it and Save … Exit are on screen, the page unscrolled; the grid box scrolls (${own.scrollHeight} > ${own.clientHeight} px) under a sticky header`,
-          expected: { inViewport: Object.keys(targets), pageScrollTop: 0, headerSticky: true },
-          database: { rightsUnchanged: before.length },
-          downstream: { answer: 'Data Are Update.' },
-        };
-      },
+          const after = await rights();
+          assert.deepEqual(after, before, 'Update sent the rights unchanged');
+          return {
+            observation: `after Update at 1366x768 the button, "Data Are Update." beside it and Save … Exit are on screen, the page unscrolled; the grid box scrolls (${own.scrollHeight} > ${own.clientHeight} px) under a sticky header`,
+            expected: { inViewport: Object.keys(targets), pageScrollTop: 0, headerSticky: true },
+            database: { rightsUnchanged: before.length },
+            downstream: { answer: 'Data Are Update.' },
+          };
+        }),
     ),
     C(
       'edition.lite-no-data-types',
