@@ -1862,7 +1862,7 @@ export async function writeRateCut(
     const movesStock = bookMovesStock(classification);
     // TR_WH_SALE save refusals without figures, before the edit reversal (wholesaleSaveChecks.ts).
     if (desktopSaveChecks)
-      await wholesaleChecksBeforeWrite(tx, input, vchDate, options.vchNo == null);
+      await wholesaleChecksBeforeWrite(tx, input, vchDate, options.vchNo == null, key);
 
     /**
      * An EDIT is delete-and-rebuild in one transaction (TR_WH_SALE.cs:12756-13411). Its tags are given back

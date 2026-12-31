@@ -6,9 +6,10 @@ import { useBusinessScope } from '../../../../components/BusinessScope';
 /**
  * Year-End Close (Phase 12 / UT) — desktop Ac_Final.cs parity.
  *
- * Preview computes each account's closing balance (ΣDr − ΣCr) for the From Year plus the net
- * closing-stock fine (read-only, POST /year-end/preview). Carry-forward writes each account's opening legs
- * (VCH_TYPE 'ACOP', CO_BOOK '000') into the To Year (POST /year-end/close); it is
+ * Preview computes the closing balance (ΣDr − ΣCr) for the From Year of each account Balance TrFr carries (main
+ * group below '3': parties, cash, bank; G345) plus the net closing-stock fine (read-only, POST /year-end/preview).
+ * Carry-forward writes those accounts' opening legs (VCH_TYPE 'ACOP', CO_BOOK '000') into the To Year; sales,
+ * purchase and the other trading accounts start at zero (POST /year-end/close). It is
  * idempotent (replaces any prior opening) and guarded by a confirm. Scope (company / year /
  * location) is taken from the session on the server — the page only sends the From / To years.
  */
@@ -88,7 +89,7 @@ export default function YearEndPage() {
     }
     const ok = window.confirm(
       `Carry forward closing balances from ${fromYear} into ${toYear}?\n\n` +
-        `This writes each account's opening (VCH_TYPE ACOP, book 000) into ${toYear} and ` +
+        `This writes the opening of each account Balance TrFr carries (VCH_TYPE ACOP, book 000) into ${toYear} and ` +
         `REPLACES any existing ${toYear} opening. Safe to re-run.`,
     );
     if (!ok) return;
@@ -109,9 +110,9 @@ export default function YearEndPage() {
     <div>
       <h1>Year-End Close</h1>
       <p className="muted">
-        Compute each account&apos;s closing balance (ΣDr − ΣCr) for the From Year and carry it
-        forward as the opening balance of the To Year. Mirrors the desktop final-accounts close
-        (Trading_Stock + AcBalInsert).
+        Compute the closing balance (ΣDr − ΣCr) for the From Year of the accounts Balance TrFr
+        carries (parties, cash and bank: main group below 3) and carry it forward as the opening
+        balance of the To Year. Sales, purchase and the other trading accounts start at zero.
       </p>
 
       <div className="panel">

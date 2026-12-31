@@ -1,39 +1,35 @@
 import { yearStockRowsSql } from '../shared/carriedStock.js';
 import { withTxBudget } from '../shared/txBudget.js';
-import { insertRowTx } from '../posting/posting.js';
 import { barTagAvailableSql } from '../shared/stockSql.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
-import { openingLegs } from '../finance/partyOpening.js';
 import {
   CARRIED_OPENING_BOOK_NAME,
   OPENING_CORRECTION_BOOK_NAME,
 } from '../shared/carriedOpening.js';
 import {
   carryPartiesTx,
+  closingSumsTx,
   isPartySql,
   lockTx,
   yearsTx,
   type CarryTarget,
+  type ClosingSums,
 } from './balanceTransfer.js';
-import {
-  acOpeningHeads,
-  dayBefore,
-  nextYearOf,
-  type AcOpeningHeads,
-} from './balanceTransferRules.js';
+import { acOpeningHeads, nextYearOf, type AcOpeningHeads } from './balanceTransferRules.js';
 
 /**
  * Year-End Close (Phase 12 / UT) — web port of the desktop Ac_Final.cs final-accounts close
  * (Trading_Stock@18 = closing-stock valuation; AcBalInsert@139 = write opening/closing account
  * balances).
  *
- * The desktop computes per-account balances as ROUND(SUM(CR_AMT-DR_AMT),2) over AC_DATA for the
- * working year (AcBalInsert) and stamps the closing-stock value into CO_BOOK '999' (Trading_Stock).
- * Here we follow the web read-model convention used everywhere else (reports.accountBalances):
- * balance = ΣDR − ΣCR per AC_CODE (debit-positive). We then carry each non-zero account forward as
- * the *opening* of the next year with the desktop's opening legs (Ac_Ledr.cs:9-28 AcOp_Ledr, the ones Balance TrFr
- * writes for a party): VCH_TYPE 'ACOP', CO_BOOK '000', dated the day before the year opens, one row for the money and
- * one per metal. SIGN on AC_DATA is a metal movement ('+' credit fine, '-' debit fine) and is blank on a money row.
+ * What it carries is what the desktop's year change carries: Balance TrFr's Ac Balance, the accounts whose main group,
+ * taken from the account's AC_GROUP row first, is below '3' (BtmSchm.cs:2686 copies the group's main group into
+ * AC_MAST, :2695-2709 select `B.AC_MAIN_GR < '3'`; shared/partyAccounts.ts). The trading and profit-and-loss accounts
+ * (main group '3' and up: SALES, PURCHASE, 00003, 00008, KASAR, ROUNDOFF ...) start the new year at zero, as on the
+ * desktop (G345, owner's decision 2026-12-31; until then this close carried every other account too). The writer is
+ * Balance TrFr's own (carryPartiesTx): one OP_DATA row and the opening legs (Ac_Ledr.cs:9-28 AcOp_Ledr) per account
+ * and data type, VCH_TYPE 'ACOP', CO_BOOK '000', dated the day before the year opens. The preview shows the same
+ * accounts with the same sums (closingSumsTx), with ΣDR and ΣCR beside the balance.
  *
  * No desktop edition has this menu: the desktop's year change is Year Create and Balance TrFr. It is therefore not
  * offered in Lite (docs/handbook/web-route-editions.json), and neither is Year Create's carry-forward route.
@@ -42,34 +38,25 @@ import {
  * — Σ ITM_FINE with in '+' minus out '-' (desktop Trading_Stock parity) — falling back to the
  * on-hand tag inventory (BAR_DETL minus sold) when the year has no stock row, own or carried.
  *
- * The carry-forward is idempotent: a re-run first DELETEs any existing toYear ACOP '000' rows, then
- * re-writes them, so closing a year twice yields the same opening (no doubling). All writes happen
- * inside ONE withTenant transaction.
+ * The carry-forward is idempotent: carryPartiesTx replaces its own earlier rows. A run also takes away the carried legs an
+ * older run of this close wrote for the accounts it no longer carries (main group '3' and up, or no account), and only
+ * those: hand-keyed openings and every other row stay. All writes happen inside ONE withTenant transaction.
  */
 
-/** Desktop opening voucher type, which the older runs' legs carry too. */
+/** How an older run of this close marked the opening legs it wrote for an account that is not carried (see the cleanup
+ *  in carryOpeningsTx): VCH_TYPE 'ACOP' in book '000' with the carried-opening marker of shared/carriedOpening.ts, or,
+ *  before migration 20261122100000, BOOK_NAME 'OPENING' with voucher '1'. */
 const ACOP_TYPE = 'ACOP';
-/** Carry-forward opening book. Desktop closing valuation lives in CO_BOOK '999'; the next-year
- *  opening batch we write is isolated under CO_BOOK '000' so it is idempotently replaceable. */
 const YE_BOOK = '000';
-/**
- * BOOK_NAME of each carried opening leg: the carried-opening marker shared with Balance TrFr (shared/carriedOpening.ts),
- * so the cross-year readers do not add it to the history they already hold. Older runs wrote 'OPENING' with voucher '1';
- * a run replaces those too.
- */
-const YE_BOOK_NAME = CARRIED_OPENING_BOOK_NAME;
 const LEGACY_BOOK_NAME = 'OPENING';
 const LEGACY_VCH_NO = '1';
-/** Desktop closing-stock valuation book — excluded from the carry so injected closing stock (the
- *  balancing figure, held OUTSIDE the real ledger) is not double-counted into next year's opening.
- *  Mirrors AcBalInsert's opening query guard `AND A.CO_BOOK <> '999'`. */
-const CLOSING_BOOK = '999';
 
 const num = (v: unknown): number => {
   const n = Number(v ?? 0);
   return Number.isFinite(n) ? n : 0;
 };
 const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
+const lcOf = (scope: VoucherScope): string => scope.lcCode ?? '01';
 const round3 = (n: number): number => Math.round((n + Number.EPSILON) * 1000) / 1000;
 /** SQL: numeric value of a loosely-typed (text) column — '' / null → 0. */
 const NN = (c: string): string => `coalesce(NULLIF(${c}::text,'')::numeric,0)`;
@@ -111,11 +98,11 @@ export interface YearEndInput {
 export interface YearEndResult {
   fromYear: string;
   toYear: string;
-  /** Accounts evaluated with a non-zero closing position (= rows written). */
+  /** Accounts carried with a non-zero closing position (one per account and data type). */
   accounts: number;
   /** Account openings written into toYear (each is one money row and one row per metal held). */
   carried: number;
-  /** Prior toYear ACOP '000' legs removed before the re-write (idempotent re-run). */
+  /** Carried legs an older run wrote for accounts that are not carried (main group '3' and up), taken away. */
   deleted: number;
   /** Net closing-stock fine (Σ MAIN_STOCK +/−, or BAR_DETL on-hand). */
   closingStockFine: number;
@@ -129,37 +116,23 @@ export class YearEndValidationError extends Error {
   }
 }
 
-/** `±FINE_WT` of one metal as every AC_DATA reader takes it (BtmSchm.cs:2786, DC_Main.cs:1463-1486). */
-const fineSql = (metal: 'G' | 'S'): string =>
-  `coalesce(sum(CASE WHEN a."IT_TYPE"='${metal}' THEN CASE WHEN a."SIGN"='+' THEN ${NN('a."FINE_WT"')} ELSE -${NN('a."FINE_WT"')} END ELSE 0 END),0)::text`;
-
 /**
- * Closing balances for fromYear of the accounts Balance TrFr leaves out, per AC_CODE and DATA_TYPE (blank = 'A', as
- * BtmSchm.cs:2765), with the net fine of each metal, and the opening heads they make. Excludes the desktop
- * closing-valuation book '999'. An account whose heads are all zero is dropped (acOpeningHeads).
+ * The closings the close carries, per AC_CODE and DATA_TYPE (blank = 'A', BtmSchm.cs:2765), with the opening heads they
+ * make: Balance TrFr's own sums (closingSumsTx: the location, the closed year up to its closing date, main group below
+ * '3' by the group first), so the preview lists exactly the accounts carryPartiesTx writes. An account whose heads are
+ * all zero is dropped (acOpeningHeads).
  */
 async function computeClosingsTx(
   tx: any,
   scope: VoucherScope,
-  fromYear: string,
+  target: Pick<CarryTarget, 'fromYear' | 'clDate'>,
 ): Promise<Array<{ closing: AccountClosing; heads: AcOpeningHeads }>> {
-  const rows: any[] = await tx.$queryRawUnsafe(
-    `SELECT a."AC_CODE" AS "acCode", coalesce(NULLIF(a."DATA_TYPE",''),'A') AS "dataType",
-            coalesce(sum(${NN('a."DR_AMT"')}),0) AS dr,
-            coalesce(sum(${NN('a."CR_AMT"')}),0) AS cr,
-            coalesce(sum(${NN('a."CR_AMT"')} - ${NN('a."DR_AMT"')}),0)::text AS money,
-            ${fineSql('G')} AS gold,
-            ${fineSql('S')} AS silver
-       FROM "AC_DATA" a
-      WHERE a."CO_CODE"=$1 AND a."CO_YEAR"=$2 AND coalesce(a."CO_BOOK"::text,'') <> $3
-        AND ($4::text IS NULL OR a."LC_CODE"=$4) AND coalesce(btrim(a."AC_CODE"),'') <> '' AND NOT ${isPartySql('a')}
-      GROUP BY 1, 2
-      ORDER BY 1, 2`,
-    scope.coCode,
-    fromYear,
-    CLOSING_BOOK,
-    scope.lcCode ?? null,
-  );
+  const rows = (await closingSumsTx(
+    tx,
+    { tenantId: scope.tenantId, coCode: scope.coCode ?? '', lcCode: lcOf(scope) },
+    target,
+    isPartySql('a'),
+  )) as Array<ClosingSums & { dr: string; cr: string }>;
   const closings: Array<{ closing: AccountClosing; heads: AcOpeningHeads }> = [];
   for (const r of rows) {
     const heads = acOpeningHeads(r);
@@ -167,8 +140,8 @@ async function computeClosingsTx(
     closings.push({
       heads,
       closing: {
-        acCode: String(r.acCode),
-        dataType: String(r.dataType),
+        acCode: String(r.ac),
+        dataType: String(r.dt),
         dr: round2(num(r.dr)),
         cr: round2(num(r.cr)),
         balance: heads.sign === 'D' ? heads.amount : -heads.amount,
@@ -250,9 +223,15 @@ export async function yearEndPreview(
   if (!fromYear) throw new YearEndValidationError('fromYear is required');
   return withTxBudget(prisma, input.scope.tenantId, 'heavy', async (tx: any) => {
     const years = await yearsTx(tx, input.scope.coCode ?? '');
-    if (!years.some((y) => y.coYear === fromYear))
-      throw new YearEndValidationError(`${fromYear} is not a year of this company`);
-    const closings = (await computeClosingsTx(tx, input.scope, fromYear)).map((c) => c.closing);
+    const from = years.find((y) => y.coYear === fromYear);
+    if (!from) throw new YearEndValidationError(`${fromYear} is not a year of this company`);
+    if (!from.clDate)
+      throw new YearEndValidationError(
+        `year ${fromYear} needs a closing date to carry the balances`,
+      );
+    const closings = (
+      await computeClosingsTx(tx, input.scope, { fromYear, clDate: from.clDate })
+    ).map((c) => c.closing);
     const closingStockFine = await closingStockFineTx(tx, input.scope, fromYear);
     const totals = closings.reduce(
       (t, c) => ({
@@ -267,10 +246,8 @@ export async function yearEndPreview(
 }
 
 /**
- * Close the From Year and carry its account balances forward as the To Year opening. Computes the
- * per-account closings (ΣDR − ΣCR), DELETEs any existing toYear ACOP '000' legs (idempotent re-run),
- * then writes each account's opening legs inside one tenant transaction. Returns
- * counts + the net closing-stock fine.
+ * Close the From Year and carry the balances Balance TrFr carries forward as the To Year opening, inside one tenant
+ * transaction (carryOpeningsTx). Returns counts + the net closing-stock fine.
  */
 export async function yearEndClose(prisma: any, input: YearEndInput): Promise<YearEndResult> {
   const fromYear = String(input.fromYear ?? '').trim();
@@ -286,10 +263,10 @@ export async function yearEndClose(prisma: any, input: YearEndInput): Promise<Ye
 }
 
 /**
- * The single writer of a Transfer Year's carried openings (WP-23; architect, 2026-11-22, owner may override), used by
- * Utilities → Year-End Close and Year Create's Carry Forward (masters/year.ts). Parties come from the Balance TrFr party
- * carry (carryPartiesTx, the same function the Balance TrFr menu runs), every other account from here, under the one
- * advisory lock, so whatever order the three menus run in, each account has one carried opening.
+ * The single writer of a Transfer Year's carried account openings (WP-23; architect, 2026-11-22), used by Utilities →
+ * Year-End Close and Year Create's Carry Forward (masters/year.ts). It runs the Balance TrFr party carry
+ * (carryPartiesTx, the same function the Balance TrFr menu runs) under the one advisory lock, so whatever order the
+ * three menus run in, each account has one carried opening, and the three carry the same accounts (G345).
  */
 export async function carryOpeningsTx(
   tx: any,
@@ -299,12 +276,14 @@ export async function carryOpeningsTx(
   mainUser = 'YEAR END',
 ): Promise<YearEndResult> {
   const target = await closeYearsTx(tx, scope, fromYear, toYear);
-  const closings = await computeClosingsTx(tx, scope, fromYear);
   const closingStockFine = await closingStockFineTx(tx, scope, fromYear);
   await lockTx(tx, scope as any, toYear, 'ac-balance');
-  // Idempotent re-run: clear this writer's earlier non-party carried legs of toYear and location; hand-keyed openings
-  // (Party Opening) are left alone. Legacy ACOP / 'OPENING' / '1' legs are relabelled carried by migration
-  // 20261122100000 and so fall under the first condition; the second keeps a database restored from before it exact.
+  // G345: before the owner's decision of 2026-12-31 this close also carried every account that is not a party (main
+  // group '3' and up, or no account). Take away the legs such a run wrote into toYear for the location, and nothing
+  // else: only book '000', only accounts the carry leaves out (a party's legs are carryPartiesTx's to replace), and only
+  // the marks that run wrote: the carried-opening marker, the correction a shop posted beside it (OPBL CORR, a change
+  // of that opening on Party Opening), and the legacy ACOP / 'OPENING' / '1' legs of a database restored from before
+  // migration 20261122100000. Hand-keyed openings (TR_AC_OPBL, Account Opening) stay.
   const deletedRaw = await tx.$executeRawUnsafe(
     `DELETE FROM "AC_DATA" d
       WHERE d."CO_CODE"=$1 AND d."CO_YEAR"=$2 AND coalesce(d."CO_BOOK"::text,'')=$3
@@ -313,7 +292,7 @@ export async function carryOpeningsTx(
     scope.coCode,
     toYear,
     YE_BOOK,
-    YE_BOOK_NAME,
+    CARRIED_OPENING_BOOK_NAME,
     ACOP_TYPE,
     scope.lcCode ?? null,
     LEGACY_BOOK_NAME,
@@ -327,19 +306,6 @@ export async function carryOpeningsTx(
     lcCode: scope.lcCode ?? undefined,
     coYear: fromYear,
   };
-  const parties = await carryPartiesTx(tx, carryScope, target, mainUser);
-  const legDate = new Date(`${dayBefore(target.opDate)}T00:00:00.000Z`);
-  const user = mainUser.slice(0, 15);
-  for (const { closing, heads } of closings)
-    for (const leg of openingLegs(
-      { ...carryScope, coYear: toYear },
-      closing.acCode,
-      heads,
-      legDate,
-      user,
-      closing.dataType,
-    ))
-      await insertRowTx(tx, 'AC_DATA', scope.tenantId, { ...leg, BOOK_NAME: YE_BOOK_NAME });
-  const accounts = closings.length + parties;
+  const accounts = await carryPartiesTx(tx, carryScope, target, mainUser);
   return { fromYear, toYear, accounts, carried: accounts, deleted, closingStockFine };
 }
