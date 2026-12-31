@@ -110,7 +110,7 @@ export const restoreRefusalCases = [
         mimeType: 'text/plain',
         buffer: Buffer.from('x'),
       });
-      await page.getByText(/is not a DataCare company backup/).waitFor();
+      await page.getByText(/is not a HemaCloud company backup/).waitFor();
       assert.equal(restoreCalls().length + uploadCalls(requests).length, 0);
       // 3. A backup changed after it was made: the server refuses its checksum; no preview, no Restore button.
       const changed = structuredClone(artifact.document);

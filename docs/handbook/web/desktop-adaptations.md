@@ -3195,6 +3195,13 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
   program, Restore Data, the reset of the open company, Change Password, and a change of company, branch, year or data type give the entries up,
   after a question that names them, the open one too. A screen that fails shows its message inside the program, so the others
   keep their entries. Nothing is written to the browser's storage.
+- **The web app's own name and look (O11; owner decision, 31 Dec).** The web app is called HemaCloud. The desktop writes
+  "DataCareNext" in its window titles and message boxes (`DC_Main.cs:851`) and "DataCare Next" in the refusal of one company too
+  many (`MS_COMPANY.cs:5921`); the web writes its own name there and in the browser tab, on the sign-in and the top bar, and has
+  its own icon and colours. One constant holds the name (`web/packages/core/src/appName.ts`), one file the drawing
+  (`web/apps/web/lib/brandDrawing.ts`), and `globals.css` the colours. No calculation, posting, field, key, tab order or
+  layout changes, and prints keep their colours and content. Not renamed: packages, database, environment names, the format mark
+  inside backup files (older backups restore) and every citation of the desktop source.
 
 ## A master changed while vouchers use it (E4)
 

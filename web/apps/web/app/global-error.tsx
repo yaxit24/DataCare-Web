@@ -1,4 +1,5 @@
 'use client';
+import './globals.css';
 // Root error boundary (App Router). Catches errors thrown in the root layout itself and is the
 // component Next.js requires to render the global error state — its absence is what produces the
 // dev-overlay "Missing required error components, refreshing…" loop. Must render <html>/<body>.
@@ -15,13 +16,13 @@ export default function GlobalError({
         style={{
           fontFamily: 'system-ui, sans-serif',
           margin: 0,
-          background: '#0f1115',
-          color: '#e7e9ee',
+          background: 'var(--bg)',
+          color: 'var(--ink)',
         }}
       >
         <div style={{ maxWidth: 560, margin: '12vh auto', padding: 24 }}>
           <h2 style={{ margin: '0 0 8px' }}>Something went wrong</h2>
-          <p style={{ color: '#9aa0aa', whiteSpace: 'pre-wrap' }}>
+          <p style={{ color: 'var(--muted)', whiteSpace: 'pre-wrap' }}>
             {error?.message || 'An unexpected error occurred.'}
             {error?.digest ? ` (ref ${error.digest})` : ''}
           </p>
@@ -29,7 +30,7 @@ export default function GlobalError({
             <button onClick={() => reset()} style={{ padding: '8px 14px', cursor: 'pointer' }}>
               Try again
             </button>
-            <a href="/" style={{ padding: '8px 14px', color: '#7aa2f7' }}>
+            <a href="/" style={{ padding: '8px 14px', color: 'var(--accent)' }}>
               Go home
             </a>
           </div>

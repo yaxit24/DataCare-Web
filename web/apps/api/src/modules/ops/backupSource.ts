@@ -1,3 +1,4 @@
+import { APP_NAME } from '@datacare/core';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { open, readFile } from 'node:fs/promises';
@@ -107,7 +108,7 @@ export function documentSource(target: RestoreCompanyTarget, value: unknown): Re
 const SNIFF_BYTES = 512;
 const notABackup = () =>
   new CompanyBackupValidationError(
-    'This file is not a DataCare company backup: it could not be read. Nothing was changed.',
+    `This file is not a ${APP_NAME} company backup: it could not be read. Nothing was changed.`,
   );
 
 /** The unpacked bytes of a v3 file. A browser may have unpacked the download already (Safari does), so gzip is optional. */

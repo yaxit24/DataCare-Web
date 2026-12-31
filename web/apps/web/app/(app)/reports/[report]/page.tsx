@@ -1,4 +1,5 @@
 'use client';
+import { APP_NAME } from '@datacare/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import {
@@ -246,11 +247,11 @@ export default function ReportPage() {
   // The server PDF for the run whose data is on screen (N54): same inputs, built server-side.
   const [pdfPath, setPdfPath] = useState('');
   const [err, setErr] = useState('');
-  const [coName, setCoName] = useState('DataCareNext');
+  const [coName, setCoName] = useState(APP_NAME);
 
   // Company name for the PDF header band; authenticated company code is the fallback.
   useEffect(() => {
-    const fromScope = () => setCoName(coCode || 'DataCareNext');
+    const fromScope = () => setCoName(coCode || APP_NAME);
     get<{ CO_CODE: string; CO_NAME: string }[]>('/context/companies')
       .then((rows) => {
         const companyName = Array.isArray(rows) && rows.length ? rows[0]?.CO_NAME : '';
