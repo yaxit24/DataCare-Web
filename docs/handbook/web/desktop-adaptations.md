@@ -3177,7 +3177,7 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
   and the same loop on every voucher grid) and has no screen that changes them: `UT_SETTING` is a Basic menu. The page is for
   administrators only, on the server too, and changes two things:
   - **The columns of a voucher grid.** Only `COL_MAST.YES_NO` of the open company changes. The list holds the columns the web grid
-    draws (`packages/core/src/shopSettings.ts`); item, tag, weights, rate and amounts are always there. A hidden column keeps
+    draws (`web/packages/core/src/shopSettings.ts`); item, tag, weights, rate and amounts are always there. A hidden column keeps
     its figures on a saved voucher (C10). A tag picked on a new row loses the figure of a hidden cell the Enter walk passes, as on
     the desktop (B148, B157). Three columns are not offered, because hiding them changes a saved voucher when it is saved
     again: Mrp of Sales and Fine of the received items (both on Sales Return), and RtFix of Sales Order, which a hidden column sets

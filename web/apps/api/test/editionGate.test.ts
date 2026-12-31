@@ -219,7 +219,9 @@ describe('edition gate over HTTP', () => {
         businessScope: true,
       });
     // No right answers the form, so the menu of a user who is not an administrator never lists it.
-    expect(getFormCatalog().map(formKey)).not.toContain('Company/Settings');
+    expect(getFormCatalog().map((entry) => formKey(entry.mainMenu, entry.subMenu))).not.toContain(
+      'Company/Settings',
+    );
   });
 
   it('answers 401 before the edition check for an unauthenticated request', async () => {
