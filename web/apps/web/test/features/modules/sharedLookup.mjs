@@ -1477,5 +1477,41 @@ export const sharedLookup = {
       },
     ),
     newAccountCase(C),
+    C(
+      'sidebar.groups-fold',
+      'T17',
+      'read-only',
+      'Owner decision, 31 Dec: a group of the menu folds by its heading, the others stay, and the browser keeps it so after a reload',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.goto('/txn/sales');
+        const heading = page.locator('nav').getByRole('button', { name: 'Master', exact: true });
+        const inside = page.locator('nav a[href="/masters/party"]');
+        const outside = page.locator('nav a[href="/txn/sales"]');
+        const master = heading.locator('xpath=..').locator('a');
+        await heading.waitFor();
+        const entries = await master.count();
+        assert.ok(entries > 0, 'Master shows its entries');
+        const folded = async () => {
+          for (let i = 0; i < 50 && (await master.count()) > 0; i++) await page.waitForTimeout(100);
+          assert.equal(await master.count(), 0, 'Master is folded');
+          assert.equal(await inside.count(), 0);
+          assert.equal(await outside.count(), 1, 'Transaction stays open');
+          assert.equal(await heading.getAttribute('aria-expanded'), 'false');
+        };
+        await heading.click();
+        await folded();
+        await page.reload();
+        await heading.waitFor();
+        await folded();
+        await ctx.shot(page, 'sidebar-folded');
+        await heading.click();
+        assert.equal(await master.count(), entries);
+        return {
+          observation: `Master folded, stayed folded after a reload, and opened again with ${entries} entries`,
+          expected: { entries },
+        };
+      },
+    ),
   ],
 };
