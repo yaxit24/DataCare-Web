@@ -241,6 +241,7 @@ async function savedLogin(stack, { user, password, slot, location, year }) {
   if (saved && Date.now() - saved.at < SAVED_LOGIN_MAX_AGE_MS) return saved.state;
   const context = await stack.browser.newContext({ baseURL: stack.target.webOrigin });
   const page = await context.newPage();
+  if (process.env.WALK_AS) page.setDefaultTimeout(9000);
   const requests = [];
   page.on('response', (response) => {
     const url = new URL(response.url());
@@ -350,6 +351,7 @@ export async function openSession(stack, credentials) {
     }
   }
   const page = await context.newPage();
+  if (process.env.WALK_AS) page.setDefaultTimeout(9000);
   const requests = [];
   const consoleErrors = [];
   const open = new Set();
