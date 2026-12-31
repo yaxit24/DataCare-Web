@@ -11,6 +11,8 @@ import { resolveSettingsBehaviorTx } from '../modules/shared/settingsBehavior.js
 import { withTxBudget } from '../modules/shared/txBudget.js';
 import { purchaseItemInfo } from '../modules/purchase/purchaseItemInfo.js';
 import { previewPurchaseTagNoTx } from '../modules/purchase/purchaseTagGrid.js';
+import { oldGoldWindowHelps, opensPurchase } from '../modules/rbac/oldGoldWindowReads.js';
+import type { Principal } from '../modules/rbac/authorization.js';
 
 /**
  * A saved purchase, and a saved consignment purchase (TR_PURC): read, update and delete. The read returns the voucher's
@@ -27,6 +29,9 @@ export function registerPurchaseVoucherRoutes(
   },
 ): void {
   const { prisma, auth, guard, scopeOf, run, body, mainUserOf, purchaseInput } = h;
+  /** B389: false when the reader came in through a sale's right (the Old Gold window): it gets only what that draws. */
+  const purchaseReader = (req: FastifyRequest) =>
+    opensPurchase(prisma, scopeOf(req), (req as { principal?: Principal }).principal);
   const read = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () => getPurchase(prisma, scopeOf(req), (req.params as any).vchNo));
@@ -114,7 +119,10 @@ export function registerPurchaseVoucherRoutes(
     if (!guard(req, reply, 'view')) return;
     // G355: no `duplicatePrint` here. The Lite desktop Purchase opens MS_PRINT without MsDupPrintStatus
     // (TR_PURC.cs:13541-13551 of the NextDm copy), so CO_SET.DUP_PRINT does not tick Duplicate on this screen.
-    return run(reply, 200, async () => purchaseEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
+    return run(reply, 200, async () => {
+      const helps = await purchaseEntryHelps(prisma, scopeOf(req), mainUserOf(req));
+      return (await purchaseReader(req)) ? helps : oldGoldWindowHelps(helps);
+    });
   });
   // The item cell of the grid (TR_PURC.cs:6560-6700, :6757-6776): the item's own defaults, its stock and the day's rates.
   app.get(
@@ -143,7 +151,11 @@ export function registerPurchaseVoucherRoutes(
         itmType?: string;
         acCode?: string;
       };
-      return run(reply, 200, () => purchaseItemInfo(prisma, scopeOf(req), q));
+      return run(reply, 200, async () => {
+        // B389: the party's short name and TDS flag belong to the Purchase screen, not to the Old Gold window.
+        const full = await purchaseReader(req);
+        return purchaseItemInfo(prisma, scopeOf(req), full ? q : { ...q, acCode: undefined });
+      });
     },
   );
   // PUR-111: F1 in OrdNo of a tag row lists the order lines a karigar still has (TR_PURC.cs:10016-10060).
