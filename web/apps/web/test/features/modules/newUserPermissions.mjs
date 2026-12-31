@@ -142,7 +142,7 @@ async function saveUser(page) {
 }
 
 /** What a case saved goes again: the modules that follow count on the opening stock. */
-async function forget(ctx, name, vouchers, tags, parties = []) {
+export async function forget(ctx, name, vouchers, tags, parties = []) {
   const tables = await ctx.owner.$queryRawUnsafe(
     `SELECT table_name t, array_agg(column_name::text) c FROM information_schema.columns
       WHERE table_schema='public' AND table_name IN (SELECT tablename FROM pg_tables WHERE schemaname='public')
@@ -320,6 +320,16 @@ const WORK = {
     return `${shown.join(', ')} shown, the ledger taken as a file`;
   },
 };
+
+/** A user with one of the choices, made on the screen, and his own session; forget() takes him away again. */
+export async function userWithChoice(ctx, name, choice) {
+  const page = await openCreate(ctx);
+  await typeUser(page, name);
+  await box(page, 'Permissions').selectOption(choice);
+  const saved = await saveUser(page);
+  assert.equal(saved.status(), 201, await saved.text());
+  return ctx.session({ user: name, password: PASSWORD, slot: name });
+}
 
 const slug = (choice) => choice.toLowerCase().replaceAll(' ', '-');
 export const newUserPermissionCases = (C) => [

@@ -13,6 +13,7 @@ import {
   userTypeOf,
   type UserType,
 } from '../../../../lib/userCreate';
+import { useMenuRights } from '../../../../components/MenuRights';
 import { UserRightsPanel } from '../../../../components/UserRightsPanel';
 import {
   everyRight,
@@ -81,11 +82,10 @@ export default function UserCreatePage() {
   const [entryMode, setEntryMode] = useState<'A' | 'E'>('A');
   /** O12: the rights the first Save of a new user writes; "Everything", as on the desktop, until another is chosen. */
   const [rights, setRights] = useState(everyRight);
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const { isAdmin } = useMenuRights();
   const permissionsRef = useRef<HTMLSelectElement>(null);
   /** The choice and its table are for an administrator who types a new user in Lite (rightsGridKind). */
-  const choosing =
-    entryMode === 'A' && rightsGridKind({ code: edition }, isAdmin === true) === 'menus';
+  const choosing = entryMode === 'A' && rightsGridKind({ code: edition }, isAdmin) === 'menus';
   const [picked, setPicked] = useState('');
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -129,15 +129,6 @@ export default function UserCreatePage() {
   useEffect(() => {
     void clear();
   }, [clear]);
-  useEffect(() => {
-    let live = true;
-    void get<{ isAdmin: boolean }>('/me')
-      .then((me) => live && setIsAdmin(Boolean(me.isAdmin)))
-      .catch(() => live && setIsAdmin(false));
-    return () => {
-      live = false;
-    };
-  }, []);
 
   const set = (key: keyof typeof values, value: string) =>
     setValues((v) => ({ ...v, [key]: value }));

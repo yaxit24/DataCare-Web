@@ -20,11 +20,12 @@ interface Rights {
 }
 const RightsContext = createContext<Rights>({ allowed: null, menus: [] });
 
-/** Whether the user may view the form, and whether an address is a menu this edition has and the user may open. */
+/** Whether the user is an administrator, may view the form, and whether an address is a menu this edition has and the user may open. */
 export function useMenuRights() {
   const { allowed, menus } = useContext(RightsContext);
   const mayView = (form: string) => allowed === null || allowed.includes(form);
   return {
+    isAdmin: allowed === null,
     mayView,
     mayOpen: (href: string) => menus.some((menu) => menu.href === href && mayView(menu.form)),
   };

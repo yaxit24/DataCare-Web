@@ -21,12 +21,12 @@ export function UserRightsPanel({
 }: {
   user: string;
   edition: string | null | undefined;
-  /** Whether the operator is an administrator; null until /me has answered. */
-  isAdmin: boolean | null;
+  /** Whether the operator is an administrator. */
+  isAdmin: boolean;
   fresh?: { cells: MenuRightCells | null; onChange: (cells: MenuRightCells) => void };
   onMessage: (kind: 'ok' | 'err', text: string) => void;
 }) {
-  const kind = rightsGridKind({ code: edition }, isAdmin === true);
+  const kind = rightsGridKind({ code: edition }, isAdmin);
   return (
     <>
       {kind === 'forms' && <UserRightsGrid user={user} onMessage={onMessage} />}
@@ -34,7 +34,7 @@ export function UserRightsPanel({
       {kind === 'menus' && fresh?.cells && (
         <NewUserRights cells={fresh.cells} onChange={fresh.onChange} />
       )}
-      {isAdmin === false && (
+      {!isAdmin && (
         <p>
           <a
             href="/password-change"
