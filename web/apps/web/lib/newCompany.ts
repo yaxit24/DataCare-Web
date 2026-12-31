@@ -14,3 +14,16 @@ export function newCompanyForm(
 ): Record<string, string> {
   return { ...blank, ...NEW_COMPANY_STATE, CO_CODE: code };
 }
+
+/** The April to March year `today` (yyyy-mm-dd) lies in, which Year Create proposes (MS_YEAR.cs:1033-1047). */
+export function openYear(today: string): string {
+  const year = Number(today.slice(0, 4)) - (Number(today.slice(5, 7)) > 3 ? 0 : 1);
+  return `${year}-${year + 1}`;
+}
+
+/** 01/04 and 31/03 of a year typed as 2026-2027; blank for a year in another form. */
+export function datesOfYear(coYear: string): { opDate: string; clDate: string } {
+  const [, from, to] = /^(\d{4})-(\d{4})$/.exec(coYear.trim()) ?? [];
+  if (!from || Number(to) !== Number(from) + 1) return { opDate: '', clDate: '' };
+  return { opDate: `${from}-04-01`, clDate: `${to}-03-31` };
+}

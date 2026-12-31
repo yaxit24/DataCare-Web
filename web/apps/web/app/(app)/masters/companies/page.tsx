@@ -13,7 +13,8 @@ import {
 } from '../../../../lib/companyMasterKeys';
 import { HelpDialog } from '../../../../components/HelpDialog';
 import { companyTakenMessage } from '../../../../lib/companyTaken';
-import { newCompanyForm } from '../../../../lib/newCompany';
+import { datesOfYear, newCompanyForm, openYear } from '../../../../lib/newCompany';
+import { todayLocal } from '../../../../lib/localDate';
 import { CompanyResetPanel } from '../../../../components/CompanyResetPanel';
 import { ActionBar } from '../../../../components/ActionBar';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
@@ -134,6 +135,13 @@ export default function CompanyPage() {
     // DISPLAY_DATA leaves the boxes open for typing (:5759-5846; CMP-005).
     setMode('edit');
   };
+  /** The dates follow the year; a year in another form leaves them to the operator. */
+  const typeYear = (value: string) => {
+    const dates = datesOfYear(value);
+    setYear(value);
+    setOpDate(dates.opDate);
+    setClDate(dates.clDate);
+  };
   /**
    * CLEAR_DATA (NextDm MS_COMPANY.cs:5633-5700): every box blank, Report Hader Company, Work Type Retail, Metal Type
    * Gold, and Co Code the next one after the highest CO_MAST code (`Format(max + 1, "00")`, "01" when there is none);
@@ -150,9 +158,7 @@ export default function CompanyPage() {
     setForm(newCompanyForm(blank(), local));
     setSource('');
     setImportAllParties(true);
-    setYear('');
-    setOpDate('');
-    setClDate('');
+    typeYear(openYear(todayLocal())); // Year Create opens on the April to March year of today (MS_YEAR.cs:1033-1047).
     setTab(0); // CLEAR_DATA: TabMenu.SelectedTab = Tab1 (:5684).
     setMode('new');
     void get<{ code: string }>('/company-identity/next-code')
@@ -651,7 +657,7 @@ export default function CompanyPage() {
                 id="company-year"
                 value={year}
                 placeholder="2026-2027"
-                onChange={(e) => setYear(e.target.value)}
+                onChange={(e) => typeYear(e.target.value)}
               />
               {/* The first year's dates are the year form's masked boxes (MS_YEAR.cs mOpDate / mClDate, SetDate on
                   Enter), not a native date picker (U08, U102). */}

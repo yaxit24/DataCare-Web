@@ -129,15 +129,11 @@ const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
     });
   });
   it('applies the edition company limits and default deletion refusals', async () => {
-    // Owner decision, 31 Dec (O5): Lite keeps up to COMPANY_LIMIT.L = 2 companies instead of the desktop's 01 only
-    // (MS_COMPANY.cs:6054-6057); with 01 and 02 in use the refusal is the Basic text with Lite's name (:6059-6067).
-    await expect(
-      saveCompanyIdentity(runtime, tenant, 'TEST', { CO_CODE: '03', CO_NAME: 'THIRD' }, false, 'L'),
-    ).rejects.toThrow('You Cant Creat More Then 2 New Company For DataCare Next Lite Version...');
-    // The limit is checked before the blank check (:6069-6072), as Basic's is.
+    // Owner decision, 31 Dec (O5): Lite has no limit for now, instead of the desktop's 01 only (MS_COMPANY.cs:6054-6057):
+    // a further company gets as far as the blank check (:6069-6072).
     await expect(
       saveCompanyIdentity(runtime, tenant, 'TEST', { CO_CODE: '', CO_NAME: '' }, false, 'L'),
-    ).rejects.toThrow('You Cant Creat More Then 2 New Company For DataCare Next Lite Version...');
+    ).rejects.toThrow('Enter Company Detail');
     // MS_COMPANY.cs:6059-6067: Basic refuses an add once two companies exist, before the blank check.
     const counted = await db.$queryRawUnsafe<{ n: number }[]>(
       'SELECT count(*)::int n FROM "CO_MAST" WHERE tenant_id=$1 AND deleted_at IS NULL',

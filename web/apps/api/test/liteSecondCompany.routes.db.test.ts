@@ -10,7 +10,7 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
  * O5 (owner decision, 31 Dec): a Lite shop may keep more than one company. The desktop refuses any code but 01 in Lite
- * (MS_COMPANY.cs:5911-5915 of the unified NextDm copy); the web allows up to COMPANY_LIMIT.L companies and keeps each
+ * (MS_COMPANY.cs:5911-5915 of the unified NextDm copy); the web allows more than one, for now without a limit, and keeps each
  * one's data, numbering, rights and backup apart. Walked through the routes the screens call: create a second company
  * on the Company screen, open it, save a sale and read a report in it, take its backup, delete it.
  */
@@ -223,16 +223,61 @@ interface Context {
     expect(archived.CO_MAST).toHaveLength(1);
   }, 180_000);
 
-  it('a third company is refused in Lite with the desktop text and its limit', async () => {
-    const refused = await inject('POST', '/company-identity', {
-      CO_CODE: '03',
-      CO_NAME: 'THIRD SHOP',
-      firstYear: { coYear: YEAR },
-    });
-    expect(refused.statusCode, refused.body).toBe(400);
-    expect(refused.json().message).toBe(
-      'You Cant Creat More Then 2 New Company For DataCare Next Lite Version...',
+  it('a third company copies the parties, books and location of the chosen one, without balances (MS_YEAR.cs:1508-1553)', async () => {
+    const parties = (coCode: string) =>
+      rows(
+        `SELECT "AC_CODE","AC_NAME","LC_CODE" FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 ORDER BY "AC_CODE"`,
+        tenantId,
+        coCode,
+      );
+    const books = (coCode: string) =>
+      rows(
+        `SELECT "CO_BOOK","LC_CODE" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 ORDER BY "CO_BOOK"`,
+        tenantId,
+        coCode,
+      );
+    // A book of the shop's own, which provisioning alone would not know.
+    await exec(
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","CUR_USE","DATA_TYPE")
+       VALUES ($1,'01','01','OWN','OWN SALES BOOK','SALES','Y','A')`,
+      tenantId,
     );
+    const before = [await parties('01'), await books('01')];
+    const create = (code: string, importAllParties: boolean) =>
+      inject('POST', '/company-identity', {
+        CO_CODE: code,
+        CO_NAME: `SHOP ${code}`,
+        sourceCoCode: '01',
+        importAllParties,
+        firstYear: { coYear: YEAR },
+      });
+    const third = await create('03', true);
+    expect(third.statusCode, third.body).toBe(200);
+    expect(await parties('03')).toEqual(before[0]);
+    expect(await parties('03')).toContainEqual({
+      AC_CODE: 'CUST01',
+      AC_NAME: 'FIRST SHOP PARTY',
+      LC_CODE: '01',
+    });
+    expect(await books('03')).toEqual(before[1]);
+    expect(
+      await rows(
+        `SELECT (SELECT count(*)::int FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_CODE"='03') legs,
+                (SELECT count(*)::int FROM "OP_DATA" WHERE tenant_id=$1 AND "CO_CODE"='03') openings`,
+        tenantId,
+      ),
+    ).toEqual([{ legs: 0, openings: 0 }]);
+    // Import All Party answered No: the program's accounts, not the parties.
+    const fourth = await create('04', false);
+    expect(fourth.statusCode, fourth.body).toBe(200);
+    const codes = (await parties('04')).map((a) => a.AC_CODE);
+    expect(codes).toContain('CASH');
+    expect(codes).not.toContain('CUST01');
+    expect([await parties('01'), await books('01')]).toEqual(before);
+    // The third company works: its first bill, on the copied party and item, is number 1.
+    await open('03');
+    expect(await sell()).toBe(1);
+    await open('02');
   });
 
   it('company 02 is not deleted while it is open, and is deleted from company 01', async () => {
@@ -248,7 +293,11 @@ interface Context {
     expect(deleted.statusCode, deleted.body).toBe(200);
     expect(deleted.json()).toEqual({ message: 'Delete Success.' });
     const companies = await inject('GET', '/context/companies');
-    expect((companies.json() as Array<{ CO_CODE: string }>).map((c) => c.CO_CODE)).toEqual(['01']);
+    expect((companies.json() as Array<{ CO_CODE: string }>).map((c) => c.CO_CODE)).toEqual([
+      '01',
+      '03',
+      '04',
+    ]);
     // Company 01's bills are untouched.
     expect(
       await rows(
@@ -258,12 +307,18 @@ interface Context {
     ).toEqual([{ n: 2 }]);
   });
 
-  it('the next new company takes code 03: the deleted 02 keeps its code until the purge (D38)', async () => {
+  it('the next new company takes code 05: a deleted 04 keeps its code until the purge (D38)', async () => {
+    const shown = await inject('GET', '/company-identity/04');
+    const deleted = await inject(
+      'DELETE',
+      `/company-identity/04?expectedVersion=${shown.json().version as string}`,
+    );
+    expect(deleted.statusCode, deleted.body).toBe(200);
     const next = await inject('GET', '/company-identity/next-code');
     expect(next.statusCode, next.body).toBe(200);
-    expect(next.json()).toEqual({ code: '03' });
+    expect(next.json()).toEqual({ code: '05' });
     const saved = await inject('POST', '/company-identity', {
-      CO_CODE: '03',
+      CO_CODE: '05',
       CO_NAME: 'SECOND SHOP AGAIN',
       firstYear: { coYear: YEAR },
     });

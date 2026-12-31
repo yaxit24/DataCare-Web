@@ -97,27 +97,26 @@ export function getCompanyIdentity(prisma: any, tenant: string, code: string) {
   return withTxBudget(prisma, tenant, 'read', (tx) => readTx(tx, tenant, code));
 }
 /**
- * O5: the copy of MS_YEAR.cs:1511-1553 takes the template company's location, books and slots from its LC_CODE '00', the
- * installer's. A shop made on the web keeps them under its own location (seedCompany.ts, '01'), so the copy leaves the new
- * company with no location, no books and no serial row: it opens on a location it does not have and cannot save a bill.
- * Then the new company is provisioned as company 01 was, under 01's location: only rows it lacks are added (system
- * accounts, books and their slots, location, serial row); what the copy wrote stays. A shop moved with its database has
- * the '00' rows, is copied as the desktop copies, and gets nothing from here.
+ * O5: the copy of MS_YEAR.cs:1511-1553 takes the location, books, slots and parties from LC_CODE '00', the installer's. A
+ * shop made on the web keeps them under its own location (seedCompany.ts, '01'), so there the copy takes that one: without
+ * it the new company had no location, no books and no party, and could not save a bill. Null for a shop moved with its
+ * database, which has the '00' rows and is copied as the desktop copies.
  */
-async function provisionWebShopCompanyTx(tx: any, tenant: string, code: string) {
-  const copied = await tx.$queryRawUnsafe(
-    'SELECT 1 FROM "LOCT_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1',
-    tenant,
-    code,
-  );
-  if (copied.length) return;
-  const [home] = await tx.$queryRawUnsafe(
+async function webShopLocationTx(tx: any, tenant: string): Promise<string | null> {
+  const places: Array<{ LC_CODE: string }> = await tx.$queryRawUnsafe(
     `SELECT "LC_CODE" FROM "LOCT_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND coalesce("LC_CODE",'')<>''
-      ORDER BY "LC_CODE" LIMIT 1`,
+      ORDER BY "LC_CODE"`,
     tenant,
     CLONE_TEMPLATE_CO_CODE,
   );
-  const lcCode = String(home?.LC_CODE ?? '01');
+  if (places.some((place) => place.LC_CODE === '00')) return null;
+  return places[0]?.LC_CODE ?? '01';
+}
+/**
+ * The new company of such a shop stands at that location, and gets what a company provisioned there has and the copy does
+ * not bring (the program's own accounts, books it lacks, the serial row); what the copy wrote stays.
+ */
+async function provisionWebShopCompanyTx(tx: any, tenant: string, code: string, lcCode: string) {
   await tx.$executeRawUnsafe(
     'UPDATE "CO_MAST" SET "LC_CODE"=$3 WHERE tenant_id=$1 AND "CO_CODE"=$2',
     tenant,
@@ -137,8 +136,8 @@ export async function saveCompanyIdentity(
   return withTxBudget(prisma, tenant, 'heavy', async (tx: any) => {
     await lock(tx, tenant);
     // MS_COMPANY.cs:6059-6067 (Basic, before the blank check at :6069-6072) with the limit of each edition
-    // (core COMPANY_LIMIT). The desktop refuses any code but 01 in Lite (:6054-6057); the owner allowed a second
-    // company in Lite (owner decision, 31 Dec, O5), so Lite counts its companies as Basic does.
+    // (core COMPANY_LIMIT). The desktop refuses any code but 01 in Lite (:6054-6057); the owner allowed more
+    // than one in Lite (owner decision, 31 Dec, O5), for now without a limit.
     if (!edit && isEditionCode(edition)) {
       const [{ n }] = await tx.$queryRawUnsafe(
         'SELECT count(*)::int n FROM "CO_MAST" WHERE tenant_id=$1 AND deleted_at IS NULL',
@@ -200,6 +199,7 @@ export async function saveCompanyIdentity(
         user,
       );
       const source = String(input.sourceCoCode || '01');
+      const webLocation = await webShopLocationTx(tx, tenant);
       if (source !== row.CO_CODE) {
         if (!(await readTx(tx, tenant, source)))
           throw new CompanyIdentityError('Source company is unavailable');
@@ -207,6 +207,7 @@ export async function saveCompanyIdentity(
           sourceCoCode: source,
           desktopDefaults: !input.sourceCoCode,
           importAllParties: input.importAllParties !== false,
+          ...(webLocation ? { location: webLocation } : {}),
         });
       }
       await tx.$executeRawUnsafe(
@@ -219,7 +220,7 @@ export async function saveCompanyIdentity(
         dates.yearMonth,
         user,
       );
-      await provisionWebShopCompanyTx(tx, tenant, row.CO_CODE!);
+      if (webLocation) await provisionWebShopCompanyTx(tx, tenant, row.CO_CODE!, webLocation);
     }
     // MS_COMPANY.cs:6183-6191: A/B companies use transfer books; only the
     // OPBL_TRFR_BTN=N branch clears reset flags for the desktop book families.

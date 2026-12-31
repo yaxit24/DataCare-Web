@@ -1,3 +1,4 @@
+import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import assert from 'node:assert/strict';
 import { companyC3Cases } from './mastersC3.mjs';
 import { SECOND_TENANT, TENANT, purgeCompany } from '../harness.mjs';
@@ -522,6 +523,7 @@ export const companyMaster = {
         // Type Retail, Metal Type Gold, Co Type disabled; State Code 24 and State GUJARAT filled (owner decision, 31 Dec,
         // O5; the desktop leaves them blank).
         const next = await nextCompanyCode(ctx);
+        const firstYear = Number(String(fiscalYearStart()).slice(0, 4));
         await page.waitForFunction(
           (code) => document.querySelector('#company-code')?.value === code,
           next,
@@ -534,6 +536,8 @@ export const companyMaster = {
           report: document.querySelector('#company-REP_ADD_TYPE')?.value,
           work: document.querySelector('#company-WORK_TYPE')?.value,
           metal: document.querySelector('#company-METAL_TYPE')?.value,
+          year: document.querySelector('#company-year')?.value,
+          opening: document.querySelector('#company-opening')?.value,
           coTypeDisabled: document.querySelector('#company-CO_TYPE')?.disabled,
           focus: document.activeElement?.id,
         }));
@@ -545,6 +549,9 @@ export const companyMaster = {
           report: 'C',
           work: 'R',
           metal: 'G',
+          // Year Create proposes the April to March year of today (MS_YEAR.cs:1033-1047).
+          year: `${firstYear}-${firstYear + 1}`,
+          opening: `01/04/${firstYear}`,
           coTypeDisabled: true,
           focus: 'company-CO_NAME',
         });
@@ -906,12 +913,12 @@ export const companyMaster = {
         'edition.lite-basic-limits.pending',
         'T06',
         'refusal',
-        'MS_COMPANY.cs:6059-6067 (Basic: a third company; Lite: a third company too, owner decision 31 Dec, O5, in place of :6054-6057 any code but 01) runs before the blank check at :6069-6072',
+        'MS_COMPANY.cs:6059-6067 (Basic: a third company; Lite has no limit for now, owner decision 31 Dec, O5, in place of :6054-6057 any code but 01) runs before the blank check at :6069-6072',
         async () => ({}),
       ),
       applicable: false,
       reason:
-        'Database layer: the feature stack builds the API without an edition (harness.mjs startStack buildApp; app.ts:119-120 "Absent = no edition gate"), so neither refusal can be reached from the browser. Both texts, and their order before "Enter Company Detail", are proved in web/apps/api/test/companyIdentity.db.test.ts ("applies the edition company limits and default deletion refusals"); the whole Lite walk of a second company in web/apps/api/test/liteSecondCompany.routes.db.test.ts.',
+        'Database layer: the feature stack builds the API without an edition (harness.mjs startStack buildApp; app.ts:119-120 "Absent = no edition gate"), so the refusal cannot be reached from the browser. Its text, and its order before "Enter Company Detail", is proved in web/apps/api/test/companyIdentity.db.test.ts ("applies the edition company limits and default deletion refusals"); the whole Lite walk of a second company in web/apps/api/test/liteSecondCompany.routes.db.test.ts.',
     },
     C(
       'length.control-and-schema.pending',

@@ -94,19 +94,15 @@ describe('the generated table', () => {
 });
 
 describe('the company limit of each edition (O5)', () => {
-  it('Lite keeps a second company (owner decision, 31 Dec); Basic keeps two (MS_COMPANY.cs:5916-5925)', () => {
-    expect(COMPANY_LIMIT.L).toBe(2);
+  it('Basic keeps two companies (MS_COMPANY.cs:5916-5925)', () => {
     expect(COMPANY_LIMIT.B).toBe(2);
-    expect(companyLimitRefusal('L', 1)).toBeNull();
-    expect(companyLimitRefusal('L', 2)).toBe(
-      'You Cant Creat More Then 2 New Company For DataCare Next Lite Version...',
-    );
+    expect(companyLimitRefusal('B', 1)).toBeNull();
     expect(companyLimitRefusal('B', 2)).toBe(
       'You Cant Creat More Then 2 New Company For DataCare Next Basic Version...',
     );
   });
-  it('the editions above Basic have no limit', () => {
-    for (const code of ['S', 'U', 'P', 'A', 'E'] as const) {
+  it('Lite (owner decision, 31 Dec) and the editions above Basic have no limit', () => {
+    for (const code of ['L', 'S', 'U', 'P', 'A', 'E'] as const) {
       expect(COMPANY_LIMIT[code]).toBeNull();
       expect(companyLimitRefusal(code, 99)).toBeNull();
     }

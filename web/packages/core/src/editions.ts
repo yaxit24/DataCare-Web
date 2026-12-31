@@ -84,11 +84,11 @@ export function routeAvailability(path: string, policy: EditionPolicy): EditionA
 /**
  * How many companies (live CO_MAST rows of a tenant) each edition keeps: the one number a plan changes, `null` for no
  * limit. The desktop refuses any code but 01 in Lite (`MS_COMPANY.cs:5911-5915` of the unified NextDm copy) and a third
- * company in Basic (`:5916-5925`); the editions above have no limit. Lite 2: the owner allowed a second company in Lite
- * (owner decision, 31 Dec, O5), and Lite stays no larger than Basic.
+ * company in Basic (`:5916-5925`); the editions above have no limit. Lite: the owner allowed more than one
+ * company, for now without a limit; a plan will set one (owner decision, 31 Dec, O5).
  */
 export const COMPANY_LIMIT: Readonly<Record<EditionCode, number | null>> = Object.freeze({
-  L: 2,
+  L: null,
   B: 2,
   S: null,
   U: null,
