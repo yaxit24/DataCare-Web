@@ -2904,7 +2904,9 @@ Where the web differs on purpose:
   The web writes the missing and different ones and leaves a remark that no voucher has.
 - **Support tools behind Ctrl+O (DRF-036 to DRF-041, DRF-043).** The desktop shows these one-press correction buttons to any operator who
   presses Ctrl+O on the form (`MS_UPDATE.cs:2283-2300`). The web has them on the Data Repair page for administrators, each with
-  a preview and a record.
+  a preview and a record. Every one of them works in the open company only (B361 to B364). "Rebuild party opening balances"
+  (`MS_UPDATE.cs:32662-32695`) reads one year on the desktop; the web has all years in one table, so of the earlier years it
+  counts parties only, and an opening keyed for a trading account in the year itself stays (B387).
 - **SrNo Mast Update and A Stock Set (DRF-042, DRF-044).** Ctrl+O shows these two on Data Refresh itself, because they only
   fill in what is missing (`MS_UPDATE.cs:31913-31942`, `:32489-32518`). The desktop's click asks for no right; here they are
   under the screen's Print right like the other actions (G225), show what they would do first, and can be undone.
