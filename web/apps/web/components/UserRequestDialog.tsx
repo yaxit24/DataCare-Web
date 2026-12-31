@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, post } from '../lib/api';
+import { ApiError } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 
 /**
  * UT_USER_REQUEST opened from a voucher form (U14): F1 on the date of a saved voucher asks the administrator for an
@@ -22,6 +23,7 @@ export function UserRequestDialog({
   acCode: string;
   onClose: () => void;
 }) {
+  const { post } = useScreenApi();
   const [remark, setRemark] = useState('');
   const [type, setType] = useState<'E' | 'D'>('E');
   const [note, setNote] = useState('');

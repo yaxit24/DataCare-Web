@@ -1,5 +1,5 @@
 'use client';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   createContext,
   memo,
@@ -12,19 +12,36 @@ import {
   useSyncExternalStore,
   type ComponentType,
 } from 'react';
+import { ScreenFaultBoundary } from './ScreenFault';
+import { ScreenKey } from '../lib/screenApi';
 import { keptScreens, type KeptMenu, type KeptScreen } from '../lib/keptScreens';
 
 export const useKeptState = () =>
   useSyncExternalStore(keptScreens.subscribe, keptScreens.read, keptScreens.read);
 
 /** The page of a voucher menu whose half-made entry stays (O3): the screen itself is drawn by `KeptScreens` in the shell. */
-export function keptScreen(menu: KeptMenu, Screen: ComponentType) {
-  return function KeptScreenPage() {
+export function keptScreen(
+  of: KeptMenu | ((search: URLSearchParams) => KeptMenu),
+  Screen: ComponentType,
+) {
+  // Two menus can share a page (Cash and Bank Received): the address says which one is open, and going from one to the
+  // other does not open the page anew.
+  const menuOf = typeof of === 'function' ? of : () => of;
+  function Menu() {
+    const { href } = menuOf(new URLSearchParams(useSearchParams()?.toString()));
     useLayoutEffect(() => {
+      const menu = menuOf(new URLSearchParams(window.location.search));
       keptScreens.arrive(menu, Screen, window.location.search);
       return () => keptScreens.leave(menu);
-    }, []);
+    }, [href]);
     return null;
+  }
+  return function KeptScreenPage() {
+    return (
+      <Suspense fallback={null}>
+        <Menu />
+      </Suspense>
+    );
   };
 }
 
@@ -50,11 +67,15 @@ const Frame = memo(function Frame({ screen }: { screen: KeptScreen }) {
   return (
     <div style={NO_BOX} ref={(element) => keptScreens.place(key, element)}>
       <div style={NO_BOX} ref={(element) => keptScreens.body(key, element)}>
-        <WindowsOf.Provider value={windows}>
-          <Suspense fallback={null}>
-            <Screen />
-          </Suspense>
-        </WindowsOf.Provider>
+        <ScreenKey.Provider value={key}>
+          <WindowsOf.Provider value={windows}>
+            <ScreenFaultBoundary>
+              <Suspense fallback={null}>
+                <Screen />
+              </Suspense>
+            </ScreenFaultBoundary>
+          </WindowsOf.Provider>
+        </ScreenKey.Provider>
       </div>
     </div>
   );

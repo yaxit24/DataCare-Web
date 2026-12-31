@@ -2,12 +2,12 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   get,
-  post,
   getPageContextState,
   subscribePageContext,
   capturePageContextTicket,
   assertPageContextTicket,
 } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import type { SavedIncomingReturn } from '../lib/salesReturnForm';
 import { returnReplayBaseline, returnReplayFieldId } from '../lib/salesReturnReplay';
 import {
@@ -225,6 +225,7 @@ export function SaleReturnLabourReplayPanel({
   onActivityChange: (active: boolean) => boolean;
   onReload: () => void;
 }) {
+  const { post } = useScreenApi();
   const lease = useRef(new ReturnLabourReplayLease());
   const documentKey = JSON.stringify([document.scope, document.voucherNo, document.version]);
   lease.current.observe(JSON.stringify([documentKey, disabled]));

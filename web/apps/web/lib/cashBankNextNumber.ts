@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { get } from './api';
+import { useScreenReturns } from './useScreenReturns';
 import { neighbourPath, type NeighbourVoucher } from './voucherNumberKeys';
 
 /**
@@ -19,6 +20,8 @@ export function useNextVoucherNo(
 ) {
   const [nextNo, setNextNo] = useState('');
   const [reads, setReads] = useState(0);
+  // The screen waited while others were used: Cash and Bank share the numbers of CASH_DATA.
+  const returns = useScreenReturns();
   const reread = useCallback(() => setReads((count) => count + 1), []);
   useEffect(() => {
     if (!coBook || loadedVch) return;
@@ -34,6 +37,6 @@ export function useNextVoucherNo(
     return () => {
       live = false;
     };
-  }, [table, coBook, loadedVch, savedVchNo, reads]);
+  }, [table, coBook, loadedVch, savedVchNo, reads, returns]);
   return [nextNo, setNextNo, reread] as const;
 }

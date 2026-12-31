@@ -1,6 +1,7 @@
 'use client';
 
-import { START_PAGE } from '../../../../lib/keptScreens';
+import { keptScreen } from '../../../../components/KeptScreens';
+import { closeToHome } from '../../../../lib/keptScreens';
 import { PurchaseTagHuIds, type HuIdKey } from '../../../../components/PurchaseTagHuIds';
 import { useScaleCapture } from '../../../../components/ScaleCapture';
 import { EntityImagePanel } from '../../../../components/EntityImagePanel';
@@ -9,7 +10,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
-import { del, get, post, postCommand, put, ApiError } from '../../../../lib/api';
+import { get, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
 import { TagRowCells } from './TagRowCells';
@@ -168,7 +170,8 @@ const gridCell = (row: number, column: number) => ({
   'data-grid-column': column,
 });
 
-export default function TagOpeningPage() {
+function TagOpeningPage() {
+  const { del, post, postCommand, put } = useScreenApi();
   const router = useRouter();
   const formKeys = desktopGlobalFormKeyActions((href) => router.push(href));
   const { coYear, lcCode } = useBusinessScope();
@@ -373,7 +376,7 @@ export default function TagOpeningPage() {
   function leaveForm(): boolean {
     const now = lines.filter((line) => line.itCode.trim()).map(lineInput);
     if (now.length && JSON.stringify(now) !== openedLines.current) return false;
-    router.push(START_PAGE);
+    closeToHome(router);
     return true;
   }
   /** Exel (BtnExel_Click, :12633-12981; TOP-087): the grid as it stands, every column with its caption. */
@@ -1472,3 +1475,15 @@ export default function TagOpeningPage() {
     </div>
   );
 }
+
+export default keptScreen(
+  (search) =>
+    search.get('mode')?.toUpperCase() === 'TAG GEN'
+      ? {
+          href: '/txn/tag-opening?mode=TAG%20GEN',
+          label: 'Only Tag Entry',
+          api: '/stock/tag-opening',
+        }
+      : { href: '/txn/tag-opening', label: 'Tag Opening', api: '/stock/tag-opening' },
+  TagOpeningPage,
+);

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, post } from '../../../../lib/api';
+import { ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 
 /**
  * SAL-451: after the save's "Please Insert Party PanNo in Party mast..." the desktop shows a PAN box with the cursor in it
@@ -8,6 +9,7 @@ import { ApiError, post } from '../../../../lib/api';
  * goes to Save (:20367-20378).
  */
 export function useSalePan(acCode: string, onError: (message: string) => void) {
+  const { post } = useScreenApi();
   const [pan, setPan] = useState<string | null>(null);
   const box = useRef<HTMLInputElement>(null);
   const shown = pan !== null;

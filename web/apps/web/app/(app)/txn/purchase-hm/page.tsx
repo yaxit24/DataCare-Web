@@ -3,7 +3,8 @@ import { useVoucherZoom } from '../../../../lib/voucherZoom';
 import { useEffect, useRef, useState } from 'react';
 import { PurchaseSaleLink, PurchaseEntryFields } from '../../../../components/PurchaseSaleLink';
 import { usePathname, useRouter } from 'next/navigation';
-import { del, get, post, put, ApiError } from '../../../../lib/api';
+import { get, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
 import {
   EmployeeField,
@@ -345,6 +346,7 @@ const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
 const cell = (v: unknown) => (v == null ? '' : String(v));
 
 export default function HallmarkPurchasePage() {
+  const { del, post, put } = useScreenApi();
   const pathname = usePathname() ?? '';
   const router = useRouter();
   // D1: the old address forwards to the Purchase entry, which opens this layout when PURC_WITH_HMTAX is Y.

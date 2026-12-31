@@ -1,11 +1,13 @@
 'use client';
-import { START_PAGE } from '../../../../lib/keptScreens';
+import { keptScreen } from '../../../../components/KeptScreens';
+import { closeToHome } from '../../../../lib/keptScreens';
 import { round, toIsoDate, vbVal } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from '../../../../components/ActionBar';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { post, put, get, del, ApiError } from '../../../../lib/api';
+import { get, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { VoucherLinesHelp } from '../../../../components/VoucherLinesHelp';
@@ -65,7 +67,8 @@ const sideOf = (first: Side, index: number): Side => (index === 0 ? first : oppo
  * move from cell to cell (:1842-1916). A save of a voucher the Ledger Report's zoom opened closes the screen without a
  * print (:2891-2895).
  */
-export default function ContraPage() {
+function ContraPage() {
+  const { del, post, put } = useScreenApi();
   const { coYear } = useBusinessScope();
   const router = useRouter();
   const [coBook, setCoBook] = useState('');
@@ -387,7 +390,7 @@ export default function ContraPage() {
   function formKey(e: React.KeyboardEvent<HTMLFormElement>) {
     if (e.key !== 'Escape') return;
     e.preventDefault();
-    if (!touched) router.push(START_PAGE);
+    if (!touched) closeToHome(router);
     else focusLabel('Employee');
   }
 
@@ -625,7 +628,7 @@ export default function ContraPage() {
             onPrint={loadedVch ? () => void openPrintMenu(loadedVch) : undefined}
             onCancel={resetForm}
             onDelete={loadedVch ? () => void removeContra() : undefined}
-            onExit={() => router.push(START_PAGE)}
+            onExit={() => closeToHome(router)}
           />
         </div>
       </form>
@@ -678,3 +681,8 @@ export default function ContraPage() {
     </div>
   );
 }
+
+export default keptScreen(
+  { href: '/txn/contra', label: 'Contra Entry', api: '/contra' },
+  ContraPage,
+);

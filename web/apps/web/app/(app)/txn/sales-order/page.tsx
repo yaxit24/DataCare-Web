@@ -1,11 +1,13 @@
 'use client';
-import { START_PAGE } from '../../../../lib/keptScreens';
+import { keptScreen } from '../../../../components/KeptScreens';
+import { closeToHome } from '../../../../lib/keptScreens';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { useNoFirstQuestion } from '../../../../components/useNoFirstQuestion';
 import { ActionBar } from '../../../../components/ActionBar';
-import { get, post, postCommand, put, del, ApiError } from '../../../../lib/api';
+import { get, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { PartyPicker } from '../../../../components/LookupPicker';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -103,7 +105,8 @@ const money = (value: number) =>
 /** BtnExit, BtnPrint and BtnCancel (TR_SALE_ORD.cs:8890, :9787, :9937; SOR-164). */
 const UPI_CHANGED = 'Please First Save Voucher... Because Upi Entery is Change In Upi Form...';
 
-export default function SalesOrderPage() {
+function SalesOrderPage() {
+  const { del, post, postCommand, put } = useScreenApi();
   const router = useRouter();
   const noFirst = useNoFirstQuestion();
   const scope = useBusinessScope();
@@ -969,7 +972,7 @@ export default function SalesOrderPage() {
       ...{ upi: upiRows, oldMetal: oldMetalRows, rows },
     },
     selected?.original,
-    () => (fromReport.current ? router.back() : router.push(START_PAGE)),
+    () => (fromReport.current ? router.back() : closeToHome(router)),
   );
 
   return (
@@ -1364,7 +1367,7 @@ export default function SalesOrderPage() {
           }}
           onDelete={selected && !selected.blocked ? () => void removeOrder() : undefined}
           onExit={() => {
-            if (!upiChanged()) router.push(START_PAGE);
+            if (!upiChanged()) closeToHome(router);
           }}
         />
       </form>
@@ -1479,3 +1482,8 @@ export default function SalesOrderPage() {
     </div>
   );
 }
+
+export default keptScreen(
+  { href: '/txn/sales-order', label: 'Sales Order', api: '/sales-orders' },
+  SalesOrderPage,
+);

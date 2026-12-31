@@ -1,7 +1,8 @@
 'use client';
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { formatDesktopDate } from '@datacare/core';
-import { get, del, ApiError } from '../lib/api';
+import { get, ApiError } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import { WhatsAppShareLink } from './WhatsAppShareLink';
 
 /** Reusable recent-voucher list for transaction screens: navigate / print / delete / load-to-edit.
@@ -56,6 +57,7 @@ export function VoucherList({
    */
   confirmDelete?: (row: VoucherIdentity) => Promise<true | string>;
 }) {
+  const { del } = useScreenApi();
   const [rows, setRows] = useState<VRow[]>([]);
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState('');

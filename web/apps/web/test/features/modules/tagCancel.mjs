@@ -2186,7 +2186,7 @@ export const tagCancel = {
         };
       },
     ),
-    ...tagCancelRaceCases({ C, open, seedTag, pickTag }),
+    ...tagCancelRaceCases({ C, open, create, reopen, seedTag, pickTag }),
     hiddenColumnCase(C, {
       ...{ grid: 'TAG_CAN_DETL', table: 'BAR_CAN_DETL', book: BOOK },
       source: 'TR_TAG_CAN.cs:2710-2728',

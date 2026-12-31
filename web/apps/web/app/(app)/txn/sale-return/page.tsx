@@ -1,6 +1,8 @@
 'use client';
+import { keptScreen } from '../../../../components/KeptScreens';
 import { useEffect, useRef, useState } from 'react';
-import { get, post, put, del, ApiError } from '../../../../lib/api';
+import { get, ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 import { usePrintGate } from '../../../../lib/formRights';
 import { useNoFirstQuestion } from '../../../../components/useNoFirstQuestion';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
@@ -96,7 +98,7 @@ function failure(e: unknown, fallback: string): string {
   return e.status === 403 ? NO_RIGHTS : e.body?.message || e.body?.error || fallback;
 }
 
-export default function SaleReturnPage() {
+function SaleReturnPage() {
   const [mode, setMode] = useState<'new' | 'saved'>('new');
   const [metadataDirty, setMetadataDirty] = useState(false);
   return (
@@ -132,6 +134,7 @@ export default function SaleReturnPage() {
 }
 
 function LegacySaleReturnForm() {
+  const { del, post, put } = useScreenApi();
   const router = useRouter();
   const noFirst = useNoFirstQuestion();
   const { coCode, coYear, lcCode } = useBusinessScope();
@@ -1075,3 +1078,8 @@ function LegacySaleReturnForm() {
     </div>
   );
 }
+
+export default keptScreen(
+  { href: '/txn/sale-return', label: 'Sales Return', api: '/sales-returns' },
+  SaleReturnPage,
+);

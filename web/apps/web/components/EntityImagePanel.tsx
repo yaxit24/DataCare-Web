@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { del, get, post } from '../lib/api';
+import { get } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import type { ImageEditLease, ImageEditorPayload } from '../lib/imageEditorSession';
 import { useImageEditor, useImageScopeBarrier } from '../lib/useImageEditor';
 import { useBusinessScope } from './BusinessScope';
@@ -36,6 +37,7 @@ export function EntityImagePanel({
   /** Each new number opens the camera for a record that has no photograph yet (TR_PURC.cs:10515-10530). */
   cameraRequest?: number;
 }) {
+  const { del, post } = useScreenApi();
   const disabled = locked || viewOnly;
   const scope = useBusinessScope();
   const scopeBarrier = useImageScopeBarrier(scope);
@@ -60,7 +62,7 @@ export function EntityImagePanel({
       remove: (version: string) =>
         del(`${endpoint}?${query}&version=${encodeURIComponent(version)}`),
     }),
-    [body, endpoint, query],
+    [body, del, endpoint, post, query],
   );
   const { session, state } = useImageEditor(identity, transport, disabled);
   const payload = state.payload;

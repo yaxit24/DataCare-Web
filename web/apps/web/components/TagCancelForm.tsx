@@ -11,7 +11,8 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from 'react';
-import { ApiError, del, get, postCommand, put } from '../lib/api';
+import { ApiError } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import { renumberNotice } from '../lib/voucherRenumber';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { useStoneRowRemoval } from './StoneRowRemoval';
@@ -141,6 +142,7 @@ interface VoucherListing {
 type SaveAnswer = { vchNo: number; voucherNo: string; emptied?: boolean };
 
 export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
+  const { del, get, postCommand, put } = useScreenApi();
   const cfg = TAG_CANCEL_MODES[mode];
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
@@ -495,7 +497,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         return null;
       }
     },
-    [cfg.endpoint, cfg.title],
+    [cfg.endpoint, cfg.title, get],
   );
 
   /** A new voucher's header: the user's own employee when the company asks for it (:4706-4710). */

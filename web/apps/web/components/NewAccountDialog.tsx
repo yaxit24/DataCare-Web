@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { get, post, ApiError } from '../lib/api';
+import { get, ApiError } from '../lib/api';
+import { useScreenApi } from '../lib/screenApi';
 import { voucherMnemonicOf } from '../lib/voucherMnemonics';
 
 /**
@@ -26,6 +27,7 @@ export function NewAccountDialog({
   onCreated: (account: Created) => void;
   onClose: () => void;
 }) {
+  const { post } = useScreenApi();
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [groupCode, setGroupCode] = useState(group);
@@ -36,7 +38,8 @@ export function NewAccountDialog({
   // A window of its own on the desktop: the voucher behind it must not take Alt+P/S/C/D/X (see HelpDialog).
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (!voucherMnemonicOf(event)) return;
+      // Left open on a screen that waits (lib/keptScreens.ts), it holds no key.
+      if (!voucherMnemonicOf(event) || !nameBox.current?.isConnected) return;
       event.preventDefault();
       event.stopPropagation();
     };

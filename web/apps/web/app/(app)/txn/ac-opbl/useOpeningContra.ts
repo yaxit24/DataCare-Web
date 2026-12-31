@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef } from 'react';
-import { post, ApiError } from '../../../../lib/api';
+import { ApiError } from '../../../../lib/api';
+import { useScreenApi } from '../../../../lib/screenApi';
 
 /**
  * TR_AC_OPBL.cs:2246 runs OpStk_Val() when the form loads: the opening of each balance group's closing account is
@@ -10,6 +11,7 @@ import { post, ApiError } from '../../../../lib/api';
 type ContraOpening = { needsConfirmation: boolean; message?: string };
 
 export function useOpeningContra(onError: (text: string) => void): void {
+  const { post } = useScreenApi();
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
