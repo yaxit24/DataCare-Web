@@ -161,9 +161,10 @@ const migrationUpdate = (() => {
       const result = await createPurchaseReturn(runtime, input(), [line] as any);
       const { h, legs, taxRows } = await saved(result.vchNo);
       expect(h).toEqual({ net: 61000, tax: 0, prc: 0, cgst: 0, sgst: 0, tot: 61000, os: 61000 });
+      // Slot 1 of PRT, the installer's 00008 PURCHASE GOLD A/C as on 048 (O7).
       expect(legs).toEqual([
-        { k: '01', ac: 'SUP', ld: 'PURCHASE', dr: 61000, cr: 0 },
-        { k: '11', ac: 'PURCHASE', ld: 'SUP', dr: 0, cr: 61000 },
+        { k: '01', ac: 'SUP', ld: '00008', dr: 61000, cr: 0 },
+        { k: '11', ac: '00008', ld: 'SUP', dr: 0, cr: 61000 },
       ]);
       expect(legs.some((l) => l.ac === 'GSTINPUT' || l.ld === 'GSTINPUT')).toBe(false);
       expect(taxRows).toBe(0);

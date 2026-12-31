@@ -159,7 +159,8 @@ const LITE_FAMILIES = [
       '5 DISCOUNT',
     ]);
     expect(await slotsOf('01', '049')).toEqual(['1 OLDSLVPR', '2 CASH', '3 ROUNDOFF']);
-    expect(await slotsOf('01', '348')).toEqual(['1 PURCHASE', '2 CASH', '3 ROUNDOFF']);
+    // O7: the purchase return books take the installer's 00008, as 048 does (BOOK_DETL.json 048 SR_NO 1).
+    expect(await slotsOf('01', '348')).toEqual(['1 00008', '2 CASH', '3 ROUNDOFF']);
     const again = await seedCompany(runtime, A, '01');
     expect(again.created.books).toBe(0);
   });

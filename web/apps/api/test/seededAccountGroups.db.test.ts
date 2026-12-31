@@ -44,6 +44,8 @@ const PROFIT_AND_LOSS = [
   'DISCOUNT',
   'SALES',
   'PURCHASE',
+  '00003', // SALES GOLD A/C: group 25, main group 3 (installer AC_MAST.json; O7)
+  '00008', // PURCHASE GOLD A/C: group 30, main group 4
   'CARDCOMM',
   'OTHCHRG',
   'FINEKSR',

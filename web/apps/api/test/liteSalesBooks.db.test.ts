@@ -241,14 +241,14 @@ d('G201: a new company has the Lite Estimate and Credit Note books', () => {
 
   it('the sale layout has the five slots Sales_Ledr joins, the return layout the three its writer resolves', async () => {
     expect((await slotsOf('032')).map((r) => [r.sr, r.ac])).toEqual([
-      [1, 'SALES'],
+      [1, '00003'],
       [2, 'CASH'],
       [3, 'ROUNDOFF'],
       [4, 'ORDADV'],
       [5, 'DISCOUNT'],
     ]);
     expect((await slotsOf('346')).map((r) => [r.sr, r.ac])).toEqual([
-      [1, 'SALES'],
+      [1, '00003'],
       [2, 'CASH'],
       [3, 'ROUNDOFF'],
     ]);
@@ -301,7 +301,7 @@ d('G201: a new company has the Lite Estimate and Credit Note books', () => {
           await resolveBookAccountTx(tx, scopeFor(book), policy, 1),
           await resolveBookAccountTx(tx, scopeFor(book), policy, 2),
           await resolveBookAccountTx(tx, scopeFor(book), policy, 3),
-        ]).toEqual(['SALES', 'CASH', 'ROUNDOFF']);
+        ]).toEqual(['00003', 'CASH', 'ROUNDOFF']);
       await expect(resolveBookPolicyTx(tx, scopeFor('346'), 'SALES')).rejects.toThrow(
         'book 346 is SALES RETURNE, expected SALES',
       );
@@ -470,7 +470,7 @@ d('G201: a new company has the Lite Estimate and Credit Note books', () => {
       ]);
       expect(await slotsOf('032', OWN_CODE)).toEqual([]);
       expect((await slotsOf('346', OWN_CODE)).map((r) => [r.sr, r.ac])).toEqual([
-        [1, 'SALES'],
+        [1, '00003'],
         [2, 'CASH'],
         [3, 'ROUNDOFF'],
       ]);

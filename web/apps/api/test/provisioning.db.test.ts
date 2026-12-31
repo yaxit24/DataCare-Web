@@ -80,8 +80,9 @@ d('company provisioning produces a postable company', () => {
     // sale's TDS pair 13/14, Ac_Ledr.cs:112-114), plus BANKCHRG (the bank books' slot 3, Ac_Ledr.cs:597, :609; B117), plus
     // HMEXP (00096 HALLMARK EXP A/C, the purchase's hallmark charge, Ac_Ledr.cs:440, MS_UPDATE.cs:19646; G48), plus CARD
     // (00040 CARD A/C, group 19, the Sales card account, TR_SALE.cs:18630; B246), plus 00050 CASH PURCHASE A/C, which the desktop's
-    // new company copies from the installer chart (MS_YEAR.cs:1560) and the purchase knows by its code (TR_PURC.cs:11590).
-    expect(await count('AC_MAST')).toBe(38);
+    // new company copies from the installer chart (MS_YEAR.cs:1560) and the purchase knows by its code (TR_PURC.cs:11590),
+    // plus the installer's 00003 SALES GOLD A/C and 00008 PURCHASE GOLD A/C (O7).
+    expect(await count('AC_MAST')).toBe(40);
   });
 
   it('creates every book with its posting legs', async () => {
@@ -298,8 +299,8 @@ d('company provisioning produces a postable company', () => {
       { sr: 3, AC_CODE: 'KASAR' },
       { sr: 4, AC_CODE: 'LBRINC' },
       { sr: 5, AC_CODE: 'LBREXP' },
-      { sr: 6, AC_CODE: 'SALES' },
-      { sr: 7, AC_CODE: 'PURCHASE' },
+      { sr: 6, AC_CODE: '00003' },
+      { sr: 7, AC_CODE: '00008' },
       { sr: 8, AC_CODE: 'SLVSALE' },
       { sr: 9, AC_CODE: 'SLVPURC' },
     ]);
@@ -338,7 +339,7 @@ d('company provisioning produces a postable company', () => {
         round: await resolveBookAccountTx(tx, scope, policy, 3),
       };
     });
-    expect(resolved).toEqual({ control: 'SALES', cash: 'CASH', round: 'ROUNDOFF' });
+    expect(resolved).toEqual({ control: '00003', cash: 'CASH', round: 'ROUNDOFF' });
   });
 
   it('names every posting account as a real AC_MAST row', async () => {

@@ -118,7 +118,7 @@ d('fresh company: seeded masters name accounts the company has', () => {
         `SELECT "SALE_AC","PURC_AC" FROM "GROUP_MAST" WHERE "CO_CODE"=$1 AND "GR_CODE"='GO'`,
         CO,
       ),
-    ).toEqual([{ SALE_AC: 'SALES', PURC_AC: 'PURCHASE' }]);
+    ).toEqual([{ SALE_AC: '00003', PURC_AC: '00008' }]); // the installer's gold pair (O7)
   });
 
   const legsOf = (book: string, vchNo: number) =>
@@ -168,7 +168,8 @@ d('fresh company: seeded masters name accounts the company has', () => {
     const legs = await legsOf('SL', sold.vchNo);
     expect(await missingAccounts(legs)).toEqual([]);
     const byAc = Object.fromEntries(legs.map((l) => [l.ac, l]));
-    expect(byAc.SALES).toMatchObject({ cr: 61234, dr: 0 });
+    // Cr 00003 SALES GOLD A/C, as the desktop's sale of a gold item (findings D7 number 5; O7).
+    expect(byAc['00003']).toMatchObject({ cr: 61234, dr: 0 });
     expect(byAc.GST).toMatchObject({ cr: 1837.02, dr: 0 });
     expect(byAc.ROUNDOFF).toBeUndefined();
     // The party leg carries the whole-rupee total.
@@ -188,7 +189,7 @@ d('fresh company: seeded masters name accounts the company has', () => {
     const legs = await legsOf('PR', bought.vchNo);
     expect(await missingAccounts(legs)).toEqual([]);
     // The purchase amount is on fine: 10 g x 91.6 % x 6,050 = 55,418 (TR_PURC rate-per-fine basis).
-    expect(legs.find((l) => l.ac === 'PURCHASE')).toMatchObject({ dr: 55418 });
+    expect(legs.find((l) => l.ac === '00008')).toMatchObject({ dr: 55418 });
   });
 
   it('a purchase of the old-gold group posts to OLDGOLD and of the old-silver group to the old-silver purchase account', async () => {

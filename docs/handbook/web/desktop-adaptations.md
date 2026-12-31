@@ -3265,6 +3265,29 @@ company keeps its own users: a user of company 01 opens company 02 only when Use
 book, the reports read the open company, and Data Backup writes the open company only
 (`web/apps/api/test/liteSecondCompany.routes.db.test.ts`).
 
+## Sales Gold and Purchase Gold accounts (O7, owner decision, 31 Dec)
+
+The installer chart has **00003 SALES GOLD A/C** (group 25) and **00008 PURCHASE GOLD A/C** (group 30) beside the silver pair
+00004 / 00009 (`AC_MAST`, seen on the running desktop: findings D7 number 5). The Item Group master's Sales Ac and Purchase Ac
+helps list groups 25 and 30 (`MS_GROUP.cs:2195-2290`, both needed at Save `:1849`, stored in `GROUP_MAST.SALE_AC` /
+`PURC_AC` `:1878-1879`); the Product and Item masters have no account. The installer's gold groups (916, GO, FGL ...) link
+00003 / 00008, and `BOOK_DETL` SR_NO 1 of its gold books is 00003 (021, 026, 029, 032, 033, 101, Sales Return 046 / 047, Credit
+Note 346) or 00008 (035, 041, 100, Purc Return 048, Tag Purchase 122, Karigar Receipt 052); Wh Sales 034, Rate Cut 064 and Tour
+Sales 520 carry 00003 / 00008 in SR_NO 1 / 2.
+
+A company made on the web had **SALES A/C** and **PURCHASE A/C** in their place, so its helps showed SALES SILVER A/C and
+PURCHASE SILVER A/C and no gold account. Now:
+
+| What | Desktop | Web |
+|---|---|---|
+| A company made on the web | Copies the installer chart (`MS_YEAR.cs:1560`) | Gets 00003 and 00008 under the installer's codes and columns. Its gold groups and trade types link them, and its books carry them in the slots the installer gives them (`seedCompany.ts`, `seedBookSlots.ts` `GOLD_SALES` / `GOLD_PURCHASE`) |
+| Where a new company posts | A gold item's sale Cr 00003 and purchase Dr 00008 (its group's accounts); the party leg's contra, a G book's line, Wh Sales / Rate Cut / Tour Sales and Purc Return take the book's slot (`Ac_Ledr.cs`) | The same, since the groups and slots now name 00003 / 00008. The web's own Purchase (PR, Hallmark Purchase TPR) and Debit Note 348 books take 00008, as the installer's purchase and return books do |
+| A company made before | - | Migration `20261231174860_gold_accounts` adds the two accounts where the code is missing. No posting, account code, group link or book link is changed: what was linked to SALES or PURCHASE stays there, and the operator moves a group or book in its master if wanted |
+| SALES A/C and PURCHASE A/C | The installer has 00099 SALES A/C (left out of the Sales Ac help by `AC_CODE <> '00099'`, `MS_GROUP.cs:2208`) and no PURCHASE A/C | Both stay in every web company, in groups 25 and 30, and the helps list them, because older companies' groups, books and vouchers use them |
+| Odd installer links | 022 Silver Sales Book SR_NO 1 is 00003; 049 Purches Return Silver SR_NO 1 is 00011 | 049 is copied as it is (00011, the web's OLDSLVPR). The web has no 022, so nothing is added for it |
+| Other web books with PURCHASE in slot 1 | Karigar Issue has no gold account in slot 1; Jadtar Receipt 113 has 00008 in SR_NO 2 | Karigar Issue, Jadtar Issue / Receipt and Item Lot keep the web's slot layout with PURCHASE in slot 1, as before; their slots are not the installer's (a separate difference, not changed here) |
+| Lite import | `Lite_AcMast` keeps the installer accounts below 00101 | A group ledger or opening on 00003 / 00008 keeps its code (`dataImportLite.ts` `INSTALLER_ACCOUNTS`), as 00050 does |
+
 ## User Create in Lite: rights per menu and the second user (O6)
 
 Owner decision, 31 Dec (board #568): User Create complete with a second user, and rights per menu by clicking a user,

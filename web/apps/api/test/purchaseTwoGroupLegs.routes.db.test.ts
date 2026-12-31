@@ -166,8 +166,8 @@ const SILVER = { itCode: 'SLV01', pcs: 3, grossWt: 100.4, netWt: 100, touch: 92.
     const vchNo = await create(purchase([GOLD, SILVER]));
     const rows = await ledger(vchNo);
     expect(rows.map((r) => [r.tail, r.ac, r.ld, r.dr, r.cr])).toEqual([
-      // Party 01 Cr the bill; its contra is the book's slot-1 account (Ac_Ledr.cs:377).
-      ['01', 'SUPL', 'PURCHASE', 0, 124873.08],
+      // Party 01 Cr the bill; its contra is the book's slot-1 account (Ac_Ledr.cs:377), the installer's 00008 (O7).
+      ['01', 'SUPL', '00008', 0, 124873.08],
       // Input tax 12 (Ac_Ledr.cs:431; account: the documented GSTINPUT default while TAX_MAST.TAX_AC is unset).
       ['12', 'GSTINPUT', 'SUPL', 3637.08, 0],
       // Per-line expense legs: STR(SR_NO) right-aligned in 10, then the line-path purchase code 08 (:410, B255).
@@ -270,13 +270,13 @@ const SILVER = { itCode: 'SLV01', pcs: 3, grossWt: 100.4, netWt: 100, touch: 92.
       BOOK,
     );
     try {
-      // Gold only: primary 113,836 − 3,000 = 110,836 to PURCHASE; 3,000 to LBREXP; tax on 113,836 = 3,415.08.
+      // Gold only: primary 113,836 − 3,000 = 110,836 to slot 1 (00008, O7); 3,000 to LBREXP; tax on 113,836 = 3,415.08.
       const vchNo = await create(purchase([GOLD]));
       const rows = await ledger(vchNo);
       // Ac_Ledr.cs:419 slot 1 leg 10 NET - (LBR + OTH), :421 slot 4 leg 11 LBR + OTH, :431 tax 12 (B255).
       expect(rows.map((r) => [r?.tail, r?.ac, r?.dr, r?.cr])).toEqual([
         ['01', 'SUPL', 0, 117251.08],
-        ['10', 'PURCHASE', 110836, 0],
+        ['10', '00008', 110836, 0],
         ['11', 'LBREXP', 3000, 0],
         ['12', 'GSTINPUT', 3415.08, 0],
       ]);
