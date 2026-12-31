@@ -1,3 +1,4 @@
+import { neighbourTaxRaceCase } from './bookTaxRace.mjs';
 import { newRow, purchaseCell } from './gridRows.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { tagPurchaseLine, withTagProduct } from './purchaseLineTag.mjs';
@@ -3656,6 +3657,13 @@ export const purchaseInvoice = {
     ...purchaseTagOrderCases(C, purchaseInvoiceSetup),
     ...purchaseProofCases(C, purchaseInvoiceSetup),
     ...purchaseGridWalkCases(C, purchaseInvoiceSetup),
+    neighbourTaxRaceCase(C, {
+      id: 'b397.non-tax-book-neighbour-held',
+      source:
+        "B397: Up in Vch No at the book's next number clears the bill (TR_PURC.cs:14407-14432), and CLEAR_DATA proposes code 10 only on the form's own 'T' book (:12017-12058). With /vouchers/neighbour held a non-tax copy of PR is chosen; the late clear keeps its tax row blank, and PR proposes code 10 again. At 1366x768.",
+      ...{ book: BOOK, nonTax: 'PRX', type: null, taxed: '10', open: openPurchase },
+      taxCode: (page) => page.getByLabel('Tax code', { exact: true }).inputValue(),
+    }),
     hiddenColumnCase(C, {
       ...{ grid: 'PURC_AC', table: 'PR_DETL', book: BOOK, source: 'TR_PURC.cs:6266-6290' },
       enter: async (page) => {

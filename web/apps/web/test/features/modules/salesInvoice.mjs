@@ -1,3 +1,4 @@
+import { neighbourTaxRaceCase } from './bookTaxRace.mjs';
 import { openSettlement } from './salesFold.mjs';
 import { closePrintMenu } from './printMenu.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
@@ -224,6 +225,17 @@ async function loadVoucher(page, vchNo) {
 /** The bill's Tax list (components/SaleTaxField.tsx): TAX_MAST header rows by name, each option's value its code. */
 const taxBox = (page) => page.getByRole('combobox', { name: 'Tax', exact: true });
 /** The Tax list once it shows `code`: a new bill takes the book's default when GET /sales/taxes answers. */
+/** Pick a book and wait for its tax list (B100: GET /sales/taxes?coBook=). */
+async function chooseSaleBook(page, book, code) {
+  await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === '/api/sales/taxes' &&
+        new URL(r.url()).searchParams.get('coBook') === code,
+    ),
+    book.selectOption(code),
+  ]);
+}
 async function shownTax(page, code) {
   const box = taxBox(page);
   for (let i = 0; i < 50 && (await box.inputValue()) !== code; i++) await page.waitForTimeout(100);
@@ -2444,6 +2456,23 @@ export const salesInvoice = {
     ...salesInvoiceFx14Cases({
       ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
       ...{ save, field, cell, loadVoucher },
+    }),
+    neighbourTaxRaceCase(C, {
+      id: 'b397.estimate-book-neighbour-held',
+      source:
+        "B397: Up in Voucher No at the book's next number clears the bill (TR_SALE.cs:17193-17222), and CLEAR_DATA opens a T book with code 10 and an estimate book (BOOK_TYPE M, ESTMATE_TAX blank) with none (:14168-14184). With /vouchers/neighbour held an estimate copy of SL is chosen and its list answers; the late clear must not bring SL's code 10 back. At 1366x768.",
+      ...{ book: BOOK, nonTax: 'SLM', type: 'M', taxed: '10' },
+      open: async (page) => {
+        await page.goto('/txn/sales');
+        await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
+        const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
+        await book.locator('option[value="SLM"]').waitFor({ state: 'attached' });
+        // Two SALES books and no SAL: BookSelect picks none, so the case picks SL.
+        if ((await book.inputValue()) !== BOOK) await chooseSaleBook(page, book, BOOK);
+        return book;
+      },
+      choose: (page, book, code) => chooseSaleBook(page, book, code),
+      taxCode: (page) => taxBox(page).inputValue(),
     }),
     ...salesProofCases({
       ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
