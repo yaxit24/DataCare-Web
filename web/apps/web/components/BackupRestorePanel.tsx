@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { get, post, ApiError } from '../lib/api';
 import * as uploads from '../lib/backupUpload';
-import { abandonEntries, mayClosePage } from '../lib/keptScreens';
+import { mayClosePage } from '../lib/keptScreens';
+import { BackupRestoreResult, type RestoreResult } from './BackupRestoreResult';
 
 /**
  * Company → Data Backup, Restore (B12, WP-C3; docs/handbook/web/desktop-adaptations.md "Data Backup restore").
@@ -28,18 +29,8 @@ interface Preview {
   tenantConfig: { tables: number; rows: number };
   reasonMinLength: number;
 }
-interface Result {
-  runId: string;
-  company: string;
-  restored: number;
-  cleared: number;
-  archived: number;
-  keptSecrets: number;
-  tenantConfig: { loaded: Record<string, number>; kept: string[] };
-}
 
 const NO_FILE = 'Please Select Path and Try'; // UT_BKP.cs:1265
-const COMPLETE = 'Restore Process Complete.'; // the Backup button's "Backup Process Complete." (UT_BKP.cs:1250)
 const MAX_CHANGES = 6;
 const count = (n: number) => n.toLocaleString('en-IN');
 const percent = (share: number) => `${Math.floor(share * 100)}%`;
@@ -176,7 +167,7 @@ export function BackupRestorePanel() {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [result, setResult] = useState<Result | null>(null);
+  const [result, setResult] = useState<RestoreResult | null>(null);
   const [message, setMessage] = useState<string>('');
   const [sent, setSent] = useState<number | null>(null);
   /** The file on the server, for as long as it is there, and the file it was sent from. */
@@ -254,7 +245,7 @@ export function BackupRestorePanel() {
       });
 
   async function restore(input: { coCode: string; password: string; reason: string }) {
-    const done = await onUpload<Result>('restore', '/backup/restore', input);
+    const done = await onUpload<RestoreResult>('restore', '/backup/restore', input);
     upload.current = null; // the server deleted the file with the restore
     setConfirming(false);
     setResult(done);
@@ -373,29 +364,7 @@ export function BackupRestorePanel() {
           </button>
         </div>
       )}
-      {result && (
-        <div data-testid="backup-restore-result">
-          <p className="msg ok" role="status">
-            {COMPLETE}
-          </p>
-          <p>
-            Company {result.company}: {count(result.restored)} rows restored in place of{' '}
-            {count(result.cleared)}. The replaced rows are in the protected archive (restore run{' '}
-            {result.runId}); {result.keptSecrets} password(s) and key(s) were kept. Reload the page
-            before you continue.
-          </p>
-          <button
-            type="button"
-            className="ghost"
-            onClick={() => {
-              abandonEntries();
-              window.location.reload();
-            }}
-          >
-            Reload
-          </button>
-        </div>
-      )}
+      {result && <BackupRestoreResult result={result} />}
       {confirming && preview && (
         <ConfirmDialog
           preview={preview}
