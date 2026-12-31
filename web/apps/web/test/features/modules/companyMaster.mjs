@@ -1304,7 +1304,7 @@ export const companyMaster = {
           const answer = await restrictedPage.request.get('/api/context/companies');
           assert.equal(answer.status(), 200);
           const listed = await answer.json();
-          const restrictedCodes = (listed.companies ?? listed).map((c) => c.coCode ?? c.code);
+          const restrictedCodes = listed.map((c) => c.CO_CODE);
           assert.deepEqual(restrictedCodes, ['01']);
           return {
             observation:
