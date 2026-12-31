@@ -544,7 +544,7 @@ export const approvalReturn = {
       "TR_APR_ISU.cs:6412-6421 marks the source ISU_REC='Y', clears BAR APR_ISU/APP_TRFR and Apr_Rtn_Stk writes I/+.",
       async (ctx) => {
         const issue = await issueFor(ctx, 'ARC');
-        const returned = await createReturn(ctx, issue);
+        const returned = await createReturn(ctx, issue, undefined, undefined, { keepMenu: true });
         const rows = await approvalRows(ctx, RETURN_BOOK, returned.voucherNo);
         const stock = await approvalStock(ctx, RETURN_BOOK, returned.voucherNo);
         assert.deepEqual(

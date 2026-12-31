@@ -426,7 +426,7 @@ export const approvalIssue = {
       'TR_APR_ISU.cs:6123-6431 and Ac_Stock.cs:60-72: APR rows, O/- stock and BAR_DETL.APR_ISU=Y; no money ledger.',
       async (ctx) => {
         const tag = await seedApprovalTag(ctx, 'AIC');
-        const created = await createIssue(ctx, tag.tag);
+        const created = await createIssue(ctx, tag.tag, undefined, undefined, { keepMenu: true });
         const rows = await approvalRows(ctx, ISSUE_BOOK, created.voucherNo);
         const stock = await approvalStock(ctx, ISSUE_BOOK, created.voucherNo);
         assert.deepEqual(

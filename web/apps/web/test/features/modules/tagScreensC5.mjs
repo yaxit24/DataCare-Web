@@ -293,7 +293,7 @@ export function tagCancelC5Cases({ C, open, pickTag, save, reopen, seedTag }) {
         await label(page, 'Ght% line 1').fill('2.5');
         await label(page, 'Ght% line 1').press('Tab');
         assert.equal(await label(page, 'Ght% line 1').inputValue(), '2.50');
-        const response = await save(page);
+        const response = await save(page, 'POST', { keepMenu: true });
         const body = await response.json();
         assert.equal(response.status(), 201, JSON.stringify(body));
         const no = String(body.voucherNo);
