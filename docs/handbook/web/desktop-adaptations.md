@@ -3365,7 +3365,7 @@ Decided by the Mac, 31 Dec (Z6). `MS_OPNCOMP.cs:1179-1190` overwrites MsPrintFor
 
 - **Enter on Company / Settings (G349).** A web page of its own, decided by the Mac, 1 Jan 2027: the desktop's Lite has
   no such screen, so the page follows the rest of the app. Enter in a box or a list goes to the next box and saves
-  nothing; only the Save button (a click, or Enter or Space on it) and Alt+S save (`lib/settingsEnter.ts`).
+  nothing; only the Save button (a click, or Enter or Space on it) and Alt+S save (`web/apps/web/lib/settingsEnter.ts`).
 - **Print Menu Tab order (G347).** Tab walks the MS_PRINT TabIndex order, Exit, Print, View, Original, Duplicate,
   Triplicate (`MS_PRINT.cs:282-354`), not the order on screen.
 - **Company Master (B390, B391).** Web additions: Esc on the Company print list closes the list (not the form) and the
