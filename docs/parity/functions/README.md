@@ -140,7 +140,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Sales Order](sales-order.md) | 263 | 10 | 0 | 1 | 0 | 0 | 274 |
 | [Sales Report](sales-report.md) | 52 | 6 | 0 | 0 | 0 | 0 | 58 |
 | [Sales Return](sales-return.md) | 256 | 25 | 0 | 0 | 0 | 0 | 281 |
-| [Sales](sales.md) | 467 | 41 | 0 | 0 | 0 | 0 | 508 |
+| [Sales](sales.md) | 468 | 41 | 0 | 0 | 0 | 0 | 509 |
 | [Stock Adjust](stock-adjust.md) | 42 | 4 | 0 | 0 | 0 | 0 | 46 |
 | [Stock Report](stock-report.md) | 81 | 3 | 0 | 0 | 0 | 0 | 84 |
 | [Tag Cancel](tag-cancel.md) | 73 | 6 | 0 | 0 | 0 | 0 | 79 |
