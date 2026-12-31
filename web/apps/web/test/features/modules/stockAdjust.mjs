@@ -1,3 +1,4 @@
+import { openByHeading, settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { closePrintMenu } from './printMenu.mjs';
 import assert from 'node:assert/strict';
 import { stoneNameHeading } from './gridRows.mjs';
@@ -353,6 +354,14 @@ export const stockAdjust = {
       'catalogue defaults; T15 covers Purchase LOT and legacy-number isolation, restoring both fixtures',
   },
   cases: [
+    // B407: a failed settings read is no longer "nothing is set" here; the clerk without the Settings row reads them.
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Stock Adjust' },
+      ...{
+        open: openByHeading('/txn/stock-adjust', 'Stock Adjust'),
+        grant: ['Other', 'Stock Adjust'],
+      },
+    }),
     ...stockAdjustC5Cases({ C, open, pickTag, seedTag, save, balance }),
     C(
       'entry.one-action-bar-with-typed-date',

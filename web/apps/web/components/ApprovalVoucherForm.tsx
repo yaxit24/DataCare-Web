@@ -32,7 +32,12 @@ import { useSaleNextNumber } from '../lib/useSaleNextNumber';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
 import { closeZoomed, openedByZoom, useVoucherZoom } from '../lib/voucherZoom';
 import { SaleReturnPrintMenu } from './SaleReturnPrintMenu';
-import { companyFlag, useCompanySettings } from '../lib/companySettings';
+import {
+  companyFlag,
+  companySettingsSaveBlock,
+  useCompanySettingsState,
+} from '../lib/companySettings';
+import { CompanySettingsAlert } from './CompanySettingsAlert';
 import { usePrintGate } from '../lib/formRights';
 import { ActionBar } from './ActionBar';
 import {
@@ -130,7 +135,8 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
   const [status, setStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   // BtnSave_Click ends with CLEAR_DATA and BtnPrint_Click (TR_APR_ISU.cs:6430-6445): the copies dialog for the saved voucher.
   const [printMenu, setPrintMenu] = useState<string | null>(null);
-  const companyValues = useCompanySettings();
+  const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
+  const companyValues = settingsState.values;
   const form = returning ? 'Sales/Approval Return' : 'Sales/Tour / Approval Sale';
   const printGate = usePrintGate(form, (text) => setStatus({ kind: 'err', text }));
   const deletes = useVoucherDelete(form, route, coBook);
@@ -306,6 +312,8 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
 
   async function save(event?: React.FormEvent) {
     event?.preventDefault();
+    const settingsBlock = companySettingsSaveBlock(settingsState);
+    if (settingsBlock) return setStatus({ kind: 'err', text: settingsBlock });
     setBusy(true);
     setStatus(null);
     try {
@@ -461,6 +469,7 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
         </label>
         <span className="muted">Year {coYear}</span>
       </div>
+      <CompanySettingsAlert status={settingsState.status} />
       {status && (
         <div role={status.kind === 'err' ? 'alert' : 'status'} className={`msg ${status.kind}`}>
           {status.text}

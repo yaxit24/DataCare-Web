@@ -106,6 +106,40 @@ describe('Lite screens use only Lite APIs (D33)', () => {
     expect(problems).toEqual([]);
   });
 
+  // B407: a Lite menu screen, or a module it shares, must not read under a form that Lite's rights table (the forms of
+  // lib/liteMenus.ts) does not show, or no administrator can give a user that right. GET /settings and GET
+  // /integrations/device-settings were such reads (Utilities/Settings); they are now for every signed-in user.
+  it('no Lite menu screen or shared module calls a route whose form is missing from the Lite rights table', () => {
+    const menus = [
+      ...readFileSync(resolve(web, 'lib/liteMenus.ts'), 'utf8').matchAll(
+        /\[\s*'[^']*',\s*'[^']*',\s*'([^']+)',\s*'([^']+)'\s*\]/g,
+      ),
+    ];
+    const liteForms = new Set(menus.map((m) => m[2]!));
+    const liteHrefs = new Set(menus.map((m) => m[1]!.split('?')[0]!));
+    expect(liteForms.size).toBeGreaterThan(40);
+    const routes = declaredRoutes();
+    const problems: string[] = [];
+    for (const { file, source } of liteSources()) {
+      const page = /^app\/\(app\)(.*)\/page\.tsx$/.exec(file)?.[1];
+      if (page !== undefined && !liteHrefs.has(page)) continue; // a Lite-tier page outside the Lite menus
+      for (const call of callsIn(source)) {
+        const route = routes.find((r) => r.method === call.method && r.pattern.test(call.url));
+        if (!route) continue;
+        const policy = routePolicyFor(route.method, route.path);
+        if (!policy || policy.kind !== 'form' || policy.adminOnly) continue;
+        const params: Record<string, string> = {};
+        route.path.split('/').forEach((part, i) => {
+          if (part.startsWith(':')) params[part.slice(1)] = call.url.split('/')[i] ?? '';
+        });
+        const form = resolvePolicyForm(policy, params);
+        if (form && !liteForms.has(form))
+          problems.push(`${file}: ${route.method} ${route.path} -> ${form}`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
   it('the exempt reads are the configuration every edition loads, and nothing else', () => {
     expect([...EDITION_EXEMPT_ROUTES].sort()).toEqual([
       'GET /integrations/device-settings',

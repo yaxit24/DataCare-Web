@@ -15,6 +15,7 @@ import {
   persistedVoucherHeaderTx,
   voucherTimestamp,
 } from '../vouchers/lifecycle.js';
+import { mfgPartyNameTx } from './mfgLot.js';
 
 /**
  * Manufacturing (MFG) metal-flow pipeline. UNLIKE karigar (one issue, one receive, one party), a
@@ -1424,11 +1425,7 @@ export async function deleteMfg(prisma: any, input: DeleteMfgInput): Promise<{ r
       scope.coBook,
       vchNo,
     );
-    const acRows: Array<{ AC_NAME: unknown }> = await tx.$queryRawUnsafe(
-      `SELECT "AC_NAME" FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"=$2 ORDER BY row_id LIMIT 1`,
-      scope.tenantId,
-      h.AC_CODE,
-    );
+    const partyName = await mfgPartyNameTx(tx, scope, h.AC_CODE);
     const now = businessNow();
     const base = {
       CO_CODE: scope.coCode,
@@ -1443,7 +1440,7 @@ export async function deleteMfg(prisma: any, input: DeleteMfgInput): Promise<{ r
       VCH_TYPE: policy.vchType,
       BOOK_NAME: policy.bookName,
       AC_CODE: h.AC_CODE,
-      AC_NAME: acRows[0]?.AC_NAME ?? null,
+      AC_NAME: partyName,
       HD_VCH_NO: h.HD_VCH_NO,
       MAIN_USER: h.MAIN_USER,
       DELETE_USER: input.deleteUser ?? 'system',

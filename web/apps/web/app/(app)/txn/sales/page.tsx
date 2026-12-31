@@ -18,6 +18,7 @@ import { useRouter } from 'next/navigation';
 import { get, ApiError } from '../../../../lib/api';
 import { useScreenApi } from '../../../../lib/screenApi';
 import { useFormRights } from '../../../../lib/formRights';
+import { confirmVoucherDelete } from '../../../../lib/voucherRefusal';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { keptScreen } from '../../../../components/KeptScreens';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -31,7 +32,13 @@ import { VoucherList, type VoucherIdentity } from '../../../../components/Vouche
 import { VoucherDayTime } from '../../../../components/VoucherDayTime';
 import { useVoucherNumberKeys } from '../../../../components/VoucherNumberKeys';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
-import { companyFlag, useCompanySettings, companySetting } from '../../../../lib/companySettings';
+import {
+  companyFlag,
+  companySetting,
+  companySettingsSaveBlock,
+  useCompanySettingsState,
+} from '../../../../lib/companySettings';
+import { CompanySettingsAlert } from '../../../../components/CompanySettingsAlert';
 import {
   editSaleGridRow,
   recalcSaleGridRow,
@@ -212,7 +219,8 @@ function SalesEntryPage() {
   const [residual, setResidual] = useState(wp26.emptySaleResidual);
   const todayRates = useOldMetalTodayRates(vchDate);
   const [lines, setLines] = useState<Line[]>([blank()]);
-  const companySettings = useCompanySettings();
+  const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
+  const companySettings = settingsState.values;
   // B386: SL_NWT_LOCK (blank 'N', MS_OPNCOMP.cs:1051-1053) locks a tagged row's weights for a non-administrator.
   const weightLock = saleWeightLockOn(
     companyFlag(companySettings, 'SL_NWT_LOCK', 'N'),
@@ -745,8 +753,9 @@ function SalesEntryPage() {
   });
 
   async function removeLoadedSale() {
-    // U119, TR_SALE.cs:16299-16392: the desktop's Yes/No, then "Delete Success." and CLEAR_DATA, Voucher No focused.
-    if (!loadedVchNo || !window.confirm('Are You Sure To Delete This Voucher now?')) return;
+    // B377: the delete right refuses before the question (TR_SALE.cs:16124-16130); then U119, TR_SALE.cs:16299-16392: the
+    // desktop's Yes/No, then "Delete Success." and CLEAR_DATA, Voucher No focused.
+    if (!loadedVchNo || !confirmVoucherDelete({ canDelete }, setErr)) return;
     setBusy(true);
     setErr('');
     try {
@@ -787,6 +796,8 @@ function SalesEntryPage() {
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const settingsBlock = companySettingsSaveBlock(settingsState);
+    if (settingsBlock) return setErr(settingsBlock);
     setErr('');
     setResult(null);
     setBusy(true);
@@ -1368,6 +1379,7 @@ function SalesEntryPage() {
         </div>
       </form>
 
+      <CompanySettingsAlert status={settingsState.status} />
       {err && <div className="msg err">{err}</div>}
       {pan.node}
       {rowHelps.dialog}

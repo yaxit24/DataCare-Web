@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+
+/**
+ * B377: a refusal after the action bar's Print or Delete is read at 1366x768 without scrolling. The shell pins the
+ * screen's own refusal box to the top of the work area after a press of either, as it does after a save (U100,
+ * lib/shellMessage.ts `isRefusalAction`); the desktop's MsgBox is always in front. Before, Purchase's "You Have No Print
+ * Rights....." sat under the fixed bar (y 728) and Sales' "You Have No Rights....." below the window (y 770) (Z1-B377).
+ */
+
+/**
+ * Wait for the pinned refusal saying `text` and prove it is readable as the page stands: inside the window, above the
+ * fixed action bar, and the topmost element at its centre (nothing covers it). Answers what was measured.
+ */
+export async function readablePinnedRefusal(page, text) {
+  const box = page.locator('[data-shell-message="pinned"]').filter({ hasText: text });
+  await box.first().waitFor({ timeout: 8000 });
+  await page.waitForTimeout(150);
+  const seen = await box.first().evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const bar = document.querySelector('.voucher-actions')?.getBoundingClientRect().top;
+    return {
+      top: Math.round(rect.top),
+      bottom: Math.round(rect.bottom),
+      floor: Math.round(Math.min(bar ?? window.innerHeight, window.innerHeight)),
+      height: window.innerHeight,
+      width: window.innerWidth,
+      right: Math.round(rect.right),
+      covered: !(hit && element.contains(hit)),
+      text: element.textContent?.trim() ?? '',
+    };
+  });
+  assert.equal(seen.text, text, 'the refusal');
+  assert.ok(
+    seen.top >= 0 && seen.bottom <= seen.floor,
+    `in view above the bar: ${JSON.stringify(seen)}`,
+  );
+  assert.ok(seen.right <= seen.width + 1, `inside the window: ${JSON.stringify(seen)}`);
+  assert.equal(seen.covered, false, `nothing covers the refusal: ${JSON.stringify(seen)}`);
+  return seen;
+}
+
+/** Answer every dialog with No and keep its text: a refusal must come before any question. */
+export function collectQuestions(page) {
+  const asked = [];
+  page.removeAllListeners('dialog');
+  page.on('dialog', (dialog) => {
+    asked.push(dialog.message());
+    void dialog.dismiss();
+  });
+  return asked;
+}

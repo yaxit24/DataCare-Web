@@ -1,3 +1,4 @@
+import { openByHeading, settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { removeRow } from './gridRows.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { closePrintMenu, printMenu, printMenuTabWalk, printedFromMenu } from './printMenu.mjs';
@@ -1247,6 +1248,14 @@ export const wholesaleSale = {
       'catalogue defaults; refusal cases set and restore their own CO_SET / CO_MAST flag',
   },
   cases: [
+    // B407: a failed settings read is no longer "nothing is set" here; the clerk without the Settings row reads them.
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Wh Sales' },
+      ...{
+        open: openByHeading('/txn/wholesale-sale', 'Wh Sales'),
+        grant: ['Transaction', 'Wh Sales'],
+      },
+    }),
     C(
       'u02.desk-layout-1366',
       'T17',
@@ -1687,7 +1696,7 @@ export const wholesaleSale = {
       'u281.print-over-form-closes',
       'T03',
       'mutation',
-      'U281, U350: the Print Menu after the save stands over the cleared form and keeps the cursor (MS_PRINT ShowDialog, TR_WH_SALE.cs:13623); Tab walks the MS_PRINT TabIndex order Exit, Print, View, Original, Duplicate, Triplicate (MS_PRINT.cs:282-341; Z11 G347); Esc and Exit close it without a print and give the cursor back to the form, which takes the next bill and opens the saved one from the Voucher No box (tVchNo_KeyDown, :14414-14416)',
+      'U281, U350, B378: the Print Menu after the save stands over the cleared form and keeps the cursor (MS_PRINT ShowDialog, TR_WH_SALE.cs:13623); Tab walks the MS_PRINT TabIndex order Exit, Print, View, Original, Duplicate, Triplicate (MS_PRINT.cs:282-341; Z11 G347); Esc and Exit close it without a print and put the cursor in Vch No (CLEAR_DATA, then tVchNo, as on Sales, Purchase and Tag Opening), which takes the next bill and opens the saved one from the Voucher No box (tVchNo_KeyDown, :14414-14416)',
       async (ctx) => {
         const first = await seedTag(ctx, { net: 5, touch: 92 });
         const second = await seedTag(ctx, { net: 5, touch: 92 });
@@ -1710,6 +1719,7 @@ export const wholesaleSale = {
         const walk = await printMenuTabWalk(page);
         await page.keyboard.press('Escape');
         await menu.waitFor({ state: 'detached' });
+        await page.waitForTimeout(300);
         const back = await cursor();
         // The next bill's tag, then the saved voucher straight from the Voucher No box.
         await pick(page, 'TagNo Issue line 1', second.tag);
@@ -1719,12 +1729,17 @@ export const wholesaleSale = {
         await text(page, 'wholesale-sale-status', `Loaded voucher ${vchOne}`);
         const afterOpen = await menu.count();
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-        const two = await sell(page, { tag: second.tag, cash: 1000 });
+        const two = await sell(page, { tag: second.tag, cash: 1000, keepMenu: true });
         assert.equal(two.status(), 201, await two.text());
         const vchTwo = await voucherOf(two);
-        const observation = `cursor in the ${held}; Tab ${walk.forward}, Shift+Tab ${walk.back}; back in the form ${back !== 'menu'}; menus after opening ${afterOpen}; prints ${windows}`;
+        await menu.waitFor();
+        await menu.getByRole('button', { name: 'Exit', exact: true }).click();
+        await menu.waitFor({ state: 'detached' });
+        await page.waitForTimeout(300);
+        const afterExit = await cursor();
+        const observation = `cursor in the ${held}; Tab ${walk.forward}, Shift+Tab ${walk.back}; after Esc in ${back}; after Exit in ${afterExit}; menus after opening ${afterOpen}; prints ${windows}`;
         const expected =
-          'cursor in the menu; Tab PVODTE, Shift+Tab TDOVPE; back in the form true; menus after opening 0; prints 0';
+          'cursor in the menu; Tab PVODTE, Shift+Tab TDOVPE; after Esc in Voucher No; after Exit in Voucher No; menus after opening 0; prints 0';
         assert.equal(observation, expected);
         return {
           observation,

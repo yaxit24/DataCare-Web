@@ -461,6 +461,57 @@ d('data repair console', () => {
     expect(p2.clean).toBe(true);
   });
 
+  it('B387: last year counts for parties only, and an opening keyed for a trading account this year stays', async () => {
+    const PRIOR = '2023-2024';
+    await withTenant(prisma, tenantId, async (tx: any) => {
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE") VALUES ($1,$2,$3,'2024-04-01')`,
+        tenantId,
+        CO,
+        YEAR,
+      );
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_MAIN_GR")
+         VALUES ($1,$2,$3,'CUST','CUSTOMER','2'),($1,$2,$3,'SALES','SALES A/C','3'),($1,$2,$3,'KASAR','KASAR','4')`,
+        tenantId,
+        CO,
+        LC,
+      );
+      const row = (year: string, book: string, account: string, credit: number, debit: number) =>
+        tx.$executeRawUnsafe(
+          `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","AC_CODE","VCH_DATE","CR_AMT","DR_AMT")
+           VALUES ($1,$2,$3,$4,$5,$6,'2024-03-31'::date,$7,$8)`,
+          tenantId,
+          CO,
+          LC,
+          year,
+          book,
+          account,
+          credit,
+          debit,
+        );
+      // A bill of last year, and an opening of 75 keyed for KASAR in the year itself.
+      await row(PRIOR, 'SL', 'CUST', 0, 1000);
+      await row(PRIOR, 'SL', 'SALES', 1000, 0);
+      await row(YEAR, '000', 'KASAR', 75, 0);
+    });
+    const preview = await previewRepair(prisma, 'opening-balance', scope, OPERATOR);
+    expect(preview.diffs).toEqual([{ table: 'OP_DATA', insert: 2, update: 0, delete: 0 }]);
+    await withTenant(prisma, tenantId, (tx: any) =>
+      getRepair('opening-balance').apply(tx, { ...scope, coYear: YEAR }),
+    );
+    const rows: any[] = await withTenant(prisma, tenantId, (tx: any) =>
+      tx.$queryRawUnsafe(
+        `SELECT "AC_CODE" ac,"OP_AMT"::float amt,"OP_SIGN" sign FROM "OP_DATA" WHERE tenant_id=$1 ORDER BY 1`,
+        tenantId,
+      ),
+    );
+    expect(rows).toEqual([
+      { ac: 'CUST', amt: 1000, sign: 'D' },
+      { ac: 'KASAR', amt: 75, sign: 'C' },
+    ]);
+  });
+
   /**
    * P0-03: authority for a destructive apply.
    *

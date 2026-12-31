@@ -1,4 +1,5 @@
 import { CARRIED_OPENING_BOOK_NAME, notCarriedOpening } from '../shared/carriedOpening.js';
+import { partyAccountCodesSql } from '../shared/partyAccounts.js';
 import {
   selectDataRefreshAccountCandidatesTx,
   type DataRefreshAccountCandidate,
@@ -274,6 +275,10 @@ registerRepair({
 // Details that are easy to get wrong and are therefore reproduced exactly:
 //  * `VCH_DATE < MOp_dt` is STRICTLY before the fiscal opening date (from YEAR_MAST.OP_DATE). Including
 //    the opening date itself would fold first-day trading into the opening balance.
+//  * the desktop's AC_DATA holds one year, so before the opening date it has only that year's own opening rows. Here
+//    every year is in one table: of the earlier years only the parties count, which is what Balance TrFr carries
+//    (shared/partyAccounts.ts). Sales, purchase and the other trading accounts start at zero, but an opening keyed for
+//    one of them in the year itself stays (B387).
 //  * amount is credit-positive (`CR_AMT - DR_AMT`), and the sign is stored SEPARATELY from the magnitude.
 //  * `> 0` yields 'C', so a zero balance is written as 'D'.
 //  * the HAVING clause also counts a diamond ('D') term that the SELECT never returns, so an account whose
@@ -296,6 +301,7 @@ const OPBAL_SELECT = `
      WHERE a.tenant_id=current_setting('app.tenant_id', true)
        AND a."CO_CODE"=$1 AND a."LC_CODE"=$2
        AND a."VCH_DATE" < $3::date
+       AND (a."CO_YEAR"=$4 OR a."AC_CODE" IN (${partyAccountCodesSql('$1')}))
        AND ${notCarriedOpening('a')}
      GROUP BY a."AC_CODE"
     HAVING (sum(coalesce(a."CR_AMT",0) - coalesce(a."DR_AMT",0))
@@ -375,7 +381,13 @@ registerRepair({
     if (!opDate)
       return { diffs: [], samples: ['no fiscal opening date configured; nothing to derive'] };
     const lc = scope.lcCode ?? '';
-    const expected: any[] = await tx.$queryRawUnsafe(OPBAL_SELECT, scope.coCode, lc, opDate);
+    const expected: any[] = await tx.$queryRawUnsafe(
+      OPBAL_SELECT,
+      scope.coCode,
+      lc,
+      opDate,
+      scope.coYear,
+    );
     const existing: any[] = await tx.$queryRawUnsafe(
       `SELECT "AC_CODE","OP_AMT","OP_SIGN","FINE_BAL","FINE_SIGN","SL_FINE_BAL","SL_FINE_SIGN"
          FROM "OP_DATA" o
@@ -431,7 +443,13 @@ registerRepair({
     if (!opDate) return [];
     const lc = scope.lcCode ?? '';
     const carried = await carriedAccountsTx(tx, scope, lc);
-    const expected: any[] = await tx.$queryRawUnsafe(OPBAL_SELECT, scope.coCode, lc, opDate);
+    const expected: any[] = await tx.$queryRawUnsafe(
+      OPBAL_SELECT,
+      scope.coCode,
+      lc,
+      opDate,
+      scope.coYear,
+    );
     const keep = expected.map((r) => String(r.AC_CODE));
     // Remove openings the ledger no longer justifies, exactly as the desktop's blanket delete would.
     const removed: number = await tx.$executeRawUnsafe(
@@ -556,10 +574,10 @@ async function bookDetailTables(
     const cols: any[] = await tx.$queryRawUnsafe(
       `SELECT count(*)::int n FROM information_schema.columns
         WHERE table_schema='public' AND table_name=$1
-          AND column_name IN ('tenant_id','TAG_NO','VCH_SRNO')`,
+          AND column_name IN ('tenant_id','CO_CODE','LC_CODE','CO_YEAR','TAG_NO','VCH_SRNO')`,
       name,
     );
-    out.push({ table: name, ok: Number(cols[0]?.n ?? 0) === 3 });
+    out.push({ table: name, ok: Number(cols[0]?.n ?? 0) === 6 });
   }
   return out;
 }
@@ -586,7 +604,7 @@ registerRepair({
       const rows: any[] = await tx.$queryRawUnsafe(
         `SELECT d."TAG_NO", d."VCH_SRNO"
            FROM "${c.table}" d
-          WHERE d.tenant_id=current_setting('app.tenant_id', true)
+          WHERE d.tenant_id=current_setting('app.tenant_id', true)${scoped('d', scope).sql}
             AND coalesce(d."TAG_NO",'') NOT IN ('', 'N')
             AND EXISTS (
               SELECT 1 FROM "MAIN_STOCK" a
@@ -622,7 +640,7 @@ registerRepair({
       const s = scoped('a', scope);
       const n: number = await tx.$executeRawUnsafe(
         `UPDATE "${c.table}" d SET "TAG_NO"='N', "VCH_SRNO"=0
-          WHERE d.tenant_id=current_setting('app.tenant_id', true)
+          WHERE d.tenant_id=current_setting('app.tenant_id', true)${scoped('d', scope).sql}
             AND coalesce(d."TAG_NO",'') NOT IN ('', 'N')
             AND EXISTS (
               SELECT 1 FROM "MAIN_STOCK" a
@@ -708,7 +726,7 @@ registerRepair({
     const s2 = scoped('b', scope);
     const rtn: any[] = await tx.$queryRawUnsafe(
       `SELECT count(*)::int AS n FROM "SL_DETL_RTN" r
-        WHERE r.tenant_id=current_setting('app.tenant_id', true)
+        WHERE r.tenant_id=current_setting('app.tenant_id', true)${scoped('r', scope).sql}
           AND EXISTS (
             SELECT 1 FROM "BAR_DETL" b
              WHERE b.tenant_id=r.tenant_id${s2.sql}
@@ -739,7 +757,7 @@ registerRepair({
              AND (coalesce(b."ITM_TOUCH",0) + coalesce(b."ITM_WEST_PRC",0)) <> 0
              AND coalesce(b."ITM_FINE",0) <= 0
            LIMIT 1)
-        WHERE r.tenant_id=current_setting('app.tenant_id', true)
+        WHERE r.tenant_id=current_setting('app.tenant_id', true)${scoped('r', scope).sql}
           AND EXISTS (
             SELECT 1 FROM "BAR_DETL" b
              WHERE b.tenant_id=r.tenant_id${s2b.sql}
@@ -839,7 +857,7 @@ registerRepair({
       `WITH t AS (${BAR_IDTL_TARGET.replace('#SCOPE#', s2.sql)})
        SELECT count(*)::int AS n FROM "BAR_IDTL" i
         JOIN t ON t.tag = i."TAG_NO" AND t.srno = i."VCH_SRNO"
-       WHERE i.tenant_id=current_setting('app.tenant_id', true)
+       WHERE i.tenant_id=current_setting('app.tenant_id', true)${scoped('i', scope).sql}
          AND coalesce(i."SR_NO",-1) <> t.expected`,
       ...s2.params,
     );
@@ -867,7 +885,7 @@ registerRepair({
     const ni: number = await tx.$executeRawUnsafe(
       `UPDATE "BAR_IDTL" i SET "SR_NO" = b."SR_NO"
          FROM "BAR_DETL" b
-        WHERE i.tenant_id=current_setting('app.tenant_id', true)
+        WHERE i.tenant_id=current_setting('app.tenant_id', true)${scoped('i', scope).sql}
           AND b.tenant_id=i.tenant_id${s2.sql}
           AND b."CO_BOOK" = '000'
           AND b."TAG_NO"=i."TAG_NO" AND b."VCH_SRNO"=i."VCH_SRNO"
@@ -1251,7 +1269,7 @@ registerRepair({
         `${cte}
          SELECT count(*)::int AS n FROM "${table}" t
           JOIN exact e ON e.tag=t."TAG_NO" AND e.gwt=t."ITM_GWT" AND e.book=t."BOOK_NAME"
-         WHERE t.tenant_id=current_setting('app.tenant_id', true)
+         WHERE t.tenant_id=current_setting('app.tenant_id', true)${scoped('t', scope).sql}
            AND coalesce(t."VCH_SRNO",0) <> e.srno`,
         ...params,
       );
@@ -1262,7 +1280,7 @@ registerRepair({
       `${cte}
        SELECT count(*)::int AS n FROM "MAIN_STOCK" t
         JOIN fallback f ON f.tag=t."TAG_NO" AND f.book=t."BOOK_NAME"
-       WHERE t.tenant_id=current_setting('app.tenant_id', true)
+       WHERE t.tenant_id=current_setting('app.tenant_id', true)${scoped('t', scope).sql}
          AND coalesce(t."VCH_SRNO",0) <> f.srno`,
       ...params,
     );
@@ -1296,18 +1314,22 @@ registerRepair({
       ...params,
     );
 
+    // Every statement of the desktop carries its company, location and year (MS_UPDATE.cs:31801-31830): another company has
+    // its own tag with the same number and serial.
+    const own = scoped('t', scope, 5);
     for (const table of TAG_SERIAL_TABLES) {
       let n = 0;
       for (const e of exact) {
         n += await tx.$executeRawUnsafe(
           `UPDATE "${table}" t SET "VCH_SRNO"=$1
-            WHERE t.tenant_id=current_setting('app.tenant_id', true)
+            WHERE t.tenant_id=current_setting('app.tenant_id', true)${own.sql}
               AND t."TAG_NO"=$2 AND t."ITM_GWT"=$3 AND t."BOOK_NAME"=$4
               AND coalesce(t."VCH_SRNO",0) <> $1`,
           e.srno,
           e.tag,
           e.gwt,
           e.book,
+          ...own.params,
         );
       }
       if (n) applied.push(diff(table, { update: n }));
@@ -1315,15 +1337,17 @@ registerRepair({
 
     // Fallback: MAIN_STOCK only, tag + book, no gross-weight predicate.
     let nf = 0;
+    const ownStock = scoped('t', scope, 4);
     for (const f of fallback) {
       nf += await tx.$executeRawUnsafe(
         `UPDATE "MAIN_STOCK" t SET "VCH_SRNO"=$1
-          WHERE t.tenant_id=current_setting('app.tenant_id', true)
+          WHERE t.tenant_id=current_setting('app.tenant_id', true)${ownStock.sql}
             AND t."TAG_NO"=$2 AND t."BOOK_NAME"=$3
             AND coalesce(t."VCH_SRNO",0) <> $1`,
         f.srno,
         f.tag,
         f.book,
+        ...ownStock.params,
       );
     }
     if (nf) {
@@ -1334,23 +1358,26 @@ registerRepair({
 
     // Dedupe: only where the backfill created a duplicate (TAG_NO, VCH_SRNO) in MAIN_STOCK, and only
     // cancellation rows are removed — never a real sale.
+    const ownTag = scoped('t', scope, 3);
     for (const e of exact) {
       const dup: any[] = await tx.$queryRawUnsafe(
-        `SELECT count(*)::int AS n FROM "MAIN_STOCK" m
-          WHERE m.tenant_id=current_setting('app.tenant_id', true)
-            AND m."TAG_NO"=$1 AND coalesce(m."VCH_SRNO",0)=$2`,
+        `SELECT count(*)::int AS n FROM "MAIN_STOCK" t
+          WHERE t.tenant_id=current_setting('app.tenant_id', true)${ownTag.sql}
+            AND t."TAG_NO"=$1 AND coalesce(t."VCH_SRNO",0)=$2`,
         e.tag,
         e.srno,
+        ...ownTag.params,
       );
       if ((dup[0]?.n ?? 0) <= 1) continue;
       for (const table of ['BAR_CAN_DETL', 'MAIN_STOCK'] as const) {
         const nd: number = await tx.$executeRawUnsafe(
           `DELETE FROM "${table}" t
-            WHERE t.tenant_id=current_setting('app.tenant_id', true)
+            WHERE t.tenant_id=current_setting('app.tenant_id', true)${ownTag.sql}
               AND t."TAG_NO"=$1 AND coalesce(t."VCH_SRNO",0)=$2
               AND t."BOOK_NAME"='TAG CANCEL'`,
           e.tag,
           e.srno,
+          ...ownTag.params,
         );
         if (nd) applied.push(diff(table, { delete: nd }));
       }

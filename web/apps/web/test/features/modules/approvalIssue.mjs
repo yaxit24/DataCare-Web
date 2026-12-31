@@ -1,3 +1,4 @@
+import { openByHeading, settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { closePrintMenu } from './printMenu.mjs';
 import { newRow, removeRow } from './gridRows.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
@@ -93,6 +94,10 @@ export const approvalIssue = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; cases seed live BAR_DETL tags' },
   cases: [
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Approval Issue' },
+      ...{ open: openByHeading('/txn/tour', 'Approval Issue'), grant: ['Sales', 'Approval Isu'] },
+    }),
     ...approvalIssueC5Cases({ C, openApproval, fillIssue, saveApproval, seedApprovalTag }),
     ...issueFormCases(C),
     ...issueRowCases(C),
