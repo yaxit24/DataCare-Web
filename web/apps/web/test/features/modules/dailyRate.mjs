@@ -150,8 +150,18 @@ async function save(page, _reloadOf) {
     ),
     page.locator('button[data-save-mnemonic]').click(),
   ]);
-  if (response.status() === 201)
+  if (response.status() === 201) {
     await page.waitForFunction(() => !document.querySelector('input[aria-label^="Rate10gm"]'));
+    // CLEAR_DATA puts Vch Date back to today (page.tsx clearData, todayLocal), but DesktopDateInput copies the new value
+    // into its text one render after the grid is gone (DesktopDateInput.tsx:80-87). Wait for that render too, or
+    // `reopen` can read the saved day for a moment, skip the fill, and its blur then loads today (Z7, 31 Dec).
+    const today = businessToday();
+    const box = label(page, 'Vch Date');
+    for (let tries = 0; isoOfBox(await box.inputValue()) !== today; tries += 1) {
+      assert.ok(tries < 100, 'Vch Date went back to today after the save');
+      await page.waitForTimeout(50);
+    }
+  }
   return response;
 }
 
