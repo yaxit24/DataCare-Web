@@ -349,7 +349,7 @@ export const salesReturn = {
   cases: [
     settingsClerkReadCase({
       ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Sales Return' },
-      open: openReturn,
+      ...{ open: openReturn, grant: ['Sales', 'Sales Return'] },
     }),
     cancelNumberCase(C, {
       ...{ source: 'TR_SALE_RTN.cs:15115-15123, :9980-9991', open: openReturn, label: 'Vch No' },
