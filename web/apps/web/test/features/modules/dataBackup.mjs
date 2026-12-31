@@ -186,7 +186,10 @@ export const dataBackup = {
         await select(page);
         const result = await download(page);
         const integrity = verifyArchive(result.document);
-        assert.match(result.artifact.suggestedFilename(), /^HemaCloud\d{2}_R_\d{6}_\d{2}\.json\.gz$/);
+        assert.match(
+          result.artifact.suggestedFilename(),
+          /^HemaCloud\d{2}_R_\d{6}_\d{2}\.json\.gz$/,
+        );
         assert.match(result.document.checksum, /^[a-f0-9]{64}$/);
         assert.equal(countRequests(requests, 'GET', '/api/backup'), 1);
         const after = await backupRuns(ctx);
