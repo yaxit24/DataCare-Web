@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PLAIN_TEXT as CORE_PLAIN_TEXT } from '@datacare/core';
 import { bookOfRequest, PLAIN_TEXT, withPlainMessage } from '../lib/plainErrors';
 
 const refusal = { error: 'book-unavailable' };
@@ -137,7 +138,7 @@ describe('every refusal in plain words (Z10)', () => {
   });
   it('puts any other bare code in a sentence that keeps the code', () => {
     expect(withPlainMessage(400, { error: 'invalid-query' }, save).message).toBe(
-      'The server refused this (invalid-query). Nothing was saved. Reload the page and try again; report it if it happens again.',
+      'The server refused this (invalid-query). Reload the page and try again; report it if it happens again.',
     );
     expect(
       withPlainMessage(404, { error: 'not-found' }, { method: 'GET', guarded: false }).message,
@@ -146,6 +147,21 @@ describe('every refusal in plain words (Z10)', () => {
     );
     expect(withPlainMessage(500, { error: 'route-policy-missing' }, save).message).toMatch(
       /^The server could not finish this \(route-policy-missing\)\./,
+    );
+  });
+  it('does not claim nothing was saved for a code nobody has worded yet (Z10b)', () => {
+    for (const method of ['POST', 'PUT', 'DELETE'])
+      expect(
+        withPlainMessage(409, { error: 'some-new-code' }, { method, guarded: true }).message,
+      ).not.toContain('Nothing was saved');
+  });
+  it("reads the list from @datacare/core, with the owner's three wordings (Z10b)", () => {
+    expect(PLAIN_TEXT).toBe(CORE_PLAIN_TEXT);
+    expect(withPlainMessage(400, { error: 'csv-not-emitted' }, save).message).toBe(
+      'This section has no CSV. Use Print or Excel.',
+    );
+    expect(withPlainMessage(403, { error: 'edition-unavailable' }, save).message).toBe(
+      'This screen is not part of your edition.',
     );
   });
   it("leaves the server's own sentence, and a fault page without a code, as before", () => {

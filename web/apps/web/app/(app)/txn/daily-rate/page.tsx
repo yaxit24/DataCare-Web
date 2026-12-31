@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { todayLocal } from '../../../../lib/localDate';
 import { useFormRights } from '../../../../lib/formRights';
+import { confirmVoucherDelete } from '../../../../lib/voucherRefusal';
 import { openDocument } from '../../../../lib/openDocument';
 import { cellText, headerText, type RateColumn } from './dailyRateCells';
 
@@ -57,6 +58,7 @@ const errText = (e: unknown, fallback: string) =>
   e instanceof ApiError ? e.body?.message || e.body?.error || e.message : fallback;
 const NO_RIGHTS = 'You Have No Rights.....'; // MS_RATE.cs:1886
 const NO_PRINT_RIGHTS = 'You Have No Print Rights.....'; // MS_RATE.cs:1839
+const DELETE_DAY_QUESTION = 'Are You Sure To Delete This Day Rate?'; // MS_RATE.cs:2103
 /**
  * A save that fails with an exception: MS_RATE.cs:2024 shows "Error Found: " + the error text + "\rClick Ok to Exit."
  * A refusal the server words itself (a 4xx with the desktop's text) is shown as it is.
@@ -73,7 +75,7 @@ const saveFailureText = (e: unknown) => {
 export default function DailyRatePage() {
   const { coYear } = useBusinessScope();
   const router = useRouter();
-  const { canPrint } = useFormRights('Cash / Bank/Daily Rate');
+  const { canPrint, canDelete } = useFormRights('Cash / Bank/Daily Rate');
   const saveButton = useRef<HTMLButtonElement>(null);
   const gridInputs = useRef(new Map<string, HTMLInputElement>());
   // MS_RATE.cs:2149-2161: the editor commits before Escape moves to Save; a second Escape closes.
@@ -284,8 +286,9 @@ export default function DailyRatePage() {
   }
 
   async function removeDay() {
-    // MS_RATE.cs:2103
-    if (!window.confirm('Are You Sure To Delete This Day Rate?')) return;
+    // B377: the delete right refuses before the question (MS_RATE.cs:2100-2103).
+    const refuse = (text: string) => setMsg({ kind: 'err', text });
+    if (!confirmVoucherDelete({ canDelete }, refuse, undefined, DELETE_DAY_QUESTION)) return;
     setBusy(true);
     try {
       await del(

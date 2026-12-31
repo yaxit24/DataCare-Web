@@ -18,6 +18,7 @@ import { useRouter } from 'next/navigation';
 import { get, ApiError } from '../../../../lib/api';
 import { useScreenApi } from '../../../../lib/screenApi';
 import { useFormRights } from '../../../../lib/formRights';
+import { confirmVoucherDelete } from '../../../../lib/voucherRefusal';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { keptScreen } from '../../../../components/KeptScreens';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -752,8 +753,9 @@ function SalesEntryPage() {
   });
 
   async function removeLoadedSale() {
-    // U119, TR_SALE.cs:16299-16392: the desktop's Yes/No, then "Delete Success." and CLEAR_DATA, Voucher No focused.
-    if (!loadedVchNo || !window.confirm('Are You Sure To Delete This Voucher now?')) return;
+    // B377: the delete right refuses before the question (TR_SALE.cs:16124-16130); then U119, TR_SALE.cs:16299-16392: the
+    // desktop's Yes/No, then "Delete Success." and CLEAR_DATA, Voucher No focused.
+    if (!loadedVchNo || !confirmVoucherDelete({ canDelete }, setErr)) return;
     setBusy(true);
     setErr('');
     try {
