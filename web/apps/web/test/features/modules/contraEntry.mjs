@@ -1,3 +1,4 @@
+import { settingsClerkReadCase } from './settingsClerkRead.mjs';
 import assert from 'node:assert/strict';
 import { readVoucherHelp } from './voucherHelpShared.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
@@ -61,8 +62,14 @@ export const contraEntry = {
   // gridLines.ts holds the rule that an opened voucher saved empty is removed (CON-053).
   inputs: [...CONTRA_ENTRY_INPUTS, 'web/apps/api/src/modules/finance/gridLines.ts'],
   fixtureManifest: FIXTURE_MANIFEST,
-  settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
+  settingsManifest: {
+    companySettings: 'catalogue defaults; only the B407 case changes three and puts them back',
+  },
   cases: [
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Contra' },
+      open: openContra,
+    }),
     blankEnterHelpCase(C, {
       source: 'TR_CONTRA.cs:3366 tEmpCode_KeyDown',
       boxes: [['/txn/contra', 'Employee', 'label']],

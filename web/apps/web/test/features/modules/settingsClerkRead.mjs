@@ -41,11 +41,18 @@ async function readOn(page, open, figures) {
   };
 }
 
+/** Open a screen by its address and wait for its heading (for screens whose module opener needs more than a page). */
+export const openByHeading = (path, heading) => async (page) => {
+  await page.goto(path);
+  await page.getByRole('heading', { name: heading, exact: true }).waitFor();
+};
+
 /**
  * One case per screen. `open` opens the screen as its module does; `figures`, when given, types the same line and
- * returns what the screen worked out, which must equal the administrator's.
+ * returns what the screen worked out, which must equal the administrator's. `grant` ([main menu, sub menu]) gives the
+ * clerk the screen's own right for the case, never Utilities/Settings.
  */
-export function settingsClerkReadCase({ C, id, group, screen, open, figures }) {
+export function settingsClerkReadCase({ C, id, group, screen, open, figures, grant }) {
   return C(
     id,
     group,
@@ -61,8 +68,16 @@ export function settingsClerkReadCase({ C, id, group, screen, open, figures }) {
               `SELECT "${key}"::text v FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
             )
           )[0]?.v ?? null;
-      for (const [table, key, value] of SET) await mustSet(admin, `${table}.${key}`, value);
+      let granted = [];
       try {
+        for (const [table, key, value] of SET) await mustSet(admin, `${table}.${key}`, value);
+        if (grant)
+          granted = await ctx.rows(
+            `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+             VALUES ($1,'01','01',$2,$3,$4,'Y','N','N','N') RETURNING row_id::text id`,
+            USERS.clerk.user,
+            ...grant,
+          );
         const clerk = await readOn((await ctx.session(as(USERS.clerk.user))).page, open, figures);
         const boss = await readOn(admin, open, figures);
         const wanted = Object.fromEntries(SET.map(([, key, value]) => [key, value]));
@@ -76,6 +91,12 @@ export function settingsClerkReadCase({ C, id, group, screen, open, figures }) {
           expected: `200, ${JSON.stringify(wanted)}, no alert, figures equal`,
         };
       } finally {
+        for (const { id: rowId } of granted)
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND row_id::text=$2`,
+            ctx.tenantId,
+            rowId,
+          );
         for (const [table, key] of SET)
           await ctx.owner.$executeRawUnsafe(
             `UPDATE "${table}" SET "${key}"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,

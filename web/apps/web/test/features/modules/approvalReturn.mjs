@@ -1,3 +1,4 @@
+import { openByHeading, settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { closePrintMenu } from './printMenu.mjs';
 import { removeRow, stoneNameHeading } from './gridRows.mjs';
 import { returnRowCases } from './tagFormRows.mjs';
@@ -102,6 +103,11 @@ export const approvalReturn = {
     companySettings: 'catalogue defaults; every return starts from a real screen-created issue',
   },
   cases: [
+    settingsClerkReadCase({
+      ...{ C, id: 'b407.clerk-reads-settings', group: 'T11', screen: 'Approval Return' },
+      open: openByHeading('/txn/tour-return', 'Approval Return'),
+      grant: ['Sales', 'Approval Rtn'],
+    }),
     ...approvalReturnC5Cases({
       C,
       issueFor,
