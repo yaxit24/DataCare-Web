@@ -6,7 +6,7 @@ Desktop form `TR_WH_SALE` opened with a book of family `WH SALES`. Web screen `/
 
 | ID | Function | Desktop | Web | Verdict | Proof | Note |
 |---|---|---|---|---|---|---|
-| WHS-001 | Open rights: edit, delete and print flags of the user | `TR_WH_SALE.cs:11488-11495` | `apps/api/src/routes/txn.ts:946-954`, `apps/web/components/WholesaleVoucherForm.tsx:300-302` | SAME | `apps/api/test/wholesaleProofs.routes.db.test.ts` | Same three rights, all three refused and allowed in one test. |
+| WHS-001 | Open rights: edit, delete and print flags of the user | `TR_WH_SALE.cs:11488-11495` | `apps/api/src/routes/txn.ts:947-955`, `apps/web/components/WholesaleVoucherForm.tsx:300-302` | SAME | `apps/api/test/wholesaleProofs.routes.db.test.ts` | Same three rights, all three refused and allowed in one test. |
 | WHS-002 | Book of family WH SALES | `TR_WH_SALE.cs:11427-11486` | `apps/web/components/WholesaleVoucherForm.tsx:976` | SAME | `apps/web/test/features/modules/wholesaleSale.mjs:1361-1410` | Web has a book list on the screen instead of a menu entry per book. |
 | WHS-003 | Cursor starts in Voucher No | `TR_WH_SALE.cs:12150-12152` | `apps/web/components/WholesaleVoucherForm.tsx:209-221` | SAME | `apps/web/test/features/modules/wholesaleSale.mjs` (focus.voucher-no-on-open) | Same place on both sides. |
 | WHS-004 | Voucher No box shows the next number (highest saved + 1, 5 digits) | `TR_WH_SALE.cs:12127-12138` | `apps/web/components/WholesaleVoucherForm.tsx:439-452` | SAME | `apps/web/test/features/modules/wholesaleSale.mjs:1274-1296` | - |
