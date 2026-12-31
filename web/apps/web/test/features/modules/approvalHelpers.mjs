@@ -523,6 +523,7 @@ export async function billApprovalInSales(page, issue, { rate = '6123.45' } = {}
   assert.equal(response.status(), 201, await response.text());
   const saved = await response.json();
   await page.getByText(`Saved — Voucher #${saved.vchNo}`, { exact: false }).waitFor();
+  await closePrintMenu(page);
   return {
     vchNo: String(saved.vchNo).padStart(5, '0'),
     version: String(saved.version ?? ''),
