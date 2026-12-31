@@ -131,7 +131,8 @@ describe('installer account codes map to web role accounts', () => {
       expect(DESKTOP_ACCOUNT_ROLES[code], `installer account ${code}`).toBeDefined();
       expect(DESKTOP_ACCOUNT_ROLES[code]!.installerName).toBe(names.get(code));
     }
-    expect(webAccountFor('00003')).toBe('SALES');
+    expect(webAccountFor('00003')).toBe('00003'); // O7: the gold pair keeps the installer's codes
+    expect(webAccountFor('00008')).toBe('00008');
     expect(webAccountFor('00009')).toBe('SLVPURC');
     expect(() => webAccountFor('00099')).toThrow();
   });

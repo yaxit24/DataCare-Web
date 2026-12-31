@@ -1,5 +1,5 @@
 import { type BookWorkflow, workflowPolicy } from '../shared/bookPolicy.js';
-import { SALE_BOOK_SLOTS } from './seedBookSlots.js';
+import { GOLD_SALES, SALE_BOOK_SLOTS } from './seedBookSlots.js';
 
 /**
  * G201 (WP-C1G): the Lite desktop's Estimate (032) and Credit Note (346) books, for a company the web provisions.
@@ -62,7 +62,7 @@ interface LiteSalesBook {
 
 /** BOOK_DETL of the web's Sales Return book SRT (no `slots` in its BOOKS entry): 1 sale, 2 cash, 3 round-off. */
 const RETURN_BOOK_SLOTS: ReadonlyArray<{ srNo: number; acCode: string }> = [
-  { srNo: 1, acCode: 'SALES' },
+  { srNo: 1, acCode: GOLD_SALES },
   { srNo: 2, acCode: 'CASH' },
   { srNo: 3, acCode: 'ROUNDOFF' },
 ];

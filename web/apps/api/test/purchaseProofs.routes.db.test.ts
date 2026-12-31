@@ -347,12 +347,13 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     try {
       await itemType('G');
       await setFlag('CO_SET', 'PURC_WITH_LBR', 'N');
+      // A G book posts to its slot 1, the installer's 00008 PURCHASE GOLD A/C on a company provisioned since O7.
       expect(await debits()).toEqual([
-        ['10', 'PURCHASE', 'SUPT1', 45000, 0],
+        ['10', '00008', 'SUPT1', 45000, 0],
         ['11', slot!.ac, 'SUPT1', 350, 0],
       ]);
       await setFlag('CO_SET', 'PURC_WITH_LBR', 'Y');
-      expect((await debits()).map((l) => l.slice(1))).toEqual([['PURCHASE', 'SUPT1', 45350, 0]]);
+      expect((await debits()).map((l) => l.slice(1))).toEqual([['00008', 'SUPT1', 45350, 0]]);
     } finally {
       await itemType(book?.t);
       await setFlag('CO_SET', 'PURC_WITH_LBR', 'Y');

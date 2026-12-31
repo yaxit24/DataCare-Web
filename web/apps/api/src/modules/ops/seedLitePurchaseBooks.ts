@@ -1,5 +1,5 @@
 import { workflowPolicy } from '../shared/bookPolicy.js';
-import { PURCHASE_BOOK_SLOTS } from './seedBookSlots.js';
+import { GOLD_PURCHASE, PURCHASE_BOOK_SLOTS } from './seedBookSlots.js';
 
 /**
  * WP-FX15: the Lite desktop's Purchase and Purchase Rtn books that a web company did not have.
@@ -36,13 +36,13 @@ interface LitePurchaseBook {
 
 export const LITE_PURCHASE_BOOKS: readonly LitePurchaseBook[] = (
   [
-    ['035', 'Gold Purchase', 'FGPR', 'PURCHASE', 'G', 'F', 'Y', 'PURCHASE', 'P1'],
+    ['035', 'Gold Purchase', 'FGPR', 'PURCHASE', 'G', 'F', 'Y', GOLD_PURCHASE, 'P1'],
     ['036', 'Silver purchase', 'FSPR', 'PURCHASE', 'S', 'F', 'Y', 'SLVPURC'],
     ['037', 'Old Gold Purchase', 'FOGPR', 'PURCHASE', 'G', 'F', 'Y', 'OLDGOLD'],
     ['038', 'Old Silver Purchase', 'FOSPR', 'PURCHASE', 'S', 'F', 'Y', 'OLDSLVPR'],
     ['039', 'Other Purchase', 'FOPR', 'PURCHASE', 'A', 'F', 'Y', 'OTHPURC'],
     ['049', 'Purches Return Silver', 'SPRTN', 'PURCHASE RETURN', 'S', 'F', 'Y', 'OLDSLVPR'],
-    ['348', 'Debit Note', 'DRNOT', 'PURCHASE RETURN', 'A', 'T', 'N', 'PURCHASE'],
+    ['348', 'Debit Note', 'DRNOT', 'PURCHASE RETURN', 'A', 'T', 'N', GOLD_PURCHASE],
   ] as const
 ).map(([book, name, shortName, workflow, itmType, bookType, inUse, acCode, series]) => ({
   ...{ book, name, shortName, workflow, itmType, bookType, inUse, acCode, series },

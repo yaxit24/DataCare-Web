@@ -562,7 +562,7 @@ const looseLine = (details: unknown[] = [rowA, rowB]) => ({
       Number(key5.ITM_TOUCH),
       Number(key5.ITM_FINE),
       key5.AC_NAME,
-    ]).toEqual(['WHCUST', 'SALES', '-', 'G', 1, 10, 10, 91.6, 9.16, 'Wholesale Customer']);
+    ]).toEqual(['WHCUST', '00003', '-', 'G', 1, 10, 10, 91.6, 9.16, 'Wholesale Customer']);
     expect(r.filter((x) => /05 +\d+$/.test(x.LEDR_KEY)).length).toBe(1);
     if (Number(h.SL_BILL_OS) < 0) {
       const r14 = r.find((x) => x.LEDR_KEY.endsWith('14'));
@@ -592,7 +592,7 @@ const looseLine = (details: unknown[] = [rowA, rowB]) => ({
     const r04 = r.find((x) => x.LEDR_KEY.endsWith('04'));
     if (r04)
       expect([r04.AC_CODE, r04.LD_CODE, r04.AC_NAME, r04.IT_TYPE]).toEqual([
-        'SALES',
+        '00003', // slot 1 of the Wh Sales book, the installer's 00003 (O7)
         'WHCUST',
         'WSALE - Wholesale Customer',
         'A',

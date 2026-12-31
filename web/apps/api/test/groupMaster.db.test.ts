@@ -610,6 +610,8 @@ type GroupRow = {
         { code: 'OS', name: 'OLD SILVER', group: '25' },
         { code: 'SALES', name: 'SALES A/C', group: '25' },
         { code: '00025', name: 'SALES GOLD', group: '25' },
+        // O7: the installer's 00003, beside the silver ones.
+        { code: '00003', name: 'SALES GOLD A/C', group: '25' },
         { code: 'OTHSALE', name: 'SALES OTHER A/C', group: '25' },
         { code: '00026', name: 'SALES SILVER', group: '25' },
         { code: 'SLVSALE', name: 'SALES SILVER A/C', group: '25' },
@@ -636,6 +638,7 @@ type GroupRow = {
       expect(response.json().map((r: { code: string }) => r.code)).toEqual([
         'SALES',
         '00025',
+        '00003',
         'OTHSALE',
         '00026',
         'SLVSALE',
@@ -651,6 +654,7 @@ type GroupRow = {
         'OLDGOLD',
         'PURCHASE',
         '00030',
+        '00008',
         'OLDSLVPR',
         'OTHPURC',
         '00031',

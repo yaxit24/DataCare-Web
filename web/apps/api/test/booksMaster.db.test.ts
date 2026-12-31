@@ -47,7 +47,7 @@ const ACCOUNTS: Array<[string, string, string]> = [
   ['00004', 'SALES SILVER A/C', '25'],
   ['00005', 'SALES OLD GOLD A/C', '25'],
   ['00006', 'SALES OLD SILVER A/C', '25'],
-  ['00008', 'PURCHASE A/C', '30'],
+  ['00008', 'PURCHASE GOLD A/C', '30'], // the installer's name, which every company now has (O7)
   ['00009', 'PURCHASE SILVER A/C', '30'],
   ['00020', 'ORDER ADVANCE', '04'],
   ['00041', 'LABOUR INCOM. A/C', '23'],
