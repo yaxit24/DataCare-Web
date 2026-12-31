@@ -18,6 +18,7 @@ import {
   select,
   verifyArchive,
 } from './dataBackupSupport.mjs';
+import { menuRefused } from './menuRefused.mjs';
 import { restoreJourneyCases, restoreRefusalCases } from './dataBackupRestore.mjs';
 
 /**
@@ -427,28 +428,43 @@ export const dataBackup = {
       async (ctx) => {
         const before = await backupRuns(ctx);
         const { page, requests } = await ctx.session(as(USERS.clerk.user, 'backup-clerk'));
-        await open(page);
-        await select(page);
-        // The form refuses on its Print right before any request (UT_BKP.cs:1203-1207, U162); the route refuses too.
-        await page.getByRole('button', { name: 'Backup', exact: true }).click();
-        await page.getByText('You Have No Print Rights.....', { exact: true }).waitFor();
-        assert.equal(countRequests(requests, 'GET', '/api/backup'), 0);
-        const response = await page.request.get('/api/backup');
-        assert.equal(response.status(), 403);
-        const alert = page
-          .locator('.panel')
-          .getByRole('alert')
-          .filter({ hasText: 'You Have No Print Rights.....' });
-        await alert.waitFor();
-        assert.equal((await alert.innerText()).trim(), 'You Have No Print Rights.....');
-        assert.equal(await page.getByText('Backup Process Complete.', { exact: true }).count(), 0);
-        assert.deepEqual(await backupRuns(ctx), before);
-        return {
-          observation:
-            'a user without the Data Backup Print right got 403 and the desktop text, no success, and no audit row',
-          expected: { requested: 0, routeStatus: 403, success: false },
-          database: { before, after: before },
-        };
+        // O12: without the View right the menu does not open; the Print check below is for a user who may open it.
+        await menuRefused(page, '/admin/backup', '/backup');
+        await ctx.owner.$executeRaw`
+          INSERT INTO "USER_SET" (tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU",
+            "FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+          VALUES (${ctx.tenantId},'01','01',${USERS.clerk.user},'Utilities','Data Backup','Y','N','N','N')`;
+        try {
+          await open(page);
+          await select(page);
+          // The form refuses on its Print right before any request (UT_BKP.cs:1203-1207, U162); the route refuses too.
+          await page.getByRole('button', { name: 'Backup', exact: true }).click();
+          await page.getByText('You Have No Print Rights.....', { exact: true }).waitFor();
+          assert.equal(countRequests(requests, 'GET', '/api/backup'), 0);
+          const response = await page.request.get('/api/backup');
+          assert.equal(response.status(), 403);
+          const alert = page
+            .locator('.panel')
+            .getByRole('alert')
+            .filter({ hasText: 'You Have No Print Rights.....' });
+          await alert.waitFor();
+          assert.equal((await alert.innerText()).trim(), 'You Have No Print Rights.....');
+          assert.equal(
+            await page.getByText('Backup Process Complete.', { exact: true }).count(),
+            0,
+          );
+          assert.deepEqual(await backupRuns(ctx), before);
+          return {
+            observation:
+              'a user without the Data Backup Print right got 403 and the desktop text, no success, and no audit row',
+            expected: { requested: 0, routeStatus: 403, success: false },
+            database: { before, after: before },
+          };
+        } finally {
+          await ctx.owner.$executeRaw`
+            DELETE FROM "USER_SET" WHERE tenant_id=${ctx.tenantId} AND "USER_NAME"=${USERS.clerk.user}
+              AND "SUB_MENU"='Data Backup'`;
+        }
       },
     ),
     ...restoreRefusalCases,
