@@ -234,7 +234,10 @@ const WORK = {
     const { code } = await made.json();
     keep.parties.push(code);
     await dialog.waitFor({ state: 'detached' });
-    await P.pickSupplier(page, code);
+    for (let i = 0; i < 50 && (await supplier.inputValue()) !== code; i++)
+      await page.waitForTimeout(100);
+    assert.equal(await supplier.inputValue(), code, 'the new party is in the box');
+    await supplier.press('Enter');
     for (const box of [page.locator('input[aria-label="Employee"]'), P.cell(page, 0, P.COL.item)]) {
       await box.focus();
       await page.keyboard.press('F1');
@@ -302,6 +305,8 @@ const WORK = {
       // Cash Bank fills its grid as it opens; the others wait for their button.
       if (caption) {
         await page.waitForLoadState('networkidle');
+        if (route === '/reports/gst-report')
+          await page.getByLabel('Section Type', { exact: true }).selectOption({ index: 1 });
         await page.getByRole('button', { name: caption, exact: true }).click();
       }
       assert.equal((await answer).status(), 200, route);

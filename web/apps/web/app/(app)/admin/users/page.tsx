@@ -160,7 +160,11 @@ export default function UserCreatePage() {
         allowed: found.allowedDataTypes ?? 'ABC',
         defaultType: found.defaultDataType ?? 'C',
       });
-    } else setEntryMode('A');
+    } else if (name || !picked) {
+      // A picked user stays picked while the name box is only passed through: his rights are on the screen (O12).
+      setEntryMode('A');
+      setPicked('');
+    }
   }
 
   /** tOldPasword_Validating: an existing user's old password may not be left blank. */
