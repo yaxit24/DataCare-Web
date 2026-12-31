@@ -322,6 +322,17 @@ const WORK = {
 };
 
 /** A user with one of the choices, made on the screen, and his own session; forget() takes him away again. */
+/** U470: the menus whose row is whole in the box, under its heading. */
+export const menuRowsInView = (page) =>
+  page.getByTestId('user-rights-scroll').evaluate((el) => {
+    const from = el.querySelector('thead').getBoundingClientRect().bottom;
+    const to = Math.min(el.getBoundingClientRect().bottom, window.innerHeight);
+    return [...el.querySelectorAll('tbody tr')].filter((row) => {
+      const at = row.getBoundingClientRect();
+      return row.children.length === 7 && at.top >= from - 1 && at.bottom <= to + 1;
+    }).length;
+  });
+
 export async function userWithChoice(ctx, name, choice) {
   const page = await openCreate(ctx);
   await typeUser(page, name);
@@ -387,6 +398,7 @@ export const newUserPermissionCases = (C) => [
           choice: await inside(choice),
           table: await inside(page.getByTestId('user-rights-scroll')),
           save: await inside(page.getByRole('button', { name: 'Save', exact: true })),
+          rows: (await menuRowsInView(page)) >= 10,
         };
         // By keys alone: Enter walks name, passwords, type, permissions, Save.
         await typeUser(page, name);
@@ -413,7 +425,13 @@ export const newUserPermissionCases = (C) => [
         const answer = page.locator('main .msg', { hasText: 'User Are Created.' }).first();
         await answer.waitFor();
         places.answer = await inside(answer);
-        assert.deepEqual(places, { choice: true, table: true, save: true, answer: true });
+        assert.deepEqual(places, {
+          choice: true,
+          table: true,
+          save: true,
+          rows: true,
+          answer: true,
+        });
         assert.equal(await choice.inputValue(), 'Everything', 'the next user starts on Everything');
         const rows = await ctx.rows(
           `SELECT "LC_CODE" lc, string_agg("SUB_MENU"||' '||"FRM_VIEW"||"FRM_EDIT"||"FRM_DELETE"||"FRM_PRINT", ', ' ORDER BY "SUB_MENU") on_
