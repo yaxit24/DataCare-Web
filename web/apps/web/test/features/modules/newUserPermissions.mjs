@@ -357,6 +357,7 @@ export const newUserPermissionCases = (C) => [
           { lc: '01', on_: on },
         ]);
         const user = await ctx.session({ user: name, password: PASSWORD, slot: name });
+        await user.page.locator('nav a').first().waitFor();
         const menus = await user.page.locator('nav a').allTextContents();
         assert.deepEqual(
           menus.sort(),
@@ -394,6 +395,7 @@ export const newUserPermissionCases = (C) => [
           assert.equal(saved.status(), 201, await saved.text());
 
           const mine = await ctx.session({ user: name, password: PASSWORD, slot: name });
+          await mine.page.locator('nav a').first().waitFor();
           const links = await mine.page
             .locator('nav a')
             .evaluateAll((all) => all.map((a) => [a.textContent, a.getAttribute('href')]));

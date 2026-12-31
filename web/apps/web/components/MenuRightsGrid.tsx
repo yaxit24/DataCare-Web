@@ -174,6 +174,8 @@ export const rightsToSend = (cells: MenuRightCells): Right[] | undefined =>
     ? undefined
     : LITE_RIGHT_FORMS.map((form) => ({ form, ...(cells[form] ?? NO_RIGHT) }));
 
+/** Lower than the box of a saved user: the Permissions row stands over it, and the answer of Save must stay on the screen. */
+const NEW_USER_BOX = { ...RIGHTS_SCROLL_BOX, maxHeight: 'max(140px, calc(100vh - 600px))' };
 const KNOWN = new Set(LITE_RIGHT_FORMS);
 export function NewUserRights({
   cells,
@@ -184,7 +186,7 @@ export function NewUserRights({
 }) {
   return (
     <div className="panel" data-testid="new-user-rights">
-      <RightsTable cells={cells} known={KNOWN} onChange={onChange} />
+      <RightsTable cells={cells} known={KNOWN} onChange={onChange} boxStyle={NEW_USER_BOX} />
     </div>
   );
 }
@@ -194,9 +196,11 @@ function RightsTable({
   cells,
   known,
   onChange,
+  boxStyle = RIGHTS_SCROLL_BOX,
 }: {
   cells: MenuRightCells;
   known: ReadonlySet<string>;
+  boxStyle?: React.CSSProperties;
   onChange: (cells: MenuRightCells) => void;
 }) {
   const box = (forms: readonly string[], field: keyof MenuRightCell, label: string) => {
@@ -231,7 +235,7 @@ function RightsTable({
         View: open the menu and make new entries. Edit: change a saved entry. Delete and Print: as
         named.
       </p>
-      <div style={RIGHTS_SCROLL_BOX} data-testid="user-rights-scroll">
+      <div style={boxStyle} data-testid="user-rights-scroll">
         <table className="grid">
           <thead>
             <tr>

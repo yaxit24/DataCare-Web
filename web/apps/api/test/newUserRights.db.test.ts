@@ -115,6 +115,16 @@ const FORMS = FORM_CATALOG.map((entry) => formKey(entry.mainMenu, entry.subMenu)
       TENANT,
       name,
     );
+  const insert = (name: string, lc: string, caption: string, yn: string) =>
+    owner.$executeRawUnsafe(
+      `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+       VALUES ($1,'01',$2,$3,$4,$5,$5,$5,$5)`,
+      TENANT,
+      lc,
+      name,
+      caption,
+      yn,
+    );
   const logins = async (name: string) =>
     (
       await owner.$queryRawUnsafe<unknown[]>(
@@ -203,11 +213,7 @@ const FORMS = FORM_CATALOG.map((entry) => formKey(entry.mainMenu, entry.subMenu)
 
   it('a deleted name made again has the new selection at every location, nothing of the old one', async () => {
     expect((await create('AGAIN')).statusCode).toBe(201);
-    await owner.$executeRawUnsafe(
-      `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
-       VALUES ($1,'01','02','AGAIN','Sales Invoice','Y','Y','Y','Y')`,
-      TENANT,
-    );
+    await insert('AGAIN', '02', 'Sales Invoice', 'Y');
     expect((await call('owner', 'DELETE', '/admin/users/AGAIN')).statusCode).toBe(200);
     const made = await create('AGAIN', { rights: rightsOf('Purchase') });
     expect(made.statusCode, made.body).toBe(201);
@@ -217,6 +223,69 @@ const FORMS = FORM_CATALOG.map((entry) => formKey(entry.mainMenu, entry.subMenu)
       expect(rights).toContain('Purchase InvoiceYYNY');
       expect(rights).toContain('Sales InvoiceNNNN');
     }
+  });
+
+  it('a user made before keeps the pages of a report he has and has none of a report taken away', async () => {
+    expect((await create('BEFORE')).statusCode).toBe(201);
+    // As Update User Right wrote it before O12: the one row of the menu new at the end, the rows of the pages as seeded.
+    const takenAway = async (caption: string) => {
+      for (const lc of ['00', '01']) {
+        const n = await owner.$executeRawUnsafe(
+          `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"='BEFORE' AND "LC_CODE"=$2 AND "SUB_MENU"=$3`,
+          TENANT,
+          lc,
+          caption,
+        );
+        expect(n).toBe(1);
+        await insert('BEFORE', lc, caption, 'N');
+      }
+    };
+    await takenAway('Sales Report');
+    // Another one has only rows of pages (N) and of one menu (Y), a third a single page and no menu row at all.
+    expect((await create('MENU', { rights: [] })).statusCode).toBe(201);
+    await owner.$executeRawUnsafe(
+      `UPDATE "USER_SET" SET "FRM_VIEW"='Y',"FRM_PRINT"='Y' WHERE tenant_id=$1 AND "USER_NAME"='MENU' AND "SUB_MENU"='Purchase Rpt'`,
+      TENANT,
+    );
+    expect((await create('PAGE')).statusCode).toBe(201);
+    await owner.$executeRawUnsafe(
+      `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"='PAGE' AND "SUB_MENU"<>'GSTR-1'`,
+      TENANT,
+    );
+    const both = async (user: string) => {
+      await signIn(user, user, FIRST);
+      const me = (await call(user, 'GET', '/me')).json();
+      const principal = await loadPrincipal(runtime, {
+        tenantId: TENANT,
+        coCode: '01',
+        loginCoCode: '01',
+        loginName: user,
+      } as any);
+      const open: string[] = [];
+      for (const form of Object.entries(PAGES_OF).flatMap(([menu, pages]) => [
+        menu,
+        ...pages.map((page) => `Reports/${page}`),
+      ])) {
+        const print = await authorizeForm(runtime, {
+          ...{ tenantId: TENANT, coCode: '01', lcCode: '01', principal, form },
+          action: 'print',
+        }).then(
+          () => true,
+          () => false,
+        );
+        expect(me.allowedForms.includes(form), `${user} ${form}: menu and guard agree`).toBe(print);
+        expect(me.formActions[form]?.canPrint ?? false, `${user} ${form}: print`).toBe(print);
+        if (print) open.push(form);
+      }
+      return open;
+    };
+    const pagesOf = (menu: string) => [menu, ...PAGES_OF[menu]!.map((page) => `Reports/${page}`)];
+    expect(await both('BEFORE')).toEqual([
+      ...pagesOf('Reports/Purchase Rpt'),
+      ...pagesOf('Reports/GST Report'),
+    ]);
+    expect(await both('MENU')).toEqual(pagesOf('Reports/Purchase Rpt'));
+    expect(await both('PAGE')).toEqual(['Reports/GSTR-1']);
   });
 
   it('Update User Right on one desktop report covers its pages on the web', async () => {

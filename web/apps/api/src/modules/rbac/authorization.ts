@@ -1,7 +1,7 @@
 import { withTxBudget, type Tx } from '../shared/txBudget.js';
 import type { UserRights } from '@datacare/types';
 import { rightsOf, type LoginMastRow } from '../auth/auth.service.js';
-import { rightNamesForForm, canonicalFormsForRight } from './formCatalog.js';
+import { canonicalFormsForRight, menuCaptionOf, rightNamesForForm } from './formCatalog.js';
 import type { RouteAction } from './routePolicy.js';
 import { isAdminRole } from './users.js';
 
@@ -161,9 +161,10 @@ export async function authorizeFormTx(
          FROM "USER_SET"
         WHERE "LC_CODE"=$1 AND "USER_NAME"=$2 AND "CO_CODE"=$3
           AND UPPER(TRIM(COALESCE("SUB_MENU",''))) IN (${placeholders})
-        ORDER BY "row_id"
+        ORDER BY UPPER(TRIM("SUB_MENU"))=$${params.length + 1} DESC, "row_id"
         LIMIT 1`,
     ...params,
+    menuCaptionOf(input.form),
   );
   const row = rows[0];
   const view = Y(row?.FRM_VIEW);

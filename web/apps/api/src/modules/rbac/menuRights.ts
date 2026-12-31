@@ -1,5 +1,11 @@
 import { withTxBudget } from '../shared/txBudget.js';
-import { FORM_CATALOG, formKey, getFormEntry, rightNamesForForm } from './formCatalog.js';
+import {
+  FORM_CATALOG,
+  formKey,
+  getFormEntry,
+  menuCaptionOf,
+  rightNamesForForm,
+} from './formCatalog.js';
 import { FormRightsValidationError } from './formRights.js';
 
 /**
@@ -88,10 +94,13 @@ export async function getMenuRights(
     }
     return FORM_CATALOG.map((entry) => {
       const form = formKey(entry.mainMenu, entry.subMenu);
-      const row = [entry.subMenu, ...(entry.aliases ?? [])]
-        .map((name) => first.get(name.trim().toUpperCase()))
-        .filter(Boolean)
-        .sort((a, b) => rows.indexOf(a!) - rows.indexOf(b!))[0];
+      const menu = first.get(menuCaptionOf(form));
+      const row =
+        menu ??
+        [entry.subMenu, ...(entry.aliases ?? [])]
+          .map((name) => first.get(name.trim().toUpperCase()))
+          .filter(Boolean)
+          .sort((a, b) => rows.indexOf(a!) - rows.indexOf(b!))[0];
       if (!row) return { form, ...NONE };
       const view = Y(row.v);
       return { form, view, edit: Y(row.e), del: Y(row.d), print: Y(row.p) };
