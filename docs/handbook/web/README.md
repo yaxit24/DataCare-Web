@@ -123,7 +123,7 @@ Fastify is used directly rather than NestJS (`project-memory/decisions/ADR-0003-
   next request. One line over every screen says so. A state never deletes anything; `active` opens the shop again.
 - **A difference between shops is a row, never a shop named in the code** (`shopNameInCode.test.ts` checks it). `shop_config`
   holds one row per difference; its kinds and the form of each are in `web/packages/core/src/shopConfig.ts`, and only
-  `web/apps/api/src/modules/shopConfig/shopConfig.ts` reads and writes it. No row means the standard program.
+  `web/apps/api/src/modules/shop/shopConfig.ts` reads and writes it. No row means the standard program.
   `shop_config_log` says who changed what; taking a change back is a change of its own. `print_layout` holds a shop's print as
   its differences from the standard; the app may change only the state of a version. The column `custom` on party, item, tag and
   on head and line of the vouchers is for the shop's own fields. Settings and prints go into the backup and stay at a Company
