@@ -1806,6 +1806,8 @@ keeps the old number in SF_NO. The web has it as `Tag Re Number` on an opened vo
   pays 36,000: tax and total as on the desktop. The new piece is treated the same. The one difference is B433: the web's HSN
   takes the 1,080 off too, where the desktop's reads 0. In plain words: a new piece given on a credit note carries no GST of
   its own; under GST, enter a credit note and a new bill.
+  **U502 (WEB-CHANGE, decided by the Mac, 1 Jan 2027):** the form says so in one quiet line beside the tax box while a new piece
+  stands on a tax book (`BOOK_TYPE` T); it blocks nothing and changes no figure.
 
 ## Sales Return entry (WP-FX3)
 
