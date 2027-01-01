@@ -128,11 +128,13 @@ import {
 import { reportFormForSlug } from './modules/reports/reportAuthorization.js';
 import { finePrintRefusalText } from './modules/reports/ledgerFinePrints.js';
 import { tagOpeningRefusalText } from './modules/stock/tagOpeningPrint.js';
-import { loginRateLimitKey } from './modules/auth/loginRateLimitKey.js';
+import { loginAccountKey, loginRateLimitKey } from './modules/auth/loginRateLimitKey.js';
+import { LoginNameBrake, type LoginNameBrakeOptions } from './modules/auth/loginNameBrake.js';
+import { callerAddress } from './modules/auth/callerAddress.js';
 import type { ShopConfig } from './modules/platform/shopConfig.js';
 import { ShopNotOpenError, shopStateRefusal } from './modules/platform/shopState.js';
 import { TOO_MANY, tooMany } from './modules/platform/tooMany.js';
-import { signInByName } from './modules/platform/signIn.js';
+import { isKnownBrowser, signInByName } from './modules/platform/signIn.js';
 import { runWithCompanyWriteScope } from './modules/shared/companyWriteScope.js';
 import { NO_VOUCHER_DATE, validationWords, voucherDateEmptied } from './validationWords.js';
 
@@ -159,6 +161,8 @@ export interface BuildOpts {
   allowTenantHeader?: boolean;
   /** Proxy addresses allowed to supply the real client IP. Defaults to the local Next server. */
   trustProxy?: string | string[];
+  /** The sign-in brake per account (loginNameBrake.ts); its defaults when left out. */
+  loginNameBrake?: LoginNameBrakeOptions;
 }
 
 interface Session extends SessionClaims {
@@ -186,6 +190,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
   const saas = opts.mode === 'saas';
   const menusOnly = opts.menusOnly ?? saas;
   const metrics = new MetricsRegistry();
+  const loginNameBrake = new LoginNameBrake(opts.loginNameBrake);
   const app = Fastify({
     logger: opts.logger ?? false,
     trustProxy: opts.trustProxy ?? '127.0.0.1',
@@ -217,7 +222,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
   const signInsOfAddress = app.createRateLimit({
     max: 60,
     timeWindow: '1 minute',
-    keyGenerator: (req: FastifyRequest) => `sign-in|${req.ip}`,
+    keyGenerator: (req: FastifyRequest) => `sign-in|${callerAddress(req)}`,
   });
   app.decorate('manyShops', saas);
 
@@ -816,7 +821,8 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         rateLimit: {
           max: 10,
           timeWindow: '1 minute',
-          keyGenerator: (req: FastifyRequest) => loginRateLimitKey(req, saas ? '' : tenantOf(req)),
+          keyGenerator: (req: FastifyRequest) =>
+            loginRateLimitKey(req, { saas, tenantId: tenantOf(req) }),
         },
       },
     },
@@ -829,6 +835,22 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
       }
       if (saas && (await tooMany(signInsOfAddress, req)))
         return reply.code(429).send({ error: 'too-many', message: TOO_MANY });
+      const account = loginAccountKey(req, { saas, tenantId: tenantOf(req) });
+      // One shop: an address the account signed in from passes. Many shops: a browser known for the name passes, and
+      // its own count applies (platform/signIn.ts); an address changes too often on a mobile network.
+      const brake = loginNameBrake.check(account, saas ? undefined : callerAddress(req));
+      const browserNumber = (req as any).cookies?.browser as string | undefined;
+      if (!brake.allowed && !(saas && (await isKnownBrowser(prisma, loginName, browserNumber)))) {
+        const minutes = Math.ceil(brake.retryAfterSeconds / 60);
+        return reply
+          .code(429)
+          .header('Retry-After', String(brake.retryAfterSeconds))
+          .send({
+            statusCode: 429,
+            error: 'Too Many Requests',
+            message: `Rate limit exceeded, retry in ${minutes} minute${minutes === 1 ? '' : 's'}`,
+          });
+      }
       try {
         const created = saas
           ? await signInByName(
@@ -848,6 +870,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
               },
               { issueTokens: issueContextTokens },
             );
+        if (!saas) loginNameBrake.succeeded(account, callerAddress(req));
         reply
           .setCookie('access', created.accessToken, accessCookie)
           .setCookie('refresh', created.refreshToken, refreshCookie);
@@ -881,6 +904,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
           return reply.code(401).send({ error: 'invalid-credentials' });
         }
         if (error instanceof AuthError) {
+          loginNameBrake.failed(account);
           return reply.code(401).send({ error: 'invalid-credentials' });
         }
         if (error instanceof LastDayLockConfigurationError)

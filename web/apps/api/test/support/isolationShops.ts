@@ -62,6 +62,12 @@ export const others = (key: ShopKey): IsolationShop[] =>
 const WORD_COLUMN =
   /(NAME|_NM$|NARR|REMARK|RMK|^ADD\d?$|ADDRESS|ADD_?\d|CITY|DESC|NOTE|MEMO|DETAIL|HEAD|TITLE|PERSON|AREA)/i;
 const NEVER_MARKED = new Set(['LOGIN_NAME', 'tenant_id', 'MAIN_USER', 'USER_NAME', 'TABLE_NAME']);
+/**
+ * Names the program reads as settings, not words: the table a book writes to, its serial and menu, a column of the grid
+ * settings, a button, a font, a session's login. Marking them broke the writes (S3 writes: "unsafe BOOK_TBL_NAME").
+ */
+const SETTING_COLUMN =
+  /(TBL_NAME|SR_NAME|MENU_NAME|^COL_(NEW_)?NAME|BTN_NAME|FONT_NAME|^login_name)$/;
 
 export interface IsolationWorld {
   seeded: Shop;
@@ -88,6 +94,13 @@ export async function wipeIsolationShops(owner: Owner): Promise<void> {
   await owner.$transaction([
     // Backup and repair records are append-only; a test's own clean-up is the one caller entitled to opt in.
     owner.$executeRawUnsafe(`SELECT set_config('app.allow_repair_purge','on',true)`),
+    // A run still `previewed` cannot be deleted even so (the immutability trigger returns NEW, which is NULL in a
+    // DELETE); it is ended first, or the next seed would copy A's old Data Refresh runs into B and C.
+    owner.$executeRawUnsafe(
+      `UPDATE "data_repair_run" SET state='failed'
+        WHERE tenant_id = ANY($1::text[]) AND state NOT IN ('applied','failed','undone')`,
+      TENANTS,
+    ),
     ...tables.map((t) =>
       owner.$executeRawUnsafe(`DELETE FROM "${t}" WHERE tenant_id = ANY($1::text[])`, TENANTS),
     ),
@@ -102,6 +115,8 @@ export async function wipeIsolationShops(owner: Owner): Promise<void> {
 async function copyShop(shop: Shop, tables: string[], to: string): Promise<void> {
   const owner = shop.owner;
   for (const table of tables) {
+    // The history of A's own Data Refresh and restores is no part of the day; B and C start without any.
+    if (table === 'data_repair_run' || table === 'company_reset_archive') continue;
     const rows = await owner.$queryRawUnsafe<Array<{ j: string }>>(
       `SELECT (to_jsonb(x) || jsonb_build_object('tenant_id',$2::text))::text AS j FROM "${table}" x WHERE tenant_id=$1`,
       SHOPS.A.tenantId,
@@ -142,7 +157,7 @@ async function markShop(shop: Shop, tables: string[], target: IsolationShop): Pr
   );
   const marked: string[] = [];
   for (const { t, c, len } of columns) {
-    if (!WORD_COLUMN.test(c) || NEVER_MARKED.has(c)) continue;
+    if (!WORD_COLUMN.test(c) || NEVER_MARKED.has(c) || SETTING_COLUMN.test(c)) continue;
     const value = len ? `left($2 || "${c}", ${len})` : `$2 || "${c}"`;
     const changed = await owner.$executeRawUnsafe(
       `UPDATE "${t}" SET "${c}" = ${value} WHERE tenant_id=$1 AND coalesce(btrim("${c}"),'') <> ''`,
@@ -155,7 +170,7 @@ async function markShop(shop: Shop, tables: string[], target: IsolationShop): Pr
 }
 
 /** A small PNG of one colour, a different one per shop. */
-async function pictureOf(key: ShopKey): Promise<Buffer> {
+export async function pictureOf(key: ShopKey): Promise<Buffer> {
   const sharp = (await import('sharp')).default;
   const colour = {
     A: { r: 200, g: 10, b: 10 },
@@ -263,12 +278,13 @@ export type Mode = 'single' | 'saas';
 /**
  * Signs the shop's owner in. `single` (APP_MODE=single, today's deployments): the shop comes from the trusted gateway's
  * `x-tenant-id` and the company code. `saas` (S1, #776): the username alone finds the shop; nothing in the request may
- * name it, so no header is sent.
+ * name it, so no header is sent. `year` is the year the session opens (the seeded one unless given).
  */
 export async function signInAs(
   app: FastifyInstance,
   shop: IsolationShop,
   mode: Mode,
+  year = YEAR,
 ): Promise<string> {
   const response =
     mode === 'saas'
@@ -284,7 +300,7 @@ export async function signInAs(
           payload: {
             coCode: '01',
             lcCode: '01',
-            coYear: YEAR,
+            coYear: year,
             loginName: shop.login,
             password: PASSWORD,
           },
@@ -298,7 +314,7 @@ export async function signInAs(
     scope?: Record<string, string>;
     context?: Record<string, string>;
   };
-  if (mode === 'saas' && (signed.scope?.coYear !== YEAR || signed.scope?.lcCode !== '01')) {
+  if (mode === 'saas' && (signed.scope?.coYear !== year || signed.scope?.lcCode !== '01')) {
     // The saas sign-in opens what was used last; the sweep wants the seeded company, location and year.
     const context = signed.context ?? {};
     const chosen = await app.inject({
@@ -312,7 +328,7 @@ export async function signInAs(
       payload: {
         coCode: '01',
         lcCode: '01',
-        coYear: YEAR,
+        coYear: year,
         expectedContextEpoch: context.contextEpoch,
         selectionId: randomUUID(),
       },

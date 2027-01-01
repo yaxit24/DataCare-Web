@@ -164,6 +164,11 @@ app.example.com {
 }
 ```
 
+**`TRUSTED_PROXIES`** (web service, default empty): the web takes the caller's address from its own connection. With a
+TLS proxy in front, set it to that proxy's address as the web container sees it (a comma list of addresses or ranges;
+for a proxy on the same host, the Docker network's gateway, `172.31.250.1`), so the web takes the caller's address from
+the proxy's `X-Forwarded-For`.
+
 ## 9. Backups
 
 Two kinds, for two kinds of loss:
@@ -230,7 +235,7 @@ docker compose build && docker compose up -d
 - Postgres keeps the established **host port `5433`** (prior dev convention; container was
   `web-postgres-1`). Internal service-to-service traffic uses container port `5432`.
 - The API listens on **4000** and the web on **4001**, matching `next.config.mjs`'s default
-  API origin and the `@datacare/web` `start` script (`next start -p 4001`).
+  API origin and the `@datacare/web` `start` script (`node server.mjs -p 4001`, which runs `next start`).
 - **`/health` is liveness-only.** The Compose healthcheck and deployment readiness gate use
   **`/ready`**, which is wired by the API and must return HTTP 200 before the web tier starts. It verifies
   database connectivity, a non-superuser/non-`BYPASSRLS` runtime role, complete ENABLE+FORCE RLS coverage,

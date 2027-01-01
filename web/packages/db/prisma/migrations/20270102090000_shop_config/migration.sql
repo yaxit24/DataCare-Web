@@ -1,6 +1,6 @@
 -- Phase B, S9a: the base of the customisation per shop.
 --
--- A difference between shops is a row here, read in one place (apps/api/src/modules/shopConfig). Empty tables mean exactly
+-- A difference between shops is a row here, read in one place (apps/api/src/modules/shop). Empty tables mean exactly
 -- the program without them. "CO_CODE" stands in capitals because that is how the backup, the restore and the purge of a
 -- company find the tables that belong to it (ops/backupManifest.ts, ops/companyPurge.ts).
 
@@ -79,7 +79,8 @@ DO $custom$
 DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['AC_MAST','ITEM_MAST','BAR_DATA','BAR_DETL','SL_DATA','SL_DETL','PR_DATA','PR_DETL',
-    'SL_ORD_DATA','SL_ORD_DETL','APR_DATA','APR_DETL','CONTRA_DATA','CASH_DATA','BAR_CAN_DATA','BAR_CAN_DETL'] LOOP
+    'SL_ORD_DATA','SL_ORD_DETL','APR_DATA','APR_DETL','CONTRA_DATA','CASH_DATA','BAR_CAN_DATA','BAR_CAN_DETL',
+    'SL_DETL_RTN','RATE_CUT_DATA','RATE_CUT_ISU','RATE_CUT_REC'] LOOP
     EXECUTE format('ALTER TABLE %I ADD COLUMN "custom" jsonb NOT NULL DEFAULT ''{}''::jsonb', t);
   END LOOP;
 END

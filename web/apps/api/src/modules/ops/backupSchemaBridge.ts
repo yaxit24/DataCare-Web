@@ -82,7 +82,14 @@ export const BRIDGE_FLOOR = '20270101063060_return_books_kasar_slot';
 const WITH_OWN_VALUES = [
   ...['AC_MAST', 'ITEM_MAST', 'BAR_DATA', 'BAR_DETL', 'SL_DATA', 'SL_DETL', 'PR_DATA', 'PR_DETL'],
   ...['SL_ORD_DATA', 'SL_ORD_DETL', 'APR_DATA', 'APR_DETL', 'CONTRA_DATA', 'CASH_DATA'],
-  ...['BAR_CAN_DATA', 'BAR_CAN_DETL'],
+  ...[
+    'BAR_CAN_DATA',
+    'BAR_CAN_DETL',
+    'SL_DETL_RTN',
+    'RATE_CUT_DATA',
+    'RATE_CUT_ISU',
+    'RATE_CUT_REC',
+  ],
 ];
 
 export const SCHEMA_BRIDGE: SchemaBridge = {

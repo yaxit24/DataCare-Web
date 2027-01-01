@@ -120,6 +120,8 @@ services:
       # The sign-in page and the public pages read these per request, so the web needs them as well as the API.
       APP_MODE: saas
       SIGNUP_MODE: ${SIGNUP_MODE:-closed}
+      # Only Caddy (its fixed address) may supply the caller's address; from any other peer the web uses the connection's.
+      TRUSTED_PROXIES: ${SAAS_SUBNET_PREFIX:-172.31.252}.11
     depends_on:
       api:
         condition: service_healthy
@@ -179,7 +181,9 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
-    networks: [saas]
+    networks:
+      saas:
+        ipv4_address: ${SAAS_SUBNET_PREFIX:-172.31.252}.11
     restart: unless-stopped
 
   backup:

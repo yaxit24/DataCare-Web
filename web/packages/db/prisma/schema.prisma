@@ -5046,6 +5046,7 @@ model RATE_CUT_DATA {
   TDS_PRC        Decimal?  @db.Decimal(9, 4)
   SL_TDS_AMT     Decimal?  @db.Decimal(18, 2)
   PR_TDS_AMT     Decimal?  @db.Decimal(18, 2)
+  custom           Json      @default("{}")
 
   @@index([tenantId])
   @@map("RATE_CUT_DATA")
@@ -5147,6 +5148,7 @@ model RATE_CUT_ISU {
   HM_ID         String?   @db.VarChar(10)
   ITM_COLOR     String?   @db.VarChar(15)
   ITM_STYLE     String?   @db.VarChar(20)
+  custom           Json      @default("{}")
 
   @@index([tenantId])
   @@map("RATE_CUT_ISU")
@@ -5357,6 +5359,7 @@ model RATE_CUT_REC {
   FINE_CUT_GWT  Decimal?  @db.Decimal(14, 3)
   FINE_CUT_NWT  Decimal?  @db.Decimal(14, 3)
   FINE_CUT_FINE Decimal?  @db.Decimal(14, 3)
+  custom           Json      @default("{}")
 
   @@index([tenantId])
   @@map("RATE_CUT_REC")
@@ -6006,6 +6009,7 @@ model SL_DETL_RTN {
   DISC_AMT       Decimal?  @db.Decimal(18, 2)
   RTN_IT_TAX_AMT Decimal?  @db.Decimal(18, 2)
   DATA_TYPE      String?   @db.VarChar(1)
+  custom           Json      @default("{}")
 
   @@id([tenantId, CO_CODE, LC_CODE, CO_YEAR, CO_BOOK, VCH_NO, SR_NO])
   @@map("SL_DETL_RTN")
