@@ -81,6 +81,7 @@ import { DELETE_QUESTION } from '../lib/cashBankEntry';
 import { gridColumns, type GridColumnSetup } from '../lib/gridColumnSetup';
 import { useScreenEscape, type ScreenKeyEvent } from '../lib/screenEscape';
 import { DesktopDateInput } from './DesktopDateInput';
+import type { HelpColumn } from '../lib/msHelp';
 
 /**
  * TR_TAG_CAN — Tag Cancel and Tag Transfer on one form (contract K15), as the desktop opens one form from both
@@ -88,7 +89,7 @@ import { DesktopDateInput } from './DesktopDateInput';
  */
 
 /** The voucher help's columns (BtnF1_Click, TR_TAG_CAN.cs:5475-5490): VchNoL 100, VchDateL 120, PartyNameL 300, VchDescL 250, UserL 125. */
-const VOUCHER_HELP_COLUMNS = [
+const VOUCHER_HELP_COLUMNS: HelpColumn[] = [
   { key: 'vchNo', name: 'VchNoL', width: 100 },
   { key: 'vchDateText', name: 'VchDateL', width: 120 },
   { key: 'partyName', name: 'PartyNameL', width: 300 },
@@ -97,7 +98,7 @@ const VOUCHER_HELP_COLUMNS = [
 ];
 
 /** The counter help (TR_TAG_CAN.cs:4240-4247): CounterL 400, CodeL 100. */
-const COUNTER_HELP_COLUMNS = [
+const COUNTER_HELP_COLUMNS: HelpColumn[] = [
   { key: 'name', name: 'CounterL', width: 400 },
   { key: 'code', name: 'CodeL', width: 100 },
 ];

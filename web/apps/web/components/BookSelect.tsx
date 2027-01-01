@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { get } from '../lib/api';
 import { HelpDialog } from './HelpDialog';
+import type { HelpColumn } from '../lib/msHelp';
 
 export interface ScopeBook {
   CO_BOOK: string;
@@ -16,9 +17,9 @@ export interface ScopeBook {
 }
 
 /** The book list by name; the web shows the code too, as its Book box does. */
-const BOOK_COLUMNS = [
-  { key: 'BOOK_NAME', name: 'BookNameT', width: 300 },
-  { key: 'CO_BOOK', name: 'BookCodeT', width: 90 },
+const BOOK_COLUMNS: HelpColumn[] = [
+  { key: 'BOOK_NAME', name: 'BookNameL', width: 300 },
+  { key: 'CO_BOOK', name: 'BookCodeL', width: 90 },
 ];
 
 const FAMILY_MAIN_BOOK: Record<string, string> = {
@@ -192,6 +193,7 @@ export function BookSelect({
         label="Book list"
         testId="book-list"
         columns={BOOK_COLUMNS}
+        search="B"
         rows={rows}
         rowKey={(row) => row.CO_BOOK}
         onPick={(row) => endAsking(row.CO_BOOK)}

@@ -18,14 +18,25 @@
  *
  * A filter that keeps nothing leaves the grid as it was (`if (dataView.Count <= 0) goto end`), and an empty search
  * shows every row again. DataView comparisons are not case-sensitive and the search box upper-cases what is typed.
+ *
+ * The book list is another form, MS_BOOKLIST, with a search of its own whatever HELP_SERCH says ('B' here,
+ * MS_BOOKLIST.cs:545-660): no filter; every row with a cell, code or name, that starts with the text is made current in
+ * turn, so the last one stays.
  */
-export type HelpSearchMode = 'S' | 'M' | 'W' | 'A';
+export type HelpSearchMode = 'S' | 'M' | 'W' | 'A' | 'B';
+
+/**
+ * The desktop alias of a help column. Its last letter says how a search reads the column, so a name that ends otherwise
+ * does not compile (B439: a text column named with a T was read as a number, and typing found nothing): L and M text, D a
+ * date, W a weight, R an amount.
+ */
+export type HelpName = `${string}${'L' | 'M' | 'D' | 'W' | 'R'}`;
 
 export interface HelpColumn {
   /** The row property shown in the column. */
   key: string;
   /** The desktop alias, ending in its type letter (`AcNameL`); the header is the alias without that letter. */
-  name: string;
+  name: HelpName;
   /** The desktop ColWidth: 0 hides the column (MS_HELP.cs:1262-1268); otherwise a width in desktop units. */
   width?: number;
 }
@@ -127,8 +138,8 @@ export function searchHelp<T>(
   }
   const wanted = text.toLowerCase();
   const starts = (row: T, key: string) => cellText(row, key).toLowerCase().startsWith(wanted);
-  if (mode === 'A') {
-    if (text.length <= 2) return { rows, current: null };
+  if (mode === 'A' || mode === 'B') {
+    if (text.length <= (mode === 'A' ? 2 : 0)) return { rows, current: null };
     let last: number | null = null;
     rows.forEach((row, i) => {
       if (columns.some((c) => starts(row, c.key))) last = i;
