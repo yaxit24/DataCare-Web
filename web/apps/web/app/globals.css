@@ -573,11 +573,8 @@ button.danger {
   font-size: 12px;
   white-space: nowrap;
 }
-.row-foot {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  justify-content: space-between;
+.row-item-stock {
+  float: right;
 }
 .desk-form .voucher-chrome .voucher-header .field {
   flex-direction: row;

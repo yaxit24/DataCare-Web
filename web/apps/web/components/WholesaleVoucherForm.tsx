@@ -1100,19 +1100,17 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             </tbody>
           </table>
         </div>
-        <div className="row-foot">
-          <p className="muted" style={{ marginTop: 8 }}>
-            Pcs <b data-testid={totalsTestId('pcs')}>{sum((l) => Number(l.pcs || 0))}</b> · GrWt{' '}
-            <b data-testid={totalsTestId('gross')}>{weight(sum((l) => Number(l.grossWt || 0)))}</b>{' '}
-            · NetWt <b data-testid={totalsTestId('net-wt')}>{weight(sum((_, r) => r.netWt))}</b> ·
-            Fine <b data-testid={totalsTestId('fine')}>{weight(view.totals.handledFine)}</b> · ItAmt{' '}
-            <b data-testid={totalsTestId('item-amount')}>{money(view.totals.itemAmount)}</b> · Lbr{' '}
-            <b data-testid={totalsTestId('labour')}>{money(view.totals.labourAmount)}</b> · Oth{' '}
-            <b data-testid={totalsTestId('other')}>{money(view.totals.otherAmount)}</b> · NetAmt{' '}
-            <b data-testid={totalsTestId('net-amount')}>{money(view.totals.netAmount)}</b>
-          </p>
+        <p className="muted" style={{ marginTop: 8 }}>
           {cursorRow?.side === side ? rowInfo.stock : null}
-        </div>
+          Pcs <b data-testid={totalsTestId('pcs')}>{sum((l) => Number(l.pcs || 0))}</b> · GrWt{' '}
+          <b data-testid={totalsTestId('gross')}>{weight(sum((l) => Number(l.grossWt || 0)))}</b> ·
+          NetWt <b data-testid={totalsTestId('net-wt')}>{weight(sum((_, r) => r.netWt))}</b> · Fine{' '}
+          <b data-testid={totalsTestId('fine')}>{weight(view.totals.handledFine)}</b> · ItAmt{' '}
+          <b data-testid={totalsTestId('item-amount')}>{money(view.totals.itemAmount)}</b> · Lbr{' '}
+          <b data-testid={totalsTestId('labour')}>{money(view.totals.labourAmount)}</b> · Oth{' '}
+          <b data-testid={totalsTestId('other')}>{money(view.totals.otherAmount)}</b> · NetAmt{' '}
+          <b data-testid={totalsTestId('net-amount')}>{money(view.totals.netAmount)}</b>
+        </p>
       </>
     );
   }
