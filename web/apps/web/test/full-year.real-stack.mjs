@@ -11,8 +11,9 @@
  */
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { LITE_MENUS } from '@datacare/core';
 import {
   SECOND_TENANT,
   TENANT,
@@ -319,8 +320,8 @@ try {
     await post('/stock/tag-opening', tagBody(`NEW${i}`));
   }
   phase = 'screens';
-  const lite = readFileSync(resolve(webRoot, 'apps/web/lib/liteMenus.ts'), 'utf8');
-  const pages = menuRoutes().filter((r) => lite.includes(`'${r.route.split('?')[0]}`));
+  const lite = new Set(LITE_MENUS.map(([, , route]) => route.split('?')[0]));
+  const pages = menuRoutes().filter((r) => lite.has(r.route.split('?')[0]));
   log(`${pages.length} Lite pages`);
   const screen = await context.newPage();
   const recorder = instrument(screen);

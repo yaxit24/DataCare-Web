@@ -2,6 +2,7 @@ import {
   EDITION_NAMES,
   formAvailability,
   formTier,
+  LITE_MENU_FORMS,
   type EditionCode,
   type EditionPolicy,
 } from '@datacare/core';
@@ -40,6 +41,30 @@ export function editionRefusal(
   return formAvailability(form, policy) === 'unavailable'
     ? { error: 'edition-unavailable', form, edition: policy.code }
     : null;
+}
+
+/** What a Lite menu's screen asks for under another form than the menu's own. */
+const MENU_SCREEN_FORMS: ReadonlySet<string> = new Set([
+  'Reports/Sales Register', // the Sales Report itself, and the dashboard's tile of today's sales
+]);
+const MENU_SCREEN_ROUTES: ReadonlySet<string> = new Set([
+  'GET /sales/quotation', // the estimate print of a saved bill on Sales
+]);
+
+/**
+ * Where many shops share the service, a shop reaches only what its menus open: the lists and reports that older web
+ * screens brought into the Lite edition, and the pages for whoever runs the service (audit trail, measurements, repair of
+ * data), answer as a menu of a higher edition does. A shop of its own (APP_MODE=single) keeps them.
+ */
+export function outsideMenusRefusal(
+  form: string,
+  route: string,
+  policy: EditionPolicy | null | undefined,
+): EditionRefusal | null {
+  if (!policy || policy.code !== 'L') return null;
+  if (LITE_MENU_FORMS.has(form) || MENU_SCREEN_FORMS.has(form)) return null;
+  if (MENU_SCREEN_ROUTES.has(route)) return null;
+  return { error: 'edition-unavailable', form, edition: policy.code };
 }
 
 /**
