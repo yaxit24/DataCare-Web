@@ -1,13 +1,14 @@
 'use client';
 import { useState } from 'react';
 import { ApiError, getDownload } from '../lib/api';
+import { SavedOverForm } from './SavedOverForm';
 
 /** BtnPrint_Click's refusal when the user has no print right (TR_CONTRA.cs:2995-3004, TR_CASH.cs). */
 export const PRINT_DENIED = 'You Have No Print Rights.....';
 
 /**
  * The print of a TR_CONTRA voucher the Print Menu asks for, a Contra and a Fine Jv alike (TR_CONTRA.cs:2995-3096; a save
- * opens the menu too, :2897-2903): the print needs the print right and its preview is shown in the page.
+ * opens the menu too, :2897-2903): the print needs the print right and its preview is shown over the form.
  * `base` is the voucher family's route (`/contra`, `/fine-jv`): its HTML print of one voucher of the book.
  */
 export function useVoucherPrint(base: string, coBook: string) {
@@ -36,25 +37,28 @@ export function useVoucherPrint(base: string, coBook: string) {
   return { doc, note, print, clear, deny };
 }
 
-/** The refusal or the preview of a voucher print (`useVoucherPrint`), under the form. */
+/**
+ * The refusal of a voucher print (`useVoucherPrint`) or its preview, which opens over the form as the desktop's report
+ * window does; under the form it was out of sight (B446).
+ */
 export function VoucherPrintPanel({
   title,
-  print: { doc, note },
+  print: { doc, note, clear },
 }: {
   title: string;
-  print: { doc: string; note: string };
+  print: { doc: string; note: string; clear: () => void };
 }) {
   return (
     <>
       {note && <div className="msg err">{note}</div>}
       {doc && (
-        <div className="panel">
+        <SavedOverForm testId="voucher-print" wide onClose={clear}>
           <iframe
             title={title}
             srcDoc={doc}
             style={{ width: '100%', height: 420, border: '1px solid #ccc' }}
           />
-        </div>
+        </SavedOverForm>
       )}
     </>
   );

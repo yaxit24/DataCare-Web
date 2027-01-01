@@ -15,7 +15,7 @@ import { purchaseReturnTaxBookCases } from './purchaseReturnTaxBook.mjs';
 import { purchaseReturnProofCases } from './purchaseReturnProofs.mjs';
 import { purchaseReturnNewYearCases } from './purchaseReturnNewYear.mjs';
 import { fillReturnLine, returnCell, returnGrid } from './returnGrid.mjs';
-import { closePrintMenu } from './printMenu.mjs';
+import { assertInSight, closePrintMenu, printFromMenu } from './printMenu.mjs';
 
 /**
  * Feature: Purchase → Purchase Return (desktop TR_KR_ISU in PURC RETURN mode, MDI_FORM.cs:7893-7917). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -1197,6 +1197,31 @@ export const purchaseReturn = {
       },
     ),
 
+    C(
+      'print.view-in-sight',
+      'T16',
+      'output',
+      "B446, TR_KR_ISU.cs:5385: the Print Menu's print opens over the form, as the desktop's report window does, whole at 1366x768; Close takes it away",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const vchNo = await createReturn(ctx, page, { keepMenu: true });
+        await printFromMenu(page);
+        const frame = page.getByTestId('purchase-return-saved-print');
+        await frame.waitFor();
+        await assertInSight(frame);
+        const text = await frame.contentFrame().locator('body').innerText();
+        assert.ok(text.includes(PARTIES.local.name), text.slice(0, 200));
+        await ctx.shot(page, 'purchase-return-print-in-sight');
+        await page.getByTestId('purchase-return-print-close').click();
+        await frame.waitFor({ state: 'detached' });
+        return {
+          observation: `the print of ${vchNo} lay whole over the form and went with Close`,
+          expected: 'the whole print in sight',
+          output: Buffer.from(text),
+        };
+      },
+    ),
     C(
       'print.debit-note',
       'T16',

@@ -1369,9 +1369,9 @@ function SalesOrderPage() {
               : undefined
           }
           onCancel={() => {
-            if (upiChanged()) return;
+            if (upiChanged()) return false;
             resetForm();
-            setMsg(null);
+            return setMsg(null);
           }}
           onDelete={selected && !selected.blocked ? () => void removeOrder() : undefined}
           onExit={() => {

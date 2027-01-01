@@ -1,5 +1,6 @@
 import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
+import { masterLettersCase } from './masterLetters.mjs';
 import { menuRefused } from './menuRefused.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -290,6 +291,11 @@ export const taxMaster = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    masterLettersCase(C, {
+      source: "the form's resx and MS_TAX.cs",
+      open: openScreen,
+      box: (page) => page.locator('#tax-name'),
+    }),
     masterPrintDocumentCase({
       C,
       openScreen,

@@ -34,7 +34,7 @@ env:
   SEED_DEMO: '0'
 
 jobs:
-  # Pipeline layout (orchestration/CI.md): the long suites run as parallel shards — API tests in 3, the feature E2E
+  # Pipeline layout (orchestration/CI.md): the long suites run as parallel shards — API tests in 5, the feature E2E
   # matrices in 6 (apps/web/test/features/shards.json), journeys plus the surface crawl in 1 — so a pull request
   # finishes in about 12 minutes instead of about 42. Every test and gate that ran before still runs.
   #
@@ -353,10 +353,10 @@ jobs:
         working-directory: web
         run: pnpm format:check
 
-  # The API suite (~16 minutes serial) as three shards, each with its own PostgreSQL. Files stay serial within a
+  # The API suite (~45 minutes serial) as five shards, each with its own PostgreSQL. Files stay serial within a
   # shard (apps/api/vitest.config.ts: concurrent database files deadlock on one server), so nothing is weakened.
   api-tests:
-    name: API tests (${{ matrix.shard }}/3)
+    name: API tests (${{ matrix.shard }}/5)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -364,7 +364,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     services:
       postgres:
         image: postgres:16-alpine
@@ -388,12 +388,12 @@ jobs:
       - name: Build the API's workspace dependencies
         working-directory: web
         run: pnpm exec turbo run build --filter='@datacare/api^...'
-      - name: API tests, shard ${{ matrix.shard }} of 3
+      - name: API tests, shard ${{ matrix.shard }} of 5
         working-directory: web
         env:
           RUN_DB_SECURITY_TESTS: '1'
           RUN_DB_INTEGRITY_TESTS: '1'
-        run: pnpm --filter @datacare/api exec vitest run --shard=${{ matrix.shard }}/3
+        run: pnpm --filter @datacare/api exec vitest run --shard=${{ matrix.shard }}/5
 
   api-tests-summary:
     name: API tests

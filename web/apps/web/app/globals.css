@@ -945,9 +945,14 @@ button.danger {
 }
 .desk-form > .desk-strip {
   position: absolute;
-  top: 25px;
+  top: 20px;
   right: 0;
   margin: 0;
+}
+/* Between the shortcuts and the header's boxes: with both balances it is wide enough to stand over Ref No (B444). */
+.desk-form > .desk-strip > div {
+  padding: 0 10px !important;
+  line-height: 18px;
 }
 .desk-form .desk-titlebar {
   display: flex;

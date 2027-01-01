@@ -24,7 +24,7 @@ The time was not in setup (installs and builds are about a minute each); it was 
 | `changes` | Classifies the pull request: only Markdown outside `web/` → documentation-only | seconds |
 | `static-gates` | Browser-test gate, typecheck of tests, kernel conformance, doc references, advisories, runtime, register, edition table, plan and docs validators, evidence-validator tests — **always** | ~4 min |
 | `quality` | Lint and typecheck, tests of every package except the API, build, browser smoke, route reachability, all parity gates, size budget, readiness, formatting | ~8 min |
-| `API tests (1/3 … 3/3)` | The API suite split by file, each shard with its own PostgreSQL; files stay serial inside a shard | ~8 min each |
+| `API tests (1/5 … 5/5)` | The API suite split by file, each shard with its own PostgreSQL; files stay serial inside a shard | ~10 min each |
 | `Feature E2E (f1 … f6)` | The feature matrices split into six groups (`web/apps/web/test/features/shards.json`), each with its own disposable database and stack | ~9 min each |
 | `Journeys and UI surface crawl` | Zero-mock journeys, session context, labour preview, edition gate, surface crawl | ~11 min |
 | `API tests`, `Real-stack browser journeys (zero mocks)` | Summary statuses: green only when every shard is green (or the change is documentation-only) | seconds |
