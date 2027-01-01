@@ -221,6 +221,34 @@ export async function listScopeLocations(
   );
 }
 
+/** The open year's first and last day, as the save guards read them (saveGuards.ts); null when YEAR_MAST is not clear. */
+export async function openYearDates(
+  prisma: any,
+  scope: { tenantId: string; coCode: string; coYear?: string | null },
+): Promise<{ opening: string; closing: string } | null> {
+  const { coCode, coYear } = scope;
+  if (!coCode || !coYear) return null;
+  const rows: Array<{ opening: string | null; closing: string | null }> = await withTxBudget(
+    prisma,
+    scope.tenantId,
+    'read',
+    (tx: any) =>
+      tx.$queryRawUnsafe(
+        `SELECT left("OP_DATE"::text,10)::date::text AS opening,"CL_DATE"::date::text AS closing
+           FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2
+            AND coalesce(nullif(btrim("CO_YEAR"::text),''),left("OP_DATE"::text,4))=$3
+          ORDER BY row_id LIMIT 2`,
+        scope.tenantId,
+        coCode,
+        coYear,
+      ),
+  );
+  const [year] = rows;
+  return rows.length === 1 && year?.opening && year.closing
+    ? { opening: year.opening, closing: year.closing }
+    : null;
+}
+
 // MS_OPNCOMP.cs:487 lists YEAR_MAST ORDER BY CO_YEAR DESC (newest first).
 export async function listScopeYears(
   prisma: any,

@@ -5,7 +5,7 @@ import { changedPurchaseCases } from './changedPurchase.mjs';
 import { changedScreenCases } from './changedScreens.mjs';
 import { changedOtherCases } from './changedOther.mjs';
 import { changedSaleCases } from './changedSale.mjs';
-import { enterFillsToday } from './voucherDateEnter.mjs';
+import { enterFillsToday, oldYearKeepsToday } from './voucherDateEnter.mjs';
 
 /** E9: every voucher screen of Lite, one box changed after the save against the same voucher typed new. */
 const caseOf = (feature) => (id, compare) => ({
@@ -102,6 +102,15 @@ export const changedVoucherOther = moduleOf(
         'DC_Main.cs:1561-1600 SetDate case 1, from mVchDate_KeyDown (TR_KR_ISU.cs:5687-5694) (B352)',
       requiredEvidence: ['browser', 'expected'],
       run: enterFillsToday,
+    },
+    {
+      ...C('date.old-year-keeps-today-and-refuses'),
+      group: 'T02',
+      kind: 'mutation',
+      source:
+        'U492: in a year that is over a new voucher proposes today (MDI_FORM.cs:11138, TR_SALE.cs:14012) and Save refuses it (TR_SALE.cs:15060), nothing is written; the reports open on the last day of that year (decided by the Mac, 1 Jan 2027)',
+      requiredEvidence: ['browser', 'expected', 'database', 'downstream'],
+      run: oldYearKeepsToday,
     },
   ],
 );

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadReportSpec, renderReportLayout } from '../src/modules/reports/reportEngine.js';
+import { printerPaper } from '../src/modules/reports/orderReportLayout.js';
 import {
   resolveReportBinding,
   type ReportRow,
@@ -250,6 +251,40 @@ describe('recovered order document contract', () => {
     expect(() => suppressOrderField('anything unknown', {})).toThrow(
       'Unsupported order suppression',
     );
+  });
+
+  // U500: DefaultPaperSize is the printer's own paper (A4 in India), not the xml's US Letter 816 x 1056 px page.
+  it.each(['OrderVch', 'OrderBill', 'TourOrdVch', 'OrdVchImg', 'TourOrdImg'])(
+    '%s says DefaultPaperSize, portrait',
+    (name) => {
+      const spec = loadReportSpec(name)!;
+      expect(spec.source?.kind).toBe('order-xml-v1');
+      expect(spec.printOptions).toMatchObject({
+        PaperSize: 'DefaultPaperSize',
+        PaperOrientation: 'Portrait',
+      });
+    },
+  );
+
+  it.each(['OrderVch', 'OrderBill', 'TourOrdVch'])('prints %s on an A4 sheet', (name) => {
+    const data = prepare(name);
+    const html = renderReportLayout(data.spec, data);
+    expect(html).toContain('@page{size:A4;margin:0}');
+    expect(html).not.toContain('816px 1056px');
+    expect(html).toContain(
+      '.order-page{width:210mm;padding-left:0;padding-right:0}.order-content{margin:0 auto}',
+    );
+  });
+
+  it('keeps a landscape DefaultPaperSize file landscape, and a named paper its xml page', () => {
+    const options = loadReportSpec('OrderBill')!.printOptions!;
+    expect(printerPaper(options)).toMatchObject({ page: 'A4', size: '210mm' });
+    expect(printerPaper({ ...options, PaperOrientation: 'Landscape' })).toMatchObject({
+      page: 'A4 landscape',
+      size: '297mm',
+    });
+    expect(printerPaper({ ...options, PaperSize: 'PaperLetter' })).toBeUndefined();
+    expect(printerPaper({ ...options, PaperSize: 'PaperA4' })).toBeUndefined();
   });
 
   it('keeps an explicitly unbound preview available and rejects inherited copy names', () => {

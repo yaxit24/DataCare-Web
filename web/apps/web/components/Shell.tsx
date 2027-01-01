@@ -3,6 +3,7 @@ import { BrandMark } from './BrandMark';
 import Link from 'next/link';
 import { DataTypesFeature, DataTypeBadge } from './DataTypeControls';
 import type { TenantFeatureFlags } from './BusinessScope';
+import type { OpenYear } from '../lib/localDate';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { NAV } from '../lib/nav';
@@ -41,6 +42,8 @@ export interface Session {
   coCode: string;
   lcCode: string;
   coYear: string | null;
+  /** The open year's first and last day; a new voucher's date stays inside them (U492). */
+  year?: OpenYear | null;
   passwordResetRequired?: boolean;
   /** Company money-rounding flags for previewing document totals (G102/G84). */
   roundingFlags?: RoundingFlagValues | null;

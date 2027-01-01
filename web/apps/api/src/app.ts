@@ -61,6 +61,7 @@ import {
   listScopeCompanies,
   listScopeLocations,
   listScopeYears,
+  openYearDates,
   ScopeError,
   type BusinessScope,
 } from './modules/auth/businessScope.js';
@@ -954,6 +955,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
       coCode: s.coCode,
       lcCode: s.lcCode,
       coYear: s.coYear ?? null,
+      year: await openYearDates(prisma, s),
       roundingFlags,
       rights: principal.rights,
       role: principal.role,

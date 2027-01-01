@@ -121,7 +121,10 @@ export const c8Cases = ({
           ['SHOP 4', 'RING ROAD', 'NEAR GATE', 'SURAT'],
         );
         await load(page, no);
-        await page.getByText('Book', { exact: true }).first().dblclick();
+        // U491: the Book of a loaded voucher is locked, and dblclick() waits for the box of a caption to be enabled. So the
+        // mouse itself presses twice on the caption, as the operator does.
+        const caption = await page.getByText('Book', { exact: true }).first().boundingBox();
+        await page.mouse.dblclick(caption.x + caption.width / 2, caption.y + caption.height / 2);
         await value(page, 'Hidden voucher no', String(row.HD_VCH_NO));
         await ctx.shot(page, 'c8-hidden-number');
         return {
