@@ -4,6 +4,7 @@ import { inflateRawSync } from 'node:zlib';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { changedTables, tenantFingerprint, withReadFault } from '../faults.mjs';
 import { salesScreen } from './salesInvoice.mjs';
+import { salesReturnSetup } from './salesReturn.mjs';
 import { printRowsOf } from '../printRows.mjs';
 
 /**
@@ -2509,6 +2510,62 @@ export const gstReport = {
           observation: seen.join('; '),
           expected: 'From Date: label true, true; To Date: label true, true',
         };
+      },
+    ),
+    C(
+      'output.hsn-credit-note-takes-its-gst-off',
+      'T16',
+      'output',
+      'B433, WEB-CHANGE decided by the Mac, 1 Jan 2027: a credit note takes its GST off the HSN section with its goods. RP_GST.cs:2719 reads RTN_IT_TAX_AMT, which the Sales Return never fills.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const read = async () => {
+          await openOn(page);
+          const answer = await runSection(page, SECTION_OPTIONS[10]);
+          const url = answer.url().replace('/gst-report?', '/gst-report/export.csv?');
+          const csv = await page.request.get(url);
+          assert.equal(csv.status(), 200, 'the csv of the same dates');
+          return { ...(await answer.json()), csv: await csv.text() };
+        };
+        const book = `"BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT'`;
+        const [{ type }] = await ctx.rows(`SELECT "BOOK_TYPE" type FROM ${book}`);
+        const setType = (value) =>
+          ctx.rows(
+            `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_BOOK"='SRT' RETURNING 1`,
+            value,
+          );
+        try {
+          // A note counts in the GST report on a tax-invoice book, as the desktop's Credit Note book is.
+          await setType('T');
+          const before = await read();
+          await salesReturnSetup.createReturn(ctx, page);
+          const after = await read();
+          const off = (key) => fmt2(cents(after.totals[key]) - cents(before.totals[key]));
+          const { net, tax } = salesReturnSetup.EXPECT_R;
+          const half = fmt2(-cents(String(tax)) / 2n);
+          assert.deepEqual(
+            ['taxableValue', 'totalValue', 'igstAmount', 'cgstAmount', 'sgstAmount'].map(off),
+            [fmt2(-cents(String(net))), fmt2(-cents(String(net + tax))), '0.00', half, half],
+          );
+          const shown = await screenGrid(page);
+          for (const row of after.rows) {
+            const figures = [row.totalValue, row.taxableValue, row.igstAmount, row.cgstAmount];
+            assert(
+              after.csv.split(/\r?\n/).some((l) => l.includes(figures.join(','))),
+              `the csv has the line ${figures}`,
+            );
+          }
+          assert.equal(shown.rows.length, after.rows.length, 'the screen shows every line');
+          await ctx.shot(page, 'hsn-credit-note');
+          return {
+            observation: `a note of ${net} with tax ${tax}: HSN taxable ${off('taxableValue')}, CGST ${off('cgstAmount')}, SGST ${off('sgstAmount')}; the csv has the same lines`,
+            expected: { taxable: -net, cgstAndSgst: 'half the tax each, off' },
+            output: Buffer.from(after.csv),
+          };
+        } finally {
+          await setType(type);
+        }
       },
     ),
   ],
