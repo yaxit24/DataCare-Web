@@ -3522,6 +3522,9 @@ The owner tried the web app with a jeweller who knows the desktop, and decided:
 - **Every help column can be searched.** The desktop reads a column by the last letter of its name, and a few of its names end in
   none it knows (`GrCode`, `KrCode`, `OrderDesc`): typing there finds nothing. The web names them as text (`GrCodeL`), so typing
   works and the header shows the whole word. A name without a known letter does not compile (`web/apps/web/lib/msHelp.ts`).
+- **Sales below the stock not allowed.** With the setting on No the web refuses at the save, the desktop on the row
+  (`TR_SALE.cs:10286-10311`). Both compare the loose gross weight with the open year's stock up to the voucher's date (`:13057`);
+  the web also compares the net weight, and adds up the lines of one item.
 
 ## More than one company in Lite (O5)
 

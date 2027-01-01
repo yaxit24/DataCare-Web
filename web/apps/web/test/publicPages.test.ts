@@ -1,0 +1,54 @@
+import * as React from 'react';
+import { createElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EXAMPLE } from '../app/(public)/exampleBill';
+import PublicLayout from '../app/(public)/layout';
+import Home from '../app/(public)/page';
+import Privacy from '../app/(public)/privacy/page';
+import Terms from '../app/(public)/terms/page';
+
+(globalThis as { React?: typeof React }).React = React;
+
+const draw = (page: () => ReactNode) =>
+  renderToStaticMarkup(createElement(PublicLayout, null, createElement(page)));
+
+/** S8: what anybody can read before signing in. A shop of its own (APP_MODE=single) has none of it. */
+describe('the public pages', () => {
+  afterEach(() => void vi.unstubAllEnvs());
+
+  it('are not there in a shop of its own: the start opens the dashboard, the rest is not found', () => {
+    vi.stubEnv('APP_MODE', 'single');
+    expect(() => draw(Home)).toThrow('NEXT_REDIRECT');
+    for (const page of [Privacy, Terms]) expect(() => draw(page)).toThrow('404');
+  });
+
+  it('offer a new shop only while the sign-up is open', () => {
+    vi.stubEnv('APP_MODE', 'saas');
+    for (const mode of ['', 'closed', 'invite']) {
+      vi.stubEnv('SIGNUP_MODE', mode);
+      expect(draw(Home)).not.toContain('/signup');
+      expect(draw(Home)).toContain('href="/login"');
+    }
+    vi.stubEnv('SIGNUP_MODE', 'open');
+    expect(draw(Home)).toContain('href="/signup"');
+  });
+
+  it('say that it is free for now, and mark the legal texts as drafts', () => {
+    vi.stubEnv('APP_MODE', 'saas');
+    expect(draw(Home)).toContain('Free for now');
+    for (const page of [Privacy, Terms]) expect(draw(page)).toContain('This is a draft.');
+  });
+
+  it('show a bill that adds up', () => {
+    const e = EXAMPLE;
+    expect(e.gross - e.stone).toBeCloseTo(e.net, 3);
+    expect(e.net * e.rate).toBeCloseTo(e.metal, 2);
+    expect(e.metal * 0.08).toBeCloseTo(e.making, 2);
+    const taxable = e.metal + e.making + e.stones;
+    expect(taxable * 0.015).toBeCloseTo(e.cgst, 2);
+    expect(e.sgst).toBe(e.cgst);
+    expect(taxable + e.cgst + e.sgst).toBe(e.total);
+    expect(e.total - e.oldGold).toBe(e.toPay);
+  });
+});
