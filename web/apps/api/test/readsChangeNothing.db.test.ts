@@ -80,9 +80,10 @@ const NOT_REACHED = new Set([
     const vouchers = await shop.rows<{ b: string; y: string; v: string }>(
       `SELECT "CO_BOOK" b,"CO_YEAR" y,min("VCH_NO") v FROM "AC_DATA" WHERE tenant_id=$1 GROUP BY 1,2`,
     );
-    const [tag] = await shop.rows<{ t: string; i: string }>(
-      `SELECT "TAG_NO" t,"IT_CODE" i FROM "BAR_DETL" WHERE tenant_id=$1 LIMIT 1`,
+    const tags = await shop.rows<{ t: string; i: string }>(
+      `SELECT DISTINCT "TAG_NO" t,"IT_CODE" i FROM "BAR_DETL" WHERE tenant_id=$1 ORDER BY 1,2`,
     );
+    const [tag] = tags;
     const of: Record<string, string> = {
       acCode: 'CUST1',
       itCode: tag?.i ?? 'ORG',
@@ -163,7 +164,10 @@ const NOT_REACHED = new Set([
         'fromDate=2025-04-01&toDate=2026-03-31&acCode=CUST1',
         'date=2026-03-30',
         `coBook=SL&coYear=${YEAR}&vchNo=00001`,
-        `coYear=${YEAR}&acCode=CUST1&itCode=${of.itCode}&tagNo=${of.tagNo}&vchDate=2026-03-30`,
+        // Every tag: some reads answer only for one that is still in stock.
+        ...tags.map(
+          ({ t, i }) => `coYear=${YEAR}&acCode=CUST1&itCode=${i}&tagNo=${t}&vchDate=2026-03-30`,
+        ),
         ...books.flatMap(({ b }) => [
           `coBook=${b}&coYear=${YEAR}`,
           `coBook=${b}`,
