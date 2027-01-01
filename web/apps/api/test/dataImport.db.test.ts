@@ -127,8 +127,14 @@ describe.skipIf(!RUN)('Data Import (Lite Soft) write set', () => {
   it('writes every step in one transaction', async () => {
     const otherBefore = await fingerprint(OTHER);
     const p = await previewLiteImport(runtime, scope, file());
+    await owner.$executeRawUnsafe(`UPDATE pg_class SET reltuples=-1 WHERE relname='BAR_DETL'`);
     const r = await applyLiteImport(runtime, scope, file(), p.previewHash, ACK);
     expect(r.message).toBe('Process Are Complete....');
+    // B437: PostgreSQL knows the size of what came in.
+    const [size] = await owner.$queryRawUnsafe<Array<{ n: number }>>(
+      `SELECT reltuples::int n FROM pg_class WHERE relname='BAR_DETL'`,
+    );
+    expect(size!.n).toBeGreaterThan(0);
     const today = businessToday();
     // Step 1
     const accounts = await rows(

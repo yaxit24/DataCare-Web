@@ -423,4 +423,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20270101063060_return_books_kasar_slot',
     checksum: '38cc84ae08752467d1c51efe4a390cc0364069ed0b5323a7d8f54265face0446',
   },
+  {
+    // B437: datacare_refresh_statistics(), the one way for app_user to have the tables counted.
+    name: '20270101130000_refresh_statistics',
+    checksum: '677bc30745e3c67055daab4e24ed09fae125a3fae51708788059a063bbb48297',
+  },
 ];
