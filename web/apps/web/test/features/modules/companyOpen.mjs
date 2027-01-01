@@ -212,6 +212,7 @@ export const companyOpen = {
   inputs: [
     'web/apps/web/test/features/faults.mjs',
     'web/apps/web/app/select/page.tsx',
+    'web/apps/web/app/(public)/page.tsx',
     'web/apps/web/lib/contextSelection.ts',
     'web/apps/api/src/modules/auth/sessionContextSelection.ts',
     'web/apps/web/test/features/modules/companyOpen.mjs',
@@ -239,6 +240,23 @@ export const companyOpen = {
         return {
           observation: `company ${company}, ${years} year(s) offered`,
           expected: { company: '01', years: '>= 1' },
+        };
+      },
+    ),
+    C(
+      'entry.start-page',
+      'T01',
+      'read-only',
+      'S8: in a shop of its own the start opens the dashboard, and the public pages of the service are not there',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.goto('/');
+        await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
+        for (const path of ['/privacy', '/terms'])
+          assert.equal((await page.goto(path)).status(), 404, path);
+        return {
+          observation: 'the start opened the dashboard; /privacy and /terms answered 404',
+          expected: { start: '/dashboard', publicPages: 404 },
         };
       },
     ),
