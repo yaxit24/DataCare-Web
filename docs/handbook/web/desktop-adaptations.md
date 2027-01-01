@@ -2033,15 +2033,16 @@ B226 and U244):
     -1,372,075.00, so Payable Tax is blank and Balance Tax prints 1,372,075.00, as the screen shows. The order comes from
     the sort: `@TaxInOutGroup` = `TAX_SIGN`, descending (`Gstr_3.xml:203, :297`). In the Windows word sort the hyphen
     ranks below the plus (`CompareString` `'-'` against `'+'` gives -1 for en-US and en-IN; only the ordinal order puts
-    `'-'` above `'+'`), so descending puts `'+'`, the outward supplies, first. Not proven on CRPE32 itself: the lab SQL
-    Server was not running, so the file was not run with data; the reading rests on the formats, the formulas and the
-    sort order. The web (`assembleReturn`, `gstr3Html`) prints the same: outward first, the sets positive, Payable Tax
+    `'-'` above `'+'`), so descending puts `'+'`, the outward supplies, first. The lab's own print proves it: Win(2) D10
+    (`orchestration/compare/findings/win2-d10-g391/D10-gstr3-desk.png`, March 2024, one sale 60,000 + 1,800 and one Credit
+    Note 346 of 24,000 + 720) shows the outward supplies first, the credit note second as inward, positive, 24,000.00 / 720,
+    and Payable Tax 36,000.00 with 540 + 540. The web (`assembleReturn`, `gstr3Html`) prints the same: outward first, the sets positive, Payable Tax
     from zero up and Balance Tax as the negated net from zero down. The desktop Gstr 3 selection (`BtnSave_Click`,
     `RP_GST.cs:2172-2176`) has `BOOK_TYPE = 'T'` and no `TRAN_TYPE` filter, so returns are in the print; a return follows
     the sign the desktop writes for it (`Ac_Tax.cs:183-201`: a sales return is `S` / `-`, `:233-246`: a purchase return is
     `P` / `+`), so a sales return counts with the inward supplies and a purchase return with the outward ones, as the
-    file's `TAX_SIGN` grouping puts them. No lab print with a return exists (the Win(2) company has none), so that
-    placement is the file's reading, not a screen.
+    file's `TAX_SIGN` grouping puts them. D10's print (above) shows exactly that placement for a sales return (Credit Note
+    346): second, with the inward supplies, positive.
   - _A zero rate or amount prints `-` (U244)._ In the bill rows of Gstr 1 and Gstr 2 and in the summary lines of Gstr 3
     (the files' own number format: `zeroValueText` `-` in `extraction_output/rpt_formats.json`, not in `rpt_xml`).
     The Grand Total row, the set totals and the Payable and Balance Tax cells keep their numbers: every cell the screens
