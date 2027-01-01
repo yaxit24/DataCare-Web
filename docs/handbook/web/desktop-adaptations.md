@@ -3501,3 +3501,15 @@ took it: a purchase edit that changes its item, pieces or weights, or drops its 
 already sold or issued, so its weight, pieces and item cannot be changed and its line cannot be removed. Nothing was saved.
 …", `web/apps/api/src/modules/purchase/purchaseDesktopRows.ts` `soldTagKeptMessage`). The rest of such a purchase (rate,
 party, another line) stays changeable, as on the desktop.
+
+## Three lines for the clerk (U490, U493, U494)
+
+Decided by the Mac, 1 Jan 2027. None is on the desktop; each only says something, and nothing that is stored changes.
+
+- **Purchase (U490).** With WthStk N, the weight that no tag takes enters no stock (`Ac_Stock.cs:140`). A grey line under
+  the tag grid says it: "1250.000 g of this purchase is not in stock". It is the net weight of the N lines less their tags.
+- **Sales Order, Delete (U493).** When the order's advance is in a bill, the question first names the bill and the amount.
+  Deleting stays allowed, as on the desktop (B262).
+- **Balance TrFr, Ac Balence (U494).** After the run one line names the accounts left behind, with their balance: those
+  that have a sale, a purchase or an order in the closing year and a group that is no party group (`BtmSchm.cs:2709`).
+  What is carried stays as it is.
