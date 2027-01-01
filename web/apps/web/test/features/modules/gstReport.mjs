@@ -2068,6 +2068,11 @@ export const gstReport = {
               download.suggestedFilename(),
               new RegExp(`^${file}-\\d{4}-\\d{2}-\\d{2}-\\d{4}-\\d{2}-\\d{2}\\.pdf$`),
             );
+            // U489: the screen says where the paper went.
+            await page
+              .getByRole('status')
+              .filter({ hasText: `${download.suggestedFilename()} is in the browser's downloads.` })
+              .waitFor();
             assert.equal(query.get('doc'), doc);
             assert.ok(!query.has('section'), 'a blank Section Type sends none');
             assert.ok(html.includes(title), `the print is ${title}`);

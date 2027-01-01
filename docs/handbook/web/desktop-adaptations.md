@@ -1813,6 +1813,9 @@ The Receive Item grid has the desktop's columns, arithmetic and stones (core `sa
   `:6417`, `:6426`), and so does the web, with today read as the shop's day in the business time zone (B37). The From
   and To boxes, which open on the year opening and today (`:4595-4596`, from `GET /reports/account-ledger/defaults`),
   belong to the Ledger Detail and Voucher Summary views.
+- _Run with an account (U487)._ The Report box and Run are the web's own. On Account Summary, Run with an account chosen
+  opens that account for the dates on the screen (Ledger Detail, or Voucher Summary with "Vch Summ"), as Enter in the
+  desktop's Ac Code box does (`:8069-8132`); without one it lists all accounts. Choosing Account Summary empties the box.
 - _Back from a voucher (U342)._ The desktop's form stays open under the voucher and is filled again when that closes
   (`:6381-6401`). The web leaves the page, so it keeps the party, dates, view and search in memory and shows them when the operator
   comes back through Exit or the browser's Back; Ledger Report from the menu starts afresh (`ledgerReturn.ts`).
@@ -1987,6 +1990,8 @@ buttons call the print handlers: Gstr 1 runs `BtnGstr1_Click`, Gstr 2 `BtnPrint_
 (`RP_GST.cs:1704-1710,2640-2653,3148-3181,3479-3485`), which preview Gstr_1.RPT, Gstr_2.RPT and GSTR_3.RPT. The web's
 Gstr 1, Gstr 2 and Gstr 3 do the same: they save the forms as PDFs (`GET /reports/gst-report/print`; RGS-013). The grids,
 which Lite hides, are a web addition under their own names, Grid Gstr 1, Grid Gstr 2 and Grid Gstr 3 (WP-19).
+Where a report only saves a PDF, a line on the screen gives the file's name, since no preview opens (U489); so in the
+Ledger, Sales, Purchase and Order Report.
 
 The content follows the layouts (`web/apps/api/report-specs/Gstr_*.spec.json`, grouping and sort order in
 `extraction_output/rpt_xml/Gstr_*.xml`) except in four places where the Lite desktop on Win(2) prints something else

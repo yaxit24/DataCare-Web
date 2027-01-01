@@ -345,7 +345,7 @@ export function useAccountLedger(): UseAccountLedger {
         downloadPdf(
           `/reports/account-ledger/with-wt/export.pdf?${p}`,
           `ledger-with-wt-${acCode}`,
-        ).catch((e) =>
+        ).then(setMessage, (e) =>
           setError(
             e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed',
           ),
@@ -385,7 +385,7 @@ export function useAccountLedger(): UseAccountLedger {
 
   const pdf = useCallback(async () => {
     const path = exportPath('pdf');
-    if (path) await downloadPdf(path, `account-ledger-${filters.view}`);
+    if (path) setMessage(await downloadPdf(path, `account-ledger-${filters.view}`));
   }, [exportPath, filters.view]);
 
   const finePrint = useCallback(
@@ -405,9 +405,11 @@ export function useAccountLedger(): UseAccountLedger {
       if (question) p.set('hz', window.confirm(question) ? 'Y' : 'N');
       const route = summ ? (kind === 'gold-fine' ? 'gold-summ' : 'silver-summ') : kind;
       try {
-        await downloadPdf(
-          `/reports/account-ledger/${route}/export.pdf?${p}`,
-          `ledger-${route}-${acCode}`,
+        setMessage(
+          await downloadPdf(
+            `/reports/account-ledger/${route}/export.pdf?${p}`,
+            `ledger-${route}-${acCode}`,
+          ),
         );
       } catch (e) {
         // The server sends the desktop text, e.g. "You Have No Print Rights....." (RP_LEDR.cs:8236).
@@ -432,9 +434,11 @@ export function useAccountLedger(): UseAccountLedger {
     ] as const)
       if (value?.trim()) p.set(name, value.trim());
     try {
-      await downloadPdf(
-        `/reports/account-ledger/main-ac-summ/export.pdf?${p}`,
-        `ledger-main-account-${acCode}`,
+      setMessage(
+        await downloadPdf(
+          `/reports/account-ledger/main-ac-summ/export.pdf?${p}`,
+          `ledger-main-account-${acCode}`,
+        ),
       );
     } catch (e) {
       setError(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');

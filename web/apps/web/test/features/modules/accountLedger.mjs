@@ -132,7 +132,8 @@ export const accountLedger = {
               value,
             );
           const { page } = await ctx.session();
-          await page.setViewportSize({ width: 1366, height: 420 });
+          // Low enough for the last of the eight lines to start below the edge with any font (it ends at 362 on Windows).
+          await page.setViewportSize({ width: 1366, height: 300 });
           const lastSeen = async () => {
             await openScreen(page);
             await button(page, 'Run').click();
@@ -248,6 +249,15 @@ export const accountLedger = {
           const late = await grid.locator('tbody tr', { hasText: 'Z0002' }).first().innerText();
           assert.match(late, /09\/05\/2024/);
           assert.doesNotMatch(late, /02\/04\/2024/);
+          // U487: the Report box back on Account Summary lists every account; one chosen then is opened by Run.
+          await page.locator('#al-view').selectOption('summary');
+          assert.equal(await page.getByLabel('Account', { exact: true }).inputValue(), '');
+          await button(page, 'Run').click();
+          await page.locator('tr[data-account="Z100"]').waitFor();
+          await page.getByLabel('Account', { exact: true }).fill('Z100');
+          await button(page, 'Run').click();
+          await grid.locator('tbody tr').first().waitFor();
+          assert.equal(await grid.locator('tbody tr').count(), count, 'the same ledger');
           return { observation: `detail drill shows ${count} rows`, expected: { atLeast: 5 } };
         }),
     ),

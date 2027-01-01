@@ -83,6 +83,8 @@ export function useSalesReport(lcCode: string, employees: readonly string[]) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [ranQuery, setRanQuery] = useState<string | null>(null);
+  // The last PDF saved of the shown report.
+  const [saved, setSaved] = useState({ of: '', line: '' });
   const sequence = useRef(0);
 
   const setFilters = useCallback((patch: Partial<SalesFilters>) => {
@@ -153,7 +155,8 @@ export function useSalesReport(lcCode: string, employees: readonly string[]) {
       try {
         if (extension === 'pdf') {
           // G54: the server renders the same result as the grid to PDF.
-          await downloadPdf(`/reports/sales-report/export.pdf?${ranQuery}`, 'sales-report');
+          const path = `/reports/sales-report/export.pdf?${ranQuery}`;
+          setSaved({ of: ranQuery, line: await downloadPdf(path, 'sales-report') });
           return;
         }
         const file = await getDownload(`/reports/sales-report/export.${extension}?${ranQuery}`);
@@ -180,6 +183,7 @@ export function useSalesReport(lcCode: string, employees: readonly string[]) {
     setError,
     busy,
     ranQuery,
+    saved: saved.of === ranQuery ? saved.line : '',
     run,
     execute,
     clear,

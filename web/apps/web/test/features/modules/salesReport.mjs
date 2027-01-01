@@ -378,7 +378,9 @@ const exercises = {
       // FSL Fine Sale, SL Sales and TSL Tour Sales all contain "SL": pick the book whose code is SL.
       await page.getByRole('checkbox', { name: /^SL / }).check();
       await button(page, 'Ok').click();
-      await page.getByText('Book Selection is Ok...', { exact: true }).waitFor();
+      const chosen = page.getByRole('alertdialog', { name: 'Book Selection is Ok...' });
+      await chosen.getByRole('button', { name: 'OK', exact: true }).click();
+      await chosen.waitFor({ state: 'detached' });
       assertIds((await runReport(page)).result, [a, b]);
       // Taking the tick off only hides the list: the chosen book stays in force (RP_ALL.cs:11287-11303, RSL-014).
       await field(page, 'Select Book').uncheck();
@@ -719,11 +721,28 @@ const exercises = {
     page.once('dialog', (d) => d.dismiss());
     await page.keyboard.press(`Alt+${accesskey}`);
     const dialog = page.getByRole('dialog').filter({ hasText: 'Sales Return (Creditnote) Report' });
-    if (await dialog.isVisible()) {
-      await dialog.getByRole('button', { name: 'No', exact: true }).focus();
-      await page.keyboard.press('Enter');
-    }
+    await dialog.waitFor();
+    // U488: a message box in the middle of the screen, over the form, with the cursor on No (MsgBoxStyle 260).
+    const box = await dialog.boundingBox();
+    const view = page.viewportSize();
+    assert.ok(Math.abs(box.x + box.width / 2 - view.width / 2) < 20, 'centred across');
+    assert.ok(Math.abs(box.y + box.height / 2 - view.height / 2) < 20, 'centred down');
+    const covered = await button(page, 'Sales Report').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return !el.contains(top);
+    });
+    assert.ok(covered, 'the form takes no click under the question');
+    const focused = () => page.evaluate(() => document.activeElement?.textContent);
+    assert.equal(await focused(), 'No');
+    await page.keyboard.press('Tab');
+    assert.equal(await focused(), 'Yes', 'Tab stays in the question');
+    await page.keyboard.press('Escape');
+    assert.equal(await dialog.count(), 1, 'a Yes / No box takes no Esc');
+    await page.keyboard.press('n');
     assert.equal((await response).status(), 200);
+    await dialog.waitFor({ state: 'detached' });
+    assert.ok((await focused())?.includes('Sales Report'), 'the cursor is back on the button');
     // RP_ALL.cs:7261-7263 {{((Form)this).Close();}}
     await page.keyboard.press('Escape');
     await page.waitForURL((url) => url.pathname !== ROUTE);
