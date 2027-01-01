@@ -3443,3 +3443,34 @@ working date 03/02/2024, purchase 9,000 dated 03/02/2024; the bill printed closi
 The web dates the linked purchase on the sale's date (`web/apps/api/src/modules/sales/linkedOldPurchaseSale.ts:466`,
 `vchDate: voucherDate(input.vchDate)`), so the closing on the sale bill includes it. A sale on the working date and an
 edited sale work the same on both apps (the purchase is in the closing, or out of it, on both).
+
+## Company template: book families, the TCS rate and what waits for the larger editions (Z21)
+
+Findings Z21 compared a company the web seeds (`web/apps/api/src/modules/ops/seedCompany.ts`) with a new desktop company.
+Owner decisions of 1 Jan 2027 (the Mac):
+
+- **Tag Opening book TOP (G384).** The web seeds two Tag Opening books: IOP, MAIN_BOOK `OPSTK` (the desktop's family, book
+  000), and TOP, MAIN_BOOK `TAG OPENING`, a name the desktop does not have. Where a reader asks for `OPSTK` as tag opening,
+  `TAG OPENING` counts too: the Stock check of Data Refresh (Tag_Opbl_Stk and Dm_Tag_Detl, `Ac_Stock.cs:24-35`, `:743`) and
+  Data Import's book 000 test (`dataImportWrite.ts` `TAG_OPENING_BOOKS`). The readers change, not the books, so companies made
+  before are helped too (`web/apps/api/src/modules/utilities/stockRefreshWebBooks.ts`). Before this, the Stock check left every
+  TOP voucher out: it raised no false alarm, and a damaged TOP stock row was not seen.
+- **Order Cancel direction (G383).** The desktop's 081 Order Cancel is `I`, the web's ORC `O`. Ord_Adj_Stk reads the
+  BAR_CAN_DETL lines of an ORDER CANCEL book only when its BOOK_INOUT is `I` (`Ac_Stock.cs:616`). ORDER CANCEL has one direction
+  only, so the Stock check takes the book whatever its BOOK_INOUT. The seed and existing books stay. No other reader gates ORDER
+  CANCEL on its direction (Ac_Ledr, Ac_Rojmel and the reports test the family only). The returned tag itself (BAR_DETL,
+  `Ac_Stock.cs:618`) was never gated, and neither Order Cancel screen writes BAR_CAN_DETL, so a web Order Cancel was checked
+  right before too.
+- **TCS 0.1 % (G380).** WEB-CHANGE, decided by the Mac, 1 Jan 2027. The installer ships `TCS 0.075%` (code 20), which a new
+  desktop company copies; the desktop's Old Field adds `TCS 0.1%` only where code 20 is missing (NextDm `MS_UPDATE.cs:21652-21667`),
+  so a desktop company keeps 0.075 %. The web seeds 0.1 % on purpose.
+
+What waits for the larger editions (not Lite; first thing when they are built):
+
+| Item | Desktop | Web seed | Effect when the edition comes |
+|---|---|---|---|
+| G382 | Other Income 375, Other Expenses 355, Fine Sales 405, Fine Purchase 410 are BOOK_TYPE `T` | OIN, OEX, FSL, FPR have BOOK_TYPE blank | Gstr 1 / 2 / 3 keep only TAX_DATA of a `T` book (`RP_GST.cs:1723`, `:1962`, `:2119`; `gstPrintData.ts:169-175`): their GST never reaches the returns. The first thing to set at the turn of the larger editions |
+| G381 | Closing, opening and clearing stock accounts 00021-00035, linked in BAL_GR CLOSING_AC, OP_AC, CLG_AC | None of the 15 accounts; the three columns NULL | Closing-stock legs of the final accounts (`Ac_Final.cs:88`, `:90`) and the Opening Contra post nothing |
+| G386 | 00042 KASAR AVAK (kasar received, group 41 direct income) | KASAR and ROUNDOFF, both group 45 | Kasar received lands on an expense head; net profit is the same |
+| G385 | 067 `DHIRAN RECEIVED` | DHR `DHIRAN RECEIPT` | The ledger's fine-gold source (`ledgerFineSources.ts`) leaves web Dhiran receipts out |
+| At risk | 088 Labour Work `I`; Karigar and Jadtar account slots; BUL and FPR directions | LBR `O`; slots mapped by role; BUL `I`, FPR `I` | To check when those screens are compared: the desktop's Labour_Stk and UPI legs gate on `I` |

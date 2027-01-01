@@ -179,8 +179,11 @@ export function itemOpeningStock(row: Record<string, any>, date: Date): Record<s
   };
 }
 
-/** The books whose tags Tag_Opbl_Stk turns into 'TAGOP' stock rows (Ac_Stock.cs:24, joined on CO_BOOK). */
-export const TAG_OPENING_BOOKS = ['OPSTK', 'JDTR TAG', 'MFG TAG'] as const;
+/**
+ * The books whose tags Tag_Opbl_Stk turns into 'TAGOP' stock rows (Ac_Stock.cs:24, joined on CO_BOOK), with the web's
+ * own name of the opening family, 'TAG OPENING' (book TOP), which counts as 'OPSTK' (G384, stockRefreshWebBooks.ts).
+ */
+export const TAG_OPENING_BOOKS = ['OPSTK', 'TAG OPENING', 'JDTR TAG', 'MFG TAG'] as const;
 
 /**
  * Whether the imported tags (book '000') are opening stock for Tag_Opbl_Stk. The desktop joins BAR_DETL.CO_BOOK to the

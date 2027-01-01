@@ -19,6 +19,7 @@ import {
   type StockStatement,
   type StockTarget,
 } from './stockRefreshSpecs.js';
+import { readerBooks, readerInout } from './stockRefreshWebBooks.js';
 
 /**
  * Data Refresh > Stock as a CHECK (WP-D3, G47; finished for the Lite voucher types by WP-D3F, G109). The desktop's
@@ -332,11 +333,12 @@ export async function statementSqlTx(
   };
   const where = [`A.tenant_id=$1`, `A."CO_CODE"=$2`, `A."LC_CODE"=$3`, `A."CO_YEAR"=$4`];
   if (statement.books) {
+    // The web's own family names and one-direction books count as the desktop's (stockRefreshWebBooks.ts, G384/G383).
     where.push(
-      `upper(btrim(coalesce(B."MAIN_BOOK",''))) = ANY(${bind(statement.books, 'text[]')})`,
+      `upper(btrim(coalesce(B."MAIN_BOOK",''))) = ANY(${bind(readerBooks(statement.books), 'text[]')})`,
     );
-    if (statement.inout)
-      where.push(`upper(btrim(coalesce(B."BOOK_INOUT",'')))=${bind(statement.inout, 'text')}`);
+    const inout = readerInout(statement.books, statement.inout);
+    if (inout) where.push(`upper(btrim(coalesce(B."BOOK_INOUT",'')))=${bind(inout, 'text')}`);
   }
   if (statement.table === 'ITM_OPBL') where.push(NOT_CARRIED);
   for (const condition of statement.where ?? []) where.push(`(${quoteColumns(condition)})`);
@@ -492,7 +494,7 @@ export async function checkStockAreaTx(
           WHERE b.tenant_id=${alias}.tenant_id AND b."CO_CODE"=${alias}."CO_CODE" AND b."LC_CODE"=${alias}."LC_CODE"
             AND upper(btrim(coalesce(b."MAIN_BOOK",''))) = ANY($5::text[]))`
       : `true`;
-  const bookParams = area.books ? [...base, [...area.books]] : base;
+  const bookParams = area.books ? [...base, readerBooks(area.books)] : base;
 
   const unsettled = unverifiedReason(area, settings, yearOpens);
   if (!unsettled)
@@ -648,7 +650,7 @@ export function storedFilterOf(
     where: `t."CO_BOOK" IN (SELECT b."CO_BOOK" FROM "BOOK_DATA" b
           WHERE b.tenant_id=t.tenant_id AND b."CO_CODE"=t."CO_CODE" AND b."LC_CODE"=t."LC_CODE"
             AND upper(btrim(coalesce(b."MAIN_BOOK",''))) = ANY($5::text[]))${opening ? ` AND coalesce(t."BOOK_NAME",'')<>'${opening}'` : ''}`,
-    param: [...area.books],
+    param: readerBooks(area.books),
   };
 }
 
