@@ -306,7 +306,7 @@ async function seedParty(ctx, { code, name, gstin = '', gstType = 'L', state = n
  * One LINE_A sale through the real Sales screen; returns its SL_DATA header. SL_DATA has no OTH_TAX_AMT (a column of
  * the UAE sale TR_PR_SL_UAE only; the web stores no other-charge tax), so `oth_tax` is 0.
  */
-async function saleThroughScreen(ctx, page, party, { interState = false, tcsPct } = {}) {
+async function saleThroughScreen(ctx, page, party, { interState = false, tcsPct, tax } = {}) {
   await page.goto('/txn/sales');
   await salesScreen.openSales(page);
   await salesScreen.pickParty(page, party);
@@ -315,6 +315,8 @@ async function saleThroughScreen(ctx, page, party, { interState = false, tcsPct 
     assert.equal(await salesScreen.field(page, 'Inter-state').inputValue(), 'Yes (IGST)');
   await salesScreen.fillLine(page, 0, salesScreen.LINE_A);
   if (tcsPct) await salesScreen.field(page, 'TCS %').fill(tcsPct);
+  if (tax)
+    await page.getByRole('combobox', { name: 'Tax', exact: true }).selectOption({ label: tax });
   const saved = await salesScreen.save(page);
   assert.equal(saved.status(), 201, await saved.text());
   const [header] = await ctx.rows(
@@ -2372,6 +2374,42 @@ export const gstReport = {
       },
     ),
     ...WP19_CASES,
+    C(
+      'output.tax-free-sale-is-not-in-gstr-1',
+      'T16',
+      'output',
+      'B432: Sales_GST (Ac_Tax.cs:92-96) joins the component rows 1, 2 and 3 of the tax code; TAX FREE 00 has none, so a tax-free sale writes no register row and is not in Gstr 1, as it is not in Gstr 3. The bill, its ledger and its day book are saved as before.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const b2cs = async () => {
+          await openOn(page);
+          return (await (await runSection(page, 'B2CS - B2C Small')).json()).totals;
+        };
+        const before = await b2cs();
+        const header = await saleThroughScreen(ctx, page, 'CASH', { tax: 'TAX FREE' });
+        assert(cents(header.net) > 0n, 'the bill has a net amount');
+        const written = await ctx.rows(
+          `SELECT (SELECT count(*)::int FROM "TAX_DATA" t WHERE t.tenant_id=h.tenant_id AND t."CO_CODE"=h."CO_CODE" AND t."LC_CODE"=h."LC_CODE" AND t."CO_YEAR"=h."CO_YEAR" AND t."CO_BOOK"=h."CO_BOOK" AND t."VCH_NO"=h."VCH_NO") register,
+                  (SELECT count(*)::int FROM "AC_DATA" a WHERE a.tenant_id=h.tenant_id AND a."CO_CODE"=h."CO_CODE" AND a."LC_CODE"=h."LC_CODE" AND a."CO_YEAR"=h."CO_YEAR" AND a."CO_BOOK"=h."CO_BOOK" AND a."VCH_NO"=h."VCH_NO") ledger,
+                  h."TAX_AMT"::text tax
+             FROM "SL_DATA" h WHERE h.tenant_id=$1 AND h."CO_BOOK"=$2 AND h."VCH_NO"=$3 AND h."AC_CODE"='CASH' ORDER BY row_id DESC LIMIT 1`,
+          header.CO_BOOK,
+          header.VCH_NO,
+        );
+        assert.equal(cents(written[0].tax), 0n, 'the bill is tax free');
+        assert(written[0].ledger > 0, 'the bill is in the ledger');
+        assert.equal(written[0].register, 0, 'the bill is not in the GST register');
+        const after = await b2cs();
+        assert.deepEqual(after, before, 'the B2CS totals stay as they were');
+        await ctx.shot(page, 'tax-free-sale-b2cs');
+        return {
+          observation: `tax-free bill ${header.VCH_NO} of ${header.net}: ${written[0].ledger} ledger rows, no register row, B2CS totals unchanged`,
+          expected: { registerRows: 0, b2cs: 'unchanged' },
+          output: Buffer.from(JSON.stringify({ before, after })),
+        };
+      },
+    ),
     C(
       'keyboard.enter-order-section-first',
       'T17',
