@@ -154,7 +154,9 @@ export function buildOrderQuery(input: OrderQueryArgs): SqlQuery {
     // OrdAdjBillWise links AC_MAST to the BILL's party, not the order's.
     columns.push(
       ...ADJUSTMENT_COLUMNS,
-      ['billTotAmt', NUM('s."TOT_AMT"')],
+      // NULL stays NULL: an Order Cancel line has no SL_DATA row, and Crystal prints its Total Adv. blank (G501,
+      // OrdAdjBillWise.xml:725 Field9 {SL_DATA.TOT_AMT}).
+      ['billTotAmt', 's."TOT_AMT"::float8'],
       ['billAcCode', 's."AC_CODE"'],
       ['billPartyName', 'ac."AC_NAME"'],
     );

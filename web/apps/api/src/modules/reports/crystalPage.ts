@@ -1,4 +1,5 @@
 import { round } from '@datacare/core';
+import { textWidth as arialWidth } from '../documents/desktopPaper.js';
 import type { PrintForm } from './rpAll/printForms.js';
 import { escapeHtml } from './render.js';
 
@@ -63,10 +64,15 @@ const textWidth = (text: string, item: Item): number =>
   item.size *
   (item.bold ? 1.05 : 1);
 
-/** The letters that fit in the box, whole ones only: `GLUR` for GLURD (V-G111-silver-hz-desk.png). */
+/**
+ * The letters that fit in the box, whole ones only: `GLUR` for GLURD (V-G111-silver-hz-desk.png). Measured with Arial's own
+ * widths, so the cut falls where the desktop's does (G398b, decided by the Mac, 1 Jan 2027).
+ */
 const cutAt = (text: string, item: Item): string => {
+  const fits = (part: string) =>
+    arialWidth(part, { sizePt: item.size, bold: item.bold }) * 15 <= item.width;
   let end = text.length;
-  while (end > 1 && textWidth(text.slice(0, end), item) > item.width) end -= 1;
+  while (end > 1 && !fits(text.slice(0, end))) end -= 1;
   return text.slice(0, end);
 };
 

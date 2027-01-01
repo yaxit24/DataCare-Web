@@ -200,8 +200,11 @@ IN_OUT_FORMATS = (('Total', {'gross': '3b', 'net': '3b', 'amount': '2b'}),
 # The heading of Gstr_3 is its report header: the whole return is one page.
 HEAD_SECTION = {'Gstr_3': 'Section1'}
 # The text fields the desktop cuts at their box, where the web would print a long value in smaller letters (U399).
+# G398b (decided by the Mac, 1 Jan 2027): the party of a bill shrank to a tiny font; W1-sr-print-desk.png cuts it.
 CUT = {
-    ('SaleReport', 'acName,partyName'),  # G398b: it shrank to a tiny font (W1-sr-print-desk.png cuts it)
+    ('SaleReport', 'acName,partyName'),
+    ('SaleRtnReport', 'acName,partyName'),
+    ('PurcReport', 'acName,partyName'),
 }
 # The fill of a box, which the extracted files leave out (AprBill: C4-ai-view-desk.png).
 FILL = {('AprBill', 'Section1'): 'c0c0c0'}

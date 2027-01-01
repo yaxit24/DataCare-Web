@@ -1545,12 +1545,18 @@ entry on a T book while the bill has a tax. The deliberate differences:
   Section9, Section7). A NULL tag groups with a blank tag and prints a blank Tag No (verify: K04). Weights print 3
   places, pieces 0 and money 2 (D19): the templates carry no number format the extraction can read, so the printed
   decimals stay open as G61 until a desktop run (K04).
-- **Sales Report: a long party is cut at its box (G398b).** `SaleReport.xml:1033` Section4 Field7 AC_NAME stands at L2280,
-  W4200, Arial 10 bold, CanGrow False. The web printed a party too long for it in smaller letters (U399), down to a tiny font
-  (`P1 SHREE MAHALAXMI JEWELLERS AND ORNAMENTS TRADING`, `W13-sr-print-web.png`); the desktop cuts its end
-  (`... JEWELLERS AND O`, `W1-sr-print-desk.png`). It is now cut at the box with whole letters at its own size;
-  `docs/tools/rpt_print_forms.py` marks the field (`CUT`). The cut is reckoned from an estimate of Arial's widths, so it may
-  end a letter or two before the desktop's. The other names of U399 still print smaller.
+- **A long party is cut at its box (G398b; decided by the Mac, 1 Jan 2027).** SaleReport, SaleRtnReport and PurcReport
+  print AC_NAME in Section4 Field7 at L2280, W4200, Arial 10 bold, CanGrow False (`SaleReport.xml:1033`). The web printed a party
+  too long for it in smaller letters (U399), down to a tiny font (`P1 SHREE MAHALAXMI JEWELLERS AND ORNAMENTS TRADING`,
+  `W13-sr-print-web.png`); the desktop cuts its end (`... JEWELLERS AND O`, `W1-sr-print-desk.png`). It is now cut at the box
+  with whole letters at its own size, measured with Arial's own widths (`desktopPaper.ts` `textWidth`), so the cut falls where
+  the desktop's does, within a letter (`... JEWELLERS AND`); `docs/tools/rpt_print_forms.py` marks the three fields (`CUT`),
+  and the book names of the ledger halves (U411) are measured the same way. The other names of U399 still print smaller.
+- **Bill Wise Adjust: Total Adv. blank on an Order Cancel line (G501).** OrdAdjBillWise prints `{SL_DATA.TOT_AMT}` on each
+  adjustment line (`OrdAdjBillWise.xml:725` Field9, L6960, no suppress). A sales bill line prints the bill's total; an Order
+  Cancel line (book 081) has no SL_DATA row, the field is NULL and the desktop leaves it blank
+  (`Q-order-bill-wise-adjust-viewer-desk.png`). The web turned the NULL into 0 and printed `0.00`; `web/apps/api/src/modules/reports/rpAll/orderQuery.ts` now
+  keeps it NULL, as it does for ORD_AMT.
 
 ## Tag Opening and Only Tag Entry (WP-M2)
 
@@ -2305,11 +2311,20 @@ for the same content in a web layout. What the web does and where it differs:
   with empty values (`,`, `Mo : Ph :`, `GSTIN :`), as the desktop does for an empty master; the Company Master screen fills
   them. `web/apps/api/test/saleReturnPrint.test.ts` and the browser case `exchange.kasar-let-off-credit-note-book` check the
   head with a filled master.
-- **WhSalesBill balance captions on one line (G398c).** The six captions (Oppning Bal, Closing Bal, OppningGold, Closing Gold,
-  Oppning Silver, Closing Silver) are one-line text boxes of the file (`WhSalesBill.xml:2106-2215`, CanGrow False). The web's
-  narrow balance column wrapped them onto two lines (`OppningGold` / `:`, `Z14-w2-print-web.png`); each now stays on one line
+- **WhSalesBill balance captions on one line, Vch Desc always printed (G398c).** The six captions (Oppning Bal, Closing Bal,
+  OppningGold, Closing Gold, Oppning Silver, Closing Silver) are one-line text boxes of the file (`WhSalesBill.xml:2106-2215`,
+  CanGrow False). The web's narrow balance column wrapped them onto two lines (`OppningGold` / `:`, `Z14-w2-print-web.png`);
+  each now stays on one line. Section30 (`WhSalesBill.xml:1986`: `Vch Desc :` at :2003, VCH_DESC at :2015) is never
+  suppressed, so the caption prints with an empty description too; the web hid the row. It now prints as a full-width row
+  under the summary (after Bill Oustanding) and above the balances, in the file's order
   (`web/apps/api/src/modules/sales/wholesaleSaleBill.ts`). The frame, the colours and the ruled band of the desktop bill are
   not part of this change.
+- **WhSalesBill Bill Total (G399, closed SAME, decided by the Mac, 1 Jan 2027).** On WhSalesBill, 'Bill Total' in the money
+  columns is rate-cut money plus labour only (`@DrTot` = DR_AMT + SL_LBR_AMT, `WhSalesBill.xml:471`, Field26 :1703; web
+  `wholesaleSaleBill.ts:178`); the desktop stores SL_LBR_AMT as the labour of every line, rated lines included
+  (`TR_WH_SALE.cs:12991`), and the metal's value (labour included) stands in the Isu/Rec row (`@SlAmt` :522), so labour shows
+  in both rows and they do not add up — as the desktop prints it. Bill Outstanding is this bill's money only (SL_BILL_OS,
+  Field25 :1959).
 
 ## Approval Isu and Approval Rtn helps (WP-V3)
 
@@ -2746,7 +2761,8 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   every page (`D2-gold-no-off-p1-desk.png`); the web stopped them, and the footer's rule, right under the closing
   (`Z20-lgNoff-print-web.png`). `crystalPage.ts` now draws them as one fixed layer, which the printer repeats on every sheet,
   from where they start in the heading to the footer's rule at the foot of the page, and keeps that foot free of lines
-  (`html({ frame: true })`, used by `ledgerFinePrintPage.ts` only). The order prints keep their own engine
+  (`html({ frame: true })`, used by `ledgerFinePrintPage.ts` only; `JmUdFineSl.xml:605`, `:657-707` end in its page
+  footer the same way). The order prints keep their own engine
   (`orderReportLayout.ts`, G393).
 
 ## Built-in accounts under both codes (C13)

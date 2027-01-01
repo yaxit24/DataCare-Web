@@ -203,6 +203,27 @@ describe('Gold and Silver, question No: JmUdFine, JmUdFineSl', () => {
     expect(html).not.toMatch(/<tr[^>]*><td><div class="foot">/);
   });
 
+  it('G398a: the Silver file (JmUdFineSl) draws the same frame to the foot of the page', () => {
+    // JmUdFineSl.xml:605, 657-707: the same seven rules end in Section15, the page footer (:1819), closed by Line12 (:1825).
+    const silver = finePrintHtml(result('JmUdFineSl'));
+    const frame = silver.match(/<div data-frame="page"[^>]*>(.*?)<\/div><\/div>/s);
+    expect(frame, 'a frame of the page').not.toBeNull();
+    const downs = [
+      ...frame![1]!.matchAll(/<i style="left:([\d.]+)pt;top:([\d.]+)pt;bottom:([\d.]+)pt/g),
+    ];
+    expect(downs.map((d) => d[1])).toEqual([
+      '6.0',
+      '572.3',
+      '110.3',
+      '386.5',
+      '426.0',
+      '465.0',
+      '519.0',
+    ]);
+    expect(silver).toContain('<tfoot><tr><td style="height:8.0pt"></td></tr></tfoot>');
+    expect(silver).not.toMatch(/<tr[^>]*><td><div class="foot">/);
+  });
+
   it('prints the stones of a voucher once, under its first line', () => {
     expect(fields(html, 'stone')).toEqual([
       { pcs: '3', gross: '0.500', net: '0.100', amount: '900.00' },

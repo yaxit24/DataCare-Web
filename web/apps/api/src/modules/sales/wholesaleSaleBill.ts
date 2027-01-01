@@ -204,9 +204,10 @@ export function wholesaleSaleBillHtml(
       voucher.receivedLines ?? [],
       String(context.file ?? '').toLowerCase() !== 'ratecutitmbill',
     ) +
-    `<div class="lower"><div>${balances}${
-      voucher.vchDesc ? `<p>Vch Desc : ${esc(voucher.vchDesc)}</p>` : ''
-    }</div><div>${bandTable}</div></div>`;
+    // The file's order: the summary band (to Bill Oustanding, Section29), the full-width Vch Desc row (Section30,
+    // WhSalesBill.xml:1986, never suppressed: the caption prints with an empty description too), then the balances
+    // (Section11, Section31) (G398c).
+    `${bandTable}<p class="vch-desc">Vch Desc : ${esc(voucher.vchDesc ?? '')}</p>${balances}`;
   // @AcMobile: the mobile, else the phone, else the second mobile.
   const mobile = String(party.AC_MOBILE ?? voucher.mobile ?? '').trim();
   const phone = String(party.AC_PHONE ?? '').trim();

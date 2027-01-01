@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { APPROVAL_SPECS } from '../src/modules/reports/rpAll/approvalLayouts.js';
+import { textWidth } from '../src/modules/documents/desktopPaper.js';
 import { runLayout } from '../src/modules/reports/rpAll/engine.js';
 import { ORDER_SPECS } from '../src/modules/reports/rpAll/orderLayouts.js';
 import { PRINT_FORMS } from '../src/modules/reports/rpAll/printForms.js';
@@ -230,21 +231,24 @@ describe('RP_ALL prints in the desktop layout', () => {
     expect(html).not.toMatch(/position:(absolute|relative)|transform|overflow/);
   });
 
-  it('G398b: a long party of the Sales Report is cut at its box at its own size, not shrunk (SaleReport.xml:1033)', () => {
-    // Section4 Field7 AC_NAME L2280 W4200, Arial 10 bold (W1-sr-print-desk.png: `P1 SHREE MAHALAXMI JEWELLERS AND O`).
-    const long = 'P1 SHREE MAHALAXMI JEWELLERS AND ORNAMENTS TRADING';
-    const record = {
-      ...{ lcCode: '01', coBook: '026', bookName: 'Gold Tax Invoice', vchDate: '2026-12-17' },
-      ...{ vchNo: '00028', vchGroup: '02600028', acName: long, srNo: 1, subSrNo: 1 },
-      ...{ tagNo: 'ORG100064', itName: 'P1 GOLD CHAIN', itmAmt: 49748, vchAmt: 50440 },
-    };
-    const html = print(layouts.get('SaleReport')!, [record as RpAllRecord]);
-    const party = bands(html).find(([name]) => name === 'voucher')![3]!;
-    expect(long.startsWith(party)).toBe(true);
-    expect(party).toMatch(/^P1 SHREE MAHALAXMI JEWELLERS A/);
-    expect(party.length).toBeLessThan(long.length);
-    const item = html.split('<tbody>')[1]!.match(/<b [^>]*>P1 SHREE[^<]*<\/b>/)![0];
-    expect(item).not.toContain('font-size');
-    expect(item).not.toContain('width:');
-  });
+  it.each(['SaleReport', 'SaleRtnReport', 'PurcReport'])(
+    'G398b: %s cuts a long party at its box with whole letters at its own size, as the desktop (decided by the Mac, 1 Jan 2027)',
+    (template) => {
+      // Section4 Field7 AC_NAME L2280 W4200, Arial 10 bold (SaleReport.xml:1033; W1-sr-print-desk.png:
+      // `P1 SHREE MAHALAXMI JEWELLERS AND O`). Measured with Arial's own widths, `AND` is the last whole word that fits.
+      const long = 'P1 SHREE MAHALAXMI JEWELLERS AND ORNAMENTS TRADING';
+      const record = {
+        ...{ lcCode: '01', coBook: '026', bookName: 'Gold Tax Invoice', vchDate: '2026-12-17' },
+        ...{ vchNo: '00028', vchGroup: '02600028', acName: long, srNo: 1, subSrNo: 1 },
+        ...{ tagNo: 'ORG100064', itName: 'P1 GOLD CHAIN', itmAmt: 49748, vchAmt: 50440 },
+      };
+      const html = print(layouts.get(template)!, [record as RpAllRecord]);
+      const item = html.split('<tbody>')[1]!.match(/<b [^>]*>P1 SHREE[^<]*<\/b>/)![0];
+      const party = item.replace(/<[^>]+>/g, '');
+      expect(party.trimEnd()).toBe('P1 SHREE MAHALAXMI JEWELLERS AND');
+      expect(textWidth(party, { sizePt: 10, bold: true }) * 15).toBeLessThanOrEqual(4200);
+      expect(item).not.toContain('font-size');
+      expect(item).not.toContain('width:');
+    },
+  );
 });
