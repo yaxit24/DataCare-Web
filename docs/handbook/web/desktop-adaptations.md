@@ -3103,6 +3103,9 @@ Where the web differs on purpose:
 - **Bills with a hallmark charge (SAL-460, SAL-566)** from an earlier web version keep it and show its box. New bills have none.
 - **Day-book codes (SAL-608).** A bill saved before has the older build's row codes until it is saved again. They only order
   the rows of one voucher; no figure depends on them.
+- **Esc in the Old Gold / Old Silver window (B440)** closes it only while nothing was typed (`TR_PURC.cs:13494-13538`). The
+  desktop compares the tag totals only, so there Esc drops a typed item row; the web counts the lines, the tags, the tax,
+  the discount and the round off, as on Purchase (PUR-272). Cancel is the desktop's Exit: it closes the window as it is.
 
 ## Data Refresh and Balance TrFr (WP-FX11)
 
