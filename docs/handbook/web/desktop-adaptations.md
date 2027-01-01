@@ -2094,6 +2094,11 @@ B2CS(7)` (`:2025`), runs only with `CRYSTAL_RPT` = N, which a Lite company does 
   account of the installer has a blank type, and the web's own CASH ON HAND had one, so the tax of a cash bill stood under
   IGST while the bill and Gstr 3 said CGST and SGST. The web calls only `I` interstate here, as the tax rows are posted
   (`Ac_Tax.cs:229-250`), and a blank type joins the line of the local parties.
+- **HSN, the GST of a credit note (B433).** WEB-CHANGE, decided by the Mac, 1 Jan 2027: the note's GST comes off with its
+  goods. The desktop takes off `RTN_IT_TAX_AMT` (`RP_GST.cs:2719`), a column its Sales Return never fills, so a month with a
+  sale of 60,000 and a note of 24,000 at 3 % read 36,000 with 1,800 of GST; the web reads 36,000 with 1,080. The GST is the
+  note's own stored tax, CGST and SGST or IGST as the note has it, shared over its lines by their value, so that the lines
+  add up to the note. A note in another month than its sale gives a minus line. Screen, Csv and workbook are alike.
 - **Rights.** RP_GST reads `FRM_PRINT` (`:1501`) and never tests it, so these prints need only the View right. The
   exports the screen already had keep the Print right.
 - **Request keys.** The print takes `doc`, `section`, `fromDate`, `toDate`, `bookCode`, `partyCode` and `format`; a key it
