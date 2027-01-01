@@ -239,7 +239,7 @@ d('G201: a new company has the Lite Estimate and Credit Note books', () => {
       });
   });
 
-  it('the sale layout has the five slots Sales_Ledr joins, the return layout the three its writer resolves', async () => {
+  it('the sale layout has the five slots Sales_Ledr joins, the return layout the four its writer resolves', async () => {
     expect((await slotsOf('032')).map((r) => [r.sr, r.ac])).toEqual([
       [1, '00003'],
       [2, 'CASH'],
@@ -247,16 +247,18 @@ d('G201: a new company has the Lite Estimate and Credit Note books', () => {
       [4, 'ORDADV'],
       [5, 'DISCOUNT'],
     ]);
+    // Slot 4 the received kasar (Ac_Ledr.cs:1377-1379, Ac_Rojmel.cs:606; G370).
     expect((await slotsOf('346')).map((r) => [r.sr, r.ac])).toEqual([
       [1, '00003'],
       [2, 'CASH'],
       [3, 'ROUNDOFF'],
+      [4, 'KASAR'],
     ]);
   });
 
   it('names every slot account as a real AC_MAST row', async () => {
-    // 5 sale slots + 3 return slots: the check below must have rows to look at, or it proves nothing.
-    expect((await slotsOf('032')).length + (await slotsOf('346')).length).toBe(8);
+    // 5 sale slots + 4 return slots: the check below must have rows to look at, or it proves nothing.
+    expect((await slotsOf('032')).length + (await slotsOf('346')).length).toBe(9);
     const orphans = await rows(
       `SELECT DISTINCT d."AC_CODE" FROM "BOOK_DETL" d
         WHERE d."CO_CODE"=$1 AND d."CO_BOOK" IN ('032','346')
@@ -473,6 +475,7 @@ d('G201: a new company has the Lite Estimate and Credit Note books', () => {
         [1, '00003'],
         [2, 'CASH'],
         [3, 'ROUNDOFF'],
+        [4, 'KASAR'],
       ]);
       // 05: the names are taken, so neither book is added beside the operator's.
       expect(await books(OWN_NAME)).toEqual([
@@ -494,7 +497,7 @@ d('G201: a new company has the Lite Estimate and Credit Note books', () => {
         [OWN_CODE, '346'],
       ]);
       expect((diff.added.BOOK_DETL ?? []).map((r) => [r.CO_CODE, r.CO_BOOK, r.SR_NO])).toEqual(
-        [1, 2, 3].map((sr) => [OWN_CODE, '346', sr]),
+        [1, 2, 3, 4].map((sr) => [OWN_CODE, '346', sr]),
       );
     });
 

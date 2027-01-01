@@ -302,6 +302,63 @@ databaseDescribe('sale writes what the desktop writes', () => {
     expect((await ledger('ES', estimate.vchNo)).some((l) => l.AC_CODE === 'GSTLED')).toBe(true);
   }, 30_000);
 
+  /**
+   * B432: Sales_GST joins the tax code's component rows (`C.SR_NO = 1 / 2 / 3`, Ac_Tax.cs:92-96) and has no test on the
+   * tax. TAX FREE 00 has its total row only, so the sale is not in the register; a 0% code with components is.
+   */
+  it('keeps a tax-free sale out of the GST register, on a save and on a change', async () => {
+    await exec(
+      `INSERT INTO "TAX_MAST"(tenant_id,"CO_CODE","TAX_CODE","SR_NO","TAX_NAME","TAX_GROUP","TAX_PRC")
+       VALUES ($1,$2,'00',0,'TAX FREE','TAX',0),($1,$2,'Z0',0,'GST 0%','GST',0),($1,$2,'Z0',1,'SGST 0%','SGST',0),
+              ($1,$2,'Z0',2,'CGST 0%','CGST',0),($1,$2,'Z0',3,'IGST 0%','IGST',0)`,
+      CO,
+    );
+    const register = (vchNo: number) =>
+      rows(
+        `SELECT "SR_NO"::int sr,"TAX_TYPE" type,"TAX_AMT"::float tax FROM "TAX_DATA"
+          WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=lpad($2::text,5,'0') ORDER BY 1`,
+        vchNo,
+      );
+    const free = { taxRatePct: 0, taxCode: '00' };
+    const sale = await createSale(runtime, saleInput('TX', free), [looseLine()]);
+    expect(await register(sale.vchNo)).toEqual([]);
+    const blank = await createSale(
+      runtime,
+      saleInput('TX', { taxRatePct: 0, taxCode: undefined }),
+      [looseLine()],
+    );
+    expect(await register(blank.vchNo)).toEqual([]);
+    const zero = await createSale(runtime, saleInput('TX', { taxRatePct: 0, taxCode: 'Z0' }), [
+      looseLine(),
+    ]);
+    expect(await register(zero.vchNo)).toEqual([
+      { sr: 1, type: 'SGST', tax: 0 },
+      { sr: 2, type: 'CGST', tax: 0 },
+    ]);
+    const taxed = await createSale(runtime, saleInput('TX'), [looseLine()]);
+    const change = async (vchNo: number, overrides: Record<string, unknown>) => {
+      const view: any = await getSale(runtime, scopeOf('TX'), vchNo);
+      await editSale(runtime, saleInput('TX', overrides), [looseLine()], vchNo, view.version);
+    };
+    const threePercent = await register(taxed.vchNo);
+    expect(threePercent).toHaveLength(2);
+    await change(taxed.vchNo, free);
+    expect(await register(taxed.vchNo)).toEqual([]);
+    await change(taxed.vchNo, {});
+    expect(await register(taxed.vchNo)).toEqual(threePercent);
+    // A bill of an older version with its two empty rows: saving it again takes them away.
+    await exec(
+      `INSERT INTO "TAX_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","TAX_TYPE","TAX_AMT")
+       SELECT $1,$2,$3,$4,'TX',lpad($5::text,5,'0'),n,'',0 FROM generate_series(1,2) n`,
+      CO,
+      LC,
+      YEAR,
+      sale.vchNo,
+    );
+    await change(sale.vchNo, free);
+    expect(await register(sale.vchNo)).toEqual([]);
+  }, 30_000);
+
   /** Oracle A11: the sale's MAIN_STOCK row copies its SL_DETL line (Ac_Stock.cs:114). */
   it('copies the stock row from the sale line', async () => {
     const sale = await createSale(runtime, saleInput('TX'), [

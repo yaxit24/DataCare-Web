@@ -418,4 +418,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20270101060000_gold_accounts_location',
     checksum: '02b083631da107c709f5bf0bf297fe108a447ab7da1000febdbe9af3fa688cc0',
   },
+  {
+    // G370 / G371: slot 4 KASAR, the received kasar, on SRT and 346 where the book has none.
+    name: '20270101063060_return_books_kasar_slot',
+    checksum: '38cc84ae08752467d1c51efe4a390cc0364069ed0b5323a7d8f54265face0446',
+  },
 ];

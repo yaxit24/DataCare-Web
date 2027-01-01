@@ -117,7 +117,10 @@ export interface StockStatement {
   desktop: string;
   /** The source table, alias A. */
   table: string;
-  /** BOOK_DATA (alias B) MAIN_BOOK values and BOOK_INOUT of the desktop WHERE; absent when the desktop joins no book. */
+  /**
+   * BOOK_DATA (alias B) MAIN_BOOK values and BOOK_INOUT of the desktop WHERE; absent when the desktop joins no book. The
+   * reader adds the web's 'TAG OPENING' to 'OPSTK' (stockRefreshWebBooks.ts, G384).
+   */
   books?: readonly string[];
   inout?: 'I' | 'O';
   /** Extra joins, by name (StockJoin). */

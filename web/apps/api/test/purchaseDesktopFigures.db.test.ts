@@ -352,7 +352,7 @@ const TABLES =
     expect(before.map((r) => r.sign).sort()).toEqual(['+', '-']);
     for (const changed of [[{ ...tag, vchSrno: 1, grossWt: 9, netWt: 9 }, loose], [loose]])
       await expect(edit(saved.vchNo, { taxCode: '10' }, changed)).rejects.toThrow(
-        'tag T001 is already issued',
+        'Tag T001 is already sold or issued, so its weight, pieces and item cannot be changed',
       );
   });
 

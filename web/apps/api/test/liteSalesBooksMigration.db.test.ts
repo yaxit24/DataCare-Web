@@ -385,15 +385,15 @@ class RolledBack extends Error {
         ...['12', '13'].flatMap((co) => [`${co}/01/032`, `${co}/01/346`]),
       ]),
     );
-    // 5 sale slots + 3 return slots in each of the pairs: three companies, the two locations of company 10, company 12's and
-    // company 13's one, and the 3 return slots of company 11's Credit Note.
-    expect(countsOf(diff.added)).toEqual({ BOOK_DATA: 15, BOOK_DETL: 59 });
+    // 5 sale slots + 4 return slots (SRT's slot 4 since G370) in each of the pairs: three companies, the two locations of
+    // company 10, company 12's and company 13's one, and the 4 return slots of company 11's Credit Note.
+    expect(countsOf(diff.added)).toEqual({ BOOK_DATA: 15, BOOK_DETL: 67 });
 
     // Company 01 is what a company provisioned today is: the same rows, column by column, and so is the one that already
     // had them.
     const today = await shape(B, '09');
     expect(today.books).toHaveLength(2);
-    expect(today.slots).toHaveLength(8);
+    expect(today.slots).toHaveLength(9);
     expect(await shape(A, '01')).toEqual(today);
     expect(await shape(A, '06')).toEqual(today);
 
@@ -405,7 +405,7 @@ class RolledBack extends Error {
       '4 ORDADV',
       '5 DISCOUNT',
     ]);
-    expect(await slotsOf(A, '02', '346')).toEqual(['1 00003', '2 CASH', '3 ROUNDOFF']);
+    expect(await slotsOf(A, '02', '346')).toEqual(['1 00003', '2 CASH', '3 ROUNDOFF', '4 KASAR']);
 
     // Company 03: the operator's own estimate and credit note stand alone; no second book of the same name.
     expect(await booksOf(A, '03')).toEqual([]);
@@ -430,14 +430,14 @@ class RolledBack extends Error {
           WHERE tenant_id=$1 AND "CO_CODE"='08' AND "CO_BOOK" IN ('032','346') GROUP BY 1`,
         A,
       ),
-    ).toEqual([{ dt: 'B', n: 8 }]);
+    ).toEqual([{ dt: 'B', n: 9 }]);
     // Another tenant's old-way company is not seen from this tenant's session.
     expect(await booksOf(B, '01')).toEqual([]);
 
     // Company 11: no Estimate from unusable sale slots; the Credit Note, from the good return slots, is added.
     expect((await booksOf(A, '11')).map((r) => r.CO_BOOK)).toEqual(['346']);
     expect(await slotsOf(A, '11', '032')).toEqual([]);
-    expect(await slotsOf(A, '11', '346')).toEqual(['1 00003', '2 CASH', '3 ROUNDOFF']);
+    expect(await slotsOf(A, '11', '346')).toEqual(['1 00003', '2 CASH', '3 ROUNDOFF', '4 KASAR']);
 
     // Company 12: location 02's SL has no slot rows, so nothing there is completed; location 01 is.
     expect(
@@ -470,9 +470,9 @@ class RolledBack extends Error {
     );
     expect(byLocation).toEqual([
       { lc: '01', b: '032', slots: 5 },
-      { lc: '01', b: '346', slots: 3 },
+      { lc: '01', b: '346', slots: 4 },
       { lc: '02', b: '032', slots: 5 },
-      { lc: '02', b: '346', slots: 3 },
+      { lc: '02', b: '346', slots: 4 },
     ]);
 
     // A second run inserts nothing at all.
