@@ -6,6 +6,7 @@ import { get, post, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { MasterButton } from '../MasterButton';
 import { MasterBanner } from '../MasterBanner';
 import { hsnAfterGroupPick } from './groupHsn';
 
@@ -382,53 +383,38 @@ export default function AutoItemPage() {
         className="row"
         style={{ gap: 8, justifyContent: 'flex-end', marginTop: 10, maxWidth: 760 }}
       >
-        <button
-          ref={saveRef}
-          type="button"
-          className="primary"
-          data-save-mnemonic
+        <MasterButton
+          action="save"
+          buttonRef={saveRef}
           disabled={busy}
           onClick={() => void save()}
-        >
-          Save
-        </button>
-        <button
-          type="button"
-          className="ghost"
+        />
+        <MasterButton
+          action="print"
           style={{ order: -1 }}
           onClick={() => {
             setMsg(null);
             // BtnPrint_Click (:2652-2659): the print right is checked and nothing else happens.
             if (rights && !rights.canPrint) setMsg({ kind: 'err', text: NO_PRINT_RIGHTS });
           }}
-        >
-          Print
-        </button>
-        <button
-          type="button"
-          className="ghost"
+        />
+        <MasterButton
+          action="cancel"
           disabled={busy}
           onClick={() => {
             setMsg(null);
             void clear();
           }}
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="danger"
+        />
+        <MasterButton
+          action="delete"
           onClick={() => {
             setMsg(null);
             // BtnDelete_Click (:2927-2944) deletes only in the Labour mode; here it checks the delete right.
             if (rights && !rights.canDelete) setMsg({ kind: 'err', text: NO_RIGHTS });
           }}
-        >
-          Delete
-        </button>
-        <button type="button" className="ghost" onClick={() => router.back()}>
-          Exit
-        </button>
+        />
+        <MasterButton action="exit" onClick={() => router.back()} />
       </div>
       <FormKeyHints actions={formKeys} />
     </div>
