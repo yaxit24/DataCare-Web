@@ -1,6 +1,6 @@
 -- Phase B, S9a: the base of the customisation per shop.
 --
--- A difference between shops is a row here, read in one place (apps/api/src/modules/shopConfig). Empty tables mean exactly
+-- A difference between shops is a row here, read in one place (apps/api/src/modules/shop). Empty tables mean exactly
 -- the program without them. "CO_CODE" stands in capitals because that is how the backup, the restore and the purge of a
 -- company find the tables that belong to it (ops/backupManifest.ts, ops/companyPurge.ts).
 

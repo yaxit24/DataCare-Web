@@ -446,6 +446,6 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
   {
     // Phase B, S9a: what a shop has its own way, its history, its prints, and the column of its own fields.
     name: '20270102090000_shop_config',
-    checksum: 'ad33724203d0b0e98155f55bceebf372ad12af2c6bf4c7e3e06abf5c6d0ec573',
+    checksum: '09214da1704d2ecc7646734989c61548cf5c642dc339e3577650a5a44a520dc5',
   },
 ];

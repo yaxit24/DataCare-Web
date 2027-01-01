@@ -514,6 +514,11 @@ jobs:
         working-directory: web
         run: node scripts/parity-test-env.mjs -- node apps/web/test/server-stop.real-stack.mjs
 
+      - name: Sign-up of a new shop, and a suspended one (APP_MODE=saas)
+        if: ${{ !cancelled() && steps.journeys.conclusion != 'skipped' }}
+        working-directory: web
+        run: node scripts/parity-test-env.mjs -- node apps/web/test/sign-up.real-stack.mjs
+
       - name: UI surface crawl (every page; main-action and missing-voucher probes; shrink-only baseline)
         if: ${{ !cancelled() && steps.journeys.conclusion != 'skipped' }}
         working-directory: web
@@ -529,6 +534,7 @@ jobs:
             web/test-results/session-context-real-stack-lifecycle/
             web/test-results/return-labour-preview-lifecycle/
             web/test-results/edition-real-stack/
+            web/test-results/sign-up-real-stack/
             web/test-results/ui-surface/
           if-no-files-found: ignore
           retention-days: 14
