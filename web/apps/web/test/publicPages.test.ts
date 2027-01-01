@@ -34,10 +34,10 @@ describe('the public pages', () => {
     expect(draw(Home)).toContain('href="/signup"');
   });
 
-  it('say that it is free for now, and mark the legal texts as drafts', () => {
+  it('say that it is free for now, and the legal texts have no gap left to fill in', () => {
     vi.stubEnv('APP_MODE', 'saas');
     expect(draw(Home)).toContain('Free for now');
-    for (const page of [Privacy, Terms]) expect(draw(page)).toContain('This is a draft.');
+    for (const page of [Privacy, Terms]) expect(draw(page)).not.toMatch(/[[\]]|draft|lawyer/i);
   });
 
   it('show a bill that adds up', () => {

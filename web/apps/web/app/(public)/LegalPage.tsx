@@ -3,7 +3,10 @@ import { OPERATOR } from '@datacare/core';
 import { manyShops } from '../../lib/publicSite';
 import styles from './public.module.css';
 
-/** A legal text that is still a draft: it says so itself, and what only the owner can fill in stands in brackets. */
+/**
+ * A legal text. We wrote it ourselves for now (owner decision, 2 Jan 2027); who runs the service is named once it is filled
+ * in (core offer.ts), and must be before anybody outside uses it.
+ */
 export function LegalPage({
   title,
   parts,
@@ -16,9 +19,6 @@ export function LegalPage({
   return (
     <article className={styles.legal}>
       <h1>{title}</h1>
-      <p role="note" className={styles.draft}>
-        This is a draft. It is not in force until it has been checked and dated.
-      </p>
       {parts.map(([heading, ...paragraphs]) => (
         <section key={heading}>
           <h2>{heading}</h2>
@@ -27,13 +27,14 @@ export function LegalPage({
           ))}
         </section>
       ))}
-      <section>
-        <h2>Who we are</h2>
-        <p>
-          {name ?? '[name of the business]'}, {address ?? '[address]'}. Write to{' '}
-          {email ?? '[email address]'}.
-        </p>
-      </section>
+      {name && address && email && (
+        <section>
+          <h2>Who we are</h2>
+          <p>
+            {name}, {address}. Write to {email}.
+          </p>
+        </section>
+      )}
     </article>
   );
 }
