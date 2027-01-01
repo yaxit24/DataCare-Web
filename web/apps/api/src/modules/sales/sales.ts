@@ -55,6 +55,7 @@ import {
 } from '@datacare/core';
 import { PARTY_GST_TYPE_CHANGED, resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { voucherRemarkWritesTx } from '../shared/voucherRemark.js';
+import { yearStockRowsSql } from '../shared/carriedStock.js';
 import { saleDiamondRowsTx } from './saleDiamondRows.js';
 import { resolveSaleCreditNotesTx, savedCreditNoteRowsTx } from './saleCreditNotes.js';
 import {
@@ -1009,46 +1010,54 @@ async function writeSaleTx(
    * purchase after the sale needs to go negative, which is exactly why the desktop made it a
    * company switch rather than a rule.
    *
-   * Balance is measured from `MAIN_STOCK` alone, which is the same ledger the movement is written
-   * to, so the check and the write cannot disagree about what stock is.
+   * B451: the stock is the open year's up to the voucher's date, as the desktop reads it when the item is entered
+   * (TR_SALE.cs:13057), so a year carried forward is not counted twice. The desktop compares the gross weight
+   * (:10286-10311); the web holds the net weight to the net stock as well, and adds the lines of one item together.
    */
   if (!isSalesQuotation && !behavior.negativeStockSale) {
-    const looseByItem = new Map<string, number>();
+    const looseByItem = new Map<string, { gross: number; net: number }>();
     // A line billed from an Approval Isu is already out of stock on the approval's O/- row
     // (Ac_Stock.cs:60-71), and this sale puts it back first (Ac_Stock.cs:118-121) before its own OUT
     // row. The desktop never refuses such a line on import: its check runs only on a typed row
     // (TR_SALE.cs:10377, column 63 = 'A') against MAIN_STOCK (:13194), and the import fills the grid
     // without it (:20060-20520). So the approval weight is credited back to what is available.
-    const approvalBackIn = new Map<string, number>();
+    const approvalBackIn = new Map<string, { gross: number; net: number }>();
+    const add = (to: typeof looseByItem, itCode: string, line: (typeof lines)[number]) => {
+      const was = to.get(itCode) ?? { gross: 0, net: 0 };
+      to.set(itCode, { gross: was.gross + num(line.grossWt), net: was.net + num(line.netWt) });
+    };
     for (const line of lines) {
       if (line.tagNo) continue;
       const itCode = String(line.itCode ?? '').trim();
       if (!itCode) continue;
-      const weight = num(line.netWt) || num(line.grossWt);
-      looseByItem.set(itCode, (looseByItem.get(itCode) ?? 0) + weight);
-      if (String(line.isuNo ?? '').trim())
-        approvalBackIn.set(itCode, (approvalBackIn.get(itCode) ?? 0) + num(line.netWt));
+      add(looseByItem, itCode, line);
+      if (String(line.isuNo ?? '').trim()) add(approvalBackIn, itCode, line);
     }
     for (const [itCode, required] of looseByItem) {
-      if (!(required > 0)) continue;
-      const rows: Array<{ bal: unknown }> = await tx.$queryRawUnsafe(
-        `SELECT coalesce(sum(
-                  CASE WHEN "ITM_SIGN"='-' THEN -coalesce("ITM_NWT",0) ELSE coalesce("ITM_NWT",0) END
-                ),0)::float8 AS bal
-           FROM "MAIN_STOCK"
-          WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "IT_CODE"=$4
+      if (!(required.gross > 0 || required.net > 0)) continue;
+      const [stock]: Array<{ gross: unknown; net: unknown }> = await tx.$queryRawUnsafe(
+        `SELECT coalesce(sum(CASE WHEN "ITM_SIGN"='-' THEN -coalesce("ITM_GWT",0) ELSE coalesce("ITM_GWT",0) END),0)
+                  ::numeric(18,3)::text AS gross,
+                coalesce(sum(CASE WHEN "ITM_SIGN"='-' THEN -coalesce("ITM_NWT",0) ELSE coalesce("ITM_NWT",0) END),0)
+                  ::numeric(18,3)::text AS net
+           FROM ${yearStockRowsSql({ tenant: '$1', company: '$2', location: '$3', year: '$4' }, { tags: false })} y
+          WHERE "IT_CODE"=$5 AND "VCH_DATE"::date <= $6::date
             AND coalesce(nullif(btrim("TAG_NO"::text),''),'N')='N'`,
         input.scope.tenantId,
         key.CO_CODE,
         key.LC_CODE,
+        key.CO_YEAR,
         itCode,
+        voucherDay(input.vchDate),
       );
-      const available = Number(rows[0]?.bal ?? 0) + (approvalBackIn.get(itCode) ?? 0);
-      // 1e-6 absorbs the numeric(n,3) representation, not a real shortfall.
-      if (required - available > 1e-6) {
-        throw new SaleValidationError(
-          `negative stock is not allowed: item ${itCode} needs ${required.toFixed(3)} but only ${available.toFixed(3)} is in loose stock (CO_SET_NEW.NEGATIVE_STK_SALE is 'N')`,
-        );
+      const back = approvalBackIn.get(itCode) ?? { gross: 0, net: 0 };
+      for (const weight of ['gross', 'net'] as const) {
+        const available = Number(stock?.[weight] ?? 0) + back[weight];
+        // 1e-6 absorbs the numeric(n,3) representation, not a real shortfall.
+        if (required[weight] - available > 1e-6)
+          throw new SaleValidationError(
+            `Negative Stock is Not Allow Curent Stock = ${available.toFixed(3)} (item ${itCode}, ${weight} weight)`,
+          );
       }
     }
   }

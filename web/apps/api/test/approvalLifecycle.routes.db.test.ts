@@ -2602,7 +2602,7 @@ type Cookie = string;
         createSale(runtime, { ...header, acCode: PARTY }, [
           { itCode: ITEM, pcs: 1, grossWt: before + 1, netWt: before + 1, touch: 91.6, rate: 1000 },
         ]),
-      ).rejects.toThrow(/negative stock is not allowed/);
+      ).rejects.toThrow(/Negative Stock is Not Allow/);
       const bill = await approvalSaleBill(runtime, { ...header, acCode: '' }, issue.voucherNo, {
         lines: [{ rate: 1000 }],
       });

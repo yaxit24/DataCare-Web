@@ -210,6 +210,39 @@ databaseDescribe('settings that must change an outcome', () => {
     expect(Number(ok.vchNo)).toBeGreaterThan(0);
   }, 30_000);
 
+  it('B451: NEGATIVE_STK_SALE N holds the gross weight of a new loose line, as TR_SALE.cs:10286-10311', async () => {
+    await stockIn(16);
+    await setNewFlags({ NEGATIVE_STK_SALE: 'N' });
+    const heavy = [
+      { itCode: 'LOOSE', pcs: 1, grossWt: 50, netWt: 7, touch: 100, rate: 6000 },
+    ] as never;
+    await expect(createSale(runtime, saleHeader(), heavy)).rejects.toThrow(
+      'Negative Stock is Not Allow Curent Stock = 16.000',
+    );
+  }, 30_000);
+
+  it('B451: the stock is the open year up to the voucher date (TR_SALE.cs:13057)', async () => {
+    await stockIn(10);
+    await setNewFlags({ NEGATIVE_STK_SALE: 'N' });
+    // The same metal still stands in the year before, whose closing stock the open year carried.
+    await owner.$executeRawUnsafe(
+      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE",
+         "IT_CODE","TAG_NO","VCH_SRNO","TR_TYPE","ITM_SIGN","ITM_QTY","ITM_PCS","ITM_GWT","ITM_NWT")
+       VALUES ($1,$2,$3,'2000-2001','PUR','09999',1,'2000-06-15','LOOSE','N',0,'P','+',1,1,10,10)`,
+      TENANT,
+      CO,
+      LC,
+    );
+    await expect(sell(12)).rejects.toThrow('Curent Stock = 10.000');
+    // Metal that comes in after the voucher's date is not there yet.
+    await owner.$executeRawUnsafe(
+      `UPDATE "MAIN_STOCK" SET "VCH_DATE"="VCH_DATE"+1 WHERE tenant_id=$1 AND "CO_YEAR"=$2`,
+      TENANT,
+      YEAR,
+    );
+    await expect(sell(4)).rejects.toThrow('Curent Stock = 0.000');
+  }, 30_000);
+
   /**
    * `SALES_WITH_HMTAX` / `PURC_WITH_HMTAX` — whether GST applies to the hallmark charge.
    *

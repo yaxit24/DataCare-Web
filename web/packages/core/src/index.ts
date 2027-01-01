@@ -390,6 +390,7 @@ export {
 export type { EditionAvailability, EditionCode, EditionPolicy, EditionTier } from './editions.js';
 export { FORM_EDITION, ROUTE_EDITION } from './editionTable.js';
 export { LITE_MENU_FORMS, LITE_MENUS } from './liteMenus.js';
+export { OFFER, type OfferPlan } from './offer.js';
 export { formatDesktopDate, toIsoDate } from './dates.js';
 export { vbVal } from './vbVal.js';
 export { cashGridTotals } from './cashGridTotals.js';
