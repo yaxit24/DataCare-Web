@@ -232,6 +232,8 @@ const newPieceNoteCase = ({ C, ...s }) =>
           r.bottom <= innerHeight &&
           r.left >= 0 &&
           r.right <= innerWidth &&
+          // Two lines at most: not a narrow column between the boxes.
+          r.height <= 2 * parseFloat(getComputedStyle(el).fontSize) * 1.7 &&
           el.scrollWidth <= el.clientWidth
         );
       });
