@@ -74,5 +74,6 @@ describe('the desktop paper (G394)', () => {
     expect(pages.at(-1)).toContain('Total Amount :');
     expect(pages.at(-1)).toContain('>R30<');
     expect(pages[0]).not.toContain('Total Amount :');
+    expect(html).not.toContain(': :');
   });
 });

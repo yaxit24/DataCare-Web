@@ -1,3 +1,4 @@
+import { round } from '@datacare/core';
 import { escapeHtml as esc } from '../reports/render.js';
 import type { DocMeta, DocParty } from './docChrome.js';
 
@@ -22,8 +23,12 @@ import type { DocMeta, DocParty } from './docChrome.js';
  * through it directly, TagCanBill and OrderCancelVch (G394).
  */
 
+/** A caption with its colon once: the purchase and credit-note bills already end theirs with ' :'. */
+const colon = (caption: string): string =>
+  caption.trim().endsWith(':') ? caption.trim() : `${caption.trim()} :`;
+
 /** Twips to CSS px at 96 dpi (1440 twips an inch, 15 to the px). */
-export const twipsPx = (twips: number): number => Math.round((twips / 15) * 100) / 100;
+export const twipsPx = (twips: number): number => round(twips / 15, 2);
 const px = (twips: number): string => `${twipsPx(twips)}px`;
 
 /** The page of a layout on its A4 sheet, in twips (`PrintOptions` and `PageMargins` of the xml). */
@@ -295,10 +300,10 @@ export function desktopShell(opts: {
         ]
       : [];
   const receiver = opts.billTo
-    ? `<div style="padding:2px 6px;font-weight:bold;border-bottom:1px solid #000">${esc(opts.billTo.cap)} :</div>${paperGrid(party(opts.billTo))}`
+    ? `<div style="padding:2px 6px;font-weight:bold;border-bottom:1px solid #000">${esc(colon(opts.billTo.cap))}</div>${paperGrid(party(opts.billTo))}`
     : '';
   const shipTo = opts.shipTo
-    ? `<div style="padding:2px 6px;font-weight:bold;border-bottom:1px solid #000">${esc(opts.shipTo.cap)} :</div>${paperGrid(party(opts.shipTo))}`
+    ? `<div style="padding:2px 6px;font-weight:bold;border-bottom:1px solid #000">${esc(colon(opts.shipTo.cap))}</div>${paperGrid(party(opts.shipTo))}`
     : '';
   const table = /<table class="items">([\s\S]*?)<\/table>/.exec(opts.body);
   const rest = table ? opts.body.replace(table[0], '') : opts.body;
@@ -324,7 +329,7 @@ export function desktopShell(opts: {
         `<div style="text-align:right;font-weight:bold" class="dp-pgno"></div><div style="font-weight:bold;text-align:center;margin-top:18px">${esc(opts.copy ?? '')}</div>`,
       ) +
       paperBand(opts.title) +
-      paperGrid(meta.map((m): [string, string] => [`${m.k} :`, m.v])) +
+      paperGrid(meta.map((m): [string, string] => [colon(m.k), m.v])) +
       receiver +
       shipTo,
     items: {
