@@ -11,6 +11,7 @@ import { fillVoucherNo } from './voucherBox.mjs';
 import { blankGstTypeCase, cancelNumberCase } from './returnFormProofs.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
 import { purchaseReturnFormCases } from './purchaseReturnForm.mjs';
+import { purchaseReturnTaxBookCases } from './purchaseReturnTaxBook.mjs';
 import { purchaseReturnProofCases } from './purchaseReturnProofs.mjs';
 import { purchaseReturnNewYearCases } from './purchaseReturnNewYear.mjs';
 import { fillReturnLine, returnCell, returnGrid } from './returnGrid.mjs';
@@ -1785,7 +1786,12 @@ export const purchaseReturn = {
           for (let i = 0; i < 20 && (await field(page, 'Tax %').inputValue()) !== '0'; i++)
             await page.waitForTimeout(100);
           const proposed = await field(page, 'Tax %').inputValue();
-          assert.equal(proposed, '0', 'no tax is proposed on a non-tax book');
+          // B397: the message names the value found (an assert message hides `actual`).
+          assert.equal(
+            proposed,
+            '0',
+            `no tax is proposed on a non-tax book: Tax % on ${NT} is ${proposed}, expected 0`,
+          );
           await pickSupplier(page, PARTIES.local.code);
           await fillLine(page, 0, LINE_W);
           const response = await save(page);
@@ -2018,6 +2024,7 @@ export const purchaseReturn = {
       },
     ),
     ...purchaseReturnFormCases(C, () => purchaseReturnSetup),
+    ...purchaseReturnTaxBookCases(C, () => purchaseReturnSetup),
     ...purchaseReturnProofCases(C, () => purchaseReturnSetup),
     hiddenColumnCase(C, {
       ...{ grid: 'PURC RETURN', table: 'PR_DETL', book: BOOK, source: 'TR_KR_ISU.cs:3154-3181' },

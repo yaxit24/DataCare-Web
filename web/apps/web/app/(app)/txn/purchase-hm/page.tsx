@@ -9,10 +9,9 @@ import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
 import {
   EmployeeField,
   NarrationField,
-  proposedTaxRow,
   TaxCodeField,
+  useBookTaxProposal,
   useProposedEmployee,
-  useTaxCodes,
 } from '../../../../components/PurchaseVoucherHelps';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { LookupPicker } from '../../../../components/LookupPicker';
@@ -359,9 +358,18 @@ export default function HallmarkPurchasePage() {
   const companySettings = useCompanySettings();
   // Desktop MsLbrWithGht: per-gram labour is on (net + ghat) unless the company sets LBR_WITH_GHT='N'.
   const labourWithGhat = companyFlag(companySettings, 'LBR_WITH_GHT', 'Y');
-  const [coBook, setCoBook] = useState('');
+  const [coBook, setCoBookState] = useState('');
+  // B397: the book and the opened voucher reach the tax proposal at the moment they are set (useBookTaxProposal).
+  function setCoBook(code: string) {
+    bookTax.showBook(code);
+    setCoBookState(code);
+  }
   const [voucherLookup, setVoucherLookup] = useState('');
-  const [loadedVchNo, setLoadedVchNo] = useState('');
+  const [loadedVchNo, setLoadedVchNoState] = useState('');
+  function setLoadedVchNo(vchNo: string) {
+    bookTax.showVoucher(vchNo);
+    setLoadedVchNoState(vchNo);
+  }
   const [loadedVersion, setLoadedVersion] = useState(''); // N51 (D17): sent on update and delete
   const [loadedView, setLoadedView] = useState<Record<string, unknown> | null>(null);
   const emptyHeader = () => ({
@@ -407,22 +415,15 @@ export default function HallmarkPurchasePage() {
   const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
   // B113 / B24: a new voucher proposes TAX_MAST code 10 on a tax-invoice book only (TR_PURC_HM.cs:6971-7000).
   const booksRef = useRef<ScopeBook[]>([]);
-  const taxCodes = useTaxCodes('/purchases');
-  const taxCodesRef = useRef(taxCodes);
-  taxCodesRef.current = taxCodes;
-  function proposeTax(book: string) {
-    const row = booksRef.current.find((b) => b.CO_BOOK === book);
-    const proposed = proposedTaxRow(row?.BOOK_TYPE, book, taxCodesRef.current);
-    setF((x) => ({ ...x, taxCode: proposed.code, taxRatePct: proposed.pct }));
-  }
+  // B397: always for the book on the screen (and again when the list answers late), never one a closure remembers.
+  const bookTax = useBookTaxProposal('/purchases', booksRef, (proposed) =>
+    setF((x) => ({ ...x, taxCode: proposed.code, taxRatePct: proposed.pct })),
+  );
+  const taxCodes = bookTax.taxCodes;
   function chooseBook(book: string) {
     setCoBook(book);
-    if (!loadedVchNo) proposeTax(book);
+    bookTax.propose(); // nothing on an opened voucher
   }
-  useEffect(() => {
-    if (!loadedVchNo && taxCodes.length && coBook) proposeTax(coBook);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taxCodes]);
   // G01: the user's employee on a new voucher (MsEmpAsUser, TR_PURC_HM.cs:7180).
   const [freshKey, setFreshKey] = useState(0);
   useProposedEmployee('/purchases', freshKey, (code, name) => {
@@ -478,7 +479,7 @@ export default function HallmarkPurchasePage() {
     setRows([blank()]);
     sub.reset();
     setFreshKey((k) => k + 1);
-    proposeTax(coBook);
+    bookTax.propose(); // the book shown now (B397)
   }
 
   // Zoom from a report row (Tag Stock, HuId Report): ?vchNo=&coBook= opens that voucher in that book.
@@ -825,6 +826,7 @@ export default function HallmarkPurchasePage() {
                   rows={taxCodes}
                   code={f.taxCode}
                   onChange={(code, pct) => {
+                    bookTax.touch(); // stays through a late tax list (B397)
                     set('taxCode', code);
                     if (pct != null) set('taxRatePct', pct);
                   }}
