@@ -76,7 +76,7 @@ export function rupeesInWords(amount: number): string {
 }
 
 export const DOC_CSS = `
-  *{box-sizing:border-box} body{font:12px 'Segoe UI',Arial,sans-serif;color:#111;margin:0;padding:0;background:#f5f5f5;}
+  *{box-sizing:border-box} body{font:12px 'Segoe UI',Arial,sans-serif;color:#111;margin:0;padding:0;background:#f5f5f5;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .page{width:210mm;min-height:290mm;margin:10px auto;background:#fff;padding:12mm 10mm;box-shadow:0 1px 6px rgba(0,0,0,.15);}
   .co-hdr{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0b5cab;padding-bottom:10px;}
   .co-name{font-size:22px;font-weight:800;color:#0b5cab;letter-spacing:.3px;} .co-sub{font-size:10.5px;color:#333;line-height:1.5;margin-top:2px;}

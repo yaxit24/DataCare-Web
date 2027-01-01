@@ -249,7 +249,7 @@ export function gstReportHtml(report: GstReportResult): string {
     )
     .join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>${e(report.title)}</title><style>
-body{font:11px Arial,sans-serif;color:#111}h1{font-size:17px;margin:0 0 4px}.meta{margin-bottom:10px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #777;padding:4px;vertical-align:top}th{background:#eee;text-align:left}tfoot{font-weight:bold}</style></head><body>
+body{font:11px Arial,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:17px;margin:0 0 4px}.meta{margin-bottom:10px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #777;padding:4px;vertical-align:top}th{background:#eee;text-align:left}tfoot{font-weight:bold}</style></head><body>
 <h1>${e(report.title)}</h1><div class="meta">${e(report.metadata.companyName)} · ${e(report.metadata.fromDate)} to ${e(report.metadata.toDate)}</div>
 <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody><tfoot><tr>${totals}</tr></tfoot></table></body></html>`;
 }

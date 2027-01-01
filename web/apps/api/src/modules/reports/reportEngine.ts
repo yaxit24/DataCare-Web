@@ -205,7 +205,7 @@ export function renderReportLayout(
     .join('');
   const title = spec.report;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
-    *{box-sizing:border-box} body{margin:0;background:#f4f4f4;font-family:Arial,Helvetica,sans-serif}
+    *{box-sizing:border-box} body{margin:0;background:#f4f4f4;font-family:Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .page{width:816px;margin:10px auto;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.15);padding:24px 28px;}
     .rpt-title{font-size:12px;color:#0b5cab;font-weight:700;margin:0 0 6px;} .rpt-sub{font-size:10px;color:#888;margin-bottom:8px;}
     .band{border-bottom:1px dotted #eee;} .band[data-kind^="Group"]{background:#fafcff;} .band[data-kind="PageHeader"],.band[data-kind="ReportHeader"]{background:#fcfcfc;}

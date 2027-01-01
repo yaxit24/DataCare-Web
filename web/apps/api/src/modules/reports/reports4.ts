@@ -202,7 +202,7 @@ export function renderKarigarLedgerHtml(
     )
     .join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>Karigar Ledger — ${esc(karigarAc)}</title>
-    <style>body{font:12px Arial,sans-serif;color:#111;padding:20px}h2{color:#0b5cab;margin:0 0 4px}
+    <style>body{font:12px Arial,sans-serif;color:#111;padding:20px;-webkit-print-color-adjust:exact;print-color-adjust:exact}h2{color:#0b5cab;margin:0 0 4px}
       table{border-collapse:collapse;width:100%;margin-top:8px}th,td{border:1px solid #bbb;padding:5px 7px;font-size:11px;text-align:left}th{background:#eef3f9}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
       tfoot td{font-weight:700;border-top:2px solid #333}@media print{.noprint{display:none}}</style></head><body>
     <div class="noprint" style="margin-bottom:8px"><button onclick="window.print()">Print</button></div>

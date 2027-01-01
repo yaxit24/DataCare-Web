@@ -38,7 +38,7 @@ const DECLARATION: Record<BillDoc, string> = {
 };
 
 const CSS = `
-  *{box-sizing:border-box} body{font:11px Arial,sans-serif;color:#111;margin:0}
+  *{box-sizing:border-box} body{font:11px Arial,sans-serif;color:#111;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   h1{font-size:16px;margin:0 0 2px;text-align:center}.sub{text-align:center;font-size:12px;margin:2px 0}
   .title{text-align:center;font-weight:700;margin:4px 0 8px}
   .form td{border:0;padding:2px 6px}.form td.n{width:26px}.form td.k{width:26px;padding-left:22px}
