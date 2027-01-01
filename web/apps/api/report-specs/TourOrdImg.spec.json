@@ -122,7 +122,9 @@
               "height": 1230,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section1",
+              "bottom": 1605
             },
             {
               "type": "LineObject",
@@ -133,7 +135,9 @@
               "height": 0,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section1",
+              "bottom": 1605
             },
             {
               "type": "LineObject",
@@ -144,7 +148,9 @@
               "height": 0,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section1",
+              "bottom": 1245
             },
             {
               "type": "LineObject",
@@ -155,7 +161,9 @@
               "height": 3420,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section7",
+              "bottom": 15
             },
             {
               "type": "FieldObject",
@@ -202,7 +210,9 @@
               "height": 0,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section1",
+              "bottom": 810
             },
             {
               "type": "FieldObject",
@@ -322,7 +332,10 @@
               "height": 405,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section1",
+              "bottom": 3180,
+              "fill": "#c0c0c0"
             },
             {
               "type": "TextObject",
@@ -459,7 +472,9 @@
               "height": 3420,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section7",
+              "bottom": 15
             },
             {
               "type": "LineObject",
@@ -470,7 +485,9 @@
               "height": 3420,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section7",
+              "bottom": 15
             },
             {
               "type": "LineObject",
@@ -481,7 +498,9 @@
               "height": 3420,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section7",
+              "bottom": 15
             },
             {
               "type": "LineObject",
@@ -492,7 +511,9 @@
               "height": 6045,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section2",
+              "bottom": 0
             },
             {
               "type": "LineObject",
@@ -503,7 +524,9 @@
               "height": 3420,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section7",
+              "bottom": 15
             },
             {
               "type": "LineObject",
@@ -514,7 +537,9 @@
               "height": 6045,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section2",
+              "bottom": 0
             },
             {
               "type": "TextObject",
@@ -579,7 +604,9 @@
               "height": 0,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section1",
+              "bottom": 375
             },
             {
               "type": "LineObject",
@@ -590,7 +617,9 @@
               "height": 9180,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section2",
+              "bottom": 735
             },
             {
               "type": "LineObject",
@@ -601,7 +630,9 @@
               "height": 9180,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section2",
+              "bottom": 735
             },
             {
               "type": "LineObject",
@@ -612,7 +643,9 @@
               "height": 3420,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section7",
+              "bottom": 15
             },
             {
               "type": "TextObject",
@@ -887,7 +920,8 @@
                 "points": 9.0,
                 "bold": false,
                 "italic": false
-              }
+              },
+              "colour": "#808080"
             },
             {
               "type": "FieldObject",
@@ -905,7 +939,8 @@
                 "points": 9.0,
                 "bold": false,
                 "italic": false
-              }
+              },
+              "colour": "#808080"
             },
             {
               "type": "FieldObject",
@@ -923,7 +958,8 @@
                 "points": 9.0,
                 "bold": false,
                 "italic": false
-              }
+              },
+              "colour": "#808080"
             }
           ],
           "suppressed": false
@@ -1000,7 +1036,9 @@
               "height": 0,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section7",
+              "bottom": 15
             },
             {
               "type": "FieldObject",
@@ -1065,7 +1103,9 @@
               "height": 0,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section7",
+              "bottom": 285
             },
             {
               "type": "TextObject",
@@ -1083,10 +1123,12 @@
                 "points": 9.0,
                 "bold": true,
                 "italic": false
-              }
+              },
+              "colour": "#000080"
             }
           ],
-          "suppressed": false
+          "suppressed": false,
+          "printAtBottom": true
         },
         {
           "name": "Section18",
@@ -1131,7 +1173,8 @@
             }
           ],
           "suppressed": false,
-          "suppressWhen": "{SL_ORD_DATA.TAX_AMT} = 0"
+          "suppressWhen": "{SL_ORD_DATA.TAX_AMT} = 0",
+          "printAtBottom": true
         },
         {
           "name": "Section19",
@@ -1154,7 +1197,8 @@
                 "points": 9.0,
                 "bold": true,
                 "italic": false
-              }
+              },
+              "colour": "#000080"
             },
             {
               "type": "TextObject",
@@ -1172,11 +1216,13 @@
                 "points": 9.0,
                 "bold": true,
                 "italic": false
-              }
+              },
+              "colour": "#000080"
             }
           ],
           "suppressed": false,
-          "suppressWhen": "{SL_ORD_DATA.TAX_AMT} = 0"
+          "suppressWhen": "{SL_ORD_DATA.TAX_AMT} = 0",
+          "printAtBottom": true
         },
         {
           "name": "Section23",
@@ -1197,7 +1243,8 @@
             }
           ],
           "suppressed": false,
-          "suppressWhen": "{@OldItem} = 'N'"
+          "suppressWhen": "{@OldItem} = 'N'",
+          "printAtBottom": true
         },
         {
           "name": "Section20",
@@ -1249,11 +1296,15 @@
               "height": 0,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section20",
+              "bottom": 0,
+              "lineColour": "#808080"
             }
           ],
           "suppressed": false,
-          "suppressWhen": "{SL_ORD_DATA.CASH_AMT} = 0"
+          "suppressWhen": "{SL_ORD_DATA.CASH_AMT} = 0",
+          "printAtBottom": true
         },
         {
           "name": "Section21",
@@ -1305,11 +1356,15 @@
               "height": 0,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section21",
+              "bottom": 15,
+              "lineColour": "#808080"
             }
           ],
           "suppressed": false,
-          "suppressWhen": "{SL_ORD_DATA.CARD_AMT} = 0"
+          "suppressWhen": "{SL_ORD_DATA.CARD_AMT} = 0",
+          "printAtBottom": true
         },
         {
           "name": "Section22",
@@ -1361,11 +1416,15 @@
               "height": 0,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section22",
+              "bottom": 0,
+              "lineColour": "#808080"
             }
           ],
           "suppressed": false,
-          "suppressWhen": "{SL_ORD_DATA.CHQ_AMT} = 0"
+          "suppressWhen": "{SL_ORD_DATA.CHQ_AMT} = 0",
+          "printAtBottom": true
         }
       ]
     },
@@ -1400,7 +1459,9 @@
               "height": 0,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section2",
+              "bottom": 0
             },
             {
               "type": "FieldObject",
@@ -1472,7 +1533,8 @@
                 "points": 9.0,
                 "bold": true,
                 "italic": false
-              }
+              },
+              "colour": "#000080"
             },
             {
               "type": "FieldObject",
@@ -1490,7 +1552,8 @@
                 "points": 9.0,
                 "bold": true,
                 "italic": false
-              }
+              },
+              "colour": "#000080"
             },
             {
               "type": "LineObject",
@@ -1501,7 +1564,9 @@
               "height": 0,
               "suppressed": false,
               "canGrow": false,
-              "alignment": "DefaultAlign"
+              "alignment": "DefaultAlign",
+              "endSection": "Section2",
+              "bottom": 735
             },
             {
               "type": "FieldObject",
@@ -1519,7 +1584,8 @@
                 "points": 9.0,
                 "bold": true,
                 "italic": false
-              }
+              },
+              "colour": "#000080"
             },
             {
               "type": "TextObject",
@@ -1537,7 +1603,8 @@
                 "points": 9.0,
                 "bold": true,
                 "italic": false
-              }
+              },
+              "colour": "#000080"
             },
             {
               "type": "TextObject",
@@ -1555,7 +1622,8 @@
                 "points": 9.0,
                 "bold": true,
                 "italic": false
-              }
+              },
+              "colour": "#000080"
             },
             {
               "type": "FieldObject",
@@ -1573,7 +1641,8 @@
                 "points": 9.0,
                 "bold": true,
                 "italic": false
-              }
+              },
+              "colour": "#000080"
             },
             {
               "type": "FieldObject",
@@ -1592,6 +1661,7 @@
                 "bold": true,
                 "italic": false
               },
+              "colour": "#0000ff",
               "suppressWhen": "{SL_ORD_DATA.AC_CODE} = '00020'"
             },
             {
@@ -1611,6 +1681,7 @@
                 "bold": true,
                 "italic": false
               },
+              "colour": "#0000ff",
               "suppressWhen": "{SL_ORD_DATA.AC_CODE} = '00020'"
             },
             {
@@ -1630,6 +1701,7 @@
                 "bold": true,
                 "italic": false
               },
+              "colour": "#0000ff",
               "suppressWhen": "{SL_ORD_DATA.AC_CODE} = '00020'"
             },
             {
@@ -1649,6 +1721,7 @@
                 "bold": true,
                 "italic": false
               },
+              "colour": "#0000ff",
               "suppressWhen": "{SL_ORD_DATA.AC_CODE} = '00020'"
             },
             {
@@ -1668,6 +1741,7 @@
                 "bold": true,
                 "italic": false
               },
+              "colour": "#0000ff",
               "suppressWhen": "{SL_ORD_DATA.AC_CODE} = '00020'"
             },
             {
@@ -1687,6 +1761,7 @@
                 "bold": true,
                 "italic": false
               },
+              "colour": "#0000ff",
               "suppressWhen": "{SL_ORD_DATA.AC_CODE} = '00020'"
             }
           ],
@@ -2233,7 +2308,8 @@
                     "points": 9.0,
                     "bold": true,
                     "italic": false
-                  }
+                  },
+                  "colour": "#0000ff"
                 },
                 {
                   "type": "TextObject",
@@ -2251,7 +2327,8 @@
                     "points": 9.0,
                     "bold": true,
                     "italic": false
-                  }
+                  },
+                  "colour": "#0000ff"
                 },
                 {
                   "type": "TextObject",
@@ -2269,7 +2346,8 @@
                     "points": 9.0,
                     "bold": true,
                     "italic": false
-                  }
+                  },
+                  "colour": "#0000ff"
                 },
                 {
                   "type": "TextObject",
@@ -2287,7 +2365,8 @@
                     "points": 9.0,
                     "bold": true,
                     "italic": false
-                  }
+                  },
+                  "colour": "#0000ff"
                 },
                 {
                   "type": "LineObject",
@@ -2298,7 +2377,9 @@
                   "height": 0,
                   "suppressed": false,
                   "canGrow": false,
-                  "alignment": "DefaultAlign"
+                  "alignment": "DefaultAlign",
+                  "endSection": "Section3",
+                  "bottom": 255
                 },
                 {
                   "type": "LineObject",
@@ -2309,7 +2390,9 @@
                   "height": 405,
                   "suppressed": false,
                   "canGrow": false,
-                  "alignment": "DefaultAlign"
+                  "alignment": "DefaultAlign",
+                  "endSection": "Section4",
+                  "bottom": 0
                 }
               ],
               "suppressed": false
@@ -2442,7 +2525,10 @@
                   "height": 0,
                   "suppressed": false,
                   "canGrow": false,
-                  "alignment": "DefaultAlign"
+                  "alignment": "DefaultAlign",
+                  "endSection": "Section5",
+                  "bottom": 270,
+                  "lineColour": "#808080"
                 }
               ],
               "suppressed": false
@@ -2474,7 +2560,8 @@
                     "points": 9.0,
                     "bold": true,
                     "italic": false
-                  }
+                  },
+                  "colour": "#0000ff"
                 },
                 {
                   "type": "FieldObject",
@@ -2492,7 +2579,8 @@
                     "points": 9.0,
                     "bold": true,
                     "italic": false
-                  }
+                  },
+                  "colour": "#0000ff"
                 },
                 {
                   "type": "LineObject",
@@ -2503,7 +2591,9 @@
                   "height": 0,
                   "suppressed": false,
                   "canGrow": false,
-                  "alignment": "DefaultAlign"
+                  "alignment": "DefaultAlign",
+                  "endSection": "Section4",
+                  "bottom": 0
                 },
                 {
                   "type": "TextObject",
@@ -2521,7 +2611,8 @@
                     "points": 9.0,
                     "bold": true,
                     "italic": false
-                  }
+                  },
+                  "colour": "#0000ff"
                 }
               ],
               "suppressed": false

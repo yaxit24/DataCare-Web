@@ -244,3 +244,48 @@ it('G388: SalesRtnA4Gst of a book without a series prints the number alone', () 
   expect(html).toMatch(/Invoice No :<\/td><td[^>]*>00002</);
   expect(html).not.toContain('-00002');
 });
+
+/**
+ * G395: the Credit Note (book 346, a T book) prints the seller's head from CO_MAST as SalesRtnA4Gst places it: CO_NAME
+ * (SalesRtnA4Gst.xml:622), CO_ADD1 (:634), `@CoAdd2` = CO_ADD2 ' , ' CO_ADD3 (:646), `@CoCity` = CO_CITY '   Mo : '
+ * CO_MOBILE '  Ph : ' CO_PHONE (:658), `@GstNo` = 'GSTIN : ' CO_GST_NO (:710) and CO_STATE (:1200). SalesRtnA4, the
+ * return of any other book, has the same head without `@GstNo` (SalesRtnA4.xml:547, 661, 927, 939).
+ */
+describe('G395: the return prints the company head of the company master', () => {
+  const company = {
+    CO_NAME: 'MOCK JEWELLERS',
+    CO_ADD1: '12 MOCK ARCADE',
+    CO_ADD2: 'MAIN ROAD',
+    CO_ADD3: 'NEAR TOWER',
+    CO_CITY: 'MOCKPUR',
+    CO_MOBILE: '9000000001',
+    CO_PHONE: '0790000001',
+    CO_GST_NO: '24AAAAA0000A1Z5',
+    CO_STATE: 'Gujarat',
+  };
+  const text = (html: string) =>
+    html
+      .replace(/<style[\s\S]*?<\/style>/g, '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ');
+
+  it('the Credit Note (SalesRtnA4Gst) carries the name, address, mobile, phone, GSTIN and state', () => {
+    const t = text(saleReturnPrintHtml({ ...data('T'), company }));
+    expect(t).toContain('MOCK JEWELLERS');
+    expect(t).toContain('12 MOCK ARCADE');
+    expect(t).toContain('MAIN ROAD , NEAR TOWER');
+    expect(t).toContain('MOCKPUR Mo : 9000000001 Ph : 0790000001');
+    expect(t).toContain('GSTIN : 24AAAAA0000A1Z5');
+    expect(t).toContain('State : Gujarat');
+    expect(t).toContain('For : MOCK JEWELLERS');
+  });
+
+  it('the Sales Return (SalesRtnA4) carries the name, address, mobile and phone, and no company GSTIN', () => {
+    const t = text(saleReturnPrintHtml({ ...data('N'), company }));
+    expect(t).toContain('MOCK JEWELLERS');
+    expect(t).toContain('12 MOCK ARCADE');
+    expect(t).toContain('MAIN ROAD , NEAR TOWER');
+    expect(t).toContain('MOCKPUR Mo : 9000000001 Ph : 0790000001');
+    expect(t).not.toContain('24AAAAA0000A1Z5');
+  });
+});

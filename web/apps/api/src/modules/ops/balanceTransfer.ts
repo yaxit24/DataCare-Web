@@ -108,6 +108,8 @@ export interface BalanceTransferResult {
   /** Rows written into the Transfer Year. */
   rows: number;
   message: string;
+  /** U494: Ac Balance only, the parties whose balance was not carried, with name and balance. */
+  leftBehind?: string[];
 }
 
 const lcOf = (s: BalanceTransferScope) => s.lcCode ?? '01';
@@ -386,6 +388,42 @@ async function refuseCodesWithoutAccountTx(
     );
 }
 
+/**
+ * U494 (decided by the Mac, 1 Jan 2027): the accounts the carry leaves behind although they are the party of a sale, a
+ * purchase or an order of the closing year and have a balance. Their group is not a party's (`AC_MAIN_GR < '3'`,
+ * BtmSchm.cs:2709), so the desktop drops the balance without a word. What is carried stays as it is.
+ */
+async function partiesLeftBehindTx(
+  tx: any,
+  scope: BalanceTransferScope,
+  target: CarryTarget,
+): Promise<string[]> {
+  const billed = ['SL_DATA', 'PR_DATA', 'SL_ORD_DATA']
+    .map(
+      (table) =>
+        `SELECT v."AC_CODE" FROM "${table}" v WHERE v."CO_CODE"=$1 AND v."LC_CODE"=$2 AND v."CO_YEAR"=$3`,
+    )
+    .join(' UNION ALL ');
+  const groups = await closingSumsTx(
+    tx,
+    scope,
+    target,
+    `NOT ${isPartySql('a')} AND a."AC_CODE" IN (${billed})`,
+  );
+  const left = groups.flatMap((g) => {
+    const heads = acOpeningHeads(g);
+    return heads ? [{ ac: g.ac, text: headsText(heads) }] : [];
+  });
+  if (!left.length) return [];
+  const names: Array<{ ac: string; name: string }> = await tx.$queryRawUnsafe(
+    `SELECT "AC_CODE" ac,coalesce("AC_NAME",'') name FROM "AC_MAST" WHERE "CO_CODE"=$1 AND "AC_CODE"=ANY($2::text[])`,
+    scope.coCode,
+    left.map((l) => l.ac),
+  );
+  const nameOf = new Map(names.map((r) => [r.ac, r.name.trim()]));
+  return left.map((l) => `${nameOf.get(l.ac) || l.ac} (${l.text})`);
+}
+
 /** Ac Balance (BtnAcBalence, BtmSchm.cs:2724-2758): the Transfer Year is checked, then the party carry runs. */
 export async function carryAcBalance(
   prisma: any,
@@ -403,6 +441,7 @@ export async function carryAcBalance(
       toYear: target.toYear,
       rows,
       message: BT_MESSAGES.COMPLETE,
+      leftBehind: await partiesLeftBehindTx(tx, scope, target),
     };
   });
 }
