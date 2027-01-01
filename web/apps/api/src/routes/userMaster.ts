@@ -9,9 +9,11 @@ import {
   setUserFormRights,
 } from '../modules/rbac/formRights.js';
 import { getMenuRights, setMenuRights } from '../modules/rbac/menuRights.js';
+import { pauseDesktopUser } from '../modules/rbac/userPause.js';
 import { listUsers, setUserRights } from '../modules/rbac/users.js';
 import {
   createDesktopUser,
+  nameTakenElsewhere,
   deactivateDesktopUser,
   updateDesktopUser,
   UserMasterNotFoundError,
@@ -61,7 +63,8 @@ export function registerUserMasterRoutes(app: FastifyInstance, h: UserRouteHelpe
   const write = async (reply: FastifyReply, okCode: number, fn: () => Promise<unknown>) => {
     try {
       return reply.code(okCode).send((await fn()) as any);
-    } catch (error) {
+    } catch (caught) {
+      const error = nameTakenElsewhere(caught) ?? caught;
       if (error instanceof UserMasterValidationError)
         return reply
           .code(error.statusCode)
@@ -78,7 +81,10 @@ export function registerUserMasterRoutes(app: FastifyInstance, h: UserRouteHelpe
 
   app.get('/admin/users', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, () => listUsers(prisma, sessionOf(req).tenantId, sessionOf(req).coCode));
+    const { tenantId, coCode, sub } = sessionOf(req);
+    return run(reply, 200, async () =>
+      (await listUsers(prisma, tenantId, coCode)).map((u) => ({ ...u, self: u.loginName === sub })),
+    );
   });
   // Save in add mode (EntryMode 'A').
   app.post('/admin/users', auth, async (req, reply) => {
@@ -180,6 +186,17 @@ export function registerUserMasterRoutes(app: FastifyInstance, h: UserRouteHelpe
     if (!guard(req, reply, 'update')) return;
     return write(reply, 200, () =>
       setMenuRights(prisma, scope(req), nameParam(req), body(req).rights ?? []),
+    );
+  });
+  // Owner addition of 1 Jan 2027: a user is kept out for a while and let in again, with name, password and rights kept.
+  app.post('/admin/users/:loginName/pause', auth, async (req, reply) => {
+    if (!guard(req, reply, 'update')) return;
+    const { paused } = body(req);
+    if (typeof paused !== 'boolean') return reply.code(400).send({ error: 'missing-fields' });
+    return write(reply, 200, () =>
+      pauseDesktopUser(prisma, scope(req), nameParam(req), paused, {
+        loginName: sessionOf(req).sub,
+      }),
     );
   });
   app.post('/admin/users/:loginName/password-reset', auth, async (req, reply) => {

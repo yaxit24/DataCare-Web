@@ -248,6 +248,11 @@ export async function restoreCompanyTx(
   await lockRestoreTables(tx, target, tables);
   await assertLiveSchema(tx, source.envelope);
 
+  // The users go out and come back: their sign-in names (schema platform) are brought in line once, at the end. A name that
+  // another shop of the service has taken in the meantime gets a free one; the restore does not stop for it.
+  await tx.$executeRawUnsafe(`SET CONSTRAINTS "login_mast_platform_login" DEFERRED`);
+  await tx.$executeRawUnsafe(`SELECT set_config('app.login_clash', 'rename', true)`);
+
   const liveSecrets = await readLiveSecrets(tx, restoreSecretPlan(manifest.tables), target);
   const pendingChanges = await readPendingPasswordChanges(tx, target);
   const deleted: Record<string, number> = {};

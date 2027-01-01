@@ -20,6 +20,7 @@ import { todayLocal } from '../../../../lib/localDate';
 import { CompanyResetPanel } from '../../../../components/CompanyResetPanel';
 import { ActionBar } from '../../../../components/ActionBar';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
+import type { HelpColumn } from '../../../../lib/msHelp';
 
 // MS_COMPANY.cs:5882-5980,6074-6189. Integration credentials hidden by the desktop are not identity inputs: F1 or a
 // double-click on the name opens them there (GroupBox1 e-invoice portal and ASP logins, pnlUae client secret,
@@ -63,7 +64,7 @@ const selects: [string, string, string[]][] = [
 const printColumns = ['CO_CODE', 'CO_NAME', 'CO_ADD1', 'CO_ADD2', 'CO_STATE', 'CO_CITY'];
 type StateRow = { STATE_CODE: string; STATE_NAME: string; STATE_SHORT: string | null };
 // tStateCode_KeyDown's help (MS_COMPANY.cs:7062-7080): widths 300, 100, 100.
-const STATE_HELP = [
+const STATE_HELP: HelpColumn[] = [
   { key: 'STATE_NAME', name: 'StateL', width: 300 },
   { key: 'STATE_CODE', name: 'CodeL', width: 100 },
   { key: 'STATE_SHORT', name: 'ShortL', width: 100 },

@@ -14,6 +14,7 @@ import {
   type UserType,
 } from '../../../../lib/userCreate';
 import { useMenuRights } from '../../../../components/MenuRights';
+import { UsersTable } from '../../../../components/UsersTable';
 import { UserRightsPanel } from '../../../../components/UserRightsPanel';
 import {
   everyRight,
@@ -28,7 +29,24 @@ interface UserRow {
   loginName: string;
   role: string;
   coCode: string;
+  /** Another shop of the service had the user name first, so this user signs in with another one. */
+  signInName?: string;
+  paused?: boolean;
+  /** The administrator at this screen. */
+  self?: boolean;
 }
+/**
+ * A password typed here is another user's. In a password box the browser offers the administrator's own saved one, and a
+ * click puts that into the new user; a text box that shows dots (globals.css) is left alone.
+ */
+const SOMEONE_ELSES_PASSWORD = {
+  type: 'text',
+  className: 'dots-only',
+  autoComplete: 'off',
+  autoCapitalize: 'none',
+  spellCheck: false,
+} as const;
+
 type Box = 'name' | 'oldPassword' | 'newPassword' | 'confirmPassword' | 'userType';
 /** The tab order of the form (MS_USER designer TabIndex 0-4, :1067-1098); Enter walks it and then Save (TabIndex 5). */
 const ORDER: Box[] = ['name', 'oldPassword', 'newPassword', 'confirmPassword', 'userType'];
@@ -117,6 +135,17 @@ export default function UserCreatePage() {
       if (select && el instanceof HTMLInputElement) el.select();
     }, 0);
   const say = useCallback((kind: 'ok' | 'err', text: string) => setMsg({ kind, text }), []);
+
+  const pickRef = useRef<HTMLSelectElement>(null);
+  /** Counts the saved changes of rights: the list of users shows them. */
+  const [rightsSaved, setRightsSaved] = useState(0);
+  const rightsAnswer = useCallback(
+    (kind: 'ok' | 'err', text: string) => {
+      say(kind, text);
+      if (kind === 'ok') setRightsSaved((n) => n + 1);
+    },
+    [say],
+  );
 
   /** CLEAR_DATA / BtnCancel_Click (:2095-2117): blank boxes, the list read again, type User, add mode, cursor in name. */
   const clear = useCallback(async () => {
@@ -263,6 +292,35 @@ export default function UserCreatePage() {
     }
   }
 
+  /** cboUser: edit mode, boxes cleared, the user's rights beside them. */
+  function pick(loginName: string) {
+    setPicked(loginName);
+    setValues({ name: '', oldPassword: '', newPassword: '', confirmPassword: '' });
+    nameRefused.current = false;
+    setEntryMode('E');
+  }
+
+  /** Owner addition, 1 Jan 2027: a paused user keeps name, password and rights, and cannot sign in. */
+  async function pause(loginName: string, paused: boolean) {
+    if (
+      paused &&
+      !window.confirm(`Pause ${loginName}? They are signed out now and cannot sign in.`)
+    )
+      return;
+    setMsg(null);
+    setBusy(true);
+    try {
+      const path = `/admin/users/${encodeURIComponent(loginName)}/pause`;
+      const answer = await post<{ message: string }>(path, { paused });
+      setUsers(await get<UserRow[]>('/admin/users'));
+      say('ok', answer.message);
+    } catch (error) {
+      failure(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   /** BtnPrint_Click (:1811-1818) checks the print right and prints nothing: MS_USER has no report. */
   function print() {
     setMsg(null);
@@ -321,8 +379,7 @@ export default function UserCreatePage() {
   const password = (box: 'oldPassword' | 'newPassword' | 'confirmPassword', onBlur: () => void) => (
     <input
       id={`user-${box}`}
-      type="password"
-      autoComplete={box === 'oldPassword' ? 'current-password' : 'new-password'}
+      {...SOMEONE_ELSES_PASSWORD}
       ref={(el) => {
         boxes.current[box] = el;
       }}
@@ -389,6 +446,11 @@ export default function UserCreatePage() {
                 onKeyDown={(e) => onBoxKeyDown(e, 'name')}
               />,
             )}
+            {existing(values.name)?.signInName && (
+              <p className="muted" style={{ margin: '0 0 6px 148px' }}>
+                Signs in as {existing(values.name)?.signInName}
+              </p>
+            )}
             {row('oldPassword', password('oldPassword', leaveOldPassword))}
             {row(
               'newPassword',
@@ -444,12 +506,8 @@ export default function UserCreatePage() {
               id="user-pick"
               value={picked}
               style={{ width: 200 }}
-              onChange={(e) => {
-                setPicked(e.target.value);
-                setValues({ name: '', oldPassword: '', newPassword: '', confirmPassword: '' });
-                nameRefused.current = false;
-                setEntryMode('E');
-              }}
+              ref={pickRef}
+              onChange={(e) => pick(e.target.value)}
             >
               <option value="" />
               {users.map((u) => (
@@ -463,7 +521,7 @@ export default function UserCreatePage() {
             user={picked}
             edition={edition}
             isAdmin={isAdmin}
-            onMessage={say}
+            onMessage={rightsAnswer}
             fresh={
               choosing
                 ? { cells: userType === 'User' ? rights : null, onChange: setRights }
@@ -501,35 +559,24 @@ export default function UserCreatePage() {
           replaces the desktop's F1 in Old Password, which showed the stored password (not ported). */}
       <div className="panel" style={{ overflow: 'auto' }}>
         <h2>Users</h2>
-        <table className="grid">
-          <thead>
-            <tr>
-              <th>User Name</th>
-              <th>User Type</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((u) => (
-              <tr key={u.loginName}>
-                <td>{u.loginName}</td>
-                <td>{userTypeOf(u.role)}</td>
-                <td>
-                  <button
-                    className="ghost"
-                    onClick={(event) => {
-                      resetOpener.current = event.currentTarget;
-                      setResetUser(u.loginName);
-                      setResetPassword('');
-                    }}
-                  >
-                    Reset password
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <UsersTable
+          users={users}
+          rightsShown={beside}
+          rightsSaved={rightsSaved}
+          busy={busy}
+          onPermissions={(loginName) => {
+            pick(loginName);
+            // The rights stand at the top, beside the boxes; the list may be under the window's edge.
+            pickRef.current?.scrollIntoView({ block: 'center' });
+            pickRef.current?.focus();
+          }}
+          onPause={(loginName, paused) => void pause(loginName, paused)}
+          onReset={(loginName, opener) => {
+            resetOpener.current = opener;
+            setResetUser(loginName);
+            setResetPassword('');
+          }}
+        />
         {resetUser && (
           <div
             className="row"
@@ -546,8 +593,7 @@ export default function UserCreatePage() {
               <input
                 id="user-reset"
                 ref={resetBox}
-                type="password"
-                autoComplete="new-password"
+                {...SOMEONE_ELSES_PASSWORD}
                 value={resetPassword}
                 onChange={(event) => setResetPassword(event.target.value)}
                 // Enter presses Reset and revoke sessions.

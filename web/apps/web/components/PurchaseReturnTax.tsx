@@ -2,11 +2,12 @@
 import { useRef, useState } from 'react';
 import { HelpDialog } from './HelpDialog';
 import type { TaxCodeRow } from './PurchaseVoucherHelps';
+import type { HelpColumn } from '../lib/msHelp';
 
 /** TAX FREE (:6366-6373). */
 const FREE = '00';
 /** The help's columns: TaxNameL 250, TaxPrcR 100 (TR_KR_ISU.cs:6326-6332). */
-const COLUMNS = [
+const COLUMNS: HelpColumn[] = [
   { key: 'name', name: 'TaxNameL', width: 250 },
   { key: 'pct', name: 'TaxPrcR', width: 100 },
 ];

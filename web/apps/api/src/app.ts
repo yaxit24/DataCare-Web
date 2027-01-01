@@ -126,6 +126,8 @@ import { reportFormForSlug } from './modules/reports/reportAuthorization.js';
 import { finePrintRefusalText } from './modules/reports/ledgerFinePrints.js';
 import { tagOpeningRefusalText } from './modules/stock/tagOpeningPrint.js';
 import { loginRateLimitKey } from './modules/auth/loginRateLimitKey.js';
+import type { ShopConfig } from './modules/platform/shopConfig.js';
+import { signInByName } from './modules/platform/signIn.js';
 import { runWithCompanyWriteScope } from './modules/shared/companyWriteScope.js';
 import { NO_VOUCHER_DATE, validationWords, voucherDateEmptied } from './validationWords.js';
 
@@ -141,6 +143,8 @@ export interface BuildOpts {
   pdfRenderer?: PdfRenderer;
   /** Tenant bound to this deployment when no trusted gateway selects one. */
   defaultTenantId?: string;
+  /** `saas`: many shops, found by the username alone. Absent = `single`: this deployment's one shop. */
+  mode?: 'single' | 'saas';
   /** Enable only when x-tenant-id is supplied by a trusted gateway (enabled by default in tests). */
   allowTenantHeader?: boolean;
   /** Proxy addresses allowed to supply the real client IP. Defaults to the local Next server. */
@@ -154,6 +158,7 @@ interface Session extends SessionClaims {
 }
 
 interface RequestState extends FastifyRequest {
+  shop?: ShopConfig;
   session?: Session;
   principal?: Principal;
   businessScope?: BusinessScope;
@@ -167,6 +172,7 @@ const REFRESH_COOKIE_SECONDS = 7 * 24 * 60 * 60;
 export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
   const { prisma, secret } = opts;
   const startedAt = Date.now();
+  const saas = opts.mode === 'saas';
   const metrics = new MetricsRegistry();
   const app = Fastify({
     logger: opts.logger ?? false,
@@ -380,6 +386,10 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     );
   });
 
+  /** The edition belongs to the shop where there are many, and to the deployment where there is one. */
+  const editionOf = (req: FastifyRequest): EditionPolicy | null | undefined =>
+    (req as RequestState).shop?.edition ?? opts.edition;
+
   const tenantOf = (req: FastifyRequest): string => {
     const rawHeader = req.headers['x-tenant-id'];
     const headerTenant = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
@@ -458,7 +468,8 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     }
     try {
       const claims = await verifyAccessToken(token, secret);
-      const stored = await validateAccessSessionContext(prisma, claims);
+      const stored = await validateAccessSessionContext(prisma, claims, saas);
+      state.shop = stored.shop;
       const pageSession = req.headers['x-session-context-id'];
       const pageEpoch = req.headers['x-session-context-epoch'];
       if (
@@ -670,15 +681,16 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
       return reply.code(403).send({ error: 'password-reset-required' });
     }
     // N171: a route of a higher desktop edition is refused before any rights or scope check.
+    const edition = editionOf(req);
     if (
-      opts.edition &&
+      edition &&
       policy.kind === 'form' &&
       !EDITION_EXEMPT_ROUTES.has(`${req.method} ${req.routeOptions.url}`)
     ) {
       const form = resolvePolicyForm(policy, req.params as Record<string, unknown>);
       const refusal = form
-        ? (editionRefusal(form, opts.edition) ??
-          ledgerAgeingRefusal(req.routeOptions.url, req.query, opts.edition))
+        ? (editionRefusal(form, edition) ??
+          ledgerAgeingRefusal(req.routeOptions.url, req.query, edition))
         : null;
       if (refusal) return reply.code(403).send(refusal);
     }
@@ -783,30 +795,32 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         rateLimit: {
           max: 10,
           timeWindow: '1 minute',
-          keyGenerator: (req: FastifyRequest) => loginRateLimitKey(req, tenantOf(req)),
+          keyGenerator: (req: FastifyRequest) => loginRateLimitKey(req, saas ? '' : tenantOf(req)),
         },
       },
     },
     async (req: FastifyRequest, reply: FastifyReply) => {
       const b = (req.body ?? {}) as Record<string, string | undefined>;
-      const tenantId = tenantOf(req);
       reply.header('Cache-Control', 'no-store');
-      if (!b.coCode || !b.loginName || !b.password) {
+      const { coCode, loginName, password } = b;
+      if (!loginName || !password || (!saas && !coCode)) {
         return reply.code(400).send({ error: 'missing-fields' });
       }
       try {
-        const created = await loginSessionContext(
-          prisma,
-          {
-            tenantId,
-            coCode: b.coCode,
-            loginName: b.loginName,
-            password: b.password,
-            lcCode: b.lcCode,
-            coYear: b.coYear,
-          },
-          { issueTokens: issueContextTokens },
-        );
+        const created = saas
+          ? await signInByName(prisma, { loginName, password }, { issueTokens: issueContextTokens })
+          : await loginSessionContext(
+              prisma,
+              {
+                tenantId: tenantOf(req),
+                coCode: coCode!,
+                loginName,
+                password,
+                lcCode: b.lcCode,
+                coYear: b.coYear,
+              },
+              { issueTokens: issueContextTokens },
+            );
         reply
           .setCookie('access', created.accessToken, accessCookie)
           .setCookie('refresh', created.refreshToken, refreshCookie);
@@ -840,6 +854,8 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         if (error instanceof AuthError) {
           return reply.code(401).send({ error: 'invalid-credentials' });
         }
+        if (error instanceof LastDayLockConfigurationError)
+          return reply.code(409).send({ error: 'last-day-lock-invalid' });
         throw error;
       }
     },
@@ -969,7 +985,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
             { tenantId: s.tenantId, coCode: s.coCode, lcCode: s.lcCode },
             s.sub,
           ),
-      edition: editionDescriptor(opts.edition),
+      edition: editionDescriptor(editionOf(req)),
     };
   });
 

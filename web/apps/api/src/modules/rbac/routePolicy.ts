@@ -113,7 +113,7 @@ const route = (form: string, paths: readonly string[]): void => {
 route('Utilities/Audit Log', ['GET /audit', 'GET /ops/metrics', 'GET /ops/invariants']);
 route(BACKUP_POLICY.form, BACKUP_POLICY.routes);
 // Desktop MS_USER, menu caption "User Create" (formCatalog alias). Save of an existing user is Edit, Delete is Delete.
-route('Utilities/Users & Rights', [
+const USER_ROUTES = [
   'GET /admin/users',
   'POST /admin/users',
   'POST /admin/users/:loginName/update',
@@ -125,7 +125,9 @@ route('Utilities/Users & Rights', [
   'GET /admin/users/:loginName/menu-rights',
   'POST /admin/users/:loginName/menu-rights',
   'POST /admin/users/:loginName/password-reset',
-]);
+  'POST /admin/users/:loginName/pause',
+];
+route('Utilities/Users & Rights', USER_ROUTES);
 route('Utilities/Provision Company', ['POST /admin/companies/:coCode/provision']);
 route('Utilities/Voucher Renumber', [
   'GET /utilities/vch-renumber/preview',
@@ -1303,6 +1305,7 @@ const UPDATE_POST_ROUTES = new Set([
   'POST /admin/users/:loginName/form-rights',
   'POST /admin/users/:loginName/menu-rights',
   'POST /admin/users/:loginName/password-reset',
+  'POST /admin/users/:loginName/pause',
   'POST /utilities/vch-renumber/apply',
   'POST /utilities/data-refresh',
   'POST /utilities/data-export/mark-exported',
@@ -1357,17 +1360,7 @@ const ADMIN_ONLY = new Set([
   'GET /ops/metrics',
   'GET /ops/invariants',
   ...BACKUP_POLICY.adminOnly,
-  'GET /admin/users',
-  'POST /admin/users',
-  'POST /admin/users/:loginName/update',
-  'DELETE /admin/users/:loginName',
-  'POST /admin/users/:loginName/rights',
-  'GET /admin/form-catalog',
-  'GET /admin/users/:loginName/form-rights',
-  'POST /admin/users/:loginName/form-rights',
-  'GET /admin/users/:loginName/menu-rights',
-  'POST /admin/users/:loginName/menu-rights',
-  'POST /admin/users/:loginName/password-reset',
+  ...USER_ROUTES,
   'POST /admin/companies/:coCode/provision',
   // A company reset deletes a whole company (MS_COMPANY.cs:6477-6480); the named company is not the session's.
   'GET /companies/:coCode/reset/preview',

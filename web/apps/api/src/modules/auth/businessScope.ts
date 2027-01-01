@@ -1,3 +1,4 @@
+import { notPausedSql } from '../rbac/userPauseSql.js';
 import { withTxBudget, type Tx } from '../shared/txBudget.js';
 import type { FastifyRequest } from 'fastify';
 
@@ -55,6 +56,7 @@ async function companyTx(
               ($3::boolean OR EXISTS(
                 SELECT 1 FROM "LOGIN_MAST" l
                  WHERE l."CO_CODE"=c."CO_CODE" AND l."LOGIN_NAME"=$2
+                   AND l."LOGIN_ACTIVE"='Y' AND ${notPausedSql('l')}
               )) AS allowed
          FROM "CO_MAST" c WHERE c."CO_CODE"=$1 AND c.deleted_at IS NULL LIMIT 1`,
     coCode,
@@ -200,6 +202,7 @@ export async function listScopeCompanies(
         WHERE c.deleted_at IS NULL AND ($2::boolean OR EXISTS(
           SELECT 1 FROM "LOGIN_MAST" l
            WHERE l."CO_CODE"=c."CO_CODE" AND l."LOGIN_NAME"=$1
+             AND l."LOGIN_ACTIVE"='Y' AND ${notPausedSql('l')}
         ))
         ORDER BY c."CO_CODE"`,
       input.loginName,

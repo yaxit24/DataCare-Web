@@ -1,7 +1,7 @@
 'use client';
 import { useState, type KeyboardEvent, type RefObject } from 'react';
 import { ApiError, get } from '../../../../lib/api';
-import type { HelpColumn } from '../../../../lib/msHelp';
+import type { HelpColumn, HelpName } from '../../../../lib/msHelp';
 import { HelpDialog } from '../../../../components/HelpDialog';
 import {
   VoucherNumberNote,
@@ -9,7 +9,7 @@ import {
 } from '../../../../components/VoucherNumberKeys';
 
 type Bill = Record<string, string>;
-const column = (key: string, name: string, width: number): HelpColumn => ({ key, name, width });
+const column = (key: string, name: HelpName, width: number): HelpColumn => ({ key, name, width });
 /** SAL-408 (TR_SALE.cs:16534-16556), and the Ctrl+V list of differing names (SAL-413, :16874-16893). */
 const BILLS = [
   ...[column('vchNo', 'VchNoL', 80), column('vchDate', 'VchDateL', 105)],

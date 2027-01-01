@@ -1,6 +1,6 @@
 'use client';
 import { HelpDialog } from './HelpDialog';
-import type { HelpColumn } from '../lib/msHelp';
+import type { HelpColumn, HelpName } from '../lib/msHelp';
 
 /** One line of the TR_CASH list. */
 export type CashBankF1Row = {
@@ -25,7 +25,7 @@ export type OrderCancelF1Row = {
 };
 
 /** A call's columns as the desktop has them: the aliases of the query in order, then their `ColWidth`. */
-const help = (names: Array<[string, string]>, widths: number[]): HelpColumn[] =>
+const help = (names: Array<[string, HelpName]>, widths: number[]): HelpColumn[] =>
   names.map(([key, name], i) => ({ key, name, width: widths[i] }));
 
 const COLUMNS = {

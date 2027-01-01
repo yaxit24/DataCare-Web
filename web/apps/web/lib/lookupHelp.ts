@@ -1,4 +1,4 @@
-import type { HelpColumn } from './msHelp';
+import type { HelpColumn, HelpName } from './msHelp';
 
 /**
  * The F1 help of a code box (LookupPicker), U125. The desktop opens MS_HELP over its help query, whose column aliases end
@@ -12,7 +12,7 @@ import type { HelpColumn } from './msHelp';
 export const LOOKUP_HELP_QUERY = 'q=&help=Y';
 
 /** [row field, desktop alias (type letter last), ColWidth]. */
-type Column = readonly [field: string, alias: string, width: number];
+type Column = readonly [field: string, alias: HelpName, width: number];
 interface Spec {
   /** The dialog's name, "<title> help", when the box has no label of its own. */
   title: string;
@@ -225,7 +225,7 @@ const BY_ENTITY: Record<string, Spec> = {
     title: 'Cust Name',
     columns: [
       ['code', 'CustomerNameL', 300],
-      ['name', 'AcCodel', 100],
+      ['name', 'AcCodeL', 100],
     ],
   },
   // RP_STOCK.cs:6148-6156 (ORDER BY IT_TYPE, IT_NAME).
@@ -271,7 +271,7 @@ const BY_ENTITY: Record<string, Spec> = {
   'ac-groups': {
     title: 'Ac Group',
     columns: [
-      ['code', 'GrCode', 100],
+      ['code', 'GrCodeL', 100],
       ['name', 'AcGroupL', 300],
       ['AC_SUB_GR', 'MainGroupL', 300],
     ],
@@ -366,7 +366,7 @@ const BY_PATH: Record<string, Spec> = {
       ['code', 'VchNoL', 80],
       ['design', 'DesignL', 100],
       ['itemName', 'ItNameL', 180],
-      ['remark', 'OrderDesc', 200],
+      ['remark', 'OrderDescL', 200],
       ['size', 'SizeL', 80],
       ['srNo', 'SrNoM', 60],
       ['year', 'YearL', 100],
@@ -433,7 +433,7 @@ const BY_PATH: Record<string, Spec> = {
     columns: [
       ['name', 'PartyNameL', 320],
       ['acCode', 'AcCodeL', 100],
-      ['code', 'VchNoT', 95],
+      ['code', 'VchNoL', 95],
       ['vchDate', 'OrderDtL', 130],
       ['amount', 'CrntAmtR', 115],
       ['adjusted', 'AdjAmtR', 115],

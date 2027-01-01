@@ -94,9 +94,19 @@ Fastify is used directly rather than NestJS (`project-memory/decisions/ADR-0003-
   `app.tenant_id` for the transaction only.
 - **Roles.** The runtime `app_user` is not a superuser and cannot bypass RLS; it has CRUD on tables and only SELECT
   and INSERT on `audit_log` (`web/packages/db/setup_roles.sql`). Migrations run as the owner.
-- **Tenant selection.** Outside production a trusted `x-tenant-id` header is accepted; in production the deployment's
-  `APP_TENANT_ID` is used (`web/apps/api/src/app.ts:241-246`, `web/apps/api/src/server.ts:10-19`). One deployment
-  therefore serves one tenant today (Phase 2, G75).
+- **Tenant selection, two modes.** `APP_MODE=single` (the default): one deployment serves one shop, `APP_TENANT_ID`,
+  which signs in with its company code; outside production a trusted `x-tenant-id` header is accepted. `APP_MODE=saas`:
+  many shops in one database. The username, unique over all shops, finds the shop
+  (`web/apps/api/src/modules/platform/signIn.ts`), nothing in the request can name one, and the company, location and
+  year open as last used.
+- **Schema `platform`** (migration `20270101190000_platform_sign_in`) holds the service's own tables: the shops, their
+  sign-in names, our console's users and an append-only history. `app_user` sees none of them and may only call
+  `find_login`, `this_shop`, `this_shop_logins` and `take_turn`; `platform_user` sees them and no shop's books. A
+  trigger on `LOGIN_MAST` keeps `platform.login` in the same transaction as every writer of users, a restore included.
+  Without a row in `platform.shop` all of it does nothing. It is no part of a shop's backup, nor of its schema stamp.
+- **What a shop has** is said in one place, `web/apps/api/src/modules/platform/shopConfig.ts`, read with the session on
+  every request. Never write `if this shop`: a difference between shops is a row that one place reads. A feature
+  without a row is what `TENANT_FEATURE_DEFAULTS` says (`web/apps/api/src/modules/rbac/tenantFeatures.ts`).
 - **Raw SQL.** Values are bind parameters; dynamic identifiers come from allow-lists and are validated
   (`web/apps/api/src/modules/security/sql.ts`). A few bounded numeric interpolations remain, for example the audit
   list's `LIMIT` (`web/apps/api/src/modules/ops/audit.ts:37-48`); N88 adds a lint rule that allow-lists them.

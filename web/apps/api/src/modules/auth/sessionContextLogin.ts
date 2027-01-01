@@ -3,6 +3,9 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { withTxBudget, READ_COMMITTED_VOUCHER, type TxBudgetPrisma } from '../shared/txBudget.js';
 import { authenticate, AuthError, type AuthInput, type LoginMastRow } from './auth.service.js';
 import { resolveLoginScopeTx } from './businessScope.js';
+import { applyLastDayLockTx } from '../shared/lastDayLock.js';
+import { notPausedSql } from '../rbac/userPauseSql.js';
+import { lastOpenedScopeTx } from '../platform/lastOpened.js';
 import { loadPrincipalTx, type Principal } from '../rbac/authorization.js';
 import { parseContextEpoch, SESSION_LEDGER_CONTEXT_VERSION } from './sessionContextValue.js';
 import type {
@@ -37,7 +40,7 @@ async function recordFailedLogin(
       `UPDATE "LOGIN_MAST"
           SET "FAILED_LOGIN_COUNT"="FAILED_LOGIN_COUNT"+1,
               "LOGIN_BLOCKED_UNTIL"=CASE
-                WHEN "FAILED_LOGIN_COUNT"+1 >= $3 THEN clock_timestamp() + make_interval(secs =>
+                WHEN "FAILED_LOGIN_COUNT"+1 >= $3 AND ${notPausedSql()} THEN clock_timestamp() + make_interval(secs =>
                   LEAST($5::int, $4::int * (2 ^ LEAST("FAILED_LOGIN_COUNT"+1-$3, 10))::int))
                 ELSE "LOGIN_BLOCKED_UNTIL" END
         WHERE "tenant_id"=$1 AND "row_id"=$2::bigint`,
@@ -80,7 +83,11 @@ const credentialSql = `SELECT "row_id"::text AS "rowId","CO_CODE","LOGIN_NAME","
  */
 export async function loginSessionContext(
   prisma: TxBudgetPrisma,
-  input: AuthInput & { coYear?: string },
+  input: AuthInput & {
+    coYear?: string;
+    /** Open what this user worked in last, where they still may (sign-in by username alone). */
+    openLast?: boolean;
+  },
   dependencies: LoginContextDependencies,
 ): Promise<{
   session: RefreshedSessionContext;
@@ -125,7 +132,11 @@ export async function loginSessionContext(
           return observed;
         }),
       audit: async (attempt) => {
-        if (attempt.success || attempt.reason !== 'bad-password' || !refusedRowId) return;
+        if (attempt.success) return;
+        // By username alone a refusal does the same work whether the name exists or not (row 0 is nobody's).
+        if (input.openLast && !refusedRowId)
+          return recordFailedLogin(prisma, { tenantId: request.tenantId, rowId: '0' });
+        if (attempt.reason !== 'bad-password' || !refusedRowId) return;
         await recordFailedLogin(prisma, { tenantId: request.tenantId, rowId: refusedRowId });
       },
     },
@@ -170,12 +181,18 @@ export async function loginSessionContext(
       request.tenantId,
       proof.rowId,
     );
-    const scope = await resolveLoginScopeTx(tx, {
-      tenantId: request.tenantId,
-      coCode: authenticated.coCode,
-      lcCode: request.lcCode,
-      coYear: request.coYear,
-    });
+    const signedInTo = { tenantId: request.tenantId, coCode: authenticated.coCode };
+    const scope =
+      (input.openLast
+        ? await lastOpenedScopeTx(tx, { ...signedInTo, loginName: authenticated.userId })
+        : undefined) ??
+      (await resolveLoginScopeTx(tx, {
+        ...signedInTo,
+        lcCode: request.lcCode,
+        coYear: request.coYear,
+      }));
+    // Signing in opens the company here, so the day before is locked here as at Open Company (MS_OPNCOMP.cs:1505).
+    if (input.openLast) await applyLastDayLockTx(tx, request.tenantId, scope.coCode);
     const currentPrincipal = await loadPrincipalTx(tx, {
       tenantId: request.tenantId,
       loginName: authenticated.userId,

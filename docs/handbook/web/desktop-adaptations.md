@@ -3163,7 +3163,15 @@ Where the web differs on purpose:
 
 - **Passwords (USR-012).** The desktop makes a password capitals and cuts it at 15 (`MS_USER.cs:1068-1091`, `:1783-1795`) and
   compares it as plain text. The web keeps a hash of what was typed, small letters included, up to 128 letters (D34): capitals
-  only would make every password weaker, and nobody on the web has one from the desktop.
+  only would make every password weaker, and nobody on the web has one from the desktop. Any 8 to 128 letters are taken, also
+  `12345678` or the user's own name (owner decision, 1 Jan 2027); only where many shops sign in on the internet
+  (`APP_MODE=saas`) are those refused (`web/apps/api/src/modules/auth/password.ts`).
+- **Users, their rights and a pause (owner addition, 1 Jan 2027).** The list under User Create shows for each user what they may
+  do and whether they are paused, and opens their rights. The desktop can only delete a user (`MS_USER.cs:2067-2093`). A paused
+  user keeps name, password and rights, is signed out at once and cannot sign in (`web/apps/api/src/modules/rbac/userPause.ts`);
+  nobody pauses themselves, and one administrator who can work always stays.
+- **Another user's password (USR-012).** The password boxes of User Create show dots but are no password boxes for the browser,
+  which offered the administrator's own saved password there and put it into the new user with one click.
 - **Deleted users (USR-026).** The desktop deletes the user and the rights (`MS_USER.cs:2081-2084`). On the web the user leaves
   the list and every session ends at once; the name can be used again. The rows stay, switched off, because the web's record of
   who saved what names the user (D35).
@@ -3493,7 +3501,11 @@ The owner tried the web app with a jeweller who knows the desktop, and decided:
   in the help says so and does the same.
 - **Book list on opening.** Purchase, Purchase Rtn, Sales, Sales Rtn and Sales Order ask for the book by name when the company
   has several, as `CurBookHelp` does (`DC_Main.cs:1541-1562`). After Esc the web keeps the screen open with the Book box blank;
-  the desktop does not open it.
+  the desktop does not open it. Typing a code or a name moves to the last book that starts with it and
+  hides none, whatever the help search setting says (`MS_BOOKLIST.cs:545-660`).
+- **Every help column can be searched.** The desktop reads a column by the last letter of its name, and a few of its names end in
+  none it knows (`GrCode`, `KrCode`, `OrderDesc`): typing there finds nothing. The web names them as text (`GrCodeL`), so typing
+  works and the header shows the whole word. A name without a known letter does not compile (`web/apps/web/lib/msHelp.ts`).
 - **Sales below the stock not allowed.** With the setting on No the web refuses at the save, the desktop on the row
   (`TR_SALE.cs:10286-10311`). Both compare the loose gross weight with the open year's stock up to the voucher's date (`:13057`);
   the web also compares the net weight, and adds up the lines of one item.

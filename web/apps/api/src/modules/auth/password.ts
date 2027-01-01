@@ -60,15 +60,18 @@ function builtFrom(lowered: string, word: string, anywhere: boolean): boolean {
 }
 
 /**
- * D34 (document 12 §4): the desktop accepts any password (MS_USER.cs:1981); the web asks only what an internet login
- * needs, following NIST SP 800-63B: at least 8 characters with no composition rules, at most 128, not a common
- * password, not built from the account's own login name or company code. Returns the refusal reasons, in order.
+ * D34 (document 12 §4): the desktop accepts any password (MS_USER.cs:1981); the web asks for 8 to 128 characters with no
+ * composition rules. A shop of its own (APP_MODE=single) may take any such password, also 12345678 or the user's name
+ * (owner decision, 1 Jan 2027). Where many shops sign in on the internet by username alone (APP_MODE=saas) a common
+ * password and one built from the account's own login name or company code are refused as well, following NIST SP
+ * 800-63B. Returns the refusal reasons, in order.
  */
 export function passwordProblems(plain: string, context: PasswordContext = {}): string[] {
   const value = typeof plain === 'string' ? plain : '';
   const reasons: string[] = [];
   if (value.length < PASSWORD_MIN_LENGTH) reasons.push('min-8');
   if (value.length > PASSWORD_MAX_LENGTH) reasons.push('max-128');
+  if (process.env.APP_MODE?.trim() !== 'saas') return reasons;
   const lowered = value.trim().toLowerCase();
   if (COMMON_PASSWORDS.has(lowered)) reasons.push('common-password');
   const login = String(context.loginName ?? '')
