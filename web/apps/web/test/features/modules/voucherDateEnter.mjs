@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
-import { USERS } from '../fixtures/catalogue.mjs';
+import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { switchYear } from '../harness.mjs';
-import { as } from './contraEntryShared.mjs';
+import { as, DATE_OUTSIDE_YEAR_MESSAGE } from './contraEntryShared.mjs';
+import { salesScreen } from './salesInvoice.mjs';
 
 /** Every Lite screen that is saved under a voucher date of its own. */
 const SCREENS = [
@@ -49,40 +50,71 @@ export const enterFillsToday = async (ctx) => {
 };
 
 /**
- * U492: in a year that is over, a new voucher and the day's reports open on the year's last day, not on today: today is
- * outside the year and the save refuses it (TR_SALE.cs:15060). The desktop proposes today (MDI_FORM.cs:11138,
- * TR_SALE.cs:14012); decided by the Mac as a comfort of the web, 1 Jan 2027. Daily Rate keeps the day itself.
+ * U492: in a year that is over, a new voucher proposes today, as the desktop (MDI_FORM.cs:11138, TR_SALE.cs:14012), and
+ * Save refuses it (TR_SALE.cs:15060): on 1 April the clerk still signed in to the old year sees that the year must be
+ * changed, and no bill gets a date of 31 March by itself. The day's reports write nothing and open on the last day of that
+ * year (decided by the Mac, 1 Jan 2027).
  */
-export const oldYearOpensOnItsLastDay = async (ctx) => {
+export const oldYearKeepsToday = async (ctx) => {
   const { page } = await ctx.session(as(USERS.admin.user, 'old-year'));
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/dashboard');
   await switchYear(page, '2024-2025');
   const last = '31/03/2025';
+  const today = businessToday().split('-').reverse().join('/');
   const seen = {};
-  const settle = async (box) => {
+  const settle = async (box, want) => {
     await box.waitFor();
-    for (let i = 0; i < 30 && (await box.inputValue()) !== last; i++)
+    for (let i = 0; i < 30 && (await box.inputValue()) !== want; i++)
       await page.waitForTimeout(100);
     return box.inputValue();
   };
-  const screens = SCREENS.filter((screen) => screen !== 'daily-rate');
-  for (const screen of screens) {
+  for (const screen of SCREENS) {
     await page.goto(`/txn/${screen}`);
-    seen[screen] = await settle(dateBox(page));
-    if (screen === 'sales') await ctx.shot(page, 'sales-in-an-old-year-1366');
+    seen[screen] = await settle(dateBox(page), today);
   }
   const reports = ['sales-report', 'tag-stock', 'huid'];
   for (const report of reports) {
     await page.goto(`/reports/${report}`);
     const boxes = page.locator(`main input[placeholder="${MASK}"], main #ts-from, main #ts-to`);
-    seen[report] = [await settle(boxes.nth(0)), await settle(boxes.nth(1))].join(' - ');
+    seen[report] = [await settle(boxes.nth(0), last), await settle(boxes.nth(1), last)].join(' - ');
     if (report === 'sales-report') await ctx.shot(page, 'sales-report-in-an-old-year-1366');
   }
-  const expected = Object.fromEntries([
-    ...screens.map((screen) => [screen, last]),
-    ...reports.map((report) => [report, `${last} - ${last}`]),
-  ]);
+
+  const written = async () =>
+    (
+      await ctx.rows(
+        `SELECT (SELECT count(*)::int FROM "SL_DATA" WHERE tenant_id=$1) bills,
+                (SELECT count(*)::int FROM "SL_DETL" WHERE tenant_id=$1) lines,
+                (SELECT count(*)::int FROM "AC_DATA" WHERE tenant_id=$1) ledger,
+                (SELECT count(*)::int FROM "MAIN_STOCK" WHERE tenant_id=$1) stock`,
+      )
+    )[0];
+  const before = await written();
+  await salesScreen.openSales(page);
+  await salesScreen.pickParty(page, PARTIES.local.code);
+  await salesScreen.fillLine(page, 0, {
+    ...{ item: ITEMS.gold.code, pcs: '1', gross: '10', net: '10', rate: '6000' },
+  });
+  seen.bill = await dateBox(page).inputValue();
+  const answer = await salesScreen.save(page);
+  seen.refusal = [answer.status(), (await answer.json()).message];
+  await page.getByText(DATE_OUTSIDE_YEAR_MESSAGE).first().waitFor();
+  await ctx.shot(page, 'sales-refused-in-an-old-year-1366');
+  const after = await written();
+
+  const expected = {
+    ...Object.fromEntries(SCREENS.map((screen) => [screen, today])),
+    ...Object.fromEntries(reports.map((report) => [report, `${last} - ${last}`])),
+    bill: today,
+    refusal: [400, DATE_OUTSIDE_YEAR_MESSAGE],
+  };
   assert.deepEqual(seen, expected);
-  return { observation: JSON.stringify(seen), expected };
+  assert.deepEqual(after, before, 'nothing written');
+  return {
+    observation: JSON.stringify(seen),
+    expected,
+    database: { before, after },
+    downstream: { ledger: after.ledger, stock: after.stock },
+  };
 };

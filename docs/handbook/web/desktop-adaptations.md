@@ -3555,9 +3555,9 @@ Win(2) Z20 set the prints the practical test had no desktop picture of beside fr
   form; while a saved voucher is loaded the box is locked, and Cancel frees it. Before, the screen kept "Loaded #" under the
   other book, Save answered "changed by someone else" and Delete "not found". Sales Order, Tag Cancel and Stock Adjust
   clear the form on another book instead, as before.
-- **A new voucher opens inside the open year (U492).** WEB-CHANGE. The desktop proposes today in every year
-  (`MDI_FORM.cs:11138`, `TR_SALE.cs:14012`) and refuses the save when today is outside the year
-  (`TR_SALE.cs:15060`, "Voucher Date Not In Current Year"). The web proposes the year's last day in a year that is over and
-  its first day in a year that has not begun (`openingDay` in `web/apps/web/lib/localDate.ts`; the two days come with
-  `/me`, from `YEAR_MAST`, as the save guard reads them). The same for the dates of the Sales, Purchase, Tag Stock and
-  HuId reports. Daily Rate keeps today. The refusal stays for a typed date.
+- **The date in a year that is over (U492).** Vouchers: SAME. Every voucher screen proposes today in every year
+  (`MDI_FORM.cs:11138`, `TR_SALE.cs:14012`), and Save refuses a date outside the year (`TR_SALE.cs:15060`, "Voucher Date Not
+  In Current Year"). A proposed 31 March would be saved without a word by a clerk who is still signed in to the old year on
+  1 April. Reports: WEB-CHANGE. The dates of the Sales, Purchase, Tag Stock and HuId reports open on the year's last day in
+  a year that is over, and on its first day in a year that has not begun (`openingDay` in `web/apps/web/lib/localDate.ts`; the
+  two days come with `/me`, from `YEAR_MAST`, as the save guard reads them). A report writes nothing.

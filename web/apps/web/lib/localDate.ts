@@ -23,9 +23,9 @@ export function setOpenYear(year: OpenYear | null | undefined): void {
 }
 
 /**
- * The day a voucher or a report opens with: today, or the nearest day of the open year when today is outside it (U492).
- * The desktop proposes today there too (MDI_FORM.cs:11138, TR_SALE.cs:14012) and then refuses the save, "Voucher Date
- * Not In Current Year" (:15060); this is the web's comfort, decided by the Mac, 1 Jan 2027.
+ * The day a report opens with: today, or the nearest day of the open year when today is outside it (U492, a web change
+ * decided by the Mac, 1 Jan 2027). Not for a voucher: it proposes today in every year, as the desktop (MDI_FORM.cs:11138,
+ * TR_SALE.cs:14012), and the save refuses a date outside the year (:15060), so the clerk sees that the year must be changed.
  */
 export function openingDay(now: Date = new Date()): string {
   const today = todayLocal(now);

@@ -19,7 +19,7 @@ import { LookupPicker } from '../../../../components/LookupPicker';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { useVoucherPrint, VoucherPrintPanel } from '../../../../components/VoucherPrintPanel';
-import { openingDay } from '../../../../lib/localDate';
+import { todayLocal } from '../../../../lib/localDate';
 import { focusLabel, focusLater, rowOfFocus } from '../../../../lib/gridFocus';
 import { contraTyped, fineEnter, plainEnter, type FineColumn } from '../../../../lib/contraKeys';
 import { DELETE_QUESTION, DELETE_SUCCESS, numberAfterSave } from '../../../../lib/cashBankEntry';
@@ -71,7 +71,7 @@ function FineJvPage() {
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const [coBook, setCoBook] = useState('');
-  const [vchDate, setVchDate] = useState(openingDay());
+  const [vchDate, setVchDate] = useState(todayLocal());
   const [metal, setMetal] = useState<'G' | 'S'>('G');
   const [empCode, setEmpCode] = useState('');
   const [empName, setEmpName] = useState('');
@@ -243,8 +243,8 @@ function FineJvPage() {
     setFacts(NO_FACTS);
     setBlankForm((count) => count + 1);
     setRows([blankRow('DR')]); // Rows = 2, the heading and row 1 (:1417, :1467)
-    setVchDate(openingDay());
-    setDayDate(openingDay());
+    setVchDate(todayLocal());
+    setDayDate(todayLocal());
     setNumberOpen(false);
     setEmpCode('');
     setEmpName('');
@@ -299,7 +299,7 @@ function FineJvPage() {
       setMetal(String(d.metal ?? 'G') === 'S' ? 'S' : 'G');
       setEmpCode(String(d.empCode ?? ''));
       setEmpName(String(d.empName ?? ''));
-      const savedDate = toIsoDate(d.vchDate ?? openingDay());
+      const savedDate = toIsoDate(d.vchDate ?? todayLocal());
       setVchDate(savedDate);
       setDayDate(savedDate);
       setNumberOpen(false);

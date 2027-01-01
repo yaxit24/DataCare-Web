@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { closePrintMenu } from './printMenu.mjs';
 
@@ -45,6 +46,21 @@ const useCreditNote = (ctx, on) =>
     on ? 'Y' : 'N',
   );
 
+/** One note typed through the screen on 346, which fills the tax by itself (code 10, TR_SALE_RTN.cs:10017-10031). */
+const NOTES = {
+  // 24,000 back: the shop pays, 3% of it is 720.
+  plain: { back: { ...BACK, gross: '4', net: '4' } },
+  // 60,000 back, 60,100 given: the customer pays 100, no tax; the GST register still gets the return's value with tax 0.
+  'customer-pays': { back: BACK, given: GIVEN },
+  // 60,000 back, 24,000 given: the shop pays 36,000, 3% of it is 1,080.
+  'shop-pays': { back: BACK, given: { ...GIVEN, gross: '4', rate: '6000' } },
+};
+const NOTE_TAX = {
+  plain: { head: [0, 24000, 720, 24720], register: [24000, 360, 24720] },
+  'customer-pays': { head: [60100, 60000, 0, 0], register: [60000, 0, 0] },
+  'shop-pays': { head: [24000, 60000, 1080, 37080], register: [60000, 540, 37080] },
+};
+
 const withBook = (book, run) => async (ctx) => {
   if (book !== '346') return run(ctx);
   await useCreditNote(ctx, true);
@@ -55,8 +71,83 @@ const withBook = (book, run) => async (ctx) => {
   }
 };
 
-export const salesReturnKasarCases = ({ C, ...s }) =>
-  BOOKS.map(([book, name, printLines]) =>
+const noteTaxCase = ({ C, ...s }) =>
+  C(
+    'tax.credit-note-book-typed',
+    'T02',
+    'mutation',
+    'TR_SALE_RTN.cs:16256 BILL_TOTAL: the tax is on what the shop pays, returned less given, and blank when the customer pays; Ac_Tax.cs:191-195 writes the register for RTN_NET_AMT <> 0. Typed on 346: a plain return, an exchange the customer pays, an exchange the shop pays',
+    withBook('346', async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const today = businessToday();
+      const gst = async (section) => {
+        const answer = await page.request.get(
+          `/api/reports/gst-report?view=gstr1&section=${section}&fromDate=${today}&toDate=${today}`,
+        );
+        assert.equal(answer.status(), 200, await answer.text());
+        return (await answer.json()).rows;
+      };
+      const goods = async () =>
+        (await gst('HSN')).reduce((total, row) => total + Number(row.taxableValue), 0);
+      const seen = {};
+      for (const [name, note] of Object.entries(NOTES)) {
+        const hsn = await goods();
+        const book = await s.openReturn(page);
+        await book.selectOption('346');
+        await s.pickParty(page, PARTIES.local.code);
+        if (note.given) await s.fillGiven(page, 0, note.given);
+        await s.fillLine(page, 0, note.back);
+        await page.waitForTimeout(300);
+        await ctx.shot(page, `credit-note-${name}-1366`);
+        const response = await s.saveReturn(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [h] = await ctx.rows(
+          `SELECT "NET_AMT"::float given,"RTN_NET_AMT"::float back,"TAX_AMT"::float tax,"RTN_TOT_AMT"::float total
+             FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='346' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const register = await ctx.rows(
+          `SELECT btrim("TAX_TYPE") t,"NET_AMT"::float net,"TAX_AMT"::float tax,"TOT_AMT"::float total
+             FROM "TAX_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='346' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+          vchNo,
+        );
+        seen[name] = {
+          head: [h.given, h.back, h.tax, h.total],
+          register: register.map((r) => [r.t, r.net, r.tax, r.total]),
+          gstr1: (await gst('CDNUR'))
+            .filter((row) => row.refundVoucherNo.endsWith(`-${vchNo}`))
+            .map((row) => [Number(row.taxableValue), Number(row.noteValue)]),
+          hsn: (await goods()) - hsn,
+        };
+      }
+      const expected = Object.fromEntries(
+        Object.entries(NOTE_TAX).map(([name, { head, register }]) => [
+          name,
+          {
+            head,
+            register: ['SGST', 'CGST'].map((type) => [type, ...register]),
+            gstr1: [[register[0], register[2]]],
+            hsn: -register[0],
+          },
+        ]),
+      );
+      assert.deepEqual(seen, expected);
+      return {
+        observation: JSON.stringify(seen),
+        expected,
+        database: seen,
+        downstream: Object.fromEntries(
+          Object.entries(seen).map(([name, { gstr1, hsn }]) => [name, { gstr1, hsn }]),
+        ),
+      };
+    }),
+  );
+
+export const salesReturnKasarCases = ({ C, ...s }) => [
+  noteTaxCase({ C, ...s }),
+  ...BOOKS.map(([book, name, printLines]) =>
     C(
       `exchange.kasar-let-off-${name}`,
       'T07',
@@ -186,4 +277,5 @@ export const salesReturnKasarCases = ({ C, ...s }) =>
         };
       }),
     ),
-  );
+  ),
+];

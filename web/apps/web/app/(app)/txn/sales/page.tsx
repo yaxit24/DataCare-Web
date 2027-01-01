@@ -81,7 +81,7 @@ import {
 import { useLinkedOldPurchase } from '../../../../components/LinkedOldPurchaseModal';
 import { r2, saleBillTotal } from '../../../../lib/saleBillTotal';
 import { SaleApprovalImport, useSaleApprovalNo } from '../../../../components/SaleApprovalImport';
-import { openingDay } from '../../../../lib/localDate';
+import { todayLocal } from '../../../../lib/localDate';
 import { openDocument } from '../../../../lib/openDocument';
 import {
   SalePrintChoice,
@@ -177,7 +177,7 @@ function SalesEntryPage() {
   const [coBook, setCoBook] = useState('');
   const [bookTypes, setBookTypes] = useState<Record<string, string>>({}); // BOOK_DATA.BOOK_TYPE by book
   const [itemTypes, setItemTypes] = useState<Record<string, string>>({}); // BOOK_DATA.ITM_TYPE by book
-  const [vchDate, setVchDate] = useState(() => openingDay());
+  const [vchDate, setVchDate] = useState(() => todayLocal());
   const [refNo, setRefNo] = useState('');
   const [acCode, setAcCode] = useState('WALKIN');
   const [acName, setAcName] = useState('');
@@ -578,7 +578,7 @@ function SalesEntryPage() {
     next.reset(loadedVchNo ? '' : nextNo);
     setResult(null);
     setErr('');
-    setVchDate(openingDay());
+    setVchDate(todayLocal());
     setRefNo('');
     setAcCode(cashParty.current);
     creditParty.current = cashParty.current;

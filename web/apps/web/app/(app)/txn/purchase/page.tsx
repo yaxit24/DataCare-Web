@@ -71,7 +71,7 @@ import {
   withOpenTagRow,
   type PurchaseTagRow,
 } from '../../../../components/PurchaseTagGrid';
-import { openingDay } from '../../../../lib/localDate';
+import { todayLocal } from '../../../../lib/localDate';
 import { carryPurchaseHeader } from '../../../../lib/purchaseCarry';
 import HallmarkPurchasePage from '../purchase-hm/page';
 import { openDocument } from '../../../../lib/openDocument';
@@ -133,7 +133,7 @@ function PlainPurchasePage() {
     bookTax.showBook(code);
     setCoBookState(code);
   }
-  const [vchDate, setVchDate] = useState(() => openingDay());
+  const [vchDate, setVchDate] = useState(() => todayLocal());
   const [acCode, setAcCode] = useState('');
   const [acName, setAcName] = useState('');
   const [billNo, setBillNo] = useState('');
@@ -430,7 +430,7 @@ function PlainPurchasePage() {
     next.reset(loadedVchNo ? '' : next.nextNo); // Cancel shows the next number (TR_PURC.cs:11702-11711)
     setResult(null);
     setErr('');
-    setVchDate(openingDay());
+    setVchDate(todayLocal());
     setAcCode('');
     setAcName('');
     proposeParty(coBook);

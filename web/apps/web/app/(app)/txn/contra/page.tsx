@@ -17,7 +17,7 @@ import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { useContraClock, ContraClockBoxes } from '../../../../components/ContraClock';
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { useVoucherPrint, VoucherPrintPanel } from '../../../../components/VoucherPrintPanel';
-import { openingDay } from '../../../../lib/localDate';
+import { todayLocal } from '../../../../lib/localDate';
 import { focusLabel, rowOfFocus } from '../../../../lib/gridFocus';
 import { contraTyped, fineEnter, plainEnter, type FineColumn } from '../../../../lib/contraKeys';
 import { DELETE_QUESTION, DELETE_SUCCESS, numberAfterSave } from '../../../../lib/cashBankEntry';
@@ -79,7 +79,7 @@ function ContraPage() {
   const [coBook, setCoBook] = useState('');
   const [firstSide, setFirstSide] = useState<Side>('DR');
   const [rows, setRows] = useState<Row[]>([blankRow()]);
-  const [vchDate, setVchDate] = useState(openingDay());
+  const [vchDate, setVchDate] = useState(todayLocal());
   const { time, restart: restartClock, show: showClock } = useContraClock('/contra/clock');
   const [empCode, setEmpCode] = useState('');
   const [empName, setEmpName] = useState('');
@@ -182,8 +182,8 @@ function ContraPage() {
     setRows([blankRow()]); // Rows = 2, the heading and row 1 (:1417, :1467)
     setEmpCode('');
     setEmpName('');
-    setVchDate(openingDay());
-    setDayDate(openingDay());
+    setVchDate(todayLocal());
+    setDayDate(todayLocal());
     setNumberOpen(false);
     restartClock();
     setTouched(false);
@@ -228,7 +228,7 @@ function ContraPage() {
       );
       setEmpCode(String(d.empCode ?? ''));
       setEmpName('');
-      const savedDate = toIsoDate(d.vchDate ?? openingDay());
+      const savedDate = toIsoDate(d.vchDate ?? todayLocal());
       setVchDate(savedDate);
       setDayDate(savedDate);
       setNumberOpen(false);

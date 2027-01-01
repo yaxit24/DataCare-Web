@@ -5,7 +5,7 @@ import { changedPurchaseCases } from './changedPurchase.mjs';
 import { changedScreenCases } from './changedScreens.mjs';
 import { changedOtherCases } from './changedOther.mjs';
 import { changedSaleCases } from './changedSale.mjs';
-import { enterFillsToday, oldYearOpensOnItsLastDay } from './voucherDateEnter.mjs';
+import { enterFillsToday, oldYearKeepsToday } from './voucherDateEnter.mjs';
 
 /** E9: every voucher screen of Lite, one box changed after the save against the same voucher typed new. */
 const caseOf = (feature) => (id, compare) => ({
@@ -104,13 +104,13 @@ export const changedVoucherOther = moduleOf(
       run: enterFillsToday,
     },
     {
-      ...C('date.old-year-opens-on-its-last-day'),
+      ...C('date.old-year-keeps-today-and-refuses'),
       group: 'T02',
-      kind: 'read-only',
+      kind: 'mutation',
       source:
-        'U492: TR_SALE.cs:15060 refuses a date outside the year; MDI_FORM.cs:11138 and TR_SALE.cs:14012 propose today (decided by the Mac, 1 Jan 2027)',
-      requiredEvidence: ['browser', 'expected'],
-      run: oldYearOpensOnItsLastDay,
+        'U492: in a year that is over a new voucher proposes today (MDI_FORM.cs:11138, TR_SALE.cs:14012) and Save refuses it (TR_SALE.cs:15060), nothing is written; the reports open on the last day of that year (decided by the Mac, 1 Jan 2027)',
+      requiredEvidence: ['browser', 'expected', 'database', 'downstream'],
+      run: oldYearKeepsToday,
     },
   ],
 );

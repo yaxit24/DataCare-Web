@@ -166,7 +166,7 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     );
     expect(page).toContain('numberAfterSave({ vchNo: saved.vchNo, edited: !!loadedVch }, nextNo)');
     expect(page).toContain('clearEntry();');
-    expect(page).toContain('setVchDate(openingDay())');
+    expect(page).toContain('setVchDate(todayLocal())');
     expect(page).toContain('if (!loadedVch && nextNo) offer(nextNo)');
     // A late answer never replaces a typed number or an opened voucher's (lib/voucherNoBox, voucherNoBox.test.ts).
     expect(page).toContain('onChange={(e) => numberBox.type(e.target.value)}');

@@ -8,7 +8,7 @@ import { LookupPicker } from './LookupPicker';
 import { useGridKeyboard } from './GridKeyboard';
 import { ExtendedBodyCells, ExtendedHeaderCells, GridModeToggle } from './ExtendedGrid';
 import { fineFor } from '@datacare/core';
-import { openingDay } from '../lib/localDate';
+import { todayLocal } from '../lib/localDate';
 import { DesktopDateInput } from './DesktopDateInput';
 import { ActionBar } from './ActionBar';
 import { useRouter } from 'next/navigation';
@@ -190,7 +190,7 @@ const blank = (): Line => ({
 
 const n = (value: string) => Number(value || 0);
 const str = (value: unknown) => (value == null || Number(value) === 0 ? '' : String(value));
-const currentDate = () => openingDay();
+const currentDate = () => todayLocal();
 const errorText = (error: unknown) =>
   error instanceof ApiError
     ? error.body?.detail || error.body?.message || error.body?.error || error.message

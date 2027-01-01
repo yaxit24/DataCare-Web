@@ -14,7 +14,6 @@ import {
   useCompanySettingsState,
 } from '../../../../lib/companySettings';
 import { CompanySettingsAlert } from '../../../../components/CompanySettingsAlert';
-import { openingDay } from '../../../../lib/localDate';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
 import { HelpDialog } from '../../../../components/HelpDialog';
@@ -85,6 +84,10 @@ import { renumberNotice } from '../../../../lib/voucherRenumber';
 import { isInterStateType } from '../../../../lib/interState';
 
 /** TR_SALE_RTN.cs:9969 CLEAR_DATA: `mVchDate.Text = MsSysDate`, the PC's own date (B40). */
+const today = (): string => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 const NO_PRINT_RIGHTS = 'You Have No Print Rights.....'; // TR_SALE_RTN.cs:15174
 /** B03: the return's own document reads SL_DETL_RTN (saleReturnBill.ts); /sales/credit-note reads sale lines. */
 const returnPrintUrl = (coBook: string, coYear: string, vchNo: string, copy?: string) =>
@@ -201,7 +204,7 @@ function LegacySaleReturnForm() {
   const [numberOpen, setNumberOpen] = useState(false);
   // TR_SALE_RTN.cs:2345 "Vch Date"; CLEAR_DATA sets it to today (:9969, B40) and a reopened return keeps its stored
   // date (:10104, :12607).
-  const [vchDate, setVchDate] = useState(() => openingDay());
+  const [vchDate, setVchDate] = useState(today);
   const [err, setErr] = useState('');
   const printGate = usePrintGate('Sales/Sales Return', setErr); // TR_SALE_RTN.cs:15045-15052
   const [busy, setBusy] = useState(false);
@@ -262,7 +265,7 @@ function LegacySaleReturnForm() {
     setEmpCode(ownEmployee);
     next.reset(editing ? '' : next.nextNo); // CLEAR_DATA writes the next number again
     setEditing(null);
-    setVchDate(openingDay());
+    setVchDate(today());
     setSavedTime('');
     setTypedTax(null);
   }

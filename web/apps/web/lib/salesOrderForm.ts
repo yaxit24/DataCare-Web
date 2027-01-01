@@ -8,7 +8,6 @@ import {
   tourOrderQuery,
   type Row as OrderRow,
 } from './tourOrderForm';
-import { openingDay } from './localDate';
 import { SUB_DETAIL_COLUMNS } from '../components/SubDetailGrid';
 import {
   applySalesOrderDesignSelection,
@@ -365,7 +364,7 @@ export function commitSalesOrderLabour(
 export function localOrderDate(now = new Date()) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
-export const blankOrderHeader = () => ({ ...blankTourHeader(), vchDate: openingDay() });
+export const blankOrderHeader = () => ({ ...blankTourHeader(), vchDate: localOrderDate() });
 
 export function validateSalesOrderDate(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);

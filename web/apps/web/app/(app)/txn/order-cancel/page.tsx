@@ -37,7 +37,7 @@ import { useOrderAdvanceConfirm } from '../../../../components/OrderAdvanceConfi
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { VoucherLinesHelp, type OrderCancelF1Row } from '../../../../components/VoucherLinesHelp';
-import { openingDay } from '../../../../lib/localDate';
+import { todayLocal } from '../../../../lib/localDate';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { resolveGridKey } from '../../../../components/GridKeyboard';
 import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu';
@@ -103,7 +103,7 @@ function OrderCancelPage() {
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const [coBook, setCoBook] = useState('');
-  const [vchDate, setVchDate] = useState(openingDay());
+  const [vchDate, setVchDate] = useState(todayLocal());
   const [vchTime, setVchTime] = useState(clock());
   const [empCode, setEmpCode] = useState('');
   const [empName, setEmpName] = useState('');
@@ -232,7 +232,7 @@ function OrderCancelPage() {
     next.reset(loadedVch ? '' : next.nextNo); // CLEAR_DATA writes the next number again
     setRows([blankRow()]);
     setTags([]);
-    setVchDate(openingDay());
+    setVchDate(todayLocal());
     setVchTime(clock());
     setActiveRow(0);
     setF1(null);
@@ -392,7 +392,7 @@ function OrderCancelPage() {
       setTags(d.tags ?? []);
       setEmpCode(String(d.empCode ?? ''));
       setEmpName(String(d.empName ?? ''));
-      setVchDate(toIsoDate(d.vchDate ?? openingDay()));
+      setVchDate(toIsoDate(d.vchDate ?? todayLocal()));
       // The label reads the balance before the saved entry time, not before now.
       if (d.vchTime) setVchTime(String(d.vchTime));
       setF1(null);
