@@ -1,3 +1,4 @@
+import { notPausedSql } from './userPauseSql.js';
 import { withTxBudget } from '../shared/txBudget.js';
 
 /**
@@ -32,6 +33,8 @@ export interface UserRow {
   userPrint: boolean; // USER_PRINT  = 'Y' (print)
   /** What this user types at the sign-in, where it is not the user name (APP_MODE=saas). */
   signInName?: string;
+  /** Paused by an administrator (userPause.ts). */
+  paused?: boolean;
 }
 
 export interface SetUserRoleInput {
@@ -159,6 +162,7 @@ export async function listUsers(
     const rows: Record<string, string | null>[] = coCode
       ? await tx.$queryRawUnsafe(
           `SELECT ${cols},"DATA_TYPE_ALLOW","DATA_TYPE_DEFAULT",
+                  CASE WHEN ${notPausedSql()} THEN 'N' ELSE 'Y' END AS paused,
                   (SELECT p.login FROM platform.this_shop_logins() p
                     WHERE upper(p.login_name)=upper("LOGIN_NAME")) AS "signInName"
              FROM "LOGIN_MAST" WHERE "CO_CODE"=$1 AND "LOGIN_ACTIVE"='Y' ORDER BY "LOGIN_NAME"`,
@@ -176,6 +180,7 @@ export async function listUsers(
       userUpdate: rightFlag(r.USER_UPDATE),
       userDelete: rightFlag(r.USER_DELETE),
       userPrint: rightFlag(r.USER_PRINT),
+      paused: r.paused === 'Y',
       // Only where it is not the user name itself: another shop of the service had the name first.
       ...(r.signInName && r.signInName !== r.LOGIN_NAME?.toLowerCase()
         ? { signInName: r.signInName }

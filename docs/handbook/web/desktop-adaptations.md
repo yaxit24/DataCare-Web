@@ -3163,7 +3163,15 @@ Where the web differs on purpose:
 
 - **Passwords (USR-012).** The desktop makes a password capitals and cuts it at 15 (`MS_USER.cs:1068-1091`, `:1783-1795`) and
   compares it as plain text. The web keeps a hash of what was typed, small letters included, up to 128 letters (D34): capitals
-  only would make every password weaker, and nobody on the web has one from the desktop.
+  only would make every password weaker, and nobody on the web has one from the desktop. Any 8 to 128 letters are taken, also
+  `12345678` or the user's own name (owner decision, 1 Jan 2027); only where many shops sign in on the internet
+  (`APP_MODE=saas`) are those refused (`web/apps/api/src/modules/auth/password.ts`).
+- **Users, their rights and a pause (owner addition, 1 Jan 2027).** The list under User Create shows for each user what they may
+  do and whether they are paused, and opens their rights. The desktop can only delete a user (`MS_USER.cs:2067-2093`). A paused
+  user keeps name, password and rights, is signed out at once and cannot sign in (`web/apps/api/src/modules/rbac/userPause.ts`);
+  nobody pauses themselves, and one administrator who can work always stays.
+- **Another user's password (USR-012).** The password boxes of User Create show dots but are no password boxes for the browser,
+  which offered the administrator's own saved password there and put it into the new user with one click.
 - **Deleted users (USR-026).** The desktop deletes the user and the rights (`MS_USER.cs:2081-2084`). On the web the user leaves
   the list and every session ends at once; the name can be used again. The rows stay, switched off, because the web's record of
   who saved what names the user (D35).

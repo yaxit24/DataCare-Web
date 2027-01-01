@@ -2210,3 +2210,8 @@ table.grid :is(th, td).sr {
   padding-right: 2px;
   text-align: center;
 }
+
+/* A text box that shows dots, for a password the browser must not fill in or offer to save (User Create). */
+.dots-only {
+  -webkit-text-security: disc;
+}

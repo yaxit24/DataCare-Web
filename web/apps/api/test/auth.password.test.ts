@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   assertStrongPassword,
   PasswordPolicyError,
@@ -34,11 +34,25 @@ const reasons = (plain: string, context = {}) => {
 
 /**
  * D34 (document 12 §4): the desktop accepts any password (MS_USER.cs:1981). The web keeps the desktop flow and adds only
- * what an internet login needs (NIST SP 800-63B): at least 8 characters, no composition rules, at most 128, and a
- * deny-list of common passwords and of the account's own login name and company code.
+ * what an internet login needs (NIST SP 800-63B): at least 8 characters, no composition rules, at most 128, and, where many
+ * shops sign in, a deny-list of common passwords and of the account's own login name and company code.
  */
-describe('D34 password rule', () => {
+describe('D34 password rule in a shop of its own', () => {
+  it('takes any 8 characters, also a common one, the user name or the company code', () => {
+    vi.stubEnv('APP_MODE', '');
+    const account = { loginName: 'COUNTER', coCode: '01' };
+    for (const plain of ['12345678', 'password', 'COUNTER@123', 'counter1', '01010101'])
+      expect(reasons(plain, account), plain).toEqual([]);
+    expect(reasons('1234567', account)).toEqual(['min-8']);
+    expect(reasons('k'.repeat(129), account)).toEqual(['max-128']);
+    vi.unstubAllEnvs();
+  });
+});
+
+describe('D34 password rule where many shops sign in', () => {
   const account = { loginName: 'RAMESH', coCode: '01' };
+  beforeEach(() => void vi.stubEnv('APP_MODE', 'saas'));
+  afterEach(() => void vi.unstubAllEnvs());
 
   it('accepts 8 characters of one class: no composition rules', () => {
     expect(reasons('tulsibag', account)).toEqual([]);

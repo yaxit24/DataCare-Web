@@ -4,6 +4,7 @@ import { withTxBudget, READ_COMMITTED_VOUCHER, type TxBudgetPrisma } from '../sh
 import { authenticate, AuthError, type AuthInput, type LoginMastRow } from './auth.service.js';
 import { resolveLoginScopeTx } from './businessScope.js';
 import { applyLastDayLockTx } from '../shared/lastDayLock.js';
+import { notPausedSql } from '../rbac/userPauseSql.js';
 import { lastOpenedScopeTx } from '../platform/lastOpened.js';
 import { loadPrincipalTx, type Principal } from '../rbac/authorization.js';
 import { parseContextEpoch, SESSION_LEDGER_CONTEXT_VERSION } from './sessionContextValue.js';
@@ -39,7 +40,7 @@ async function recordFailedLogin(
       `UPDATE "LOGIN_MAST"
           SET "FAILED_LOGIN_COUNT"="FAILED_LOGIN_COUNT"+1,
               "LOGIN_BLOCKED_UNTIL"=CASE
-                WHEN "FAILED_LOGIN_COUNT"+1 >= $3 THEN clock_timestamp() + make_interval(secs =>
+                WHEN "FAILED_LOGIN_COUNT"+1 >= $3 AND ${notPausedSql()} THEN clock_timestamp() + make_interval(secs =>
                   LEAST($5::int, $4::int * (2 ^ LEAST("FAILED_LOGIN_COUNT"+1-$3, 10))::int))
                 ELSE "LOGIN_BLOCKED_UNTIL" END
         WHERE "tenant_id"=$1 AND "row_id"=$2::bigint`,
