@@ -65,6 +65,7 @@ async function cleanParty(ctx) {
     await exec(ctx, `DELETE FROM "${table}" WHERE tenant_id=$1 AND "AC_CODE"=$2`, PARTY.code);
 }
 async function withParty(ctx, run) {
+  ctx.shopOfItsOwn(); // Opening Balance (/masters/opening-balance) is no Lite menu
   await cleanParty(ctx);
   await exec(
     ctx,
