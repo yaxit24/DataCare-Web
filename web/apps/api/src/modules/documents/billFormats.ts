@@ -97,6 +97,13 @@ export const percentText = (value: unknown): string => `${(Number(value ?? 0) ||
 
 const text = (value: unknown): string => String(value ?? '').trim();
 
+/**
+ * `@RefNo`: BOOK_SR_NAME & "-" & VCH_NO. G388 (WEB-CHANGE, decided by the Mac, 1 Jan 2027): a book without a series prints
+ * the number alone, where the desktop prints nothing (a NULL series) or `-00004` (an empty one).
+ */
+export const seriesVchNo = (series: unknown, vchNo: unknown): string =>
+  text(series) ? `${text(series)}-${String(vchNo ?? '')}` : String(vchNo ?? '');
+
 /** Two address parts as the formulas join them: ' , ' stands between them also where one is empty (U407, U419). */
 export const joinedParts = (first: unknown, second: unknown): string =>
   `${text(first)} , ${text(second)}`;
