@@ -2176,6 +2176,9 @@ B2CS(7)` (`:2025`), runs only with `CRYSTAL_RPT` = N, which a Lite company does 
     `extraction_output/rpt_formats.json`, and D10 prints `60000.00`; the web printed the Indian grouping (`1,26,975.00`).
     Now `126975.00`, a minus leading. The Grand Total's CGST (`Field29` `Sum({@CGST})`) is `suppressIfZero`, so a zero
     CGST total is blank; the other zero totals print `0.00`, as D10's IGST total does.
+  - _Browser case._ `gst-report.print.gstr1-paper-as-gstr1-xml` (`web/apps/web/test/features/modules/gstPaperCases.mjs`)
+    prints 44 sales and 34 purchases to A4 through the screen's Gstr 1 and Gstr 2 buttons and reads the saved PDF with
+    PDFium: the Grand Total stands on one page, the page of the last bill.
   - _Not changed here._ The lighter heading of pages 2 on (the file's page header Section2 is a box with the form,
     period and company; the web's is the `@page` heading) and the grey shading of the column head.
 
