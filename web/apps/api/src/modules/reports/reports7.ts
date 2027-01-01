@@ -1,4 +1,4 @@
-import { dateWhere } from './reports.js';
+import { coParams, dateWhere, purchaseReturnSql } from './reports.js';
 import { businessToday } from '../shared/businessClock.js';
 import { bookDataTypeSql } from './reportDataType.js';
 import { withTxBudget } from '../shared/txBudget.js';
@@ -117,11 +117,13 @@ export async function stockByLocation(prisma: any, s: ReportScope): Promise<List
  */
 export async function purchaseByItem(prisma: any, s: ReportScope): Promise<ListReport> {
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
+    const { yr, params } = coParams(s);
+    const dt = dateWhere(s, '"VCH_DATE"', params);
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT "IT_CODE" AS item, count(*)::int AS lines, sum(${NN('"ITM_NWT"')}) AS "netWt",
               sum(${NN('"ITM_FINE"')}) AS fine, sum(${NN('"NET_AMT"')}) AS amount
-       FROM "PR_DETL" WHERE "CO_CODE"=$1 GROUP BY "IT_CODE" ORDER BY amount DESC NULLS LAST LIMIT 50`,
-      s.coCode,
+       FROM "PR_DETL" WHERE "CO_CODE"=$1${yr}${dt} AND NOT ${purchaseReturnSql('"PR_DETL"')} GROUP BY "IT_CODE" ORDER BY amount DESC NULLS LAST LIMIT 50`,
+      ...params,
     );
     const out = rows.map((r) => ({
       item: r.item,

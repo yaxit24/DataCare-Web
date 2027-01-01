@@ -1,5 +1,6 @@
+import { coParams, dateWhere, salesBooksSql } from './reports.js';
 import { notCarriedOpening } from '../shared/carriedOpening.js';
-import { dataTypeSql } from './reportDataType.js';
+import { bookDataTypeSql, dataTypeSql } from './reportDataType.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { ReportScope, ListReport } from './reports.js';
 import { saleLineGstSql, saleLineRateSql } from '../shared/saleLineGst.js';
@@ -26,19 +27,21 @@ const NN = (c: string): string => `coalesce(NULLIF(${c}::text,'')::numeric,0)`;
 export async function cashBook(prisma: any, s: ReportScope): Promise<ListReport> {
   // RP_CASH_BANK.cs:2123-2131 and RP_ALL.cs:9797 (btnCashBank): the session type's AC_DATA rows only.
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
+    const { yr, params } = coParams(s, 'd');
+    const dt = dateWhere(s, 'd."VCH_DATE"', params);
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT d."VCH_DATE" AS date, d."CO_BOOK"||'/'||d."VCH_NO" AS voucher,
               (SELECT m."AC_NAME" FROM "AC_MAST" m
                  WHERE m."AC_CODE"::text=d."AC_CODE"::text AND m."CO_CODE"::text=d."CO_CODE"::text LIMIT 1) AS particulars,
               ${NN('d."DR_AMT"')} AS dr, ${NN('d."CR_AMT"')} AS cr
        FROM "AC_DATA" d
-       WHERE d."CO_CODE"=$1 AND ${notCarriedOpening('d')}${dataTypeSql(s.dataType, 'd."DATA_TYPE"')}
+       WHERE d."CO_CODE"=$1${yr}${dt} AND ${notCarriedOpening('d')}${dataTypeSql(s.dataType, 'd."DATA_TYPE"')}
          AND (d."AC_CODE"::text ILIKE '%CASH%'
               OR EXISTS (SELECT 1 FROM "AC_MAST" m
                            WHERE m."AC_CODE"::text=d."AC_CODE"::text AND m."CO_CODE"::text=d."CO_CODE"::text
                              AND (m."AC_NAME" ILIKE '%CASH%' OR m."AC_NAME" ILIKE '%BANK%')))
        ORDER BY d."VCH_DATE", d."VCH_NO"`,
-      s.coCode,
+      ...params,
     );
     const out = rows.map((r) => ({
       date: r.date ?? null,
@@ -61,7 +64,9 @@ export async function cashBook(prisma: any, s: ReportScope): Promise<ListReport>
 /**
  * Party statement (AC_DATA): every movement for one account ordered by date, with a running balance
  * (cumulative Dr−Cr) computed in JS. The account is s.acCode when supplied, otherwise the first
- * account found for the company. closing = final running balance.
+ * account found for the company. closing = final running balance. It reads every year on purpose: the balance runs from
+ * the party's first entry (so a carried opening would count twice). A period shows its own entries, the balance before
+ * it being already in the first one; dr and cr are the period's.
  */
 export async function partyStatement(prisma: any, s: ReportScope): Promise<ListReport> {
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
@@ -75,15 +80,16 @@ export async function partyStatement(prisma: any, s: ReportScope): Promise<ListR
       acCode = first[0]?.acCode != null ? String(first[0].acCode) : undefined;
     }
     if (!acCode) return { rows: [], totals: { dr: 0, cr: 0, closing: 0 } };
+    const params: unknown[] = [s.coCode, acCode];
+    const upTo = dateWhere({ ...s, fromDate: undefined }, '"VCH_DATE"', params);
     const rows: any[] = await tx.$queryRawUnsafe(
-      `SELECT "VCH_DATE" AS date, "CO_BOOK"||'/'||"VCH_NO" AS voucher, "VCH_TYPE" AS "vchType",
+      `SELECT "VCH_DATE" AS date, to_char("VCH_DATE"::timestamp,'YYYY-MM-DD') AS day, "CO_BOOK"||'/'||"VCH_NO" AS voucher, "VCH_TYPE" AS "vchType",
               ${NN('"DR_AMT"')} AS dr, ${NN('"CR_AMT"')} AS cr
-       FROM "AC_DATA" WHERE "CO_CODE"=$1 AND "AC_CODE"::text=$2::text AND ${notCarriedOpening()} ORDER BY "VCH_DATE", "VCH_NO"`,
-      s.coCode,
-      acCode,
+       FROM "AC_DATA" WHERE "CO_CODE"=$1 AND "AC_CODE"::text=$2::text AND ${notCarriedOpening()}${upTo} ORDER BY "VCH_DATE", "VCH_NO"`,
+      ...params,
     );
     let balance = 0;
-    const out = rows.map((r) => {
+    const all = rows.map((r) => {
       const dr = round2(num(r.dr));
       const cr = round2(num(r.cr));
       balance = round2(balance + dr - cr);
@@ -96,6 +102,8 @@ export async function partyStatement(prisma: any, s: ReportScope): Promise<ListR
         balance,
       };
     });
+    const from = s.fromDate;
+    const out = from ? all.filter((_, i) => String(rows[i].day ?? '') >= from) : all;
     return {
       rows: out,
       totals: {
@@ -117,14 +125,16 @@ export async function hsnSummary(prisma: any, s: ReportScope): Promise<ListRepor
   const slab = saleLineRateSql('D', 'H');
   const g = saleLineGstSql('D', 'H');
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
+    const { yr, params } = coParams(s, 'D');
+    const dt = dateWhere(s, 'D."VCH_DATE"', params);
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT ${slab} AS slab, count(*)::int AS lines,
               sum(${NN('D."NET_AMT"')}) AS taxable,
               sum(${g.cgst}+${g.sgst}+${g.igst}) AS tax
        FROM "SL_DETL" D LEFT JOIN "SL_DATA" H ON H.tenant_id=D.tenant_id AND H."CO_CODE"=D."CO_CODE"
         AND H."LC_CODE"=D."LC_CODE" AND H."CO_YEAR"=D."CO_YEAR" AND H."CO_BOOK"=D."CO_BOOK" AND H."VCH_NO"=D."VCH_NO"
-       WHERE D."CO_CODE"=$1 GROUP BY ${slab} ORDER BY 1`,
-      s.coCode,
+       WHERE D."CO_CODE"=$1${yr}${dt}${salesBooksSql('D')}${bookDataTypeSql(s.dataType, 'D')} GROUP BY ${slab} ORDER BY 1`,
+      ...params,
     );
     const out = rows.map((r) => ({
       slab: num(r.slab),
@@ -146,12 +156,14 @@ export async function hsnSummary(prisma: any, s: ReportScope): Promise<ListRepor
 /** Membership / scheme adjustments register (AD_ADJ): member & scheme credits/adjustments. */
 export async function schemeAdjustments(prisma: any, s: ReportScope): Promise<ListReport> {
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
+    const { yr, params } = coParams(s);
+    const dt = dateWhere(s, '"VCH_DATE"', params);
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT "VCH_DATE" AS date, "CO_BOOK"||'/'||"VCH_NO" AS voucher, "VCH_TYPE" AS type, "SCHM_CODE" AS scheme,
               "MEMB_CODE" AS member, "AC_NAME" AS party, ${NN('"MEMB_AMT"')} AS "membAmt",
               ${NN('"MEMB_BONUS"')} AS bonus, ${NN('"ADJ_AMT"')} AS "adjAmt", "SIGN" AS sign
-       FROM "AD_ADJ" WHERE "CO_CODE"=$1 ORDER BY "VCH_DATE", "VCH_NO"`,
-      s.coCode,
+       FROM "AD_ADJ" WHERE "CO_CODE"=$1${yr}${dt} ORDER BY "VCH_DATE", "VCH_NO"`,
+      ...params,
     );
     const out = rows.map((r) => ({
       date: r.date,
@@ -179,6 +191,8 @@ export async function schemeAdjustments(prisma: any, s: ReportScope): Promise<Li
 /** Item stock ledger (MAIN_STOCK): per item, total IN vs OUT movements (pcs + fine) and net. */
 export async function itemStockLedger(prisma: any, s: ReportScope): Promise<ListReport> {
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
+    const { yr, params } = coParams(s);
+    const dt = dateWhere(s, '"VCH_DATE"', params);
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT "IT_CODE" AS item,
               sum(CASE WHEN "ITM_SIGN"='+' THEN ${NN('"ITM_FINE"')} ELSE 0 END) AS "inFine",
@@ -186,8 +200,8 @@ export async function itemStockLedger(prisma: any, s: ReportScope): Promise<List
               sum(CASE WHEN "ITM_SIGN"='+' THEN ${NN('"ITM_PCS"')} ELSE 0 END) AS "inPcs",
               sum(CASE WHEN "ITM_SIGN"='-' THEN ${NN('"ITM_PCS"')} ELSE 0 END) AS "outPcs",
               count(*)::int AS moves
-       FROM "MAIN_STOCK" WHERE "CO_CODE"=$1 GROUP BY "IT_CODE" ORDER BY "IT_CODE"`,
-      s.coCode,
+       FROM "MAIN_STOCK" WHERE "CO_CODE"=$1${yr}${dt} GROUP BY "IT_CODE" ORDER BY "IT_CODE"`,
+      ...params,
     );
     const out = rows.map((r) => ({
       item: r.item,
