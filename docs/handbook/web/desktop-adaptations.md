@@ -3414,3 +3414,16 @@ Decided by the Mac, 31 Dec (Z6). `MS_OPNCOMP.cs:1179-1190` overwrites MsPrintFor
   on the footer, as on the desktop (G348).
 - **User Create temporary password (B392).** The web's own box takes the cursor when it opens, Enter presses Reset, and
   Esc or Close shuts the box (not User Create) with the cursor back on its Reset password button.
+
+## Linked old-gold purchase date on a back-dated bill (G360)
+
+Decided by the owner (decision 2B, #480). WEB-CHANGE, no code change.
+
+The desktop's TR_PURC dates the linked 043 old-gold purchase on the working date, not on the sale's date (CLEAR_DATA sets
+the date from MsSysDate, `TR_PURC.cs:11530-11531`). On a back-dated sale the purchase is then later than the sale, and the
+sale bill's Ledger Closing Bal leaves the old gold out. Seen on the desktop (findings D9 check 3): sale typed 02/02/2024,
+working date 03/02/2024, purchase 9,000 dated 03/02/2024; the bill printed closing 38,232 Dr instead of 29,232 Dr.
+
+The web dates the linked purchase on the sale's date (`web/apps/api/src/modules/sales/linkedOldPurchaseSale.ts:466`,
+`vchDate: voucherDate(input.vchDate)`), so the closing on the sale bill includes it. A sale on the working date and an
+edited sale work the same on both apps (the purchase is in the closing, or out of it, on both).
