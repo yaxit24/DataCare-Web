@@ -148,7 +148,8 @@ export const SCHEMA_BRIDGE: SchemaBridge = {
           note: 'schema platform: three functions of our console',
         },
       ],
-      noTopUp: 'The password reset is a function that the console calls; the migration itself changes no row.',
+      noTopUp:
+        'The password reset is a function that the console calls; the migration itself changes no row.',
     },
   ],
 };
