@@ -130,7 +130,7 @@ export async function tagCancelBillHtml(
       : `<div><b>Party :</b></div>`;
     return (
       `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>` +
-      `body{font-family:Arial,sans-serif;font-size:11px;color:#111;margin:24px}h1{font-size:15px;margin:0 0 6px;text-align:center}` +
+      `body{font-family:Arial,sans-serif;font-size:11px;color:#111;max-width:765px;margin:24px auto}h1{font-size:15px;margin:0 0 6px;text-align:center}` +
       `.hd{display:flex;justify-content:space-between;border:1px solid #333;padding:6px 8px}.co .nm{font-weight:700;font-size:13px}` +
       `.ind{padding-left:58px}.party{margin:8px 0}table{border-collapse:collapse;width:100%}` +
       `th,td{padding:3px 6px;text-align:left}th{border-top:1px solid #333;border-bottom:1px solid #333}` +

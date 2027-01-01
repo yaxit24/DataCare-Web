@@ -38,6 +38,22 @@ function numericFields(spec: RptSpec): ReadonlySet<string> {
     ]),
   );
 }
+/**
+ * U500 (proposed by Win(2), agreed by the Mac, 1 Jan 2027): an xml whose PaperSize is DefaultPaperSize prints on the
+ * printer's own paper, A4 in India. Its PageContentWidth / PageContentHeight describe the US Letter page of the machine
+ * the file was saved on, so the web's own page would save as Letter. Such a file prints on A4, in its own orientation.
+ * A file that names its paper keeps the xml's page.
+ */
+export function printerPaper(
+  printOptions: Record<string, string>,
+): { page: string; size: string; width: number } | undefined {
+  if (printOptions.PaperSize !== 'DefaultPaperSize') return undefined;
+  const landscape = printOptions.PaperOrientation === 'Landscape';
+  return landscape
+    ? { page: 'A4 landscape', size: '297mm', width: (297 / 25.4) * 96 }
+    : { page: 'A4', size: '210mm', width: (210 / 25.4) * 96 };
+}
+
 interface Block {
   html: string;
   height: number;
@@ -206,6 +222,12 @@ export function renderOrderReportLayout(spec: RptSpec, options: OrderLayoutOptio
   const margin = (edge: string) => px(Number(spec.printOptions![`margin${edge}`] ?? 0));
   const paperWidth = contentWidth + margin('Left') + margin('Right');
   const paperHeight = contentHeight + margin('Top') + margin('Bottom');
+  const a4 = printerPaper(spec.printOptions!);
+  // On A4 the xml's side margins may not fit beside the content (768 px in 794): the content stands in the middle.
+  const a4Fit =
+    a4 && paperWidth > a4.width
+      ? `.order-page{width:${a4.size};padding-left:0;padding-right:0}.order-content{margin:0 auto}`
+      : '';
   const capacity =
     contentHeight - [...pageHeader, ...pageFooter].reduce((sum, b) => sum + b.height, 0);
   const pages: Block[][] = [[]];
@@ -223,8 +245,8 @@ export function renderOrderReportLayout(spec: RptSpec, options: OrderLayoutOptio
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(spec.report)}</title><style>
     *{box-sizing:border-box}body{margin:0;background:#eee;color:#111}.order-page{background:white;margin:12px auto;padding:${margin('Top')}px ${margin('Right')}px ${margin('Bottom')}px ${margin('Left')}px;break-after:page;width:${paperWidth}px;}
     .order-content{position:relative;width:${contentWidth}px;height:${contentHeight}px;display:flex;flex-direction:column}.order-main{flex:1}.order-band{position:relative;flex-shrink:0;break-inside:avoid}.order-object{white-space:pre-wrap;overflow:hidden;line-height:1.2}
-    .order-footer{margin-top:auto}.noprint{margin:12px auto;width:${contentWidth}px;font:13px Arial} @page{size:${paperWidth}px ${paperHeight}px;margin:0}
-    @media print{body{background:white}.order-page{margin:0}.order-page:last-child{break-after:auto}.noprint{display:none}}
+    .order-footer{margin-top:auto}.noprint{margin:12px auto;width:${contentWidth}px;font:13px Arial} @page{size:${a4 ? a4.page : `${paperWidth}px ${paperHeight}px`};margin:0}
+    @media print{body{background:white}.order-page{margin:0}${a4Fit}.order-page:last-child{break-after:auto}.noprint{display:none}}
     </style></head><body><div class="noprint"><button onclick="window.print()">Print</button> ${esc(spec.report)}</div>${pages
       .map((rows, index) =>
         `<article class="order-page" data-page="${index + 1}"><div class="order-content">${render(pageHeader)}<main class="order-main">${render(rows)}</main><footer class="order-footer">${render(pageFooter)}</footer></div></article>`.replaceAll(

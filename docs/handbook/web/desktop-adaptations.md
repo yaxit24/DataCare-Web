@@ -3532,8 +3532,9 @@ Win(2) Z20 set the prints the practical test had no desktop picture of beside fr
   whole string NULL: Estimate 032, Purchase Return 048) or `-00004` (an empty one). WEB-CHANGE, decided by the Mac, 1 Jan 2027:
   a bill without its number helps nobody, so the web prints the number alone, `00004` and `00013 / Ref No : F1/RTN/001`, on
   SalesBillA4, SalesBillA4Gst, SalesRtnA4Gst, PurcBillA4Gst and PrRtnBillGst (`seriesVchNo` in `billFormats.ts`). A book with
-  a series prints `T1-00004` as before. The GST registers (Gstr 1 / 2) and the Invoice No column of the Purchase Report's bill
-  view keep their file's join and are not part of this.
+  a series prints `T1-00004` as before. The GST registers (Gstr 1 / 2) keep their file's join and are not part of this. The
+  Invoice No column of the Purchase Report's bill view follows the same rule (decided by the Mac, 1 Jan 2027; "Prints of
+  Win(2) G391" below).
 - **Stock Report Group rows keep the group's name (G389).** The desktop's Group print (ItmStkWithGrid) labels the item-group
   rows with a product's code and name (`FN FINE` over FINE GOLD's figures), while its own grid says `FINE GOLD`. WEB-CHANGE,
   decided by the Mac, 1 Jan 2027: the web prints each group's own code and name, as the desktop's grid does.
@@ -3547,6 +3548,28 @@ Win(2) Z20 set the prints the practical test had no desktop picture of beside fr
   too, and a group of one line (the usual case) prints the same on both. The 200 stands once in the amounts, on the
   `OTHER CHARGES` line (U476), as on the desktop. Answered for the Mac by Win(2), 1 Jan 2027
   (`web/apps/api/src/modules/reports/ledgerInOutPrint.ts`).
+
+## Prints of Win(2) G391: the Purchase Report's Invoice No, A4 for the printer's own paper, the Tag Cancel sheet
+
+Win(2) G391 looked at every Lite print at 1366 x 768 and on A4 and found no page cut.
+
+- **The Purchase Report's Invoice No without a dash.** The Purchase Bill view of Purchase Rpt (PurcBillA4Gst, `RP_ALL.cs:9615-9683`)
+  prints `@RefNo` = `BOOK_SR_NAME & "-" & VCH_NO` in its Invoice No column. WEB-CHANGE, decided by the Mac, 1 Jan 2027: the
+  same rule as the bills of G388, a book without a series (BOOK_SR_NAME NULL or blank) prints the number alone, `00004` and
+  `00004 / Ref No : B-9`, where the desktop prints nothing or `-00004`; a book with a series prints `PR-00004` as before
+  (`seriesVchNo` in `web/apps/api/src/modules/documents/billFormats.ts`, used by
+  `web/apps/api/src/modules/reports/rpAll/purchaseLayouts.ts`). The Sales Report has no bill view and no such column.
+- **A4 for the printer's own paper (U500).** The order prints (OrderBill, OrderVch, TourOrdVch, OrdVchImg, TourOrdImg) take
+  their page from the xml. Their PaperSize is DefaultPaperSize, the printer's own paper, and PageContentWidth / Height with the
+  margins describe the US Letter page (816 x 1056 px) of the machine the files were saved on, so the web's "Save as PDF" gave
+  a Letter page. Proposed by Win(2), agreed by the Mac, 1 Jan 2027: a file whose PaperSize is DefaultPaperSize prints on A4
+  (A4 in India), in its own orientation (a landscape file on A4 landscape); its 768 px content stands in the middle of the
+  794 px sheet. A file that names its paper keeps the xml's page (`printerPaper` in
+  `web/apps/api/src/modules/reports/orderReportLayout.ts`). The other prints already print on A4 or on their file's paper.
+- **The Tag Cancel sheet (U501).** TagCanBill (Tag Cancel and Stock Adjust) had no sheet width and spread across a wide window.
+  Proposed by Win(2), agreed by the Mac, 1 Jan 2027: the sheet is at most 765 px wide (TagCanBill.xml PageContentWidth 11475 twips) in the
+  middle of the window, as the other bills show their sheet (`web/apps/api/src/modules/stock/tagCancelBill.ts`). Nothing
+  changes on paper: the A4 page is narrower than 765 px.
 
 ## Gstr 1 credit note sign (G392, decided by the Mac, 1 Jan 2027)
 
