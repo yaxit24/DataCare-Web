@@ -2138,7 +2138,8 @@ B2CS(7)` (`:2025`), runs only with `CRYSTAL_RPT` = N, which a Lite company does 
   goods. The desktop takes off `RTN_IT_TAX_AMT` (`RP_GST.cs:2719`), a column its Sales Return never fills, so a month with a
   sale of 60,000 and a note of 24,000 at 3 % read 36,000 with 1,800 of GST; the web reads 36,000 with 1,080. The GST is the
   note's own stored tax, CGST and SGST or IGST as the note has it, shared over its lines by their value, so that the lines
-  add up to the note. A note in another month than its sale gives a minus line. Screen, Csv and workbook are alike.
+  add up to the note. A note in another month than its sale gives a minus line. Screen, Csv and workbook are alike. The Sales
+  Return Register takes its tax from the same place (B435, `returnedLineTax.ts`).
 - **Rights.** RP_GST reads `FRM_PRINT` (`:1501`) and never tests it, so these prints need only the View right. The
   exports the screen already had keep the Print right.
 - **Request keys.** The print takes `doc`, `section`, `fromDate`, `toDate`, `bookCode`, `partyCode` and `format`; a key it
@@ -3740,6 +3741,26 @@ Win(2) G391 looked at every Lite print at 1366 x 768 and on A4 and found no page
     `after-TagCanBill-pdf-no-background-head-row.png` and `after-OrderBill-pdf-no-background-head-row.png`.
   - ORIGINAL and Vch Date stand in the middle of their boxes: the line height is now inside the `font:` shorthand, which
     had set it back to normal (`web/apps/api/test/support/paperCss.ts` finds the same order in any rule).
+- **Every print keeps its colours without "Background graphics" (G396, decided by the Mac, 1 Jan 2027).** G394b printed a
+  web bill to a real PDF as the browser prints by default (`printBackground: false`): the blue head row of the items
+  table (`docChrome.ts` DOC_CSS, `#0b5cab` with white captions) printed white, so the columns had no names. Every print
+  page of the web with a fill now carries `-webkit-print-color-adjust:exact;print-color-adjust:exact` on its `body` (the
+  property is inherited, so fills set inline in the body are kept too): docShell's page (every web bill and voucher),
+  the master lists (`masterPrint.ts`), the form layout page, the Crystal report page (`crystalPage.ts`), the Gstr prints
+  (`gstPrintHtml.ts`), the GST Report print, the order page (`orderReportLayout.ts`), the report pages of `render.ts`,
+  `reportEngine.ts`, `reports4.ts` and `web/apps/api/src/modules/reports/rpAll/reportHtml.ts`, and the estimate of `reportPdf.ts`; the report PDF of
+  `reportPdf.ts` and the desktop paper of G394 (`desktopPaper.ts`, Tag Cancel and Order Cancel) had it already, and the
+  order page of G393 has it from G394 on its sheet. Layout and figures are unchanged: each report baseline grew by the 58 bytes of the line
+  only. The prints with no fill (the cheques, Daily Rate, the tag stock and tag label sheets) are unchanged. One check holds it (`web/apps/api/test/printColourAdjust.test.ts`): every source file that opens an HTML
+  page must be in its list of prints, as coloured or colourless; every page of a coloured one must carry both lines; a
+  colourless one must have no fill. A new print therefore fails until it is listed and, if it has a fill, given the line.
+  The two screens that print the app screen itself (the Company master's print list, the Stone DM/CF print view) are
+  listed there and not changed: forcing exact colours on the whole app screen would print its chrome. Browser cases print
+  the sale on SalesBillA4Gst, the Credit Note (346), a purchase, a cash receipt and the Gstr 1 to a real PDF without
+  background graphics and find the head row's fill and captions on the paper
+  (`sales-report.print.bill-head-rows-without-background-graphics`,
+  `gst-report.print.head-row-without-background-graphics`; crops before and after in
+  `orchestration/compare/evidence/G396/`).
 
 ## Gstr 1 credit note sign (G392, decided by the Mac, 1 Jan 2027)
 

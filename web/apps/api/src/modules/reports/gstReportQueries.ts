@@ -1,16 +1,11 @@
-import {
-  SNAPSHOT_READ,
-  withTxBudget,
-  type Tx,
-  type TxBudgetPrisma,
-  type TxProfile,
-} from '../shared/txBudget.js';
+import type { Tx } from '../shared/txBudget.js';
 import type {
   GstReportInput,
   RawGstr3bResult,
   RawHsnReportRow,
   RawTaxReportRow,
 } from './gstReportTypes.js';
+import { returnedLinesSql } from './returnedLineTax.js';
 
 const OUTWARD_BOOKS = ['SALES', 'LABOUR WORK', 'SERVICE INC', 'E INVOICE'];
 const PURCHASE_BOOKS = ['PURCHASE', 'KARIGAR RECEIPT', 'OTH SERVICE'];
@@ -37,21 +32,6 @@ function inValues(values: readonly string[], params: unknown[]): string {
     })
     .join(',');
 }
-
-/**
- * One snapshot for a GST question, without PostgreSQL's compiler (B436): these queries are long and read little, and
- * nearly all of the 2.8 s that HSN took for a busy shop's year went into compiling it.
- */
-export const gstSnapshot = <T>(
-  prisma: TxBudgetPrisma,
-  tenantId: string,
-  read: (tx: Tx) => Promise<T>,
-  profile: TxProfile = SNAPSHOT_READ,
-): Promise<T> =>
-  withTxBudget(prisma, tenantId, profile, async (tx) => {
-    await tx.$executeRawUnsafe('SET LOCAL jit = off');
-    return read(tx);
-  });
 
 /** One tenant-bound company caption read inside the report's shared snapshot. */
 export async function gstCompanyNameTx(tx: Tx, input: GstReportInput): Promise<string> {
@@ -232,37 +212,6 @@ function hsnArmScope(alias: string, input: GstReportInput): string {
 }
 
 /**
- * B433: a line's part of its credit note's tax. The desktop reads RTN_IT_TAX_AMT (RP_GST.cs:2719), which its Sales Return
- * never fills, so the goods came off and their GST stayed (WEB-CHANGE, decided by the Mac, 1 Jan 2027). The note's stored tax
- * is shared by the value of the lines; each takes the difference of two rounded running sums, so they add up to it exactly.
- *
- * One sorted pass of lines and heads, as in saleLinesWithSavedTypeSql; the saved Gst Type comes with it.
- */
-function noteLinesSql(scope: string): string {
-  const note = `PARTITION BY u."CO_BOOK",u."VCH_NO"`;
-  const upTo = (last: string) =>
-    `COALESCE(round(MAX(u.tax) OVER (${note})*SUM(u.net) OVER (${note} ORDER BY u.sr
-       ROWS BETWEEN UNBOUNDED PRECEDING AND ${last})/NULLIF(SUM(u.net) OVER (${note}),0),2),0)`;
-  return `SELECT * FROM (
-         SELECT u.*,bool_or(u.header_igst) OVER (${note}) AS igst,max(u.head_type) OVER (${note}) AS saved_type,
-                CASE WHEN u.own_tax<>0 THEN u.own_tax
-                     ELSE ${upTo('CURRENT ROW')}-${upTo('1 PRECEDING')} END AS note_tax
-           FROM (
-             SELECT TRUE AS is_line,l."SR_NO"::numeric AS sr,l."CO_BOOK",
-                    l."VCH_NO",l."AC_CODE",l."IT_CODE",l."ITM_PCS"::numeric,l."ITM_NWT"::numeric,
-                    COALESCE(l."NET_AMT",0)::numeric AS net,COALESCE(l."RTN_IT_TAX_AMT",0)::numeric AS own_tax,
-                    NULL::numeric AS tax,NULL::boolean AS header_igst,NULL::text AS head_type
-               FROM "SL_DETL_RTN" l WHERE ${scope}
-             UNION ALL
-             SELECT NULL,0,s."CO_BOOK",s."VCH_NO",NULL,NULL,0,0,0,0,
-                    COALESCE(s."TAX_AMT",0)::numeric,COALESCE(s."IGST_TAX",0)<>0,s."AC_GST_TYPE"::text
-               FROM "SL_DATA" s
-              WHERE s.tenant_id=$1 AND s."CO_CODE"=$2 AND s."LC_CODE"=$3 AND s."CO_YEAR"=$4
-           ) u
-       ) n WHERE n.is_line IS NOT NULL`;
-}
-
-/**
  * The five source arms of RP_GST HSN: sale, return, e-credit, labour item and labour service.
  *
  * B430: a party is interstate only when its type is 'I', as its bill was posted (Ac_Tax.cs:229-250). RP_GST.cs:2887 calls
@@ -289,10 +238,15 @@ export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHs
   const sales = closed
     ? { from: 'sale_lines', where: 'TRUE', tax: 'd.tax', discount: 'd.discount' }
     : { from: '"SL_DETL"', where: scope('d'), tax: 'd."IT_TAX_AMT"', discount: 'd."IT_DISC_AMT"' };
+  const notes = returnedLinesSql({
+    columns: ['AC_CODE', 'IT_CODE', 'ITM_PCS', 'ITM_NWT'],
+    lines: scope('l'),
+    heads: 's.tenant_id=$1 AND s."CO_CODE"=$2 AND s."LC_CODE"=$3 AND s."CO_YEAR"=$4',
+  });
   const gstType = (line: string) =>
     closed ? `COALESCE(${line}.saved_type,ac."AC_GST_TYPE")` : 'ac."AC_GST_TYPE"';
   return tx.$queryRawUnsafe<RawHsnReportRow[]>(
-    `WITH ${savedTypes}notes AS MATERIALIZED (${noteLinesSql(scope('l'))}),
+    `WITH ${savedTypes}notes AS MATERIALIZED (${notes}),
      source AS (
        SELECT i."HSN_CODE" AS hsn,i."RATE_TYPE" AS rate_type,i."IT_TYPE" AS item_type,
               ${gstType('d')} AS gst_type,

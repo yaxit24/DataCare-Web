@@ -1,14 +1,8 @@
 import { toIsoDate } from '@datacare/core';
-import type { Tx, TxProfile } from '../shared/txBudget.js';
+import { withTxBudget, SNAPSHOT_READ, type Tx, type TxProfile } from '../shared/txBudget.js';
 import { escapeHtml } from './render.js';
 import type { XlsxSheet } from './xlsx.js';
-import {
-  gstCompanyNameTx,
-  gstGstr3bTx,
-  gstHsnRowsTx,
-  gstSnapshot,
-  gstTaxRowsTx,
-} from './gstReportQueries.js';
+import { gstCompanyNameTx, gstGstr3bTx, gstHsnRowsTx, gstTaxRowsTx } from './gstReportQueries.js';
 import {
   HEADER_ONLY_SECTIONS,
   presentGstr3b,
@@ -138,7 +132,7 @@ export function parseGstReportQuery(
 
 /** Build one report from one tenant-bound REPEATABLE READ snapshot. */
 export async function gstReport(prisma: any, input: GstReportInput): Promise<GstReportResult> {
-  return gstSnapshot(prisma, input.tenantId, (tx) => gstReportTx(tx, input));
+  return withTxBudget(prisma, input.tenantId, SNAPSHOT_READ, (tx) => gstReportTx(tx, input));
 }
 
 async function gstReportTx(tx: Tx, input: GstReportInput): Promise<GstReportResult> {
@@ -205,18 +199,13 @@ export async function gstWorkbook(
   prisma: any,
   input: Omit<GstReportInput, 'view' | 'section'>,
 ): Promise<GstReportResult[]> {
-  return gstSnapshot(
-    prisma,
-    input.tenantId,
-    async (tx) => {
-      const reports: GstReportResult[] = [];
-      for (const section of GST_WORKBOOK_SECTIONS) {
-        reports.push(await gstReportTx(tx, { ...input, view: 'gstr1', section }));
-      }
-      return reports;
-    },
-    WORKBOOK_READ,
-  );
+  return withTxBudget(prisma, input.tenantId, WORKBOOK_READ, async (tx) => {
+    const reports: GstReportResult[] = [];
+    for (const section of GST_WORKBOOK_SECTIONS) {
+      reports.push(await gstReportTx(tx, { ...input, view: 'gstr1', section }));
+    }
+    return reports;
+  });
 }
 
 export function gstReportSheet(report: GstReportResult): XlsxSheet {
@@ -249,7 +238,7 @@ export function gstReportHtml(report: GstReportResult): string {
     )
     .join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>${e(report.title)}</title><style>
-body{font:11px Arial,sans-serif;color:#111}h1{font-size:17px;margin:0 0 4px}.meta{margin-bottom:10px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #777;padding:4px;vertical-align:top}th{background:#eee;text-align:left}tfoot{font-weight:bold}</style></head><body>
+body{font:11px Arial,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:17px;margin:0 0 4px}.meta{margin-bottom:10px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #777;padding:4px;vertical-align:top}th{background:#eee;text-align:left}tfoot{font-weight:bold}</style></head><body>
 <h1>${e(report.title)}</h1><div class="meta">${e(report.metadata.companyName)} · ${e(report.metadata.fromDate)} to ${e(report.metadata.toDate)}</div>
 <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody><tfoot><tr>${totals}</tr></tfoot></table></body></html>`;
 }

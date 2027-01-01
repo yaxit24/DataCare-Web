@@ -6,6 +6,7 @@ import { dateWhere } from './reports.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { ReportScope, ListReport } from './reports.js';
 import { applyFilters } from './reportFilters.js';
+import { returnedLinesSql } from './returnedLineTax.js';
 
 /**
  * Phase 11 (cont.) — sales-return, karigar and rate-list report datasets, built in the exact style
@@ -29,9 +30,9 @@ const NN = (c: string): string => `coalesce(NULLIF(${c}::text,'')::numeric,0)`;
  * no CO_BOOK='SRT' header, SL_DATA has no VCH_TYPE column at all, and every RTN_* amount is zero.
  * Sales returns are stored as SL_DETL_RTN lines, keyed CO_BOOK='SRT' / VCH_TYPE='SRTN'. We therefore
  * build the register from SL_DETL_RTN, aggregated to one row per return voucher, and resolve the
- * party name from AC_MAST (SL_DETL_RTN carries only AC_CODE, no AC_NAME). SL_DETL_RTN's return-tax
- * column is RTN_IT_TAX_AMT (there is no TAX_AMT), and total falls back to taxable+tax when the line's
- * TOT_AMT is blank. Scoped by CO_CODE and the optional CO_YEAR.
+ * party name from AC_MAST (SL_DETL_RTN carries only AC_CODE, no AC_NAME). The tax is the line's part of
+ * the note's own (returnedLineTax.ts, B435) and the total is both; the line's TOT_AMT is without tax (TR_SALE_RTN.cs:14466).
+ * Scoped by CO_CODE and the optional CO_YEAR.
  *
  * Desktop-shaped returns (TR_SALE_RTN on a configured book such as R11, VCH_TYPE 'SR') carry neither
  * the web 'SRT' book nor 'SRTN'. The desktop SaleRtnReport selects them by the voucher header:
@@ -40,22 +41,27 @@ const NN = (c: string): string => `coalesce(NULLIF(${c}::text,'')::numeric,0)`;
  */
 export async function salesReturnRegister(prisma: any, s: ReportScope): Promise<ListReport> {
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
-    const yr = s.coYear ? ' AND r."CO_YEAR"=$2' : '';
+    const of = (alias: string) =>
+      `${alias}."CO_CODE"=$1${s.coYear ? ` AND ${alias}."CO_YEAR"=$2` : ''}`;
     const params: unknown[] = s.coYear ? [s.coCode, s.coYear] : [s.coCode];
     // Voucher-date window; appended after params so the positional indices are right.
-    const dt = dateWhere(s, 'r."VCH_DATE"', params);
+    const lines = returnedLinesSql({
+      columns: ['tenant_id', 'CO_CODE', 'AC_CODE', 'VCH_DATE', 'VCH_TYPE'],
+      lines: of('l') + dateWhere(s, 'l."VCH_DATE"', params),
+      heads: of('s'),
+      key: ['CO_YEAR', 'LC_CODE', 'CO_BOOK', 'VCH_NO'],
+    });
     // Shared RP_ALL panel dimensions. `m` is a real LEFT JOIN here, so party geography is available.
     const fl = applyFilters('sales-return-register', s.filters, params);
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT max(r."VCH_DATE") AS date, r."CO_BOOK"||'/'||r."VCH_NO" AS voucher,
               max(coalesce(m."AC_NAME", NULLIF(r."AC_CODE"::text,''))) AS party,
-              sum(${NN('r."NET_AMT"')}) AS taxable,
-              sum(${NN('r."RTN_IT_TAX_AMT"')}) AS tax,
-              sum(CASE WHEN ${NN('r."TOT_AMT"')} <> 0 THEN ${NN('r."TOT_AMT"')}
-                       ELSE ${NN('r."NET_AMT"')} + ${NN('r."RTN_IT_TAX_AMT"')} END) AS total
-       FROM "SL_DETL_RTN" r
+              sum(r.net) AS taxable,
+              sum(r.note_tax) AS tax,
+              sum(r.net + r.note_tax) AS total
+       FROM (${lines}) r
        LEFT JOIN "AC_MAST" m ON m."AC_CODE"::text=r."AC_CODE"::text AND m."CO_CODE"::text=r."CO_CODE"::text
-       WHERE r."CO_CODE"=$1${yr}${dt}${fl}${bookDataTypeSql(s.dataType, 'r')} AND (r."CO_BOOK"='SRT' OR r."VCH_TYPE"='SRTN'
+       WHERE TRUE${fl}${bookDataTypeSql(s.dataType, 'r')} AND (r."CO_BOOK"='SRT' OR r."VCH_TYPE"='SRTN'
          OR EXISTS (SELECT 1 FROM "SL_DATA" h
                      WHERE h.tenant_id=r.tenant_id AND h."CO_CODE"=r."CO_CODE" AND h."LC_CODE"=r."LC_CODE"
                        AND h."CO_YEAR"=r."CO_YEAR" AND h."CO_BOOK"=r."CO_BOOK" AND h."VCH_NO"=r."VCH_NO"
@@ -202,7 +208,7 @@ export function renderKarigarLedgerHtml(
     )
     .join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>Karigar Ledger — ${esc(karigarAc)}</title>
-    <style>body{font:12px Arial,sans-serif;color:#111;padding:20px}h2{color:#0b5cab;margin:0 0 4px}
+    <style>body{font:12px Arial,sans-serif;color:#111;padding:20px;-webkit-print-color-adjust:exact;print-color-adjust:exact}h2{color:#0b5cab;margin:0 0 4px}
       table{border-collapse:collapse;width:100%;margin-top:8px}th,td{border:1px solid #bbb;padding:5px 7px;font-size:11px;text-align:left}th{background:#eef3f9}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
       tfoot td{font-weight:700;border-top:2px solid #333}@media print{.noprint{display:none}}</style></head><body>
     <div class="noprint" style="margin-bottom:8px"><button onclick="window.print()">Print</button></div>

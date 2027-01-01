@@ -363,7 +363,7 @@ export function crystalPage(
         `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>` +
         `@page{size:A4${form.landscape ? ' landscape' : ''};margin:24pt 10pt 24pt 10pt}` +
         (heading ? `@page{@top-right{${numberAt(number)}}}` : '') +
-        `body{margin:0;font-family:Arial,sans-serif;color:#000}table{border-collapse:collapse;width:100%}` +
+        `body{margin:0;font-family:Arial,sans-serif;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}table{border-collapse:collapse;width:100%}` +
         `td{padding:0}tr{break-inside:avoid}thead{display:table-header-group}` +
         `.np{break-before:page}td div{display:grid;grid-template:100%/100%;place-items:start}` +
         `.pair>div{width:100%}td div>*{grid-area:1/1}td b,td i{font-weight:normal;white-space:pre}` +

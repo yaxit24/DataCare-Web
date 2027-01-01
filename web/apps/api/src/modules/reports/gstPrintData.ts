@@ -1,5 +1,5 @@
-import { gstSnapshot, gstYearClosedTx } from './gstReportQueries.js';
-import type { Tx, TxBudgetPrisma } from '../shared/txBudget.js';
+import { gstYearClosedTx } from './gstReportQueries.js';
+import { SNAPSHOT_READ, withTxBudget, type Tx, type TxBudgetPrisma } from '../shared/txBudget.js';
 import {
   assembleBills,
   assembleReturn,
@@ -265,7 +265,7 @@ export async function gstStatutoryPrint(
   doc: GstPrintDoc,
   section?: string,
 ): Promise<string> {
-  return gstSnapshot(prisma, input.tenantId, async (tx: Tx) => {
+  return withTxBudget(prisma, input.tenantId, SNAPSHOT_READ, async (tx: Tx) => {
     const records = await loadGstTaxRecords(tx, input, doc, section);
     const context: GstPrintContext = {
       company: await company(tx, input),
