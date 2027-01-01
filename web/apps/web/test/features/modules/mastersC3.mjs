@@ -574,6 +574,18 @@ export const partyOpeningC3Cases = ({
   ),
 ];
 
+const removeVoucher = (ctx, spec, vchNo) =>
+  ctx.owner.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(`SET LOCAL "app.allow_repair_purge"='on'`);
+    for (const table of spec.tables)
+      await tx.$executeRawUnsafe(
+        `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+        ctx.tenantId,
+        spec.coBook,
+        vchNo,
+      );
+  });
+
 export const refreshC3Cases = ({ C, openScreen, checkFamily, YEAR, spec }) => [
   C(
     'account.gst-figures-shown',
@@ -583,17 +595,24 @@ export const refreshC3Cases = ({ C, openScreen, checkFamily, YEAR, spec }) => [
     async (ctx) => {
       const { page } = await ctx.session(as(USERS.admin.user, 'refresh-gst-figures'));
       await openScreen(page);
-      const created = await page.request.post(spec.endpoint, { data: spec.body(businessToday()) });
+      // GST 3%: a sale without a tax code has no row in the register (B432).
+      const taxed = { ...spec.body(businessToday()), taxCode: '10', taxRatePct: 3 };
+      const created = await page.request.post(spec.endpoint, { data: taxed });
       assert.equal(created.status(), 201, await created.text());
       const vchNo = String((await created.json()).vchNo).padStart(5, '0');
       const where = `tenant_id=$1 AND "CO_CODE"='01' AND "CO_YEAR"=$2 AND "CO_BOOK"=$3 AND "VCH_NO"=$4`;
       const one = [YEAR, spec.coBook, vchNo];
       try {
-        const [before] = await ctx.rows(
-          `SELECT "NET_AMT"::float net FROM "TAX_DATA" WHERE ${where} ORDER BY row_id LIMIT 1`,
+        const register = await ctx.rows(
+          `SELECT "NET_AMT"::float net, btrim("TAX_TYPE") type FROM "TAX_DATA" WHERE ${where} ORDER BY "SR_NO"`,
           ...one,
         );
+        const [before] = register;
         assert.ok(before, 'the sale has a GST row');
+        assert.deepEqual(
+          register.map((row) => row.type),
+          ['SGST', 'CGST'],
+        );
         await exec(ctx, `UPDATE "TAX_DATA" SET "NET_AMT"="NET_AMT"+100 WHERE ${where}`, ...one);
         await Promise.all([
           page.waitForResponse(
@@ -611,16 +630,47 @@ export const refreshC3Cases = ({ C, openScreen, checkFamily, YEAR, spec }) => [
         assert.match(note, /old and the new figures/);
         return { observation: `${figures}; ${note}`, expected: 'old and new figure, warning' };
       } finally {
-        await ctx.owner.$transaction(async (tx) => {
-          await tx.$executeRawUnsafe(`SET LOCAL "app.allow_repair_purge"='on'`);
-          for (const table of spec.tables)
-            await tx.$executeRawUnsafe(
-              `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
-              ctx.tenantId,
-              spec.coBook,
-              vchNo,
-            );
-        });
+        await removeVoucher(ctx, spec, vchNo);
+      }
+    },
+  ),
+  C(
+    'account.tax-free-sale-of-an-older-version',
+    'T16',
+    'read-only',
+    'B432: an older version wrote two rows of no tax and no type for a sale without a tax code; Sales_GST writes none (Ac_Tax.cs:92-96). The Account check lists them as extra and says that the GST returns change',
+    async (ctx) => {
+      const { page } = await ctx.session(as(USERS.admin.user, 'refresh-tax-free'));
+      await openScreen(page);
+      const created = await page.request.post(spec.endpoint, { data: spec.body(businessToday()) });
+      assert.equal(created.status(), 201, await created.text());
+      const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+      try {
+        const added = await exec(
+          ctx,
+          `INSERT INTO "TAX_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","BOOK_NAME","VCH_DATE","NET_AMT","TAX_AMT","TAX_TYPE")
+           SELECT tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO",n,'SALES',"VCH_DATE","NET_AMT",0,''
+             FROM "SL_DATA", generate_series(1,2) n
+            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_YEAR"=$2 AND "CO_BOOK"=$3 AND "VCH_NO"=$4`,
+          ...[YEAR, spec.coBook, vchNo],
+        );
+        assert.equal(added, 2);
+        await Promise.all([
+          page.waitForResponse(
+            (r) => apiPath(r) === '/api/utilities/data-refresh/data-refresh-account/preview',
+          ),
+          button(page, 'Account').click(),
+        ]);
+        await page.locator('#account-family').selectOption('sales');
+        await checkFamily(page, 'sales');
+        const row = page.locator(`tr[data-voucher="${spec.coBook}/${vchNo}"]`);
+        const extra = 'GST register: 0 missing, 2 extra, 0 changed';
+        await row.getByText(extra).first().waitFor();
+        const note = await page.getByRole('note').filter({ hasText: 'GST returns' }).innerText();
+        assert.match(note, /changes the GST register/);
+        return { observation: `${extra}; ${note}`, expected: 'two extra rows, warning' };
+      } finally {
+        await removeVoucher(ctx, spec, vchNo);
       }
     },
   ),
