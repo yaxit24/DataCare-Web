@@ -72,6 +72,7 @@ hold for every screen through the shared code above and are not repeated.
   user made on User Create and for one with the desktop's own rights rows.
 - `web/apps/web/test/server-stop.real-stack.mjs`: the server process is killed twenty times while five menus save at once;
   each voucher is in the books whole or not at all, and the same saves sent again after the restart write nothing twice.
+  A save of Update User Right, of the Settings and of their grid columns goes with them: all of it stands, or nothing.
 - `web/apps/api/test/idempotencyRoutePolicy.test.ts`: which writes must carry a key.
 
 A new voucher or master gets its create, change and delete in `guardedCommands.ts` and a row in

@@ -479,8 +479,10 @@ export async function downloadPdf(
   path: string,
   filename: string,
   init?: { method: 'POST'; body: unknown },
-): Promise<void> {
-  return downloadServerFile(path, filename, 'pdf', init);
+): Promise<string> {
+  await downloadServerFile(path, filename, 'pdf', init);
+  // U489: a file that only goes to the downloads opens nothing, so the screen says its name.
+  return `${filename}.pdf is in the browser's downloads.`;
 }
 
 /**

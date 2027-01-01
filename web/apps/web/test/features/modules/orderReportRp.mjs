@@ -1908,6 +1908,11 @@ export const orderReportRp = {
             page.getByRole('button', { name: 'Download PDF', exact: true }).click(),
           ]);
           assert.equal(await download.failure(), null);
+          // U489: the screen names the saved file until another report is shown.
+          const saved = page.getByText("order-report.pdf is in the browser's downloads.");
+          await saved.waitFor();
+          await runMode(page, 'summary');
+          await saved.waitFor({ state: 'detached' });
           const chunks = [];
           for await (const chunk of await download.createReadStream()) chunks.push(chunk);
           assert.equal(Buffer.concat(chunks).subarray(0, 5).toString(), '%PDF-');

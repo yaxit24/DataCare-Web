@@ -13,6 +13,7 @@ import {
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupField, focusControl, type HelpRow } from '../../../../components/ReportLookupField';
 import { codeHelp } from '../../../../components/CodeHelp';
+import { ReportQuestion } from '../../../../components/ReportQuestion';
 import { ListField } from './ListField';
 import { OrderReportGrid } from './OrderReportGrid';
 import { type OrderReportMode } from './types';
@@ -68,6 +69,8 @@ export default function OrderReportPage() {
   const { filters, setFilters } = report;
   const [validationError, setValidationError] = useState('');
   const [prompt, setPrompt] = useState(false);
+  // The last PDF saved of the shown report.
+  const [saved, setSaved] = useState({ of: '', line: '' });
   const locations = useRef<Promise<HelpRow[]> | null>(null);
   const [cities, setCities] = useState<string[]>([]);
   const [areas, setAreas] = useState<string[]>([]);
@@ -77,11 +80,7 @@ export default function OrderReportPage() {
     (event: ScreenKeyEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       event.preventDefault();
-      if (prompt) {
-        setPrompt(false);
-        summaryButton.current?.focus();
-        return;
-      }
+      if (prompt) return; // Yes / No is answered, not closed
       router.back();
     },
     [router, prompt],
@@ -383,7 +382,12 @@ export default function OrderReportPage() {
               type="button"
               className="ghost"
               disabled={!exportPathPdf}
-              onClick={() => exportPathPdf && void downloadPdf(exportPathPdf, 'order-report')}
+              onClick={() =>
+                exportPathPdf &&
+                void downloadPdf(exportPathPdf, 'order-report').then((line) =>
+                  setSaved({ of: exportPathPdf, line }),
+                )
+              }
             >
               Download PDF
             </button>
@@ -395,32 +399,24 @@ export default function OrderReportPage() {
           </div>
         )}
         {prompt && (
-          <div role="dialog" aria-label={APP_NAME}>
-            <h2>{APP_NAME}</h2>
-            <p>Only Design Summery Report..</p>
-            <button
-              type="button"
-              onClick={() => {
-                setPrompt(false);
-                summaryButton.current?.focus();
-                void runMode('summary', true);
-              }}
-            >
-              Yes
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPrompt(false);
-                summaryButton.current?.focus();
-                void runMode('summary', false);
-              }}
-            >
-              No
-            </button>
-          </div>
+          <ReportQuestion
+            label={APP_NAME}
+            text="Only Design Summery Report.."
+            answers={['Yes', 'No']}
+            first="Yes"
+            onAnswer={(choice) => {
+              setPrompt(false);
+              summaryButton.current?.focus();
+              void runMode('summary', choice === 'Yes');
+            }}
+          />
         )}
       </form>
+      {saved.line && saved.of === exportPathPdf && (
+        <div className="msg" role="status">
+          {saved.line}
+        </div>
+      )}
       {report.result && <OrderReportGrid report={report.result} />}
     </div>
   );

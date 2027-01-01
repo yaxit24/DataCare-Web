@@ -179,9 +179,9 @@ export function useGstReport(coYear: string) {
       setPrinting(doc);
       try {
         const current = { ...filters, ...dates };
-        await downloadPdf(
-          `/reports/gst-report/print?${gstPrintQuery(doc, current)}`,
-          `${PRINT_FILE[doc]}-${current.fromDate}-${current.toDate}`,
+        const file = `${PRINT_FILE[doc]}-${current.fromDate}-${current.toDate}`;
+        setMessage(
+          await downloadPdf(`/reports/gst-report/print?${gstPrintQuery(doc, current)}`, file),
         );
       } catch (cause) {
         // A refused print keeps the shown grid and says why, as the grid's own refusals do.
@@ -197,7 +197,7 @@ export function useGstReport(coYear: string) {
     if (!path) return;
     setError('');
     try {
-      await downloadPdf(path, report?.fileName || 'gst-report');
+      setMessage(await downloadPdf(path, report?.fileName || 'gst-report'));
     } catch (cause) {
       // A failed print keeps the shown grid and says so instead of failing silently.
       setError(messageOf(cause));

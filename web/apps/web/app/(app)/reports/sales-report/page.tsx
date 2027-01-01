@@ -16,6 +16,7 @@ import { LookupField, focusControl, type HelpRow } from '../../../../components/
 import { codeHelp } from '../../../../components/CodeHelp';
 import { SalesButtons } from './SalesButtons';
 import { mnemonicProps, useReportMnemonics } from '../../../../components/MnemonicCaption';
+import { ReportQuestion } from '../../../../components/ReportQuestion';
 import { SalesReportGrid } from './SalesReportGrid';
 import {
   FILTER_CAPTIONS,
@@ -83,14 +84,10 @@ export default function SalesReportPage() {
     (event: ScreenKeyEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       event.preventDefault();
-      if (prompt) {
-        setPrompt(null);
-        lastButton.current?.focus();
-        return;
-      }
+      if (bookMessage || prompt) return; // a message box is answered first
       router.back();
     },
-    [router, prompt],
+    [router, prompt, bookMessage],
   );
   const screenRef = useScreenEscape<HTMLFormElement>(onEscape);
 
@@ -133,13 +130,17 @@ export default function SalesReportPage() {
     const to = toDate.current ? toDate.current.commit() : filters.toDate;
     return to ? { fromDate: from, toDate: to } : null;
   };
+  const closeBookMessage = () => {
+    // The refusal puts the cursor in Book (RP_ALL.cs:9812); the two messages of the book list came from its tick.
+    focusControl(bookMessage.startsWith('Book Selection') ? 'Select Book' : 'Book');
+    setBookMessage('');
+  };
   const start = (button: SalesButton) => {
     const dates = commitDates();
     if (!dates) return;
     // Cash/Bank Bill: "Please Select Book Code First And Try..." then the Book box (RP_ALL.cs:9808-9813).
     if (button.requiresBook && !filters.bookCode.trim()) {
       setBookMessage(button.requiresBook);
-      focusControl('Book');
       return;
     }
     if (button.prompt) setPrompt({ button, dates });
@@ -421,30 +422,30 @@ export default function SalesReportPage() {
           </div>
         )}
         {bookMessage && (
-          <div className="panel" role="alertdialog" aria-label={bookMessage}>
-            <p style={{ margin: '0 0 8px' }}>{bookMessage}</p>
-            <button type="button" onClick={() => setBookMessage('')}>
-              OK
-            </button>
-          </div>
+          <ReportQuestion
+            role="alertdialog"
+            label={bookMessage}
+            text={bookMessage}
+            answers={['OK']}
+            first="OK"
+            onAnswer={closeBookMessage}
+          />
         )}
         {prompt?.button.prompt && (
-          <div role="dialog" aria-label={APP_NAME}>
-            <h2>{APP_NAME}</h2>
-            <p>{SALES_PROMPTS[prompt.button.prompt].text}</p>
-            {(['Yes', 'No'] as const).map((choice) => (
-              <button
-                key={choice}
-                type="button"
-                autoFocus={choice === SALES_PROMPTS[prompt.button.prompt!].defaultAnswer}
-                onClick={() => answer(choice === 'Yes')}
-              >
-                {choice}
-              </button>
-            ))}
-          </div>
+          <ReportQuestion
+            label={APP_NAME}
+            text={SALES_PROMPTS[prompt.button.prompt].text}
+            answers={['Yes', 'No']}
+            first={SALES_PROMPTS[prompt.button.prompt].defaultAnswer}
+            onAnswer={(choice) => answer(choice === 'Yes')}
+          />
         )}
       </form>
+      {report.saved && (
+        <div className="msg" role="status">
+          {report.saved}
+        </div>
+      )}
       {ignored.length > 0 && (
         <div className="msg" role="status">
           Selectors ignored by this report: {ignored.join(', ')}

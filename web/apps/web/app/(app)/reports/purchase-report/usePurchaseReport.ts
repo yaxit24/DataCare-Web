@@ -20,6 +20,8 @@ export interface UsePurchaseReport {
   busy: boolean;
   /** The query the displayed result belongs to (pinned so exports match the screen, not pending edits). */
   ranQuery: string | null;
+  /** What the screen says after Download PDF of the shown report. */
+  saved: string;
   /** Run one PanelPurc button's report (the last one when omitted). */
   run: (mode?: PurchaseMode) => Promise<void>;
   clear: () => void;
@@ -74,6 +76,8 @@ export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [ranQuery, setRanQuery] = useState<string | null>(null);
+  // The last PDF saved of the shown report.
+  const [saved, setSaved] = useState({ of: '', line: '' });
   const seq = useRef(0);
 
   useEffect(() => {
@@ -175,8 +179,10 @@ export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
   );
   const pdf = useCallback(async () => {
     const path = exportPath('pdf');
-    if (path) await downloadPdf(path, `purchase-report-${result?.mode ?? filters.mode}`);
-  }, [exportPath, result?.mode, filters.mode]);
+    if (!path || !ranQuery) return;
+    const line = await downloadPdf(path, `purchase-report-${result?.mode ?? filters.mode}`);
+    setSaved({ of: ranQuery, line });
+  }, [exportPath, ranQuery, result?.mode, filters.mode]);
 
   return {
     filters,
@@ -186,6 +192,7 @@ export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
     error,
     busy,
     ranQuery,
+    saved: saved.of === ranQuery ? saved.line : '',
     run,
     clear,
     print: () => open('pdf'),

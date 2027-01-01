@@ -274,6 +274,11 @@ export default function PurchaseReportPage() {
           {error}
         </div>
       )}
+      {r.saved && (
+        <div className="msg" role="status">
+          {r.saved}
+        </div>
+      )}
       {result && result.ignoredFilters.length > 0 && (
         <div className="msg" role="status">
           {result.caption} does not use {result.ignoredFilters.join(', ')}; the desktop leaves

@@ -246,6 +246,7 @@ export default function ReportPage() {
   // The server PDF for the run whose data is on screen (N54): same inputs, built server-side.
   const [pdfPath, setPdfPath] = useState('');
   const [err, setErr] = useState('');
+  const [saved, setSaved] = useState('');
 
   /**
    * Build and fetch the report for the CURRENT filter values.
@@ -258,6 +259,7 @@ export default function ReportPage() {
    */
   const run = useCallback(async () => {
     setErr('');
+    setSaved('');
     setData(null);
     setDetailRows([]);
     setDetailErr('');
@@ -1474,7 +1476,7 @@ export default function ReportPage() {
           className="ghost"
           disabled={!data || !pdfPath}
           onClick={() =>
-            void downloadPdf(pdfPath, slug).catch((e) =>
+            void downloadPdf(pdfPath, slug).then(setSaved, (e) =>
               setErr(
                 e instanceof ApiError
                   ? e.body?.error === 'report-too-large-for-pdf'
@@ -1518,6 +1520,11 @@ export default function ReportPage() {
         </div>
       )}
       {err && <div className="msg err">{err}</div>}
+      {!err && saved && (
+        <div className="msg" role="status">
+          {saved}
+        </div>
+      )}
       {scalars.length > 0 && (
         <div className="panel">
           <div className="tiles">

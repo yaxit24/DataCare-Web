@@ -264,11 +264,20 @@ export default function AccountLedgerPage() {
       ? void l.run({ [key]: value })
       : setFilters({ [key]: value });
 
-  /** Run: both dates are completed and checked first. */
+  /**
+   * Run: both dates are completed and checked first. With an account chosen on the Account Summary it opens that
+   * account, as a double click on its row does (RP_LEDR.cs:6724-6736), for the dates on the screen.
+   */
   const runDates = () => {
     const fromDate = from.current?.commit();
     const toDate = fromDate && to.current?.commit();
-    if (fromDate && toDate) void l.run({ fromDate, toDate });
+    if (!fromDate || !toDate) return;
+    const opens = filters.view === 'summary' && filters.acCode.trim();
+    void l.run({
+      fromDate,
+      toDate,
+      ...(opens && { view: filters.vchSummary ? 'voucher-summary' : 'detail' }),
+    });
   };
 
   const check = (label: string, checked: boolean, onChange: (v: boolean) => void, id: string) => (
@@ -340,7 +349,11 @@ export default function AccountLedgerPage() {
             <select
               id="al-view"
               value={filters.view}
-              onChange={(e) => setFilters({ view: e.target.value as AccountLedgerView })}
+              onChange={(e) => {
+                const view = e.target.value as AccountLedgerView;
+                // Back to the list of all accounts: Run opens an account only when one is chosen after this.
+                setFilters(view === 'summary' ? { view, acCode: '' } : { view });
+              }}
             >
               {views.map((v) => (
                 <option key={v.value} value={v.value}>

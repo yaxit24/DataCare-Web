@@ -213,6 +213,36 @@ deleting, every filter and print, settings, users and unusual input. Section 2 i
 | Row numbers, 29 Dec | **U485**: the desktop's `Sr` (column 0) stands in front of the item grids of Purchase, Sales Order, Approval Isu, Approval Rtn and Tag Opening too; the other voucher grids had it |
 | **Closing full run on `f5f09a088`, 29 Dec** | clean, with U483, U484 and U485: API 8,889, browser 2,313 of Lite and 95 beyond it, web units 1,463, a full year of a busy shop (1,184 answers, none over its limit, no server error; runs 52404266806 and 52404266643), restore drill |
 
+### Z12: one shop day through the screens, 1 January 2027
+
+On 9c38704ba, mock shop, company 01, location 01. Six users made on User Create, each in a browser of their own, two tills and the tag
+desk at the same time. The expected figures were worked out by hand; most before the entries, those the first sheet had wrong before the
+evening's reports.
+
+| | Expected and shown |
+|---|---|
+| Cash, Bank | 2,15,948.50 Dr, 50,600.00 Dr |
+| CUST01 | 58,557.75 Dr, gold 3.500 Dr |
+| CUST02 | 3,49,891.00 Dr, gold 3.000 Cr |
+| SUPP01 | 21,84,596.00 Cr |
+| GST output, input | 23,926.45 Cr, 54,396.00 Dr |
+| Sales, Purchase | 7,91,537.00 Cr, 15,74,200.00 Dr |
+| Discount, Old gold | 834.97 Dr, 31,500.00 Dr |
+| Stock | loose gold 272.266 g, tagged 10.000 g |
+| Gstr 1, the day's ten bills | 4,31,829.00 taxable, each line right |
+| Gstr 2 | 3,31,200.00, tax 4,968.00 + 4,968.00 |
+| Company 02, party 00003 | 2,12,553.00 Dr |
+
+- No money, gold or data fault. The first sheet was wrong in five places, the app in none.
+- Data Backup, then Restore Data into a copy of the shop that had been spoilt on purpose: 38 report views as before. A shop that did
+  not make the file refuses it.
+- Rights: the menus of the six users, and Save and Delete without the right, are as chosen. Old gold changed on a reopened bill by a
+  user without Purchase Edit: refused, nothing changed.
+- Found and fixed: **U487** Run in Ledger Report left the chosen account out, **U488** the question of Sales Report stood under the
+  form, **U489** a report that only saves a PDF said nothing.
+- Kept as on the desktop: Sales Reg has no UPI column; a walk-in bill typed straight into the grid has no name.
+- Open: Gstr 1 joins two bills of two locations with the same number and amount, as `Gstr_1.RPT` does (#480).
+
 ### Results of the Mac lanes
 
 | Lane | Result |

@@ -9,6 +9,8 @@
  *   - after the restart, the same five saves are sent again under their own keys, as the screen does: each one answers,
  *     none is written twice, and a save that had been answered keeps its number.
  * "Whole" is measured: a voucher's rows are compared with those of the same voucher saved in peace.
+ * Three saves that are no voucher go with them: Update User Right, the values of Settings and its grid columns. Each round
+ * turns all of it the other way; after the kill every row of a save stands the old way or every row the new way.
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -208,7 +210,45 @@ async function books() {
 const menuOf = (voucher) =>
   Object.keys(MENUS).find((menu) => MENUS[menu].book === voucher.split('/')[0]);
 
+/** The saves that are no voucher: what is sent for one way or the other, and the rows it is about. */
+const TURNS = {
+  'Update User Right': {
+    url: `/admin/users/${USERS.clerk.user}/menu-rights`,
+    sql: `SELECT "LC_CODE","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT" FROM "USER_SET"
+           WHERE tenant_id=$1 AND upper(btrim("USER_NAME"))=upper('${USERS.clerk.user}')`,
+  },
+  'Settings, values': {
+    url: '/shop-settings',
+    sql: `SELECT "DUP_PRINT","RATE_MAST_OPEN","LEDR_BILL_COL" FROM "CO_SET" WHERE tenant_id=$1`,
+  },
+  'Settings, columns': {
+    url: '/shop-settings/columns',
+    sql: `SELECT "CO_CODE","BOOK_NAME","COL_NAME","YES_NO" FROM "COL_MAST" WHERE tenant_id=$1`,
+  },
+};
+/** Hiding Touch changes what a sale saves, as on the desktop (SAL-066), so the grids of MENUS stay as they are. */
+const GRIDS_AT_WORK = ['SALES', 'PURC_AC', 'SALE_ORDER'];
+async function api(method, url, body) {
+  const response = await fetch(`${ORIGIN}${url}`, {
+    method,
+    headers: { cookie, ...(body ? { 'content-type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const text = await response.text();
+  assert.equal(response.status, 200, `${method} ${url}: ${text}`);
+  return JSON.parse(text);
+}
+/** `null` when the connection was cut before the whole answer came. */
+const turn = (name, way) =>
+  api('POST', TURNS[name].url, TURNS[name].ways[way]).catch((error) => {
+    if (error instanceof assert.AssertionError) throw error;
+    return null;
+  });
+const rowsOf = async (name) =>
+  (await query(TURNS[name].sql)).map((row) => JSON.stringify(Object.values(row))).sort();
+
 const summary = { rounds: 0, openAtTheKill: 0, answered: 0, savedButUnanswered: 0, notSaved: 0 };
+summary.turns = { kept: 0, turned: 0 };
 const started = Date.now();
 try {
   await seedCatalogue({ owner, runtime, seedCompany, hashPassword }, { password });
@@ -245,6 +285,38 @@ try {
       kept.set(voucher, menu);
     }
 
+  // Both ways of each save that is no voucher, and the rows they leave when nobody disturbs them.
+  const { grids } = await api('GET', '/shop-settings');
+  const rights = await api('GET', TURNS['Update User Right'].url);
+  for (const way of [0, 1]) {
+    const on = way === 1;
+    const ways = {
+      'Update User Right': {
+        rights: rights.map(({ form }) => ({ form, view: true, edit: on, del: on, print: on })),
+      },
+      'Settings, values': {
+        'CO_SET.DUP_PRINT': on ? 'Y' : 'N',
+        'CO_SET.RATE_MAST_OPEN': on ? 'Y' : 'N',
+        'CO_SET.LEDR_BILL_COL': on ? 'Y' : 'N',
+      },
+      'Settings, columns': {
+        columns: grids
+          .filter(({ book }) => !GRIDS_AT_WORK.includes(book))
+          .flatMap(({ book, columns }) => columns.map(({ name }) => ({ book, name, shown: on }))),
+      },
+    };
+    for (const name of Object.keys(TURNS)) {
+      (TURNS[name].ways ??= [])[way] = ways[name];
+      assert.ok(await turn(name, way), name);
+      (TURNS[name].rows ??= [])[way] = await rowsOf(name);
+    }
+  }
+  for (const [name, { rows }] of Object.entries(TURNS)) {
+    assert.notDeepEqual(rows[0], rows[1], `${name}: the two ways differ`);
+    assert.equal(rows[0].length, rows[1].length, `${name}: turning it makes no second row`);
+  }
+  let stands = 1;
+
   // How long five saves at once take; the kill moves from the first moment to just past the last answer.
   let span = 0;
   for (let time = 0; time < 3; time++) {
@@ -254,18 +326,33 @@ try {
       assert.equal(answer?.status, 201, `${menu}: ${answer?.body}`);
       kept.set(`${MENUS[menu].book}/${numberOf(answer)}`, menu);
     });
-    await Promise.all(all);
+    stands = 1 - stands;
+    const turns = Object.keys(TURNS).map((name) => turn(name, stands));
+    await Promise.all([...all, ...turns]);
     span = Date.now() - at;
   }
   span = Math.round(span * 1.1);
   for (let round = 0; round < ROUNDS; round++) {
     const sent = Object.keys(MENUS).map((menu) => ({ menu, key: randomUUID() }));
     const answers = sent.map(({ menu, key }) => save(menu, key));
+    const turns = Object.keys(TURNS).map((name) => turn(name, 1 - stands));
     await wait(Math.round((span * round) / (ROUNDS - 1)));
     // The last kill comes after an answer, also when the machine is slower now than when the span was measured.
     if (round === ROUNDS - 1) await Promise.race(answers);
     await kill();
     const first = await Promise.all(answers);
+    const turned = await Promise.all(turns);
+    for (const [i, [name, { rows }]] of Object.entries(TURNS).entries()) {
+      const now = await rowsOf(name);
+      const way = [0, 1].find((w) => JSON.stringify(rows[w]) === JSON.stringify(now));
+      assert.notEqual(
+        way,
+        undefined,
+        `round ${round}: ${name} stands half the old and half the new way`,
+      );
+      if (turned[i]) assert.equal(way, 1 - stands, `${name} was answered, so it is saved`);
+      summary.turns[way === stands ? 'kept' : 'turned']++;
+    }
 
     const after = await books();
     for (const [voucher, rows] of after)
@@ -294,6 +381,11 @@ try {
       assert.ok(!kept.has(voucher), `${voucher} is a number of its own`);
       kept.set(voucher, menu);
     }
+    stands = 1 - stands;
+    for (const name of Object.keys(TURNS)) {
+      assert.ok(await turn(name, stands), `${name} again`);
+      assert.deepEqual(await rowsOf(name), TURNS[name].rows[stands], `${name} after the restart`);
+    }
     const settled = await books();
     assert.deepEqual([...settled.keys()].sort(), [...kept.keys()].sort(), 'one voucher a save');
     for (const [voucher, rows] of settled)
@@ -311,6 +403,8 @@ try {
   assert.ok(summary.answered > 0, 'some saves were answered before the kill');
   assert.ok(summary.notSaved > 0, 'some saves were cut off');
   assert.ok(summary.openAtTheKill > 0, 'the kill came while the database was at work');
+  assert.ok(summary.turns.kept > 0, 'some rights or Settings saves were cut off');
+  assert.ok(summary.turns.turned > 0, 'some rights or Settings saves were through before the kill');
   const out = resolve(root, 'test-results/server-stop');
   mkdirSync(out, { recursive: true });
   writeFileSync(resolve(out, 'result.json'), JSON.stringify({ span, ...summary }, null, 2));
