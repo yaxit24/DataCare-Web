@@ -396,6 +396,10 @@ function expectRow(
     (DESKTOP_COLUMN_DEFAULTS as Record<string, Record<string, unknown>>)[table] ?? {};
   for (const [column, value] of Object.entries(actual)) {
     if (['tenant_id', 'row_id', 'VCH_TIME', 'ENTRY_TIME'].includes(column)) continue;
+    if (column === 'custom') {
+      expect(value, `${table}.custom (S9a: no own field of the shop)`).toEqual({});
+      continue;
+    }
     const want =
       column in expected ? expected[column] : column in defaults ? defaults[column] : null;
     expect(norm(value), `${table}.${column}`).toEqual(norm(want));
