@@ -49,6 +49,8 @@ const COUNTS = Object.fromEntries(
     parties: 2000,
   }).map(([name, n]) => [name, Math.max(2, Math.round(n * scale))]),
 );
+/** How many of each kind full-year-vouchers.mjs makes: enough for some in every month, in the small shop too. */
+const MIXED = Math.max(40, COUNTS.contra);
 const out = resolve(webRoot, 'test-results/full-year');
 mkdirSync(out, { recursive: true });
 const password = `Year-${randomBytes(12).toString('hex')}!`;
@@ -267,7 +269,8 @@ try {
         },
       ],
     }),
-    COUNTS.orders,
+    // The used and the cancelled orders of full-year-vouchers.mjs are among the year's orders (speed.md), not beside them.
+    Math.max(2, COUNTS.orders - 2 * MIXED),
     { links: { ORD_NO: 'own' } },
   );
   await copyVoucher('PAY', await post('/payments', { coBook: 'PAY', ...cash }), COUNTS.payments);
@@ -296,8 +299,7 @@ try {
   await owner.$executeRawUnsafe('ANALYZE');
   await addMixedVouchers({
     ...{ owner, send, copyVoucher, tenant: TENANT, today: TODAY },
-    // Enough for every month of the year to hold some of each kind, in the small shop too.
-    count: Math.max(40, COUNTS.contra),
+    count: MIXED,
   });
   await owner.$executeRawUnsafe('ANALYZE');
   const sizes = await owner.$queryRawUnsafe(
