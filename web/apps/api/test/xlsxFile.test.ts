@@ -7,7 +7,8 @@ import { readExcelTable } from '../src/modules/shared/excelSheet.js';
 
 /**
  * U495: the writer of the Excel files. `fixtures/xlsx` holds, for every kind of export, what its route gave to renderXlsx and
- * the file `write-excel-file@4.1.1` made of it, recorded before that package went: the new writer must say the same.
+ * the file `write-excel-file@4.1.1` made of it (`before`), recorded before that package went: the new writer must say the same.
+ * The file stands in the JSON because Git keeps an .xlsx in its large-file storage, which the tests on GitHub do not fetch.
  */
 const FIXTURES = new URL('./fixtures/xlsx/', import.meta.url);
 
@@ -49,10 +50,9 @@ const readBack = async (values: string[]) =>
 describe('the file of an Excel export', () => {
   const recorded = readdirSync(FIXTURES).filter((name) => name.endsWith('.json'));
   it.each(recorded)('says the same as the writer before it: %s', async (name) => {
-    const { fileName, sheets } = JSON.parse(readFileSync(new URL(name, FIXTURES), 'utf8'), revive);
+    const { fileName, sheets, before } = JSON.parse(readFileSync(new URL(name, FIXTURES), 'utf8'), revive);
     const made = await renderXlsx(sheets, fileName);
-    const before = readFileSync(new URL(name.replace('.json', '.xlsx'), FIXTURES));
-    expect(said(made.buffer)).toEqual(said(before));
+    expect(said(made.buffer)).toEqual(said(Buffer.from(before, 'base64')));
   });
 
   it('keeps every text as it was typed', async () => {
