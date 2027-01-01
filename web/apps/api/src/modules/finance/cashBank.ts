@@ -38,7 +38,7 @@ import {
   writeOwnValuesTx,
   type StoredOwnValues,
   type WithOwn,
-} from '../shopConfig/ownValues.js';
+} from '../shop/ownValues.js';
 import { cashBankPostInput, type CashGridRow, type CashLayout } from './cashBankLegs.js';
 import { deleteFactsTx } from './cashBankLock.js';
 import { readLegacyPaymentTx } from './cashBankLegacy.js';
@@ -307,7 +307,7 @@ const round2 = (n: number): number => round(n, 2);
  * the desktop writes for an empty one: '' for text, 0 for amounts, the voucher date for the clearing date.
  */
 export interface ReceiptPaymentLine {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   partyAc: string;
   partyName?: string;
   amount: number;
@@ -326,7 +326,7 @@ export interface ReceiptPaymentLine {
   srNo?: number;
 }
 export interface ReceiptPaymentLinesInput {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   mode?: PayMode; // cash|cheque|card|upi|bank
   bankAc?: string; // cash/bank ledger (defaults to the book's slot 1)

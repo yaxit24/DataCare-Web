@@ -22,7 +22,7 @@ import {
   persistedVoucherHeaderTx,
   voucherTimestamp,
 } from '../vouchers/lifecycle.js';
-import { storedOwnValuesTx, writeOwnValuesTx, type WithOwn } from '../shopConfig/ownValues.js';
+import { storedOwnValuesTx, writeOwnValuesTx, type WithOwn } from '../shop/ownValues.js';
 import { tagWithoutId } from './saleTagScan.js';
 import { issueTagTx, restoreTagTx } from '../stock/stock.js';
 import {
@@ -162,7 +162,7 @@ const SALE_LABOUR_TYPES: ReadonlySet<string> = new Set<LabourType>([
 ]);
 
 export interface SaleLineInput {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   /** WP-26: the line's stone rows (SL_IDTL) as `getSale` returned them; written back unchanged. */
   stones?: Record<string, unknown>[];
   /**

@@ -25,7 +25,7 @@ import { approvalDesignHelp, approvalEntryHelps } from '../modules/tour/approval
 import { readApprovalTagRate } from '../modules/tour/approvalTagRate.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
 import { formatVoucherNo, type VoucherScope } from '../modules/vouchers/numbering.js';
-import { OWN_VALUES_SCHEMA } from '../modules/shopConfig/ownValues.js';
+import { OWN_VALUES_SCHEMA } from '../modules/shop/ownValues.js';
 import { resolvePrintScope, sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 
 /** Approval Isu/Approval Rtn (TR_APR_ISU) routes, kept out of the size-capped txn.ts. */

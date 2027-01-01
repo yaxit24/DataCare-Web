@@ -14,7 +14,7 @@ import {
   withOwnValuesTx,
   writeOwnValuesTx,
   type StoredOwnValues,
-} from '../shopConfig/ownValues.js';
+} from '../shop/ownValues.js';
 import { requirePostingAccount, resolveBookSlotAccountTx } from '../shared/postingAccounts.js';
 
 export class BatchReceiptValidationError extends Error {
@@ -60,7 +60,7 @@ const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 1
  * party so their balance clears in full.
  */
 export interface BatchReceiptLineInput {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   partyAc: string; // who paid us
   partyName?: string;
   amount: number; // money actually received into cash/bank
@@ -77,7 +77,7 @@ export interface BatchReceiptLineInput {
 }
 
 export interface BatchReceiptInput {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   vchDate?: Date | string;
   lines: BatchReceiptLineInput[];

@@ -52,7 +52,7 @@ import {
   writeOwnValuesTx,
   type StoredOwnValues,
   type WithOwn,
-} from '../shopConfig/ownValues.js';
+} from '../shop/ownValues.js';
 import { contraGridIsEmptied } from './gridLines.js';
 import { deleteFactsTx } from './cashBankLock.js';
 import { entryVoucherTime } from './contraEntryClock.js';
@@ -105,7 +105,7 @@ async function withDesktopLockText<T>(work: () => Promise<T>): Promise<T> {
 }
 
 export interface FineJvLine {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   crdr: 'DR' | 'CR' | string;
   acCode: string;
   /**
@@ -118,7 +118,7 @@ export interface FineJvLine {
   fine: number;
 }
 export interface FineJvInput {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   /** The grid, row 1 first. */
   lines: FineJvLine[];
@@ -140,7 +140,7 @@ export interface FineJvResult {
   vchNo: number;
 }
 export interface FineJvGridLine {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   crdr: 'DR' | 'CR';
   acCode: string;
   acName: string;

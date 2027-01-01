@@ -13,7 +13,7 @@ import {
   storedOwnValuesTx,
   writeOwnValuesTx,
   type StoredOwnValues,
-} from '../shopConfig/ownValues.js';
+} from '../shop/ownValues.js';
 import {
   afterTagOpeningSaveTx,
   auditDeletedVoucherTx,

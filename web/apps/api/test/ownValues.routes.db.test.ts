@@ -2,7 +2,7 @@ import type { ShopConfigKind } from '@datacare/core';
 import { PrismaClient } from '@datacare/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { backupCompany, restoreCompany } from '../src/modules/ops/backup.js';
-import { saveShopConfigTx } from '../src/modules/shopConfig/shopConfig.js';
+import { saveShopConfigTx } from '../src/modules/shop/shopConfig.js';
 import { withTxBudget } from '../src/modules/shared/txBudget.js';
 import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
 import { no5, openShop, type Json, type Shop } from './support/wholeDay.js';

@@ -1,4 +1,4 @@
-import { withOwnValuesTx } from '../shopConfig/ownValues.js';
+import { withOwnValuesTx } from '../shop/ownValues.js';
 import { round, toIsoDate, type LabourType } from '@datacare/core';
 import { legacyLabourModeFor } from '../shared/labourDesktop.js';
 import { withTxBudget } from '../shared/txBudget.js';

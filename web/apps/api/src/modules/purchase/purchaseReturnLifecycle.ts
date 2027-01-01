@@ -16,7 +16,7 @@ import { insertDesktopDeleteAuditTx } from '../finance/lifecycle.js';
 import { deleteFactsTx } from '../finance/cashBankLock.js';
 import { restoreTagTx } from '../stock/stock.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
-import { storedOwnValuesTx } from '../shopConfig/ownValues.js';
+import { storedOwnValuesTx } from '../shop/ownValues.js';
 import { assertPeriodOpen, reverseVoucherTx } from '../posting/posting.js';
 import { getPurchase, type PurchaseLineInput, PurchaseValidationError } from './purchase.js';
 import {

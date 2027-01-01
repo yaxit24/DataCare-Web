@@ -46,11 +46,11 @@ import {
   type PurchaseReturnPostingFacts,
 } from './purchaseReturnPosting.js';
 import { purchaseBookItemTypeTx } from './purchaseTcs.js';
-import { writeOwnValuesTx, type StoredOwnValues } from '../shopConfig/ownValues.js';
+import { writeOwnValuesTx, type StoredOwnValues } from '../shop/ownValues.js';
 import { readWholesaleSettingsTx } from '../sales/rateCutMasters.js';
 
 export interface PurchaseReturnInput {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   acCode: string;
   acName?: string;

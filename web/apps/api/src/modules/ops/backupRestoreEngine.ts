@@ -6,12 +6,14 @@ import {
   decodeBackupCell,
   orderedCompanyTables,
   type BackupColumnManifest,
+  type BackupSchemaManifest,
   type BackupTableManifest,
   type BackupEnvelope,
   type EncodedCell,
 } from './backupManifest.js';
 import { TableChecksum, type ArchiveTableSeal } from './backupArchiveFormat.js';
-import { assertLiveSchema } from './backupSchemaStamp.js';
+import { assertLiveSchema, schemaMismatchError } from './backupSchemaStamp.js';
+import type { SchemaBridge } from './backupSchemaBridge.js';
 import { ArchiveFacts, type ArchiveSummary, type RestoreSource } from './backupSource.js';
 import {
   keepPendingPasswordChanges,
@@ -26,6 +28,7 @@ import {
   readCompanyRowBatches,
   readEncodedCompanyRows,
   companyFilter,
+  type ReadBackCasts,
   type RestoreCompanyTarget,
 } from './backupSql.js';
 
@@ -54,6 +57,20 @@ export interface RestoreCompanyResult {
   newSignInNames: Array<{ loginName: string; signInName: string }>;
   /** B12: the tenant configuration of the archive, loaded only into tables that are empty. */
   tenantConfig: TenantConfigLoad;
+  /** S7: how a file of an earlier schema was bridged (`backupSchemaBridge.ts`); null for a file of the live schema. */
+  bridge: RestoreBridgeResult | null;
+}
+
+export interface RestoreBridgeResult {
+  from: string;
+  to: string;
+  migrations: string[];
+  /** Live company tables the file does not have, left empty for the company. */
+  emptied: string[];
+  /** Columns taken over into a wider type, as `table.column`. */
+  widened: string[];
+  /** The data-only top-ups that ran after the rows were proved. */
+  topUps: string[];
 }
 
 export interface TenantConfigLoad {
@@ -71,6 +88,8 @@ export interface RestoreCompanyOptions {
   archiveRunId?: string;
   /** Asked once the whole archive has been read and proved, before the first live row is touched; it refuses by throwing. */
   accept?: (archive: ArchiveSummary) => Promise<void>;
+  /** The bridge list to use (the tests give their own); `SCHEMA_BRIDGE` otherwise. */
+  bridge?: SchemaBridge;
 }
 
 const parameterCast = (column: BackupColumnManifest): string =>
@@ -251,13 +270,21 @@ export async function restoreCompanyTx(
     companyWriteLockKey(target.tenantId, target.companyCode),
   );
   await tx.$executeRawUnsafe(`SELECT set_config('lock_timeout', '0', true)`);
-  // The archive's table and column names go into statements, so they must be the live ones before the first is built.
-  await assertLiveSchema(tx, source.envelope);
-  const { summary, staged } = await stageArchive(tx, target, source, tables);
+  // The archive's table and column names go into statements, so they must be the live ones (or bridged to them, S7)
+  // before the first is built.
+  const schema = await assertLiveSchema(tx, source.envelope, options.bridge);
+  const plan = schema.bridge;
+  const emptied = orderedCompanyTables(schema.manifest).filter((table) =>
+    plan?.addedTables.includes(table.name),
+  );
+  const { summary, staged } = await stageArchive(tx, target, source, tables, schema.manifest);
   await options.accept?.(summary);
   // The table locks stop every company's writers: they are taken once the file is in, not while it is read.
-  await lockRestoreTables(tx, target, tables);
-  await assertLiveSchema(tx, source.envelope);
+  await lockRestoreTables(tx, target, [...tables, ...emptied]);
+  if (
+    (await assertLiveSchema(tx, source.envelope, options.bridge)).fingerprint !== schema.fingerprint
+  )
+    throw schemaMismatchError(source.envelope, plan?.to ?? '');
 
   // The users go out and come back: their sign-in names (schema platform) are brought in line once, at the end. A name that
   // another shop of the service has taken in the meantime gets a free one; the restore does not stop for it.
@@ -270,12 +297,28 @@ export async function restoreCompanyTx(
   const deleted: Record<string, number> = {};
   const inserted: Record<string, number> = {};
   let archived = 0;
-  for (const table of [...tables].reverse()) {
+  // Children first, in the live schema's order: a table the file does not have (S7) is emptied with the rest.
+  const restoredNames = new Set(tables.map((table) => table.name));
+  const cleared = orderedCompanyTables(schema.manifest).filter(
+    (table) => restoredNames.has(table.name) || plan?.addedTables.includes(table.name),
+  );
+  for (const table of [...cleared].reverse()) {
     const gone = await deleteCompanyRows(tx, table, target, options.archiveRunId);
     deleted[table.name] = gone.deleted;
     archived += gone.archived;
   }
-  for (const table of tables) {
+  // Parents first, in the live schema's order too (S7b): a foreign key made since the file can need another order than
+  // the file's. The columns are still the file's: a column it does not have takes its default.
+  const byName = new Map(tables.map((table) => [table.name, table]));
+  const insertOrder = orderedCompanyTables(schema.manifest).flatMap((live) => {
+    const table = byName.get(live.name);
+    return table ? [table] : [];
+  });
+  if (insertOrder.length !== tables.length)
+    throw new CompanyBackupValidationError(
+      'a table of the file is not a company table of the database',
+    );
+  for (const table of insertOrder) {
     const columns = columnList(table.columns);
     const overrideIdentity = table.columns.some((column) => column.identity)
       ? ' OVERRIDING SYSTEM VALUE'
@@ -294,7 +337,13 @@ export async function restoreCompanyTx(
       throw new CompanyBackupValidationError(
         `${table.name} inserted ${inserted[table.name]} rows; expected ${expected.rowCount}`,
       );
-    const restored = await readBack(tx, table, target, source.tableChecksums);
+    const restored = await readBack(
+      tx,
+      table,
+      target,
+      source.tableChecksums,
+      plan?.casts.get(table.name),
+    );
     if (restored.rowCount !== expected.rowCount || restored.checksum !== expected.checksum)
       throw new CompanyBackupValidationError(
         `${table.name} restored rows do not match the backup checksum`,
@@ -304,6 +353,8 @@ export async function restoreCompanyTx(
   await keepPendingPasswordChanges(tx, pendingChanges, target);
   for (const table of tables) await advanceOwnedSequences(tx, table);
   const tenantConfig = await loadTenantConfigIntoEmptyTables(tx, source.envelope, target);
+  // S7: a data-only migration made since the file puts its rows back, after the file's rows were proved.
+  for (const topUp of plan?.topUps ?? []) await topUp.run(tx, target);
   await tx.$executeRawUnsafe(`SET CONSTRAINTS "login_mast_platform_login" IMMEDIATE`);
   const newSignInNames = [...(await signInNames(tx))]
     .filter(
@@ -325,6 +376,16 @@ export async function restoreCompanyTx(
     keptSecrets,
     newSignInNames,
     tenantConfig,
+    bridge: plan && {
+      from: plan.from,
+      to: plan.to,
+      migrations: plan.migrations,
+      emptied: plan.addedTables,
+      widened: [...plan.casts].flatMap(([table, columns]) =>
+        [...columns.keys()].map((column) => `${table}.${column}`),
+      ),
+      topUps: plan.topUps.map((topUp) => topUp.name),
+    },
   };
 }
 
@@ -334,13 +395,14 @@ const readBack = async (
   table: BackupTableManifest,
   target: RestoreCompanyTarget,
   method: RestoreSource['tableChecksums'],
+  casts?: ReadBackCasts,
 ): Promise<ArchiveTableSeal> => {
   if (method === 'sorted') {
-    const rows = await readEncodedCompanyRows(tx, table, target);
+    const rows = await readEncodedCompanyRows(tx, table, target, casts);
     return { rowCount: rows.length, checksum: checksumBackupRows(rows) };
   }
   const checksum = new TableChecksum();
-  for await (const rows of readCompanyRowBatches(tx, table, target)) checksum.addRows(rows);
+  for await (const rows of readCompanyRowBatches(tx, table, target, casts)) checksum.addRows(rows);
   return checksum.seal();
 };
 
@@ -376,8 +438,14 @@ const stageArchive = async (
   target: RestoreCompanyTarget,
   source: RestoreSource,
   tables: readonly BackupTableManifest[],
+  live: BackupSchemaManifest,
 ): Promise<{ summary: ArchiveSummary; staged: Map<string, string> }> => {
-  const { manifest } = source.envelope;
+  // The temporary tables are copies of the live ones, so the foreign keys and parents they are checked against are the
+  // live schema's too (the same as the file's unless the file was made before a bridged change, S7).
+  const liveTable = (name: string): BackupTableManifest | undefined =>
+    live.tables.find((entry) => entry.name === name);
+  const constraintsOf = (table: BackupTableManifest) =>
+    (liveTable(table.name) ?? table).constraints;
   if (tables.some((table) => table.columns.some((column) => column.sequence !== null))) {
     const [guard] = await tx.$queryRawUnsafe<Array<{ installed: boolean; executable: boolean }>>(
       `WITH function_oid AS (
@@ -405,7 +473,7 @@ const stageArchive = async (
   const companyNames = new Set(tables.map((table) => table.name));
   const externalNames = new Set<string>();
   for (const table of tables) {
-    for (const constraint of table.constraints.filter((entry) => entry.type === 'f')) {
+    for (const constraint of constraintsOf(table).filter((entry) => entry.type === 'f')) {
       if (constraint.referencedSchema !== 'public' || !constraint.referencedTable)
         throw new CompanyBackupValidationError(
           `${table.name} has an unsupported cross-schema foreign key`,
@@ -416,7 +484,7 @@ const stageArchive = async (
   }
 
   for (const name of [...externalNames].sort()) {
-    const parent = manifest.tables.find((entry) => entry.name === name);
+    const parent = liveTable(name);
     if (!parent)
       throw new CompanyBackupValidationError(
         `${name} foreign-key parent is absent from the manifest`,
@@ -439,8 +507,9 @@ const stageArchive = async (
   }
 
   const temporaryNames = new Set([...companyNames, ...externalNames]);
+  const foreignKeys: string[] = [];
   for (const table of tables) {
-    for (const constraint of table.constraints.filter((entry) => entry.type === 'f')) {
+    for (const constraint of constraintsOf(table).filter((entry) => entry.type === 'f')) {
       const referenced = constraint.referencedTable!;
       if (!temporaryNames.has(referenced))
         throw new CompanyBackupValidationError(
@@ -459,14 +528,19 @@ const stageArchive = async (
         throw new CompanyBackupValidationError(
           `${table.name} foreign-key definition cannot be preflighted safely`,
         );
-      await tx.$executeRawUnsafe(
+      foreignKeys.push(
         `ALTER TABLE pg_temp.${quoteIdentifier(table.name)}
            ADD CONSTRAINT ${quoteIdentifier(constraint.name)} ${definition}`,
       );
     }
   }
 
+  // The rows come in the file's table order, which can put a child before its parent when the live schema has a foreign
+  // key the file's did not (S7b); so the foreign keys are added once every row is in, which checks every staged row
+  // against them, still before a live row is touched.
   const summary = await stageRows(tx, target, source);
+  for (const statement of foreignKeys) await tx.$executeRawUnsafe(statement);
+
   const staged = new Map<string, string>();
   for (const [index, name] of [...temporaryNames].entries()) {
     staged.set(name, `dc_restore_${index}`);

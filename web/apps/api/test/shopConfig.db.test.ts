@@ -6,7 +6,7 @@ import {
   shopConfigHistoryTx,
   shopConfigTx,
   undoShopConfigTx,
-} from '../src/modules/shopConfig/shopConfig.js';
+} from '../src/modules/shop/shopConfig.js';
 import { withTxBudget, type Tx } from '../src/modules/shared/txBudget.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 

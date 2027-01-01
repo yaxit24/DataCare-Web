@@ -11,7 +11,7 @@ import {
   writeMasterOpeningTx,
 } from '../finance/partyOpening.js';
 import { requiredVersion, versionOf } from '../vouchers/version.js';
-import { ownOfRow, writeMasterOwnValuesTx, type WithOwn } from '../shopConfig/ownValues.js';
+import { ownOfRow, writeMasterOwnValuesTx, type WithOwn } from '../shop/ownValues.js';
 
 /**
  * Party master (desktop MS_ACCT, menu Master → Party; MDI_FORM.cs:7600-7609 opens the form directly). One AC_MAST row
@@ -173,7 +173,7 @@ export interface PartyOpeningInput {
 }
 
 export interface PartySaveInput {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: PartyScope;
   user: string;
   entryMode: 'A' | 'E';

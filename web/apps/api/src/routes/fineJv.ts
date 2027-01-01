@@ -16,7 +16,7 @@ import {
   refuseEntryClockOnEdit,
 } from '../modules/finance/contraEntryClock.js';
 import { contraVoucherData, fineJvVoucherHtml } from '../modules/finance/contraVoucher.js';
-import { OWN_VALUES_SCHEMA } from '../modules/shopConfig/ownValues.js';
+import { OWN_VALUES_SCHEMA } from '../modules/shop/ownValues.js';
 import { resolvePrintScope, sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 
 /**

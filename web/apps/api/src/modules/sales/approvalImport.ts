@@ -3,7 +3,7 @@ import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo } from '../vouchers/numbering.js';
 import { STONE_COLUMNS } from './saleResiduals.js';
-import { ownOfRow } from '../shopConfig/ownValues.js';
+import { ownOfRow } from '../shop/ownValues.js';
 import { SaleValidationError, type SaleInput, type SaleLineInput } from './sales.js';
 
 /**

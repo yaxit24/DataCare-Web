@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { masterLettersCase } from './masterLetters.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
@@ -241,6 +242,11 @@ export const autoItem = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    masterLettersCase(C, {
+      source: 'MS_AUTO_ITEM.cs:1160-1213',
+      open: openScreen,
+      box: (page) => page.locator('[aria-label="Group Code"]'),
+    }),
     blankEnterHelpCase(C, {
       source: 'MS_AUTO_ITEM.cs:3241',
       boxes: [['/masters/auto-item', 'Group Code', 'label']],

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { signUpProblem, type SignUpInput, type SignUpMode } from '@datacare/core';
+import { signUpProblem, TERMS_DATE, type SignUpInput, type SignUpMode } from '@datacare/core';
 import { CompanyIdentityError, saveCompanyIdentityTx } from '../masters/companyIdentity.js';
 import { DESKTOP_STATES } from '../ops/desktopStates.js';
 import type { SignUpLimits } from '../ops/runtimeConfig.js';
@@ -87,7 +87,7 @@ export async function signUpShop(
     const user = await checkedUser(scope.coCode, person);
     return await withTxBudget(prisma, tenantId, 'heavy', async (tx) => {
       const [{ answer }] = await tx.$queryRawUnsafe<[{ answer: 'made' | 'invite' | 'busy' }]>(
-        `SELECT platform.sign_up_shop($1,$2,$3,$4,$5,$6::int,$7::int) AS answer`,
+        `SELECT platform.sign_up_shop($1,$2,$3,$4,$5,$6::int,$7::int,$8) AS answer`,
         input.shopName.trim(),
         input.mobile.replace(/[\s-]/g, ''),
         input.email.trim(),
@@ -95,6 +95,7 @@ export async function signUpShop(
         address,
         limits.perAddress,
         limits.perDay,
+        TERMS_DATE,
       );
       if (answer === 'invite')
         throw new SignUpError(

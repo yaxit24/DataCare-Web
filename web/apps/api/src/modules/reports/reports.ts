@@ -834,7 +834,7 @@ export async function dayBook(prisma: any, s: ReportScope, r: DateRange = {}): P
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT "VCH_NO" AS "vchNo", "VCH_TYPE" AS "vchType", "AC_CODE" AS "acCode",
               ${NN('"DR_AMT"')} AS dr, ${NN('"CR_AMT"')} AS cr
-       FROM "AC_DATA" WHERE ${w.sql}${carriedOpeningFilter(!!s.coYear)}${dataTypeSql(s.dataType)} ORDER BY "VCH_DATE","VCH_NO"`,
+       FROM "AC_DATA" WHERE ${w.sql}${carriedOpeningFilter(!!s.coYear)}${dataTypeSql(s.dataType)} ORDER BY "VCH_DATE","VCH_NO","CO_BOOK","LEDR_KEY"`,
       ...w.params,
     );
     const out: DayBookRow[] = rows.map((x) => ({

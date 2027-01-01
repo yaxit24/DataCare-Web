@@ -5,7 +5,7 @@ import { accountOpeningBalance } from '../finance/acBalance.js';
 import { getEntityImageState } from '../images/entityImage.js';
 import { formatVoucherNo } from '../vouchers/numbering.js';
 import { SaleValidationError } from './sales.js';
-import { ownOfRow, type WithOwn } from '../shopConfig/ownValues.js';
+import { ownOfRow, type WithOwn } from '../shop/ownValues.js';
 
 /**
  * The help lists and labels of the Sales form that read more than one master (NextDm TR_SALE.cs): the party's order tags

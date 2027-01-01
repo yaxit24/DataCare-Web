@@ -1,0 +1,222 @@
+# DataCare SaaS hosting package (APP_MODE=saas): many shops in one database behind a TLS front. RUNBOOK.md says how to
+# run it; ./up.sh is the one command. Build context is the `web/` folder.
+#
+#   postgres       PostgreSQL 16, forced row security; reachable only inside the stack
+#   migrate        one-shot: prisma migrate deploy as the owner, then exits
+#   migrate-roles  one-shot: rls.sql, the roles app_user and platform_user, verify_runtime.sql, then exits
+#   api            @datacare/api as app_user, APP_MODE=saas; starts only after the migration step succeeded
+#   web            @datacare/web, APP_MODE=saas; the only service the front talks to
+#   caddy          the TLS front: a local CA for the test site, ACME for production (CADDY_TLS)
+#   backup         the encrypted dump every six hours, copied off the server; the alert check (scheduler.sh)
+#
+# No service but caddy publishes a port. Every secret comes from .env (made by ./up.sh --test-site for the test site,
+# by hand for production) or, for the backup key, from a file mounted as a secret: its value is never in this file.
+name: ${COMPOSE_PROJECT_NAME:-datacare-saas}
+
+x-api-image: &api-build
+  context: ../..
+  dockerfile: Dockerfile.api
+
+x-tools-build: &tools-build
+  context: ../..
+  dockerfile: deploy/saas/Dockerfile.tools
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: datacare
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: datacare
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U datacare -d datacare']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [saas]
+    restart: unless-stopped
+
+  migrate:
+    build: *api-build
+    image: datacare-saas-api:${APP_VERSION:-local}
+    working_dir: /repo/packages/db
+    # Owner connection, used by this step only; the long-running API never gets it.
+    environment:
+      MIGRATE_DATABASE_URL: postgresql://datacare:${POSTGRES_PASSWORD}@postgres:5432/datacare?schema=public
+    command: ['./node_modules/.bin/prisma', 'migrate', 'deploy', '--schema', 'prisma/schema.prisma']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [saas]
+    restart: 'no'
+
+  migrate-roles:
+    build: *tools-build
+    image: datacare-saas-tools:${APP_VERSION:-local}
+    command: ['/deploy/migrate-roles.sh']
+    environment:
+      PGHOST: postgres
+      PGUSER: datacare
+      PGDATABASE: datacare
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [saas]
+    restart: 'no'
+
+  api:
+    build: *api-build
+    image: datacare-saas-api:${APP_VERSION:-local}
+    environment:
+      NODE_ENV: production
+      PORT: '4000'
+      # The non-superuser app_user, so row security holds for every request.
+      DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD}@postgres:5432/datacare?schema=public
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      APP_VERSION: ${APP_VERSION:-local}
+      APP_MODE: saas
+      SIGNUP_MODE: ${SIGNUP_MODE:-closed}
+      SIGNUP_MAX_PER_ADDRESS: ${SIGNUP_MAX_PER_ADDRESS:-10}
+      SIGNUP_MAX_PER_DAY: ${SIGNUP_MAX_PER_DAY:-200}
+      BUSINESS_TIME_ZONE: ${BUSINESS_TIME_ZONE:-Asia/Kolkata}
+      # Integrations stay empty: the API refuses to send or to issue an IRN instead of faking it.
+      GSP_ASPID: ''
+      WA_PHONE_ID: ''
+      SMS_URL_TEMPLATE: ''
+      # Only the web container may supply the client address.
+      TRUST_PROXY: ${SAAS_SUBNET_PREFIX:-172.31.252}.10
+    depends_on:
+      migrate-roles:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'node -e "fetch(''http://127.0.0.1:4000/ready'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks: [saas]
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.web
+      args:
+        API_ORIGIN: http://api:4000
+    image: datacare-saas-web:${APP_VERSION:-local}
+    environment:
+      NODE_ENV: production
+      API_ORIGIN: http://api:4000
+      # The sign-in page and the public pages read these per request, so the web needs them as well as the API.
+      APP_MODE: saas
+      SIGNUP_MODE: ${SIGNUP_MODE:-closed}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'node -e "fetch(''http://127.0.0.1:4001/login'').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      saas:
+        ipv4_address: ${SAAS_SUBNET_PREFIX:-172.31.252}.10
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+      # internal = Caddy's own local CA (the test site). Production: an e-mail address, and Caddy gets a certificate by
+      # ACME for SITE_ADDRESS (a real DNS name pointing at this server, ports 80 and 443 open).
+      CADDY_TLS: ${CADDY_TLS:-internal}
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:2019/config/ || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks: [saas]
+    restart: unless-stopped
+
+  backup:
+    build: *tools-build
+    image: datacare-saas-tools:${APP_VERSION:-local}
+    command: ['/deploy/scheduler.sh']
+    environment:
+      PGHOST: postgres
+      PGUSER: datacare
+      PGDATABASE: datacare
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEY_FILE: /run/secrets/backup_key
+      BACKUP_CIPHER: ${BACKUP_CIPHER:-gpg}
+      # UTC times of the day; a time that passed without a good backup since is caught up (scheduler.sh)
+      BACKUP_AT: ${BACKUP_AT:-00:00,06:00,12:00,18:00}
+      BACKUP_RETRY_MINUTES: ${BACKUP_RETRY_MINUTES:-30}
+      KEEP_ALL_DAYS: ${KEEP_ALL_DAYS:-3}
+      RETENTION_DAYS: ${RETENTION_DAYS:-14}
+      BACKUP_COPY_COMMAND: ${BACKUP_COPY_COMMAND:-}
+      BACKUP_FETCH_COMMAND: ${BACKUP_FETCH_COMMAND:-}
+      BACKUP_MAX_AGE_HOURS: ${BACKUP_MAX_AGE_HOURS:-8}
+      # the alert on a full disk, and the one case where the clean-up may delete a file that waits for its copy
+      DISK_PERCENT: ${DISK_PERCENT:-85}
+      READY_URL: http://api:4000/ready
+      ALERT_COMMAND: ${ALERT_COMMAND:-}
+      ALERT_EVERY_MINUTES: ${ALERT_EVERY_MINUTES:-5}
+    secrets: [backup_key]
+    volumes:
+      - backups:/backups
+      # The off-server target of the test site. Production copies with BACKUP_COPY_COMMAND instead.
+      - offsite:/offsite
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'test -n "$$(find /backups/.scheduler-alive -mmin -3 2>/dev/null)"']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks: [saas]
+    restart: unless-stopped
+
+secrets:
+  backup_key:
+    file: ${BACKUP_KEY_PATH:-./secrets/backup.key}
+
+volumes:
+  pgdata:
+  backups:
+  offsite:
+  caddy_data:
+  caddy_config:
+
+networks:
+  saas:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${SAAS_SUBNET_PREFIX:-172.31.252}.0/24

@@ -48,7 +48,7 @@ import {
   writeOwnValuesTx,
   type StoredOwnValues,
   type WithOwn,
-} from '../shopConfig/ownValues.js';
+} from '../shop/ownValues.js';
 import { employeeForUserTx } from '../purchase/purchaseBookRules.js';
 
 /**
@@ -71,7 +71,7 @@ import { employeeForUserTx } from '../purchase/purchaseBookRules.js';
  * account that is not in the company, an amount without an account and a negative amount are refused.
  */
 export interface ContraLine {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   crdr: 'DR' | 'CR';
   acCode: string;
   acName?: string;
@@ -80,7 +80,7 @@ export interface ContraLine {
 }
 
 export interface ContraInput {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   /** The TR_CONTRA grid, row 1 first (TR_CONTRA.cs:1530-1545, :2760-2866). */
   lines: ContraLine[];

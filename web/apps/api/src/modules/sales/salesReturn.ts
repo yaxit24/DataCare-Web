@@ -6,7 +6,7 @@ import {
   withOwnValuesTx,
   writeOwnValuesTx,
   type StoredOwnValues,
-} from '../shopConfig/ownValues.js';
+} from '../shop/ownValues.js';
 import { builtInAccountTx } from '../masters/builtInAccounts.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { desktopLabourTypeFor } from '../shared/labourDesktop.js';
@@ -113,7 +113,7 @@ import {
 import { deleteDetailTagSerialsTx } from '../stock/srnoMastTags.js';
 
 export interface SaleReturnInput {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   /** The Vch No box of a new return (saleReturnNumber.ts). */
   requestedVchNo?: string | number;

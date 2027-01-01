@@ -67,7 +67,7 @@ import {
   storedOwnValuesTx,
   writeOwnValuesTx,
   type StoredOwnValues,
-} from '../shopConfig/ownValues.js';
+} from '../shop/ownValues.js';
 import { assertGoodsKeptTx, removedReturnRows } from './approvalReturnLinks.js';
 
 export * from './approvalTypes.js';

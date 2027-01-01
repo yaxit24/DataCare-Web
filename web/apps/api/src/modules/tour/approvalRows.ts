@@ -31,7 +31,7 @@ import {
   type TourReturnInput,
   type TourStoneInput,
 } from './approvalTypes.js';
-import { ownOfRow } from '../shopConfig/ownValues.js';
+import { ownOfRow } from '../shop/ownValues.js';
 import { savedReturnRow, tagOfAnotherItemTx } from './approvalReturnLinks.js';
 
 export type ApprovalBook = Awaited<ReturnType<typeof configuredBookTx>>;

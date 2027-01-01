@@ -87,7 +87,7 @@ Every Markdown file in the repository, classified by the first matching rule in 
 | `web/docs/runbooks/*.md` | 1 | runbook | superseded | [`docs/master-parity-plan-2026-09-29/13-phase1-delivery-plan.md`](../../docs/master-parity-plan-2026-09-29/13-phase1-delivery-plan.md) | Early per-customer cutover procedure; replaced by N78-N80. |
 | `web/docs/security/*.md` | 1 | review | historical | [`web/apps/api/SECURITY.md`](../../web/apps/api/SECURITY.md) | June backend-only security review. |
 | `web/README.md`<br>`web/apps/web/README.md` | 2 | readme | superseded | [`docs/handbook/web/README.md`](../../docs/handbook/web/README.md) | June scaffold descriptions; the stack they name (NestJS, Tailwind, AG Grid) is not what was built. |
-| `web/DEPLOY.md`<br>`web/apps/api/SECURITY.md` | 2 | reference | reference | — | Single-host deployment guide and API security posture. |
+| `web/DEPLOY.md`<br>`web/apps/api/SECURITY.md`<br>`web/deploy/saas/RUNBOOK.md` | 3 | reference | reference | — | Single-host deployment guide, API security posture and the runbook of the SaaS hosting package. |
 | `web/apps/api/integration/*.md` | 1 | memory note | evidence | — | Verification memory for one integration tenant. |
 
 ## Project memory

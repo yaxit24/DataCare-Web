@@ -150,7 +150,7 @@ import {
   writeOwnValuesTx,
   type StoredOwnValues,
   type WithOwn,
-} from '../shopConfig/ownValues.js';
+} from '../shop/ownValues.js';
 export { PurchaseValidationError } from './purchaseValidation.js';
 
 export interface PurchaseLineInput extends HallmarkLineInput, WithOwn {
@@ -263,7 +263,7 @@ export interface PurchaseStoneInput extends StoneSubDetailInput {
 }
 
 export interface PurchaseInput {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   mainUser?: string; // authenticated user; persisted and preserved by edit
   acCode: string; // supplier account (required)

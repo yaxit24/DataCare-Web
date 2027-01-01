@@ -8,7 +8,7 @@ import {
   postContra,
 } from '../modules/finance/contra.js';
 import { contraF1List } from '../modules/finance/contraList.js';
-import { OWN_VALUES_SCHEMA } from '../modules/shopConfig/ownValues.js';
+import { OWN_VALUES_SCHEMA } from '../modules/shop/ownValues.js';
 import {
   ENTRY_CLOCK_PATTERN,
   entryClock,

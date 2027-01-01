@@ -13,7 +13,7 @@ import {
   storedOwnValuesTx,
   writeOwnValuesTx,
   type WithOwn,
-} from '../shopConfig/ownValues.js';
+} from '../shop/ownValues.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import {
   assertFiscalDateTx,
@@ -98,7 +98,7 @@ export type { TagCancelStoneInput } from './tagCancelRows.js';
 type CompleteScope = VoucherScope & { coYear: string; coBook: string };
 
 export interface TagCancelInput {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   /** Voucher date, `YYYY-MM-DD`; today when omitted (the form starts on the system date). */
   vchDate?: string | Date;

@@ -3,7 +3,7 @@ import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { voucherDate } from '../shared/businessClock.js';
 import { assertCompanyTypeAndYearTx } from '../shared/saveGuards.js';
 import { withTxBudget } from '../shared/txBudget.js';
-import { carryTagOwnValuesTx } from '../shopConfig/ownValues.js';
+import { carryTagOwnValuesTx } from '../shop/ownValues.js';
 import { assertBalanced, assertPeriodOpen, insertRowTx } from '../posting/posting.js';
 import {
   resolveBookAccountTx,

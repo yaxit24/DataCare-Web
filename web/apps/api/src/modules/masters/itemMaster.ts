@@ -5,7 +5,7 @@ import { insertRowTx } from '../posting/posting.js';
 import { codeOnVoucherTx, lockCodeTx } from '../shared/codesInCompany.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { requiredVersion, versionOf } from '../vouchers/version.js';
-import { ownOfRow, writeMasterOwnValuesTx } from '../shopConfig/ownValues.js';
+import { ownOfRow, writeMasterOwnValuesTx } from '../shop/ownValues.js';
 
 /**
  * Item master (desktop MS_ITEM, menu Master → Item; MDI_FORM.cs:7650-7659 opens the form directly). One ITEM_MAST row
@@ -188,7 +188,7 @@ export type ItemInput = {
   Partial<Record<(typeof FLAG_FIELDS)[number][0], boolean>>;
 
 export interface ItemSaveInput {
-  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: ItemScope;
   user: string;
   entryMode: 'A' | 'E';
