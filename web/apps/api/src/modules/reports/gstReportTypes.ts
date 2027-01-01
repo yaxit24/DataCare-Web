@@ -51,6 +51,7 @@ export interface GstReportResult {
 }
 
 export interface RawTaxReportRow {
+  lcCode: string;
   coBook: string;
   bookName: string;
   bookPrefix: string;

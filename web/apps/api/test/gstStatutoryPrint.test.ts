@@ -32,6 +32,7 @@ import { printRowsOf } from './printRows.js';
  */
 const rec = (over: Partial<GstTaxRecord> = {}): GstTaxRecord => ({
   order: 1,
+  lcCode: '01',
   coYear: '2024-2025',
   coBook: 'GSL',
   vchNo: '00001',
@@ -226,6 +227,39 @@ describe('Gstr 1 (Gstr_1.RPT): one line per bill group', () => {
     ]);
     expect(out.lines.map((line) => line.cgst)).toEqual([0.25, 4.13]);
     expect(out.totals.cgst).toBe(4.38);
+  });
+});
+
+describe('two locations with one number and amount (B425)', () => {
+  const pair = (over: Partial<GstTaxRecord>) => [rec(over), rec({ ...over, taxType: 'SGST' })];
+  // 1000 - 10 = 990, tax 14.85 + 14.85 at 01; 1000, tax 15 + 15 at 02: the same number, tax code and NET_AMT.
+  const second = { lcCode: '02', acName: 'BUYER TWO', discAmt: '0', taxAmt: '15', totAmt: '1030' };
+
+  it.each(['gstr1', 'gstr2'] as const)('%s prints both bills, 01 before 02', (doc) => {
+    const sign = { taxSign: doc === 'gstr1' ? '+' : '-' };
+    const first = pair(sign);
+    const out = assembleBills(doc, [...pair({ ...sign, ...second }), ...first]);
+    const goods = doc === 'gstr1' ? 990 : 1000; // Gstr 2 leaves the discount out (B224)
+    expect(out.lines.map((l) => [l.party, l.vchNo, l.goods, l.cgst, l.sgst, l.total])).toEqual([
+      ['BUYER ONE', 'S-00001', goods, 14.85, 14.85, 1019.7],
+      ['BUYER TWO', 'S-00001', 1000, 15, 15, 1030],
+    ]);
+    expect(out.totals).toEqual({
+      goods: goods + 1000,
+      igst: 0,
+      cgst: 29.85,
+      sgst: 29.85,
+      total: 2049.7,
+    });
+  });
+
+  it('keeps the order of the numbers before the location', () => {
+    const out = assembleBills('gstr1', [
+      ...pair({ vchNo: '00002' }),
+      ...pair({ vchNo: '00001', lcCode: '02' }),
+      ...pair({ vchNo: '00001' }),
+    ]);
+    expect(out.lines.map((l) => l.vchNo)).toEqual(['S-00001', 'S-00001', 'S-00002']);
   });
 });
 

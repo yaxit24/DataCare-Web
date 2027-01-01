@@ -303,6 +303,34 @@ const PERIODS: [year: string, from: string, to: string][] = [
       expect(seen).toBeGreaterThan(doc === 'gstr1' ? 100 : 15);
     }, 120_000);
 
+  it('two locations with one number, party and amount give two lines (B425)', async () => {
+    const copy = (table: string, where: string) =>
+      shop.rows(
+        `INSERT INTO "${table}" SELECT (jsonb_populate_record(t, '{"LC_CODE":"02"}'::jsonb
+                || jsonb_build_object('row_id', (SELECT max(row_id) FROM "${table}") + row_number() OVER ()))).*
+           FROM "${table}" t WHERE t.tenant_id=$1 AND btrim(t."LC_CODE")='01' AND ${where}`,
+      );
+    await shop.openYear(YEAR);
+    const day = { fromDate: DAY2, toDate: DAY2 };
+    const before = billsOf(await print('gstr1', day));
+    await copy('BOOK_DATA', `btrim(t."CO_BOOK")='SL'`);
+    await copy(
+      'TAX_DATA',
+      `t."CO_YEAR"='${YEAR}' AND btrim(t."CO_BOOK")='SL' AND t."VCH_NO"='00006'`,
+    );
+    try {
+      const after = billsOf(await print('gstr1', day));
+      const bill = ENTERED.find((b) => b.year === YEAR && b.book === 'SL' && b.vch === '00006')!;
+      expect(sorted(after.lines)).toEqual(sorted([...before.lines, lineOf(bill)]));
+      expect(after.total.filter((cell) => /\d/.test(cell))).toEqual(
+        totalOf([...ENTERED.filter((b) => b.side === 'S' && b.date === DAY2), bill]),
+      );
+    } finally {
+      for (const table of ['TAX_DATA', 'BOOK_DATA'])
+        await shop.rows(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "LC_CODE"='02'`);
+    }
+  });
+
   it('gstr3: outward and inward by party class, the tax to pay and the balance', async () => {
     const classOf = (b: Bill) =>
       `${PARTY[b.party]!.type === 'I' ? 'Inter' : 'Intra'} State ${registered(b) ? 'Registered Taxpayer' : 'Consumers'}`;

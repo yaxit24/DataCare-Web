@@ -290,10 +290,15 @@ function groupOrder(left: RawTaxReportRow, right: RawTaxReportRow): number {
     );
 }
 
+/**
+ * One row per bill and rate. The location is part of a bill (B425); the desktop's GROUP BY leaves it out, so two bills
+ * of two locations with one number, party, date and amount were one row there.
+ */
 function groupedRows(source: RawTaxReportRow[]): RawTaxReportRow[] {
   const rows = new Map<string, RawTaxReportRow>();
   for (const row of source) {
     const key = [
+      row.lcCode,
       row.coBook,
       row.bookName,
       row.bookPrefix,
@@ -427,6 +432,9 @@ function rowsForSection(
   });
 }
 
+const billCount = (source: readonly RawTaxReportRow[]): string =>
+  String(new Set(source.map((row) => `${row.lcCode}|${voucher(row)}`)).size);
+
 export function presentTaxSection(
   view: GstView,
   section: GstSection,
@@ -440,12 +448,12 @@ export function presentTaxSection(
     totals.invoiceValue = sumDisplayed(rows, 'invoiceValue');
     totals.taxableValue = sumDisplayed(rows, 'taxableValue');
     totals.cessAmount = sumDisplayed(rows, 'cessAmount');
-    totals.invoiceCount = String(new Set(rows.map((row) => row.invoiceNo)).size);
+    totals.invoiceCount = billCount(source);
   } else if (section === 'CDNR' || section === 'CDNUR') {
     totals.noteValue = sumDisplayed(rows, 'noteValue');
     totals.taxableValue = sumDisplayed(rows, 'taxableValue');
     totals.cessAmount = sumDisplayed(rows, 'cessAmount');
-    totals.noteCount = String(new Set(rows.map((row) => row.refundVoucherNo)).size);
+    totals.noteCount = billCount(source);
   } else {
     totals[section === 'AT' || section === 'ATADJ' ? 'grossAdvance' : 'taxableValue'] =
       sumDisplayed(rows, section === 'AT' || section === 'ATADJ' ? 'grossAdvance' : 'taxableValue');
