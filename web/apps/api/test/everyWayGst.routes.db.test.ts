@@ -85,12 +85,8 @@ const PARTY: Record<string, { name: string; gst: string; state: string; type: 'L
 const cents = (v: number) => Math.round(v * 100) / 100;
 const half = (b: Bill) => (b.between ? 0 : cents((b.goods * b.rate) / 100));
 const igst = (b: Bill) => (b.between ? cents((b.goods * b.rate) / 100) : 0);
-const money = (v: number) =>
-  v === 0
-    ? '-'
-    : new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
-        v,
-      );
+/** Gstr_1 / Gstr_2 figures: two decimals, no thousand separator (rpt_formats.json, G502); a zero cell is `-`. */
+const money = (v: number) => (v === 0 ? '-' : v.toFixed(2));
 const sum = (bills: Bill[], of: (b: Bill) => number) =>
   cents(bills.reduce((total, b) => total + of(b), 0));
 const dmy = (iso: string) => iso.split('-').reverse().join('/');
@@ -150,14 +146,16 @@ const PERIODS: [year: string, from: string, to: string][] = [
   };
   const cellsOf = (row: string) =>
     [...row.matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((m) => m[1]!.replace(/<[^>]+>/g, '').trim());
-  const rowsIn = (html: string, part: 'tbody' | 'tfoot') =>
-    [...html.matchAll(new RegExp(`<${part}>(.*?)</${part}>`, 'gs'))].map((m) =>
+  const rowsIn = (html: string, part: '<tbody>' | '<tbody class="grand">') =>
+    [...html.matchAll(new RegExp(`${part}(.*?)</tbody>`, 'gs'))].map((m) =>
       [...m[1]!.matchAll(/<tr[^>]*>(.*?)<\/tr>/gs)].map((row) => cellsOf(row[1]!)),
     );
-  /** The table under the headings Invoice, Date, Party Name. */
+  /** The table under the headings Invoice, Date, Party Name; the Grand Total once, in its own body after the bills. */
   const billsOf = (html: string) => {
-    const table = html.slice(html.indexOf('<th>Invoice</th>'));
-    return { lines: rowsIn(table, 'tbody')[0]!, total: rowsIn(table, 'tfoot')[0]![0]! };
+    const table = html.slice(html.indexOf('Invoice</th>'));
+    const grand = rowsIn(table, '<tbody class="grand">');
+    expect(grand).toHaveLength(1);
+    return { lines: rowsIn(table, '<tbody>')[0]!, total: grand[0]![0]! };
   };
   /** One line of the print, from the bill as it was entered: what came back is negative (Gstr_1.xml, Gstr_2.xml). */
   const lineOf = (b: Bill): string[] => {
@@ -182,13 +180,16 @@ const PERIODS: [year: string, from: string, to: string][] = [
   };
   const totalOf = (bills: Bill[]) => {
     const signed = (of: (b: Bill) => number) => sum(bills, (b) => (b.back ? -1 : 1) * of(b));
+    // A zero total prints 0.00, but for the CGST total, which is left blank (Field29 suppressIfZero).
     return [
       signed((b) => b.goods),
       signed(igst),
       signed(half),
       signed(half),
       signed((b) => b.total),
-    ].map((v) => (v === 0 ? '0.00' : money(v)));
+    ]
+      .map((v, i) => (v !== 0 ? money(v) : i === 2 ? '' : '0.00'))
+      .filter(Boolean);
   };
   const sorted = (rows: string[][]) => rows.map((row) => row.join(' | ')).sort();
   const within = ([year, from, to]: (typeof PERIODS)[number]) =>

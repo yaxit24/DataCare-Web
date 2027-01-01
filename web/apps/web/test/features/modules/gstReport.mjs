@@ -1,4 +1,5 @@
 import { gstReportRowCases } from './smallScreenRows.mjs';
+import { gstPaperCases } from './gstPaperCases.mjs';
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
@@ -1134,6 +1135,13 @@ export const gstReport = {
   },
   cases: [
     ...gstReportRowCases(C),
+    ...gstPaperCases(C, {
+      openOn,
+      pressPrintForm,
+      cleanTax: cleanPurchaseTax,
+      printOracle,
+      printedRow,
+    }),
     C(
       'date-box.takes-a-pasted-iso-date',
       'T17',

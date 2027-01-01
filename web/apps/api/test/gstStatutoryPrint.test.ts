@@ -57,6 +57,20 @@ const rec = (over: Partial<GstTaxRecord> = {}): GstTaxRecord => ({
   ...over,
 });
 
+/**
+ * The cells of the first row that starts with the given text, as the print wrote them. The bill and summary rows
+ * start with a bare `<td>`; the form header above them has rows that start with `1` and `2` too (`<td class="n">`),
+ * so a bare cell is asked for unless the caption carries attributes (Grand Total).
+ */
+const row = (html: string, first: string, plain = true): string[] => {
+  const start = plain ? '<td>' : '<td[^>]*>';
+  const hit = new RegExp(
+    `<tr[^>]*>${start}${first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</td>.*?</tr>`,
+  ).exec(html);
+  expect(hit, `a row starting ${first}`).not.toBeNull();
+  return [...hit![0].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((cell) => cell[1] ?? '');
+};
+
 describe('Gstr 1 (Gstr_1.RPT): one line per bill group', () => {
   it("prints a CGST + SGST bill as one line with the first record's rates and the group sums", () => {
     // Taxable 1000 - 10 = 990; 3% = 29.70 as CGST 14.85 + SGST 14.85; the bill is 1,019.70.
@@ -445,16 +459,19 @@ describe('the printed documents', () => {
     // The two heading bands cover the thirteen columns: four for the party, nine for the figures and the state.
     expect(html).toContain('<th colspan="4">Name With GST No Of The Registered/UnRegistered</th>');
     expect(html).toContain('<th colspan="9">TurnOver Of Outword Taxable Goods</th>');
-    expect(html.match(/<tr><th>Invoice<\/th>[\s\S]*?<\/tr>/)?.[0].match(/<th/g)).toHaveLength(13);
+    // G502: the seven columns that stand over both head rows, then IGST, CGST and SGST each over Rate and Amount.
+    expect(
+      html.match(/<tr><th rowspan="2">Invoice<\/th>[\s\S]*?<\/tr>/)?.[0].match(/<th/g),
+    ).toHaveLength(10);
     expect(html).toContain('S-00001');
     expect(html).toContain('05/04/2024');
     // U244: the bill row prints '-' for a zero rate or amount (the desktop's C1 PUNE row shows the same in the
     // CGST / SGST cells); the Grand Total row keeps its numbers.
     expect(html).toMatch(
-      /<tr><td>S-00001<\/td><td>05\/04\/2024<\/td><td>BUYER ONE<\/td><td><\/td><td class="r">990\.00<\/td><td class="r">-<\/td><td class="r">-<\/td><td class="r">1\.50<\/td><td class="r">14\.85<\/td><td class="r">1\.50<\/td><td class="r">14\.85<\/td><td class="r">1,019\.70<\/td><td>GJ<\/td><\/tr>/,
+      /<tr><td>S-00001<\/td><td>05\/04\/2024<\/td><td>BUYER ONE<\/td><td><\/td><td class="r">990\.00<\/td><td class="r">-<\/td><td class="r">-<\/td><td class="r">1\.50<\/td><td class="r">14\.85<\/td><td class="r">1\.50<\/td><td class="r">14\.85<\/td><td class="r">1019\.70<\/td><td>GJ<\/td><\/tr>/,
     );
     expect(html).toMatch(
-      /Grand Total :<\/td><td class="r">990\.00<\/td><td><\/td><td class="r">0\.00<\/td><td><\/td><td class="r">14\.85<\/td><td><\/td><td class="r">14\.85<\/td><td class="r">1,019\.70<\/td>/,
+      /Grand Total :<\/td><td class="r">990\.00<\/td><td><\/td><td class="r">0\.00<\/td><td><\/td><td class="r">14\.85<\/td><td><\/td><td class="r">14\.85<\/td><td class="r">1019\.70<\/td>/,
     );
     expect(html).toContain('Full Singature of the authorised signatory');
     expect(html).toContain('be passed on to the recipient of supply');
@@ -692,19 +709,6 @@ describe('the Win(2) Lite desktop prints (C7-12 to C7-15)', () => {
     fromDate: '2023-04-01',
     toDate: '2023-12-31',
   };
-  /**
-   * The cells of the first row that starts with the given text, as the print wrote them. The bill and summary rows
-   * start with a bare `<td>`; the form header above them has rows that start with `1` and `2` too (`<td class="n">`),
-   * so a bare cell is asked for unless the caption carries attributes (Grand Total).
-   */
-  const row = (html: string, first: string, plain = true): string[] => {
-    const start = plain ? '<td>' : '<td[^>]*>';
-    const hit = new RegExp(
-      `<tr[^>]*>${start}${first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</td>.*?</tr>`,
-    ).exec(html);
-    expect(hit, `a row starting ${first}`).not.toBeNull();
-    return [...hit![0].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((cell) => cell[1] ?? '');
-  };
 
   it('Gstr 2 prints the taxable value in Value Of Goods and the bill total in Total (B224, C7-12)', () => {
     const print = assembleBills('gstr2', purchases);
@@ -758,41 +762,42 @@ describe('the Win(2) Lite desktop prints (C7-12 to C7-15)', () => {
 
   it('Gstr 2 shows the zero rate and amount cells as - and keeps the Grand Total numbers (U244, C7-15)', () => {
     const html = gstBillsHtml('gstr2', assembleBills('gstr2', purchases), context);
-    // -00001: IGST rate and amount '-', CGST and SGST 1.50 / 8,430.00 (en-IN grouping is the web-wide adaptation).
+    // -00001: IGST rate and amount '-', CGST and SGST 1.50 / 8430.00 (G502: no thousand separator, as rpt_formats.json
+    // has Gstr_2's figures).
     expect(row(html, '-00001')).toEqual([
       '-00001',
       '01/12/2023',
       'C2 MEHTA',
       '',
-      '5,62,000.00',
+      '562000.00',
       '-',
       '-',
       '1.50',
-      '8,430.00',
+      '8430.00',
       '1.50',
-      '8,430.00',
-      '5,78,860.00',
+      '8430.00',
+      '578860.00',
       '24',
     ]);
     // -00003 (C2 PUNE): IGST 3.00 / 8,280.00, and '-' in all four CGST and SGST cells.
     expect(row(html, '-00003').slice(4)).toEqual([
-      '2,76,000.00',
+      '276000.00',
       '3.00',
-      '8,280.00',
+      '8280.00',
       '-',
       '-',
       '-',
       '-',
-      '2,84,280.00',
+      '284280.00',
       '27',
     ]);
     expect(row(html, 'Grand Total :', false).filter(Boolean)).toEqual([
       'Grand Total :',
-      '14,68,575.00',
-      '8,280.00',
-      '17,873.63',
-      '17,873.63',
-      '15,11,602.00',
+      '1468575.00',
+      '8280.00',
+      '17873.63',
+      '17873.63',
+      '1511602.00',
     ]);
   });
 
@@ -806,14 +811,14 @@ describe('the Win(2) Lite desktop prints (C7-12 to C7-15)', () => {
       '01/12/2023',
       'C1 PUNE',
       '',
-      '32,000.00',
+      '32000.00',
       '3.00',
       '960.00',
       '-',
       '-',
       '-',
       '-',
-      '32,960.00',
+      '32960.00',
       'MH',
     ]);
     // T1-00001 C1 RAMESH 64000.00 | - - | 1.50 960.00 | 1.50 960.00 | 65920.00 | GJ
@@ -822,14 +827,14 @@ describe('the Win(2) Lite desktop prints (C7-12 to C7-15)', () => {
       '01/12/2023',
       'C1 RAMESH',
       '',
-      '64,000.00',
+      '64000.00',
       '-',
       '-',
       '1.50',
       '960.00',
       '1.50',
       '960.00',
-      '65,920.00',
+      '65920.00',
       'GJ',
     ]);
   });
@@ -1000,5 +1005,182 @@ describe('the print request (parseGstPrintRequest)', () => {
     expect(() =>
       parseGstPrintRequest(scope, { doc: 'gstr1', zed: '1', acCode: 'x', ...dates }),
     ).toThrowError(expect.objectContaining({ details: { fields: ['acCode', 'zed'] } }));
+  });
+});
+
+/**
+ * G502: the Gstr 1 and Gstr 2 paper as the March Gstr_1.xml / Gstr_2.xml draw it (the lab's A4 pictures
+ * E-gstr1-a4-p1..p4 against the desktop's D10-gstr1-desk).
+ *   Grand Total  Gstr_1.xml:1503-1608 (Gstr_2.xml:1423-1513): a ReportFooter section, printed once after the last bill;
+ *                the PageFooter (Gstr_1.xml:1706-1709) is empty.
+ *   head grid    Gstr_1.xml:383-664: Box1 with the YEAR / MONTH band, rows 1, 2a, 2b, 3a, 3b in ruled cells; the number
+ *                cells of 2 and 3 span their a and b rows (Line17 and Line19 start at Left 683 / 690); {@CurMonth} stands
+ *                in the label cell of 3b (Field14, Left 3270), not in the value cell.
+ *   column head  Gstr_1.xml:817-1240: IGST, CGST and SGST over Line21 (Top 765), Rate and Amount under it; Invoice, Date,
+ *                Party Name, Gst No, Value Of Goods, Total and State Code stand over both rows.
+ *   widths       the column rules of Section4 (Line2 1313, Line3 2460, Line8 6090, Line5 7800, Line12 9000, Line24 9610,
+ *                Line23 10680, Line13 11320, Line14 12360, Line20 13010, Line15 13995, Line25 15435; Box2 240-16275).
+ *   numbers      rpt_formats.json, Gstr_1 and Gstr_2: every figure useThousandsSeparator false, LeadingMinus; the Grand
+ *                Total's Sum({@CGST}) (Field29) suppressIfZero, the other totals print 0.00.
+ */
+describe('G502: the Gstr 1 / Gstr 2 paper as Gstr_1.xml and Gstr_2.xml draw it', () => {
+  const context: GstPrintContext = {
+    company: { CO_NAME: 'DEMO', CO_GST_NO: '24AAAAA0000A1Z5' },
+    fromDate: '2026-03-01',
+    toDate: '2026-03-31',
+  };
+  const big = [
+    rec({
+      order: 1,
+      vchNo: '00001',
+      netAmt: '126975.00',
+      discAmt: '0.00',
+      taxAmt: '1904.63',
+      totAmt: '130784.00',
+    }),
+    rec({
+      order: 2,
+      vchNo: '00001',
+      netAmt: '126975.00',
+      discAmt: '0.00',
+      taxAmt: '1904.63',
+      totAmt: '130784.00',
+      taxType: 'SGST',
+    }),
+    rec({
+      order: 3,
+      vchNo: '00002',
+      vchDate: '2024-04-06',
+      taxSign: '-',
+      bookSrName: 'CR',
+      netAmt: '75663.00',
+      discAmt: '0.00',
+      taxType: 'IGST',
+      taxPrc: '3.0000',
+      taxAmt: '2269.89',
+      totAmt: '77933.00',
+    }),
+  ];
+  const html1 = () => gstBillsHtml('gstr1', assembleBills('gstr1', big), context);
+
+  it('prints the Grand Total once, after the last bill row, in no repeating tfoot (Gstr_1.xml:1506 ReportFooter)', () => {
+    const html = html1();
+    expect(html).not.toContain('<tfoot');
+    expect(html.match(/Grand Total :/g)).toHaveLength(1);
+    const lastBill = html.lastIndexOf('<tr><td>CR-00002</td>');
+    expect(lastBill).toBeGreaterThan(0);
+    expect(html.indexOf('Grand Total :')).toBeGreaterThan(lastBill);
+    // Its own body after the bills' body: a thead repeats on every page, a tbody does not.
+    expect(html).toMatch(
+      /<\/tbody><tbody class="grand"><tr class="total">[^]*?Grand Total :[^]*?<\/tr><\/tbody><\/table>/,
+    );
+  });
+
+  it('prints every figure without thousand separators, as rpt_formats.json has them (useThousandsSeparator false)', () => {
+    const html = html1();
+    expect(html).not.toMatch(/\d,\d/);
+    expect(row(html, 'S-00001').slice(4, 12)).toEqual([
+      '126975.00',
+      '-',
+      '-',
+      '1.50',
+      '1904.63',
+      '1.50',
+      '1904.63',
+      '130784.00',
+    ]);
+    expect(row(html, 'CR-00002').slice(4, 8)).toEqual(['-75663.00', '3.00', '-2269.89', '-']);
+    expect(row(html, 'Grand Total :', false).filter(Boolean)).toEqual([
+      'Grand Total :',
+      '51312.00',
+      '-2269.89',
+      '1904.63',
+      '1904.63',
+      '52851.00',
+    ]);
+  });
+
+  it('leaves a zero CGST total blank (Field29 suppressIfZero) and prints the other zero totals as 0.00', () => {
+    const html = gstBillsHtml('gstr1', assembleBills('gstr1', [big[2]!]), context);
+    expect(row(html, 'Grand Total :', false)).toEqual([
+      'Grand Total :',
+      '-75663.00',
+      '',
+      '-2269.89',
+      '',
+      '',
+      '',
+      '0.00',
+      '-77933.00',
+      '',
+    ]);
+  });
+
+  it('keeps the invoice number on one line in the column width of Gstr_1.xml (Line2 at 1313 of 240-16275)', () => {
+    const html = html1();
+    const widthsOf = (page: string) =>
+      [
+        ...page
+          .split('<table class="bills">')[1]!
+          .split('</colgroup>')[0]!
+          .matchAll(/<col style="width:([\d.]+)%">/g),
+      ].map((m) => Number(m[1]));
+    const widths = widthsOf(html);
+    expect(widths).toEqual([
+      6.69, 7.15, 22.64, 10.66, 7.48, 3.8, 6.67, 3.99, 6.49, 4.05, 6.14, 8.98, 5.24,
+    ]);
+    expect(html).toContain('table.bills{table-layout:fixed}');
+    expect(html).toMatch(/table\.bills tbody td:nth-child\(-n\+2\)\{white-space:nowrap\}/);
+    const two = gstBillsHtml('gstr2', assembleBills('gstr2', []), context);
+    expect(widthsOf(two)).toEqual([
+      6.69, 7.15, 23.2, 10.41, 7.42, 3.87, 6.61, 3.8, 6.8, 3.84, 6.83, 8.54, 4.83,
+    ]);
+  });
+
+  it('draws the two-row tax head: IGST, CGST and SGST over Rate and Amount (Gstr_1.xml Line21, Top 765)', () => {
+    const html = html1();
+    const head = html.split('<thead>')[1]!.split('</thead>')[0]!;
+    const rows = head.split('</tr>').filter(Boolean);
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toBe(
+      '<tr><th rowspan="2">Invoice</th><th rowspan="2">Date</th><th rowspan="2">Party Name</th>' +
+        '<th rowspan="2">Gst No</th><th rowspan="2" class="r">Value Of<br>Goods</th>' +
+        '<th colspan="2">IGST</th><th colspan="2">CGST</th><th colspan="2">SGST</th>' +
+        '<th rowspan="2" class="r">Total</th><th rowspan="2">State<br>Code</th>',
+    );
+    expect(rows[2]).toBe(`<tr>${'<th class="r">Rate</th><th class="r">Amount</th>'.repeat(3)}`);
+  });
+
+  it('closes the head in a ruled grid: the YEAR / MONTH band, then rows 1, 2a-2b, 3a-3b (Gstr_1.xml:383-664)', () => {
+    const html = html1();
+    const grid = html.match(/<table class="form">[^]*?<\/table>/)?.[0] ?? '';
+    const rows = grid.split('</tr>').filter((r) => r.includes('<tr'));
+    expect(
+      rows.map((r) => [...r.matchAll(/<td([^>]*)>(.*?)<\/td>/g)].map((c) => `${c[1]}|${c[2]}`)),
+    ).toEqual([
+      [' colspan="4" class="c"|<b>YEAR : 2026 / MONTH : 3</b>'],
+      [' class="n"|1', ' colspan="2" class="l1"|GST No :', '|<b>24AAAAA0000A1Z5</b>'],
+      [
+        ' class="n" rowspan="2"|2',
+        ' class="k"|a',
+        '|Legal name of the registered person',
+        '|<b>DEMO</b>',
+      ],
+      [' class="k"|b', '|Trade name, if any', '|<b></b>'],
+      [
+        ' class="n" rowspan="2"|3',
+        ' class="k"|a',
+        '|Aggregate Turnover in the preceding Financial Year',
+        '|<b></b>',
+      ],
+      [' class="k"|b', '|Aggregate Turnover - <span class="cm">MONTH : 3</span>', '|<b></b>'],
+    ]);
+    // Every cell is ruled (Box1 and its lines), not the loose text the web printed before.
+    expect(html).toContain('.form td{border:1px solid #000');
+    expect(html).not.toContain('<div class="title">');
+    // Gstr_2.xml Box1 (374-561): the YEAR / MONTH band and rows 1, 2a, 2b only.
+    const two = gstBillsHtml('gstr2', assembleBills('gstr2', []), context);
+    const grid2 = two.match(/<table class="form">[^]*?<\/table>/)?.[0] ?? '';
+    expect(grid2.split('</tr>').filter((r) => r.includes('<tr'))).toHaveLength(4);
   });
 });
