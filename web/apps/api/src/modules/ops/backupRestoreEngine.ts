@@ -307,7 +307,18 @@ export async function restoreCompanyTx(
     deleted[table.name] = gone.deleted;
     archived += gone.archived;
   }
-  for (const table of tables) {
+  // Parents first, in the live schema's order too (S7b): a foreign key made since the file can need another order than
+  // the file's. The columns are still the file's: a column it does not have takes its default.
+  const byName = new Map(tables.map((table) => [table.name, table]));
+  const insertOrder = orderedCompanyTables(schema.manifest).flatMap((live) => {
+    const table = byName.get(live.name);
+    return table ? [table] : [];
+  });
+  if (insertOrder.length !== tables.length)
+    throw new CompanyBackupValidationError(
+      'a table of the file is not a company table of the database',
+    );
+  for (const table of insertOrder) {
     const columns = columnList(table.columns);
     const overrideIdentity = table.columns.some((column) => column.identity)
       ? ' OVERRIDING SYSTEM VALUE'
@@ -496,6 +507,7 @@ const stageArchive = async (
   }
 
   const temporaryNames = new Set([...companyNames, ...externalNames]);
+  const foreignKeys: string[] = [];
   for (const table of tables) {
     for (const constraint of constraintsOf(table).filter((entry) => entry.type === 'f')) {
       const referenced = constraint.referencedTable!;
@@ -516,14 +528,19 @@ const stageArchive = async (
         throw new CompanyBackupValidationError(
           `${table.name} foreign-key definition cannot be preflighted safely`,
         );
-      await tx.$executeRawUnsafe(
+      foreignKeys.push(
         `ALTER TABLE pg_temp.${quoteIdentifier(table.name)}
            ADD CONSTRAINT ${quoteIdentifier(constraint.name)} ${definition}`,
       );
     }
   }
 
+  // The rows come in the file's table order, which can put a child before its parent when the live schema has a foreign
+  // key the file's did not (S7b); so the foreign keys are added once every row is in, which checks every staged row
+  // against them, still before a live row is touched.
   const summary = await stageRows(tx, target, source);
+  for (const statement of foreignKeys) await tx.$executeRawUnsafe(statement);
+
   const staged = new Map<string, string>();
   for (const [index, name] of [...temporaryNames].entries()) {
     staged.set(name, `dc_restore_${index}`);

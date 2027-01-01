@@ -27,6 +27,8 @@ interface Preview {
   };
   current: { rows: number };
   changes: { table: string; now: number; backup: number }[];
+  /** S7b: a file of an earlier version, and what will be empty after the restore; one line, or null. */
+  notice?: string | null;
   logins: { removed: number };
   tenantConfig: { tables: number; rows: number };
   reasonMinLength: number;
@@ -309,6 +311,7 @@ export function BackupRestorePanel() {
             <strong>{preview.archive.companyName}</strong>, taken {preview.archive.takenAt}:{' '}
             {count(preview.archive.rows)} rows. Now: {count(preview.current.rows)} rows.
           </p>
+          {preview.notice && <p data-testid="backup-restore-notice">{preview.notice}</p>}
           {preview.changes.length > 0 ? (
             <table className="grid dense" aria-label="Tables that differ from the backup">
               <thead>

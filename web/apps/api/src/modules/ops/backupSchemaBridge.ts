@@ -28,12 +28,16 @@ import { EXPECTED_MIGRATIONS } from './migrationManifest.js';
  *  - `index`, `policy`, `constraint-only`: no effect on the rows. A new check or foreign key is still enforced while the
  *    file is staged, before a live row is touched. A `trigger` is allowed only on a table outside the backup (the restore
  *    refuses triggers on company tables, as it does for the file's own).
- *  - `data-only`: the migration changed rows, not the schema. Its top-up runs after the restore, in the same transaction.
+ *  - `data-only`: the migration changed rows of a table (an UPDATE, INSERT INTO or DELETE FROM in its SQL). Its top-up
+ *    runs after the restore, in the same transaction, and puts those rows back for the restored company. It can stand
+ *    beside the schema kinds: a migration that adds a column and fills the old rows with another value than the default
+ *    needs both. A migration whose SQL changes rows and needs no top-up says why in the entry's `noTopUp` (S7b).
  *  - `no-shop-table-change`: nothing in the shop's manifest (a function, or schema `platform`, which stays out of a shop's
  *    backup and which a restore never touches).
  *  - `unbridgeable`: a file made before it cannot be restored on this version.
  *
- * Adding a migration: give it an entry here, in order, read from its SQL (`backupSchemaBridge.test.ts` fails without it).
+ * Adding a migration: give it an entry here, in order, read from its SQL (`backupSchemaBridge.test.ts` fails without it,
+ * and fails when its SQL changes rows of a public table that no `data-only` change or `noTopUp` note names).
  */
 
 /** What a `data-only` migration needs after a restore of a file made before it: its rows put back for the company. */
@@ -50,13 +54,19 @@ export type BridgeChange =
   | { kind: 'policy'; table: string; name: string }
   | { kind: 'trigger'; table: string; name: string }
   | { kind: 'constraint-only'; table: string; name: string }
-  | { kind: 'data-only'; topUp: BridgeTopUp }
+  | { kind: 'data-only'; table: string; topUp: BridgeTopUp }
   | { kind: 'no-shop-table-change'; note: string }
   | { kind: 'unbridgeable'; reason: string };
 
 export interface BridgeEntry {
   migration: string;
   changes: readonly BridgeChange[];
+  /**
+   * S7b: why the rows this migration's SQL changes need no top-up after a restore of an older file (for example, rows of a
+   * table outside the shop's backup). Without it, every public table the SQL updates, inserts into or deletes from needs
+   * a `data-only` change.
+   */
+  noTopUp?: string;
 }
 
 export interface SchemaBridge {
@@ -308,6 +318,35 @@ export function planSchemaBridge(
     },
   };
 }
+
+/**
+ * S7b: the public tables whose rows a migration's SQL changes: the target of each `UPDATE`, `INSERT INTO` and
+ * `DELETE FROM`, written `"NAME"`, `public.name` or `public."NAME"` as the migrations write public tables. Comments and
+ * quoted strings are left out, and so is schema `platform` (never in a shop's backup). A statement inside a function
+ * body counts too: reading SQL cannot tell it from a `DO` block that runs at once, so such an entry says why in
+ * `noTopUp`.
+ */
+export const rowChangesOf = (sql: string): string[] => {
+  const code = sql
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/--[^\n]*/g, ' ')
+    .replace(/'(?:[^']|'')*'/g, "''");
+  const target =
+    /\b(?:UPDATE(?:\s+ONLY)?|INSERT\s+INTO|DELETE\s+FROM(?:\s+ONLY)?)\s+(?:public\s*\.\s*(?:"((?:[^"]|"")+)"|([A-Za-z_][A-Za-z0-9_$]*))|"((?:[^"]|"")+)")/gi;
+  const tables = new Set<string>();
+  for (const match of code.matchAll(target))
+    tables.add((match[1] ?? match[2] ?? match[3]!).replace(/""/g, '"'));
+  return [...tables].sort();
+};
+
+/** S7b: the tables whose rows the entry's SQL changes that no `data-only` change of the entry names, unless it has a note. */
+export const unexplainedRowChanges = (entry: BridgeEntry, sql: string): string[] => {
+  if (entry.noTopUp?.trim()) return [];
+  const toppedUp = new Set(
+    entry.changes.flatMap((change) => (change.kind === 'data-only' ? [change.table] : [])),
+  );
+  return rowChangesOf(sql).filter((table) => !toppedUp.has(table));
+};
 
 /** The migrations after the floor in `EXPECTED_MIGRATIONS`: each must have its entry (checked by the test). */
 export const migrationsAfterFloor = (floor: string = BRIDGE_FLOOR): string[] => {

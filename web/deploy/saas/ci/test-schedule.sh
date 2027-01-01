@@ -54,7 +54,7 @@ cat > "${T}/backup.sh" << 'EOF'
 # fake backup: fails while FAIL exists, else writes the mark like backup.sh
 echo run >> "${BACKUP_DIR}/runs"
 [ -f "${BACKUP_DIR}/FAIL" ] && exit 1
-echo "${SCHEDULER_NOW}" > "${BACKUP_DIR}/.last-success"
+echo "${SCHEDULER_NOW}" > "${BACKUP_DIR}/.last-dump"
 EOF
 printf '#!/usr/bin/env bash\nexit 0\n' > "${T}/alert.sh"
 chmod +x "${T}/backup.sh" "${T}/alert.sh"
@@ -113,6 +113,90 @@ check 'retention: 14 days to the second across 29 Feb (goes)' "${LEAP}" \
   "$(echo "${LEAP}" | KEEP_ALL_DAYS=0 retention_victims "$(at '2024-03-14 13:14:15')")"
 check 'retention: 14 days less a second (stays)' '' \
   "$(echo "${LEAP}" | KEEP_ALL_DAYS=0 retention_victims "$(($(at '2024-03-14 13:14:15') - 1))")"
+
+# ---- what to do: dump, resend, wait, done -----------------------------------------------------------------------------
+D="$(at '2027-01-02 06:00:20')"
+check 'action: a new time without a dump is a dump' dump "$(backup_action "$(at '2027-01-02 12:00:05')" "${D}" "${D}" 1)"
+check 'action: a waiting file right after the failed copy waits' wait "$(backup_action "$(at '2027-01-02 06:10')" "${D}" "${D}" 1)"
+check 'action: a waiting file is sent again after 30 min' resend "$(backup_action "$(at '2027-01-02 06:30:30')" "${D}" "${D}" 1)"
+check 'action: and again 30 min after the last resend' resend "$(backup_action "$(at '2027-01-02 07:01')" "${D}" "$(at '2027-01-02 06:30:30')" 1)"
+check 'action: nothing waits, nothing due' 'done' "$(backup_action "$(at '2027-01-02 07:01')" "${D}" "${D}" 0)"
+
+# ---- the far side down for a day: the real backup.sh and scheduler.sh on a faked clock ---------------------------------
+# pg_dump and pg_restore are stand-ins; the cipher (gpg) and the checksums are real. The far side is a folder that refuses
+# every file while DOWN exists. A round every 30 minutes.
+if command -v gpg > /dev/null 2>&1; then
+  F="${T}/far-test"
+  mkdir -p "${F}/bin" "${F}/b" "${F}/far"
+  # shellcheck disable=SC2016 # the stand-in's own variables, expanded when it runs
+  printf '%s\n' '#!/usr/bin/env bash' 'echo dump >> "${DUMP_LOG}"' 'printf "PGDMP stand-in %s\n" "${SCHEDULER_NOW:-0}"' \
+    'head -c 4096 /dev/urandom' > "${F}/bin/pg_dump"
+  printf '%s\n' '#!/usr/bin/env bash' 'cat > /dev/null' > "${F}/bin/pg_restore"
+  chmod +x "${F}/bin/pg_dump" "${F}/bin/pg_restore"
+  # shellcheck disable=SC2016 # expanded by the inner shell of backup.sh, with the file as $1
+  FAR_COPY='echo "copy $(basename "$1")" >> "$COPY_LOG"; [ ! -e "$FAR/DOWN" ] && cp "$1" "$FAR/"'
+  TEST_KEY="test-key-0123456789abcdef0123456789abcdef"
+  far_round() {
+    PATH="${F}/bin:${PATH}" DUMP_LOG="${F}/dumps.log" COPY_LOG="${F}/copies.log" FAR="${F}/far" \
+      BACKUP_ENCRYPTION_KEY="${TEST_KEY}" BACKUP_COPY_COMMAND="${FAR_COPY}" \
+      BACKUP_DIR="${F}/b" SCHEDULER_NOW="$(at "$1")" SCHEDULER_ONCE=1 ALERT_SCRIPT="${T}/alert.sh" \
+      BACKUP_AT='00:00,06:00,12:00,18:00' BACKUP_RETRY_MINUTES=30 BACKUP_DISK_USED=10 \
+      "${HERE}/scripts/scheduler.sh" > /dev/null 2>&1
+  }
+  lines() { if [ -f "$1" ]; then grep -c "$2" "$1"; else echo 0; fi; }
+  files_in() { find "$1" -maxdepth 1 -name 'datacare-*.dump.gpg' | wc -l | tr -d ' '; }
+
+  far_round '2027-01-05 05:40'
+  check 'far: the first round dumps and copies' '1 1' "$(lines "${F}/dumps.log" dump) $(files_in "${F}/far")"
+  touch "${F}/far/DOWN"
+  T0="$(at '2027-01-05 06:00:10')"
+  for k in $(seq 0 45); do far_round "$(date -u -d "@$((T0 + k * 1800))" '+%F %T')"; done
+  # 46 rounds, 06:00:10 to 05:00:10 the next day. 06:00, 12:00, 18:00 and 00:00: four dumps, the first round's makes five.
+  check 'far down a day: one dump per time of BACKUP_AT, not one per retry' 5 "$(lines "${F}/dumps.log" dump)"
+  # 4 dumps, each followed by one failed copy; the 42 other rounds each send the waiting file once.
+  check 'far down a day: the other rounds only send the waiting file again' 46 \
+    "$(($(lines "${F}/copies.log" 'copy datacare-.*\.dump\.gpg$') - 1))"
+  check 'far down a day: the disk holds 5 dumps, not 46' 5 "$(files_in "${F}/b")"
+  check 'far down a day: nothing new reached the far side' 1 "$(files_in "${F}/far")"
+  check 'far down a day: four files wait for their copy' 4 "$(waiting_files "${F}/b" | wc -l | tr -d ' ')"
+  rm -f "${F}/far/DOWN"
+  DUMPS_BEFORE="$(lines "${F}/dumps.log" dump)"
+  far_round '2027-01-06 05:30:30'
+  NEWEST="$(local_dumps "${F}/b" | tail -1)"
+  check 'far back: the waiting file is copied, without a new dump' "${DUMPS_BEFORE} yes" \
+    "$(lines "${F}/dumps.log" dump) $([ -e "${F}/far/$(basename "${NEWEST}")" ] && echo yes)"
+  check 'far back: and marked copied, with .last-copy' "yes $(at '2027-01-06 05:30:30')" \
+    "$([ -e "${NEWEST}.copied" ] && echo yes) $(cat "${F}/b/.last-copy")"
+  check 'far back: the older waiting files are covered by it' 0 "$(waiting_files "${F}/b" | wc -l | tr -d ' ')"
+  far_round '2027-01-06 05:55'
+  check 'far back: then nothing until the next time' "${DUMPS_BEFORE}" "$(lines "${F}/dumps.log" dump)"
+
+  # The clean-up never deletes a waiting file, unless the disk is full; then only the newest waiting file stays.
+  P="${T}/prune-test"
+  mkdir -p "${P}"
+  for st in 20261210T060000Z 20261211T060000Z 20261212T060000Z; do
+    echo "x ${st}" > "${P}/datacare-${st}.dump.gpg"
+    printf '%s  %s\n' "$(sha256sum "${P}/datacare-${st}.dump.gpg" | cut -d' ' -f1)" "datacare-${st}.dump.gpg" \
+      > "${P}/datacare-${st}.dump.gpg.sha256"
+  done
+  : > "${P}/datacare-20261210T060000Z.dump.gpg.copied"
+  touch "${F}/far/DOWN"
+  resend_at_disk() {
+    PATH="${F}/bin:${PATH}" COPY_LOG="${F}/copies.log" FAR="${F}/far" BACKUP_DIR="${P}" \
+      BACKUP_ENCRYPTION_KEY="${TEST_KEY}" BACKUP_COPY_COMMAND="${FAR_COPY}" \
+      SCHEDULER_NOW="$(at '2027-01-06 12:00')" BACKUP_DISK_USED="$1" DISK_PERCENT=85 \
+      "${HERE}/scripts/backup.sh" --resend > /dev/null 2>&1
+  }
+  names() { local_dumps "$1" | while IFS= read -r f; do basename "${f}"; done | tr '\n' ' ' | sed 's/ $//'; }
+  resend_at_disk 10
+  check 'prune: old and copied goes; the two waiting stay (disk 10%)' \
+    'datacare-20261211T060000Z.dump.gpg datacare-20261212T060000Z.dump.gpg' "$(names "${P}")"
+  resend_at_disk 90
+  check 'prune: disk at 90%: only the newest waiting file stays' 'datacare-20261212T060000Z.dump.gpg' "$(names "${P}")"
+  rm -f "${F}/far/DOWN"
+else
+  echo "SKIP the far-side tests: gpg is not installed"
+fi
 
 echo "test-schedule: ${PASSES} passed, ${FAILS} failed"
 [ "${FAILS}" = 0 ]
