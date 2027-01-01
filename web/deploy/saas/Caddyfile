@@ -1,0 +1,23 @@
+# The TLS front of the SaaS stack (RUNBOOK.md "Test site and production").
+#   SITE_ADDRESS  the name the shops type: localhost for the test site, the real DNS name in production
+#   CADDY_TLS     internal = Caddy's local CA (test site; its root is /data/caddy/pki/authorities/local/root.crt)
+#                 an e-mail address = a certificate by ACME (production only; needs DNS and ports 80/443)
+{
+	# The root of the local CA is never put into the container's trust store; whoever tests trusts it by hand.
+	skip_install_trust
+	admin 127.0.0.1:2019
+}
+
+{$SITE_ADDRESS:localhost} {
+	tls {$CADDY_TLS:internal}
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	# The web app is the only upstream; it proxies /api to the private API. The client's address: Caddy trusts no proxy
+	# in front of it, so it sets X-Forwarded-For to the address the connection came from and drops any the caller sent
+	# (written out below, not left to the default). The web passes it on unchanged and the API trusts only the web
+	# container (TRUST_PROXY), so the login brake counts per real caller. Proven by ci/stack-proof.sh.
+	reverse_proxy web:4001 {
+		header_up X-Forwarded-For {remote_host}
+		header_up -X-Real-IP
+	}
+}

@@ -242,6 +242,13 @@ three ports, backups are local and unencrypted, and there is no current producti
 upgrade/rollback runbook (G64, N80). Phase 2
 replaces this with managed services ([document 14](../../master-parity-plan-2026-09-29/14-phase2-saas-plan.md)).
 
+For many shops in one database (`APP_MODE=saas`) the hosting package is `web/deploy/saas`
+([runbook](../../../web/deploy/saas/RUNBOOK.md)): TLS front (Caddy), migrations as a step of their own before the API
+starts, a `pg_dump` every six hours (missed times caught up, all of 3 days then one a day kept) encrypted with a key whose value never enters git or `.env` and copied off the server, a restore
+drill that compares the rows of every shop, health and alert checks with a pluggable transport, and a separate test
+site. `up.sh --test-site` starts it with one command; the workflow `SaaS stack` proves it in Docker on every change under
+`web/deploy`, the Dockerfiles or the migrations (not a required check).
+
 ## 15. Desktop concepts and their web equivalents
 
 | Desktop                                        | Web                                                                                           |
