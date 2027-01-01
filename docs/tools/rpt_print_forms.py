@@ -199,6 +199,10 @@ IN_OUT_FORMATS = (('Total', {'gross': '3b', 'net': '3b', 'amount': '2b'}),
                   ('', {'lbr': '0-', 'oth': '0-', 'rate': '0b', 'fine': '3-', 'gross': '3', 'net': '3', 'amount': '2'}))
 # The heading of Gstr_3 is its report header: the whole return is one page.
 HEAD_SECTION = {'Gstr_3': 'Section1'}
+# The text fields the desktop cuts at their box, where the web would print a long value in smaller letters (U399).
+CUT = {
+    ('SaleReport', 'acName,partyName'),  # G398b: it shrank to a tiny font (W1-sr-print-desk.png cuts it)
+}
 # The fill of a box, which the extracted files leave out (AprBill: C4-ai-view-desk.png).
 FILL = {('AprBill', 'Section1'): 'c0c0c0'}
 LIST_FIELDS = {
@@ -338,6 +342,8 @@ def section(name, band, s, top=0, left=0):
             align += number_format(name, s, source, at) if stored or not seen else seen_format(name, band, content)
         if content == 'type' and band[:3] in ('jma', 'udr') and name != 'JmUdAmt':
             align += '!'  # cut at its box: GLUR for GLURD (V-G111-silver-hz-desk.png)
+        if (name, content) in CUT:
+            align += '!'
         rows.append((y, x, '|'.join(map(str, (
             'F' if e.tag == 'FieldObject' else 'T', x, y, w, f"{float(font.get('SizeinPoints')):g}",
             'b' if font.get('Bold') == 'True' else '', align, colour(e), content)))))

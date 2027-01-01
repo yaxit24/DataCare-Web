@@ -1545,6 +1545,12 @@ entry on a T book while the bill has a tax. The deliberate differences:
   Section9, Section7). A NULL tag groups with a blank tag and prints a blank Tag No (verify: K04). Weights print 3
   places, pieces 0 and money 2 (D19): the templates carry no number format the extraction can read, so the printed
   decimals stay open as G61 until a desktop run (K04).
+- **Sales Report: a long party is cut at its box (G398b).** `SaleReport.xml:1033` Section4 Field7 AC_NAME stands at L2280,
+  W4200, Arial 10 bold, CanGrow False. The web printed a party too long for it in smaller letters (U399), down to a tiny font
+  (`P1 SHREE MAHALAXMI JEWELLERS AND ORNAMENTS TRADING`, `W13-sr-print-web.png`); the desktop cuts its end
+  (`... JEWELLERS AND O`, `W1-sr-print-desk.png`). It is now cut at the box with whole letters at its own size;
+  `docs/tools/rpt_print_forms.py` marks the field (`CUT`). The cut is reckoned from an estimate of Arial's widths, so it may
+  end a letter or two before the desktop's. The other names of U399 still print smaller.
 
 ## Tag Opening and Only Tag Entry (WP-M2)
 
@@ -1912,6 +1918,11 @@ the figure that was clicked.
 background worker and without switching the buttons off, so the next key or click waits in the message queue and runs
 afterwards. The web starts the later report at once and shows only the last one pressed; an answer or an error of an earlier
 press that arrives late is dropped.
+- **Tag Stock Summ page number (1 Jan 2027, not a fault).** TagStkSummRpt and TagStkItemSumRpt print `{@CurPag}` at the right
+  end of the title line (`TagStkSummRpt.xml:340`), and so does the web: the number stands in the page's own margin box
+  (`@page`, `crystalPage.ts`), which exists on paper and in a PDF only. The Tag Stock prints open as an HTML page in a window
+  (`web/apps/api/src/routes/tagStock.ts`), where the screen shows no number and no margin; the eye list's `Z20-tagsy` / `Z20-tagsn` pictures
+  are such screens (1366 window), not A4 prints, and an A4 print carries the `1`.
 
 ## Cash Bank report (WP-R3, B02)
 
@@ -2294,6 +2305,11 @@ for the same content in a web layout. What the web does and where it differs:
   with empty values (`,`, `Mo : Ph :`, `GSTIN :`), as the desktop does for an empty master; the Company Master screen fills
   them. `web/apps/api/test/saleReturnPrint.test.ts` and the browser case `exchange.kasar-let-off-credit-note-book` check the
   head with a filled master.
+- **WhSalesBill balance captions on one line (G398c).** The six captions (Oppning Bal, Closing Bal, OppningGold, Closing Gold,
+  Oppning Silver, Closing Silver) are one-line text boxes of the file (`WhSalesBill.xml:2106-2215`, CanGrow False). The web's
+  narrow balance column wrapped them onto two lines (`OppningGold` / `:`, `Z14-w2-print-web.png`); each now stays on one line
+  (`web/apps/api/src/modules/sales/wholesaleSaleBill.ts`). The frame, the colours and the ruled band of the desktop bill are
+  not part of this change.
 
 ## Approval Isu and Approval Rtn helps (WP-V3)
 
@@ -2724,6 +2740,14 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **Sale on the walk-in party with old metal above the bill (B254).** `TR_SALE.cs:19359-19373` tests the cash party code
   `00045`; the web applies the same Os Amt 0 rule to the web-provisioned company's walk-in account `WALKIN`, which holds
   00045's role (`web/apps/api/src/modules/masters/walkInParty.ts`).
+- **Gold and Silver, question No: the frame runs to the foot of the page (G398a).** The frame and the column rules of JmUdFine
+  and JmUdFineSl start in the page header and end in the page footer (`JmUdFine.xml:596`, `:648-698`,
+  `EndSectionName="Section15"`; the footer's Line12 closes the frame, `:1816`). On the desktop they run down to the foot of
+  every page (`D2-gold-no-off-p1-desk.png`); the web stopped them, and the footer's rule, right under the closing
+  (`Z20-lgNoff-print-web.png`). `crystalPage.ts` now draws them as one fixed layer, which the printer repeats on every sheet,
+  from where they start in the heading to the footer's rule at the foot of the page, and keeps that foot free of lines
+  (`html({ frame: true })`, used by `ledgerFinePrintPage.ts` only). The order prints keep their own engine
+  (`orderReportLayout.ts`, G393).
 
 ## Built-in accounts under both codes (C13)
 

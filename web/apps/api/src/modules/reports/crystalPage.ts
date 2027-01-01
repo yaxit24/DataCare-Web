@@ -133,12 +133,17 @@ export interface CrystalPage {
   pair(left?: HalfLine, right?: HalfLine, height?: number): string;
   /** The height of a band, in twips. */
   heightOf(name: string): number;
-  /** The whole document; without a heading the caller draws the band `head` itself on each page. */
+  /**
+   * The whole document; without a heading the caller draws the band `head` itself on each page. `frame`: the rules down
+   * of the heading run to the foot of every page, where the band `foot` (the page footer) stands, as Crystal draws a line
+   * of the page header that ends in the page footer.
+   */
   html(input: {
     title: string;
     heading?: Record<string, string>;
     body: string;
     template?: string;
+    frame?: boolean;
   }): string;
 }
 
@@ -298,6 +303,28 @@ export function crystalPage(
       `color:#${item.colour || '000000'};padding-right:${right.toFixed(1)}pt`
     );
   };
+  /**
+   * One fixed layer, which the printer repeats on every sheet: the rules down of the heading from where they start to the
+   * rule of the page footer, and that footer at the foot of the page. The rules of the bands lie under them.
+   */
+  const frameOf = (): { layer: string; room: string } => {
+    const foot = bands.get('foot');
+    const high = foot?.height ?? 0;
+    const downs = (bands.get('head')?.items ?? [])
+      .filter((i) => i.kind === 'V' && i.height === 0)
+      .map(
+        (i) =>
+          `<i style="left:${pt(i.x)};top:${pt(i.y)};bottom:${pt(high)};position:absolute;` +
+          `border-left:.6pt solid #${i.colour || '000000'}"></i>`,
+      );
+    const footer = foot
+      ? `<div style="position:absolute;left:0;right:0;bottom:0">${draw('foot', () => undefined)}</div>`
+      : '';
+    return {
+      layer: `<div data-frame="page" style="position:fixed;inset:0">${downs.join('')}${footer}</div>`,
+      room: high ? `<tfoot><tr><td style="height:${pt(high)}"></td></tr></tfoot>` : '',
+    };
+  };
   return {
     heightOf: (name) => bands.get(name)?.height ?? 0,
     line(name, value, { kind, newPage = false, attrs = '', height } = {}) {
@@ -324,7 +351,8 @@ export function crystalPage(
      * `overflow` on each, or on each band, would be a layer of its own, and Chromium walks every layer of the document
      * for every sheet: a year's Sales Report took two minutes.
      */
-    html({ title, heading, body, template }) {
+    html({ title, heading, body, template, frame }) {
+      const page = frame ? frameOf() : { layer: '', room: '' };
       return (
         `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>` +
         `@page{size:A4${form.landscape ? ' landscape' : ''};margin:24pt 10pt 24pt 10pt}` +
@@ -334,12 +362,12 @@ export function crystalPage(
         `.np{break-before:page}td div{display:grid;grid-template:100%/100%;place-items:start}` +
         `.pair>div{width:100%}td div>*{grid-area:1/1}td b,td i{font-weight:normal;white-space:pre}` +
         `${css.join('')}</style></head><body${template ? ` data-template="${escapeHtml(template)}"` : ''}>` +
-        `<table${template ? ' data-testid="print-table"' : ''}>${
+        `${page.layer}<table${template ? ' data-testid="print-table"' : ''}>${
           heading
             ? `<thead><tr><td>${draw('head', (item) => heading[item.content])}</td></tr></thead>`
             : ''
         }` +
-        `<tbody>${body}</tbody></table></body></html>`
+        `${page.room}<tbody>${body}</tbody></table></body></html>`
       );
     },
   };

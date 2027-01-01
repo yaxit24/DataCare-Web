@@ -229,4 +229,22 @@ describe('RP_ALL prints in the desktop layout', () => {
     expect(html).toContain('<b class=');
     expect(html).not.toMatch(/position:(absolute|relative)|transform|overflow/);
   });
+
+  it('G398b: a long party of the Sales Report is cut at its box at its own size, not shrunk (SaleReport.xml:1033)', () => {
+    // Section4 Field7 AC_NAME L2280 W4200, Arial 10 bold (W1-sr-print-desk.png: `P1 SHREE MAHALAXMI JEWELLERS AND O`).
+    const long = 'P1 SHREE MAHALAXMI JEWELLERS AND ORNAMENTS TRADING';
+    const record = {
+      ...{ lcCode: '01', coBook: '026', bookName: 'Gold Tax Invoice', vchDate: '2026-12-17' },
+      ...{ vchNo: '00028', vchGroup: '02600028', acName: long, srNo: 1, subSrNo: 1 },
+      ...{ tagNo: 'ORG100064', itName: 'P1 GOLD CHAIN', itmAmt: 49748, vchAmt: 50440 },
+    };
+    const html = print(layouts.get('SaleReport')!, [record as RpAllRecord]);
+    const party = bands(html).find(([name]) => name === 'voucher')![3]!;
+    expect(long.startsWith(party)).toBe(true);
+    expect(party).toMatch(/^P1 SHREE MAHALAXMI JEWELLERS A/);
+    expect(party.length).toBeLessThan(long.length);
+    const item = html.split('<tbody>')[1]!.match(/<b [^>]*>P1 SHREE[^<]*<\/b>/)![0];
+    expect(item).not.toContain('font-size');
+    expect(item).not.toContain('width:');
+  });
 });

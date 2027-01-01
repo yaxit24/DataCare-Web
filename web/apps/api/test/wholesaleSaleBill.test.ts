@@ -144,6 +144,20 @@ describe('WhSalesBill print', () => {
     expect(flat).toContain('Vch Desc : First lot');
   });
 
+  it('G398c: each balance caption stays on one line, as its one-line box (WhSalesBill.xml:2106-2215, CanGrow False)', () => {
+    // Z14-w2-print-web.png: `OppningGold` / `:`, `Closing Gold` / `:`, `Oppning` / `Silver :` wrapped in a narrow column.
+    const captions = [
+      'Oppning Bal :',
+      'Closing Bal :',
+      'OppningGold :',
+      'Closing Gold :',
+      'Oppning Silver :',
+      'Closing Silver :',
+    ];
+    for (const caption of captions)
+      expect(html).toContain(`<td style="white-space:nowrap">${caption}</td>`);
+  });
+
   it('prints no stone rows: the detail area of WhSalesBill.rpt is hidden (U341, EnableHideForDrillDown)', () => {
     const details = [{ itemName: 'Diamond', pcs: 2, grossWt: 3, rate: 101, netAmt: 763 }];
     const withStones = {
