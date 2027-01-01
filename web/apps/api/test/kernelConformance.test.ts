@@ -271,8 +271,9 @@ describe('kernel adoption in this repository', () => {
     const bookAccount = comparison.liveSites.filter((s) => s.startsWith('book-account:'));
     expect(rounding.length).toBeLessThanOrEqual(108);
     expect(comparison.liveSites.length).toBe(baseline.sites.length);
-    // The five inline BOOK_DETL reads remain until N59 settles the location-fallback decision.
-    expect(bookAccount.length).toBe(5);
+    // The five inline BOOK_DETL reads remain until N59 settles the location-fallback decision; the restore's two (G374,
+    // returnKasarSlots.ts) are a reviewed exception: they rebuild the slot-4 row, they choose no account to post to.
+    expect(bookAccount.length).toBe(7);
   });
 
   it('confirms the 21 migrated additions are gone from the live set', () => {
@@ -314,6 +315,7 @@ describe('kernel adoption in this repository', () => {
       ),
     ].sort();
     expect(paths).toEqual([
+      'modules/ops/returnKasarSlots.ts',
       'modules/repair/repairCustomerIssue.ts',
       'modules/repair/repairKarigarReceipt.ts',
       'modules/repair/repairReceipt.ts',
