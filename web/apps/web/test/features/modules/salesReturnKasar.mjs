@@ -191,8 +191,77 @@ const noteTaxCase = ({ C, ...s }) =>
     }),
   );
 
+/** U502 (WEB-CHANGE, the Mac, 1 Jan 2027): the clerk reads that a new piece on a tax book carries no GST of its own. */
+const NEW_PIECE_NOTE =
+  'No GST is charged on the new piece here. For a GST bill, save the return and make a new Sale.';
+const newPieceNoteCase = ({ C, ...s }) =>
+  C(
+    'exchange.new-piece-gst-note',
+    'T01',
+    'read-only',
+    'U502: on the Credit Note (a T book) the note shows once a new piece stands in the exchange and goes with it; never on SRT. It moves no cursor and no box, and is in view with the tax box at 1366x768',
+    withBook('346', async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const note = page.getByTestId('sale-return-new-piece-gst');
+      const book = await s.openReturn(page);
+      await s.fillGiven(page, 0, GIVEN);
+      const settlement = page.getByTestId('sale-return-settlement');
+      await settlement.getByTestId('received-Net Amt').getByText('60,100.00').waitFor();
+      const seen = { salesReturn: await note.count() };
+
+      await book.selectOption('346');
+      await note.waitFor();
+      seen.creditNote = (await note.innerText()).trim();
+      await s.pickParty(page, PARTIES.local.code);
+      await s.fillLine(page, 0, BACK);
+
+      const weight = page.getByLabel('GrWt given row 1', { exact: true });
+      const tax = page.getByRole('combobox', { name: 'Tax', exact: true });
+      const place = async () => {
+        const { x, y, width, height } = await tax.boundingBox();
+        return [x, y, width, height].map(Math.round);
+      };
+      await tax.scrollIntoViewIfNeeded();
+      const withNote = await place();
+      await ctx.shot(page, 'new-piece-gst-note-1366');
+      seen.inView = await note.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return (
+          r.top >= 0 &&
+          r.bottom <= innerHeight &&
+          r.left >= 0 &&
+          r.right <= innerWidth &&
+          // Two lines at most: not a narrow column between the boxes.
+          r.height <= 2 * parseFloat(getComputedStyle(el).fontSize) * 1.7 &&
+          el.scrollWidth <= el.clientWidth
+        );
+      });
+      const code = page
+        .getByTestId('sale-return-issued')
+        .getByLabel(/^ItCode/)
+        .first();
+      await code.fill('');
+      await weight.fill('');
+      await note.waitFor({ state: 'detached' });
+      seen.cursorStays = await weight.evaluate((el) => el === document.activeElement);
+      await tax.scrollIntoViewIfNeeded();
+      seen.boxesStay = JSON.stringify(await place()) === JSON.stringify(withNote);
+      const expected = {
+        salesReturn: 0,
+        creditNote: NEW_PIECE_NOTE,
+        inView: true,
+        cursorStays: true,
+        boxesStay: true,
+      };
+      assert.deepEqual(seen, expected);
+      return { observation: JSON.stringify(seen), expected };
+    }),
+  );
+
 export const salesReturnKasarCases = ({ C, ...s }) => [
   noteTaxCase({ C, ...s }),
+  newPieceNoteCase({ C, ...s }),
   ...BOOKS.map(([book, name, printLines]) =>
     C(
       `exchange.kasar-let-off-${name}`,

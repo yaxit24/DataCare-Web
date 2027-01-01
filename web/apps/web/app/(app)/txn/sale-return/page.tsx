@@ -1015,6 +1015,13 @@ function LegacySaleReturnForm() {
                 }}
               />
             </div>
+            {/* U502: an exchange on a tax book taxes the net only, as the desktop does; the clerk is told, nothing is held. */}
+            {bookTypes[coBook]?.trim() === 'T' && issuedLines.some(issuedLineCounts) && (
+              <small className="muted" role="note" data-testid="sale-return-new-piece-gst">
+                No GST is charged on the new piece here. For a GST bill, save the return and make a
+                new Sale.
+              </small>
+            )}
           </div>
           <SaleReturnAccountFigures
             settlement={settlement}
