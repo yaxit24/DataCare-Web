@@ -2,6 +2,13 @@ import { formatDesktopDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { billFigures } from '../documents/billFormats.js';
 import { esc, num } from '../documents/docChrome.js';
+import {
+  desktopPaper,
+  textLines,
+  twipsPx,
+  type PaperColumn,
+  type PaperGeometry,
+} from '../documents/desktopPaper.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 
 /**
@@ -18,6 +25,9 @@ import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
  *   'Party signature.' and 'signature.'.
  *
  * Each figure prints in the format of its field (rpt_formats.json, U471): a rate or an item amount of 0 is a dash.
+ *
+ * G394: it prints on the desktop's paper (desktopPaper.ts): the closed frame, the grey head row, the column rules to
+ * the Total band at the foot of the last sheet, the Vch Desc box and the page header repeated on every sheet.
  */
 export class TagCancelBillNotFoundError extends Error {
   readonly statusCode = 404;
@@ -30,6 +40,58 @@ export class TagCancelBillNotFoundError extends Error {
 
 type Row = Record<string, any>;
 const figure = billFigures('TagCanBill');
+
+/** TagCanBill.xml:6-7: A4 portrait, PageContentWidth 11475 and PageContentHeight 8199 twips, margins 288 / 288. */
+const TAG_CAN_GEOMETRY: PaperGeometry = { widthTw: 11475, heightTw: 8199, topTw: 288, leftTw: 288 };
+
+/** The columns between the frame (Line20 at 105, Line18 at 11100) and the rules Line7 .. Line15 (810 .. 9720). */
+const TAG_CAN_COLUMNS: PaperColumn[] = [
+  { head: 'SNO', widthTw: 705, align: 'l' },
+  { head: 'Item Name', widthTw: 3150, align: 'l' },
+  { head: 'Pcs.', widthTw: 562, align: 'r' },
+  { head: 'Gr Wt.', widthTw: 1043, align: 'r' },
+  { head: 'Net Wt', widthTw: 1080, align: 'r' },
+  { head: 'Rate', widthTw: 1035, align: 'r' },
+  { head: 'Item Amt', widthTw: 1117, align: 'r' },
+  { head: 'Oth Amt', widthTw: 923, align: 'r' },
+  { head: 'Net Amount', widthTw: 1380, align: 'r' },
+];
+
+/**
+ * The page's own pieces, in twips / 15: the title (Tahoma 14 bold) over the frame at 375; the company box to Line1
+ * at 6300 and the ORIGINAL / Vch Date / Vch No boxes (Line4 at 810, Line3 at 1245) down to Line2 at 1605; the party
+ * to the grey head row (Box2, 2775 .. 3180); the Vch Desc box (Section8, Line16 at 105 to the frame at 480); For and
+ * the two signatures under the frame (Section2: For at 180, the signatures at 870).
+ */
+const TAG_CAN_CSS = `
+  .dp-above{height:25px}.dp-frame{margin:0 21px 0 7px}
+  .tgc-head{height:82px;border-bottom:1px solid #000}.tgc-head>div{padding:0}
+  .tgc-head .co{flex:0 0 413px;padding:6px 12px 0;font:9pt 'Microsoft Sans Serif',Arial,sans-serif;line-height:18.5px;white-space:pre}
+  .tgc-head .co .nm{font:bold 10pt/18.5px Verdana,Arial,sans-serif}
+  .tgc-head .vch{display:flex;flex-direction:column}
+  .tgc-head .copy{height:29px;text-align:center;font:bold 11pt/29px Arial,sans-serif;border-bottom:1px solid #000}
+  .tgc-head .kv{height:29px;padding-left:28px;font:10pt/28px Verdana,Arial,sans-serif;border-bottom:1px solid #000}
+  .tgc-head .kv+.kv{height:24px;line-height:24px;border-bottom:0}.tgc-head .kv span{position:absolute;left:108px}.tgc-head .kv{position:relative}
+  .tgc-party{height:78px;display:grid;grid-template-columns:73px 1fr;align-content:start;padding:6px 0 0 11px;font:10pt Arial,sans-serif;line-height:16px;border-bottom:2px solid #000}
+  .tgc-party .ms{font-family:'Microsoft Sans Serif',Arial,sans-serif}
+  .dp-items th{border-bottom:2px solid #000;font:bold 9pt Arial,sans-serif}.dp-items td{font:bold 9pt Arial,sans-serif;padding-top:4px}
+  .dp-items tfoot td{padding-top:0}
+  .tgc-desc{min-height:25px;display:flex;align-items:flex-start;gap:12px;padding:5px 0 5px 24px;font:9pt/14px Arial,sans-serif}
+  .tgc-desc>span:first-child{flex:none;white-space:nowrap}
+  .tgc-desc .w{flex:0 1 418px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+  .tgc-sign{height:81px;position:relative;margin-top:2px}
+  .tgc-sign .for{position:absolute;left:441px;top:12px;font:bold 10pt Verdana,Arial,sans-serif}
+  .tgc-sign .sig{position:absolute;top:58px;left:54px;right:0;font:11pt Arial,sans-serif}
+  .tgc-sign .sig span+span{position:absolute;left:480px}
+`;
+/** The Item Name cell (Field17's column, 3150 twips less the cell's 4 px paddings), bold 9pt Arial. */
+const NAME_PX = twipsPx(3150) - 8;
+/** Vch Desc (Field39, 6270 twips wide), 9pt Arial in lines of 14 px; its box is 25 px for one line (10 px padding). */
+const DESC_PX = twipsPx(6270);
+const DESC_LINE_PX = 14;
+/** A line of the item box (281 twips). */
+const ROW_PX = twipsPx(281);
+
 const text = (value: unknown): string => String(value ?? '').trim();
 const joined = (...parts: unknown[]) => parts.map(text).filter(Boolean).join(' , ');
 
@@ -107,51 +169,68 @@ export async function tagCancelBillHtml(
         };
     const title = text(book?.name) || 'Tag Cancel';
     const totals = { pcs: 0, gwt: 0, nwt: 0, amt: 0, oth: 0 };
-    const body = lines
-      .map((line) => {
-        totals.pcs += num(line.pcs);
-        totals.gwt += num(line.gwt);
-        totals.nwt += num(line.nwt);
-        totals.amt += num(line.amt);
-        totals.oth += num(line.oth);
-        const name = text(line.tag) ? `${text(line.tag)} - ${text(line.name)}` : text(line.name);
-        return (
-          `<tr class="grp"><td>${num(line.SR_NO)}</td><td>${esc(name)}</td><td class="r">${figure('pcs', line.pcs)}</td>` +
-          `<td class="r">${figure('wt', line.gwt)}</td><td class="r">${figure('wt', line.nwt)}</td><td class="r">${figure('rate', line.rate)}</td>` +
-          `<td class="r">${figure('amount', line.amt)}</td><td class="r">${figure('oth', line.oth)}</td><td></td></tr>`
-        );
-      })
-      .join('');
+    // The Mac's second mend (1 Jan 2027): {@ItemName} (Field17) can grow, so a long name wraps and its line grows; the
+    // split counts the places its lines take, a two-line name two of the sheet's 11.
+    const places: number[] = [];
+    const rows = lines.map((line) => {
+      totals.pcs += num(line.pcs);
+      totals.gwt += num(line.gwt);
+      totals.nwt += num(line.nwt);
+      totals.amt += num(line.amt);
+      totals.oth += num(line.oth);
+      const name = text(line.tag) ? `${text(line.tag)} - ${text(line.name)}` : text(line.name);
+      places.push(textLines(name, NAME_PX, { sizePt: 9, bold: true }));
+      return (
+        `<tr class="grp"><td class="c">${num(line.SR_NO)}</td><td class="w">${esc(name)}</td><td class="r">${figure('pcs', line.pcs)}</td>` +
+        `<td class="r">${figure('wt', line.gwt)}</td><td class="r">${figure('wt', line.nwt)}</td><td class="r">${figure('rate', line.rate)}</td>` +
+        `<td class="r">${figure('amount', line.amt)}</td><td class="r">${figure('oth', line.oth)}</td><td></td></tr>`
+      );
+    });
     const partyBlock = party
-      ? `<div><b>Party :</b> ${esc(text(party.AC_NAME))}</div>` +
-        `<div class="ind">${esc(joined(party.AC_ADD1, party.AC_ADD2))}</div>` +
-        `<div class="ind">${esc(joined(party.AC_ADD3, party.AC_CITY))}</div>` +
-        `<div class="ind">Mo : ${esc(text(party.AC_MOBILE))}</div>`
-      : `<div><b>Party :</b></div>`;
-    return (
-      `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>` +
-      `body{font-family:Arial,sans-serif;font-size:11px;color:#111;max-width:765px;margin:24px auto}h1{font-size:15px;margin:0 0 6px;text-align:center}` +
-      `.hd{display:flex;justify-content:space-between;border:1px solid #333;padding:6px 8px}.co .nm{font-weight:700;font-size:13px}` +
-      `.ind{padding-left:58px}.party{margin:8px 0}table{border-collapse:collapse;width:100%}` +
-      `th,td{padding:3px 6px;text-align:left}th{border-top:1px solid #333;border-bottom:1px solid #333}` +
-      `td.r,th.r{text-align:right}tr.grp td{border-top:1px solid #ccc}` +
-      `tfoot td{border-top:1px solid #333;font-weight:700}.ft{margin-top:14px}.sig{display:flex;justify-content:space-between;margin-top:34px}` +
-      `@page{@top-right{content:counter(page)}}</style></head><body>` +
-      `<h1>${esc(title)}</h1>` +
-      `<div class="hd"><div class="co"><div class="nm">${esc(co.name)}</div><div>${esc(co.add1)}</div>` +
+      ? `<div class="tgc-party"><b>Party :</b><span>${esc(text(party.AC_NAME))}</span>` +
+        `<span></span><span class="ms">${esc(joined(party.AC_ADD1, party.AC_ADD2))}</span>` +
+        `<span></span><span class="ms">${esc(joined(party.AC_ADD3, party.AC_CITY))}</span>` +
+        `<span></span><span class="ms">Mo : ${esc(text(party.AC_MOBILE))}</span></div>`
+      : `<div class="tgc-party"><b>Party :</b><span></span></div>`;
+    const pageHead =
+      `<div class="dp-boxes tgc-head"><div class="co"><div class="nm">${esc(co.name)}</div><div>${esc(co.add1)}</div>` +
       `<div>${esc(co.add2)}</div><div>${esc(co.city)}</div></div>` +
-      `<div><div><b>${esc(copy || 'ORIGINAL')}</b></div><div>Vch Date : ${esc(formatDesktopDate(head.VCH_DATE))}</div>` +
-      `<div>Vch No : ${esc(text(head.VCH_NO))}</div></div></div>` +
-      `<div class="party">${partyBlock}</div>` +
-      `<table><thead><tr><th>SNO</th><th>Item Name</th><th class="r">Pcs.</th><th class="r">Gr Wt.</th>` +
-      `<th class="r">Net Wt</th><th class="r">Rate</th><th class="r">Item Amt</th><th class="r">Oth Amt</th>` +
-      `<th class="r">Net Amount</th></tr></thead><tbody>${body}</tbody>` +
-      `<tfoot><tr><td></td><td>Total :</td><td class="r">${figure('sumPcs', totals.pcs)}</td><td class="r">${figure('sumWt', totals.gwt)}</td>` +
-      `<td class="r">${figure('sumWt', totals.nwt)}</td><td></td><td class="r">${figure('sumAmt', totals.amt)}</td>` +
-      `<td class="r">${figure('sumAmt', totals.oth)}</td><td></td></tr></tfoot></table>` +
-      `<div class="ft"><b>Vch Desc :</b> ${esc(text(head.VCH_DESC))}</div>` +
-      `<div class="sig"><div>Party signature.</div><div><div><b>For : ${esc(text(company?.CO_NAME))}</b></div>` +
-      `<div style="margin-top:28px;text-align:right">signature.</div></div></div></body></html>`
-    );
+      `<div class="vch"><div class="copy">${esc(copy || 'ORIGINAL')}</div>` +
+      `<div class="kv">Vch Date : <span>${esc(formatDesktopDate(head.VCH_DATE))}</span></div>` +
+      `<div class="kv">Vch No : <span>${esc(text(head.VCH_NO))}</span></div></div></div>` +
+      partyBlock;
+    // Vch Desc (Field39) can grow too: its page footer (Section8) then takes the room of as many lines of the items.
+    const desc = text(head.VCH_DESC);
+    const descExtra = (textLines(desc, DESC_PX, { sizePt: 9 }) - 1) * DESC_LINE_PX;
+    const descPlaces = Math.ceil(descExtra / ROW_PX);
+    return desktopPaper({
+      title,
+      geometry: TAG_CAN_GEOMETRY,
+      css: TAG_CAN_CSS,
+      above: (page) =>
+        `<div class="dp-above"><div class="dp-title">${esc(title)}</div><div class="dp-pg">${page}</div></div>`,
+      head: pageHead,
+      items: {
+        cols: TAG_CAN_COLUMNS,
+        rows,
+        places,
+        // Section7 (Total, printed at the bottom of the page) down to Line16 of Section8, where the rules end.
+        totals:
+          `<tr><td></td><td class="r">Total :</td><td class="r">${figure('sumPcs', totals.pcs)}</td><td class="r">${figure('sumWt', totals.gwt)}</td>` +
+          `<td class="r">${figure('sumWt', totals.nwt)}</td><td></td><td class="r">${figure('sumAmt', totals.amt)}</td>` +
+          `<td class="r">${figure('sumAmt', totals.oth)}</td><td></td></tr>`,
+        headTw: 405,
+        rowTw: 281,
+        totalsTw: 435,
+        // Between the page header (3195) and the page footers (510 + 1215) of the 8199-twip page: 11 lines of 281,
+        // and 10 on the last page, where the Total section (330) takes its room.
+        perSheet: Math.max(1, 11 - descPlaces),
+        onLastSheet: Math.max(0, 10 - descPlaces),
+      },
+      foot: `<div class="dp-foot tgc-desc"><span>Vch Desc :</span><span class="w">${esc(desc)}</span></div>`,
+      after:
+        `<div class="tgc-sign"><div class="for">For : ${esc(text(company?.CO_NAME))}</div>` +
+        `<div class="sig"><span>Party signature.</span><span>signature.</span></div></div>`,
+    });
   });
 }

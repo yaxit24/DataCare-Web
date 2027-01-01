@@ -400,6 +400,16 @@ describe('recovered order document contract', () => {
     expect(html).toMatch(/data-object="Text6"[^>]*z-index:1/); // Item Name stands on the grey box
   });
 
+  it('prints the grey head row without "Background graphics": print-color-adjust exact on the page (G394 mend)', () => {
+    // One page template for all five order layouts; the image ones need their pictures bound.
+    for (const name of ['OrderBill', 'OrderVch', 'TourOrdVch']) {
+      const data = prepare(name, 1);
+      expect(renderReportLayout(data.spec, data)).toMatch(
+        /\.order-page\{[^}]*-webkit-print-color-adjust:exact;print-color-adjust:exact/,
+      );
+    }
+  });
+
   it('keeps an explicitly unbound preview available and rejects inherited copy names', () => {
     const spec = loadReportSpec('OrderVch')!;
     expect(renderReportLayout(spec, {})).toContain('data placeholder');

@@ -370,8 +370,10 @@ export function renderOrderReportLayout(spec: RptSpec, options: OrderLayoutOptio
     carried = next;
     return `<div class="order-header">${head}</div><main class="order-main">${body}</main><footer class="order-footer" style="top:${footerTop}px;height:${footerHeight}px;">${foot}</footer><div class="order-spans">${spans.join('')}</div>`;
   };
+  // G394 (the Mac's mend, 1 Jan 2027): the page keeps its grey head row and blue pieces on paper when the clerk has
+  // not ticked 'Background graphics' (print-color-adjust:exact).
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(spec.report)}</title><style>
-    *{box-sizing:border-box}body{margin:0;background:#eee;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}.order-page{background:white;margin:12px auto;padding:${margin('Top')}px ${margin('Right')}px ${margin('Bottom')}px ${margin('Left')}px;break-after:page;width:${paperWidth}px;}
+    *{box-sizing:border-box}body{margin:0;background:#eee;color:#111}.order-page{background:white;margin:12px auto;padding:${margin('Top')}px ${margin('Right')}px ${margin('Bottom')}px ${margin('Left')}px;break-after:page;width:${paperWidth}px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .order-content{position:relative;width:${contentWidth}px;height:${contentHeight}px;overflow:hidden}.order-header,.order-main,.order-spans{position:absolute;left:0;top:0;width:100%;height:100%}.order-spans{z-index:1}.order-footer{position:absolute;left:0;width:100%}.order-band,.order-image-group{position:absolute;left:0;width:100%}.order-band{break-inside:avoid}.order-span{position:absolute}.order-object{white-space:pre-wrap;overflow:hidden;line-height:1.2}
     .noprint{margin:12px auto;width:${contentWidth}px;font:13px Arial} @page{size:${a4 ? a4.page : `${paperWidth}px ${paperHeight}px`};margin:0}
     @media print{body{background:white}.order-page{margin:0}${a4Fit}.order-page:last-child{break-after:auto}.noprint{display:none}}

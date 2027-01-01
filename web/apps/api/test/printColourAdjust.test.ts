@@ -31,6 +31,8 @@ type Kind = 'coloured' | 'colourless' | 'not-a-print';
 const PRINT_PAGES: Record<string, Kind> = {
   // Bills and vouchers: docShell's page (sale A4Gst, Credit Note, purchase, receipts, vouchers, repair, order, ...).
   'modules/documents/docChrome.ts': 'coloured',
+  // G394's desktop paper (TagCanBill, OrderCancelVch): the line on its sheet (.dp-sheet).
+  'modules/documents/desktopPaper.ts': 'coloured',
   'modules/documents/masterPrint.ts': 'coloured',
   'modules/forms/formLayoutEngine.ts': 'coloured',
   'modules/reports/crystalPage.ts': 'coloured',
@@ -46,8 +48,6 @@ const PRINT_PAGES: Record<string, Kind> = {
   'modules/finance/chequePrint.ts': 'colourless',
   'modules/masters/dailyRate.ts': 'colourless',
   'modules/reports/tagStockPrint.ts': 'colourless',
-  'modules/sales/orderCancelPrint.ts': 'colourless',
-  'modules/stock/tagCancelBill.ts': 'colourless',
   // The tag labels: a background on the screen only (`@media screen`), none on the paper.
   'modules/stock/tagLabelSheet.ts': 'colourless',
   // The refusal page of a browser request and the error line of the tag print screen: not prints.
