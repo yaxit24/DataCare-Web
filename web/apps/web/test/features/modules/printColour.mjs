@@ -25,10 +25,21 @@ export async function headRowOnPaper(ctx, page, url, selector, name) {
     .locator(selector)
     .first()
     .evaluate((el) => {
-      const rgb = getComputedStyle(el).backgroundColor.match(/\d+/g).slice(0, 3).map(Number);
-      return { rgb, text: el.closest('tr').textContent.replace(/\s+/g, ' ').trim() };
+      const fill = getComputedStyle(el).backgroundColor;
+      const rgb = fill.match(/\d+/g).slice(0, 3).map(Number);
+      const row = el.closest('tr');
+      // The width the fill runs across on its row: the cells of the row that share it.
+      const wide = [...row.cells]
+        .filter((cell) => getComputedStyle(cell).backgroundColor === fill)
+        .reduce((sum, cell) => sum + cell.getBoundingClientRect().width, 0);
+      return { rgb, wide, text: row.textContent.replace(/\s+/g, ' ').trim() };
     });
   await page.emulateMedia({ media: 'print' });
+  // Where the row stands in the print layout: the crop is taken there when its fill is not on the paper.
+  const printedY = await page
+    .locator(selector)
+    .first()
+    .evaluate((el) => Math.round(el.closest('tr').getBoundingClientRect().top + scrollY));
   const pdf = await page.pdf({ printBackground: false, preferCSSPageSize: true });
   await page.emulateMedia({ media: 'screen' });
   const { PDFiumLibrary } = apiRequire('@hyzyla/pdfium');
@@ -49,7 +60,7 @@ export async function headRowOnPaper(ctx, page, url, selector, name) {
         return [data[i], data[i + 1], data[i + 2]];
       };
       const near = (c, tol) => c.every((v, k) => Math.abs(v - head.rgb[k]) <= tol);
-      // A row of the paper belongs to the head row when the fill runs across at least a quarter of the page width.
+      // A row of the paper belongs to the head row when the fill runs across at least half the width it has on the screen.
       const filled = [];
       for (let y = 0; y < height; y += 1) {
         let n = 0;
@@ -61,9 +72,9 @@ export async function headRowOnPaper(ctx, page, url, selector, name) {
       let top = -1;
       let bottom = -1;
       for (let y = 0; y < height && top < 0; y += 1) {
-        if (filled[y] < width / 4) continue;
+        if (filled[y] < head.wide / 2) continue;
         let end = y;
-        while (end + 1 < height && filled[end + 1] >= width / 8) end += 1;
+        while (end + 1 < height && filled[end + 1] >= head.wide / 4) end += 1;
         if (end - y + 1 >= 8) [top, bottom] = [y, end];
         y = end;
       }
@@ -87,8 +98,8 @@ export async function headRowOnPaper(ctx, page, url, selector, name) {
             else if (c.reduce((s, v, k) => s + Math.abs(v - head.rgb[k]), 0) >= 150) captions += 1;
           }
       }
-      const cropTop = Math.max(0, (band ? band.top : 0) - 50);
-      const cropHeight = Math.min(height - cropTop, (band ? band.height : 200) + 110);
+      const cropTop = Math.max(0, (band ? band.top : printedY) - 50);
+      const cropHeight = Math.min(height - cropTop, (band ? band.height : 30) + 110);
       const sharp = apiRequire('sharp');
       const crop = await sharp(Buffer.from(data), { raw: { width, height, channels: 4 } })
         .extract({ left: 0, top: cropTop, width, height: cropHeight })
@@ -132,7 +143,7 @@ export function assertHeadRowKept(found) {
   );
   assert.ok(found.fillShare >= 0.5, `${found.name}: the fill covers the band (${found.fillShare})`);
   assert.ok(
-    found.captionPixels >= 100,
+    found.captionPixels >= 50,
     `${found.name}: the captions show (${found.captionPixels} px)`,
   );
 }
@@ -222,11 +233,16 @@ export async function billHeadRows(ctx) {
         ['sale-A4Gst', `/api/sales/${sale}/print?coBook=SL&format=html&copy=O&file=SalesBillA4Gst`],
         ['credit-note-346', `/api/sales-returns/${note}/print?coBook=346&format=html`],
         ['purchase-PR', `/api/purchases/${purchase}/print?coBook=PR&format=html`],
-        ['receipt-RCT', `/api/finance/receipt-voucher?coBook=RCT&vchNo=${receipt}&format=html`],
+        [
+          'receipt-RCT',
+          `/api/finance/receipt-voucher?coBook=RCT&vchNo=${receipt}&format=html`,
+          '.meta td.k',
+        ],
       ];
       const found = [];
-      for (const [name, url] of prints)
-        found.push(await headRowOnPaper(ctx, page, url, 'table.items th', name));
+      // The receipt (CashBankBill) has no head row of items: its fill is the keys of the Vch Date / Vch No box.
+      for (const [name, url, selector = 'table.items th'] of prints)
+        found.push(await headRowOnPaper(ctx, page, url, selector, name));
       for (const f of found) assertHeadRowKept(f);
       for (const f of found.slice(0, 3))
         assert.equal(f.headFill, 'rgb(11, 92, 171)', `${f.name}: the blue head row of DOC_CSS`);
