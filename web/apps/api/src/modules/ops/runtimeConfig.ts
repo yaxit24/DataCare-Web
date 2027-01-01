@@ -2,6 +2,11 @@ import { isEditionCode, type EditionPolicy } from '@datacare/core';
 import { businessTimeZone, businessTimeZoneProblems } from '../shared/businessClock.js';
 
 export interface RuntimeConfig {
+  /**
+   * `single`: one shop, whose tenant is APP_TENANT_ID, signing in with its company code. `saas`: many shops in one
+   * database; the username alone finds the shop (modules/platform).
+   */
+  mode: 'single' | 'saas';
   isProduction: boolean;
   /** Whether a request may name its tenant (x-tenant-id) at sign-in: only a development server that asks for it. */
   allowTenantHeader: boolean;
@@ -57,6 +62,8 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runt
   const demoPassword = env.DEMO_PASSWORD?.trim();
   const tenantId = env.APP_TENANT_ID?.trim() || env.DEMO_TENANT?.trim() || 'default';
   const problems: string[] = [];
+  const mode = env.APP_MODE?.trim() || 'single';
+  if (mode !== 'single' && mode !== 'saas') problems.push('APP_MODE must be single or saas');
 
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,23}$/.test(tenantId)) {
     problems.push('APP_TENANT_ID must be 1-24 letters, numbers, underscores or hyphens');
@@ -92,8 +99,9 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runt
   if (problems.length) throw new RuntimeConfigError(problems);
 
   return {
+    mode: mode === 'saas' ? 'saas' : 'single',
     isProduction,
-    allowTenantHeader: !isProduction && isEnabled(env.ALLOW_TENANT_HEADER),
+    allowTenantHeader: mode !== 'saas' && !isProduction && isEnabled(env.ALLOW_TENANT_HEADER),
     port,
     jwtSecret,
     databaseUrl: env.DATABASE_URL?.trim() || undefined,

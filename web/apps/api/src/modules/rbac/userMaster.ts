@@ -81,6 +81,21 @@ export function desktopUserType(value: unknown): 'U' | 'A' | '' {
   return '';
 }
 
+/**
+ * A name another shop of the service signs in with (APP_MODE=saas; migration 20270101190000 refuses it inside the save and
+ * puts a free one into the error). Null for every other error, and never in a shop with a database of its own.
+ */
+export function nameTakenElsewhere(error: unknown): UserMasterValidationError | null {
+  const free = /login-taken:([a-z0-9]+);/.exec(String((error as Error)?.message ?? ''))?.[1];
+  return free
+    ? new UserMasterValidationError(
+        `This User Name is already taken. ${free.toUpperCase()} is free.`,
+        'loginName',
+        409,
+      )
+    : null;
+}
+
 const nameOf = (value: unknown) => String(value ?? '').trim();
 
 function assertName(loginName: string): void {

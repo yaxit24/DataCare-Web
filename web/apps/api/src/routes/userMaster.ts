@@ -12,6 +12,7 @@ import { getMenuRights, setMenuRights } from '../modules/rbac/menuRights.js';
 import { listUsers, setUserRights } from '../modules/rbac/users.js';
 import {
   createDesktopUser,
+  nameTakenElsewhere,
   deactivateDesktopUser,
   updateDesktopUser,
   UserMasterNotFoundError,
@@ -61,7 +62,8 @@ export function registerUserMasterRoutes(app: FastifyInstance, h: UserRouteHelpe
   const write = async (reply: FastifyReply, okCode: number, fn: () => Promise<unknown>) => {
     try {
       return reply.code(okCode).send((await fn()) as any);
-    } catch (error) {
+    } catch (caught) {
+      const error = nameTakenElsewhere(caught) ?? caught;
       if (error instanceof UserMasterValidationError)
         return reply
           .code(error.statusCode)

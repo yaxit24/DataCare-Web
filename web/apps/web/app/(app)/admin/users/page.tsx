@@ -28,6 +28,8 @@ interface UserRow {
   loginName: string;
   role: string;
   coCode: string;
+  /** Another shop of the service had the user name first, so this user signs in with another one. */
+  signInName?: string;
 }
 /**
  * A password typed here is another user's. In a password box the browser offers the administrator's own saved one, and a
@@ -399,6 +401,11 @@ export default function UserCreatePage() {
                 onBlur={leaveName}
                 onKeyDown={(e) => onBoxKeyDown(e, 'name')}
               />,
+            )}
+            {existing(values.name)?.signInName && (
+              <p className="muted" style={{ margin: '0 0 6px 148px' }}>
+                Signs in as {existing(values.name)?.signInName}
+              </p>
             )}
             {row('oldPassword', password('oldPassword', leaveOldPassword))}
             {row(
