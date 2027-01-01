@@ -36,7 +36,7 @@ export const BILL_FORMATS = {
   SalesBillVr: {
     ...{ srNo: '0', pcs: '0', wt: '3', rate: '2', lbrRate: '2', oth: '2', amount: '2' },
     ...{ stonePcs: '0b', stoneGwt: '2b', stoneRate: '2b', stoneAmt: '2' },
-    ...{ foot: '2', opAmt: '2', clAmt: '2' }, // -60000.00: D5-SalesBillVr-desk.png (U483)
+    ...{ foot: '2', opAmt: '2,', clAmt: '2,' }, // G387: system default, grouped as the View prints it
   },
   /** PurcBillA4 and PrRtnBill. */
   plainPurchase: PLAIN_PURCHASE,
@@ -66,7 +66,7 @@ export const BILL_FORMATS = {
       wt: '3',
       rate: '2-',
       amount: '2-',
-      oth: '2', // 1200.00: D5-TagCanBill-desk.png (U483)
+      oth: '2,', // G387: system default, grouped as the View prints it
       sumPcs: '0',
       sumWt: '3',
       sumAmt: '2',
@@ -96,6 +96,13 @@ export function billFigures<L extends BillLayout>(layout: L) {
 export const percentText = (value: unknown): string => `${(Number(value ?? 0) || 0).toFixed(2)}%`;
 
 const text = (value: unknown): string => String(value ?? '').trim();
+
+/**
+ * `@RefNo`: BOOK_SR_NAME & "-" & VCH_NO. G388 (WEB-CHANGE, decided by the Mac, 1 Jan 2027): a book without a series prints
+ * the number alone, where the desktop prints nothing (a NULL series) or `-00004` (an empty one).
+ */
+export const seriesVchNo = (series: unknown, vchNo: unknown): string =>
+  text(series) ? `${text(series)}-${String(vchNo ?? '')}` : String(vchNo ?? '');
 
 /** Two address parts as the formulas join them: ' , ' stands between them also where one is empty (U407, U419). */
 export const joinedParts = (first: unknown, second: unknown): string =>

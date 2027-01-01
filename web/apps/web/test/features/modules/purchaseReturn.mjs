@@ -1218,12 +1218,32 @@ export const purchaseReturn = {
           await printed.waitForURL(new RegExp(`coBook=${BOOK}`));
           await printed.waitForLoadState();
           const text = await printed.content();
+          await ctx.shot(printed, 'debit-note-print');
           await printed.close();
           return text;
         };
         // B133: the layout follows the book type (TR_KR_ISU.cs:5466-5474, :5517-5533). The seeded return book PRT is a
         // T (tax invoice) book, so it prints the GST bill, PrRtnBillGst, with its HSN summary and the total.
-        const html = await printRow();
+        // G388: the installer's return book 048 has no series (BOOK_SR_NAME NULL); `@RefNo` prints the number alone.
+        const series = (value) =>
+          ctx.rows(
+            `UPDATE "BOOK_DATA" b SET "BOOK_SR_NAME"=$2 FROM "BOOK_DATA" o
+              WHERE b.row_id=o.row_id AND b.tenant_id=$1 AND b."CO_CODE"='01' AND b."CO_BOOK"='${BOOK}'
+              RETURNING o."BOOK_SR_NAME" was`,
+            value,
+          );
+        const [kept] = await series(null);
+        let html;
+        try {
+          html = await printRow();
+        } finally {
+          await series(kept?.was ?? null);
+        }
+        const invoiceNo = /Invoice No :<\/td><td>([^<]*)</.exec(html)?.[1];
+        assert.ok(
+          invoiceNo === vchNo || invoiceNo?.startsWith(`${vchNo} / Ref No : `),
+          `G388: Invoice No ${invoiceNo} is the number alone`,
+        );
         assert.match(html, /Purchase Return/);
         assert.match(html, /6386\.00/);
         assert.ok(html.includes('class="hsn"'), 'a T book prints the HSN summary (PrRtnBillGst)');
