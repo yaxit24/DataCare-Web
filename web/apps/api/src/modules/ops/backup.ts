@@ -49,6 +49,7 @@ import {
   type RestoreCompanyTarget,
 } from './backupSql.js';
 import { documentSource } from './backupSource.js';
+import { readMigrationStamp } from './backupSchemaStamp.js';
 
 export type { CompanyBackupDocument as CompanyBackup } from './backupManifest.js';
 export {
@@ -168,6 +169,7 @@ export async function streamCompanyBackup(
       const settings = await resolveSettingsBehaviorTx(tx, { tenantId, coCode });
       const schema = await loadBackupSchemaManifest(tx);
       const tenantConfig = await readTenantConfig(tx, schema, tenantId);
+      const migration = await readMigrationStamp(tx);
       const header: BackupArchiveHeader = {
         kind: COMPANY_BACKUP_KIND,
         version: COMPANY_BACKUP_FILE_VERSION,
@@ -177,6 +179,7 @@ export async function streamCompanyBackup(
         databaseTarget: settings.exportDatabaseTarget,
         source: { tenantId, companyCode: coCode },
         manifest: { ...schema, tenantConfig: tenantConfigDescriptor(tenantConfig) },
+        migration,
         tenantConfig,
       };
       // The checks a restore makes of the header and of every row: a file that could not come back is never finished.
@@ -193,7 +196,13 @@ export async function streamCompanyBackup(
           await write(encoder.rows(table.name, rows));
         }
       }
-      const { kind: _kind, manifest: _manifest, tenantConfig: _config, ...about } = header;
+      const {
+        kind: _kind,
+        manifest: _manifest,
+        tenantConfig: _config,
+        migration: _migration,
+        ...about
+      } = header;
       return { ...about, ...encoder.seal() };
     },
     {

@@ -1,5 +1,5 @@
 import { type BookWorkflow, workflowPolicy } from '../shared/bookPolicy.js';
-import { RETURN_BOOK_SLOTS, SALE_BOOK_SLOTS } from './seedBookSlots.js';
+import { RETURN_BOOK_SLOTS, SALE_BOOK_SLOTS, addLateSlots } from './seedBookSlots.js';
 
 /**
  * G201 (WP-C1G): the Lite desktop's Estimate (032) and Credit Note (346) books, for a company the web provisions.
@@ -59,6 +59,8 @@ interface LiteSalesBook {
   /** BOOK_DATA.MENU_NAME, the rights form of a report zoom (RP_STOCK.cs:5242); MS_UPDATE.cs:8029, :8041. */
   menuName: string;
   slots: ReadonlyArray<{ srNo: number; acCode: string }>;
+  /** Slots the book gained after its first release: provisioning again adds them where the book lacks them (G375). */
+  lateSlots?: readonly number[];
 }
 
 export const LITE_SALES_BOOKS: readonly LiteSalesBook[] = [
@@ -81,6 +83,8 @@ export const LITE_SALES_BOOKS: readonly LiteSalesBook[] = [
     vchSeries: 'CR',
     menuName: 'Sales Return',
     slots: RETURN_BOOK_SLOTS,
+    // G375: slot 4, the received kasar, came with G370 (migration 20270101063060_return_books_kasar_slot).
+    lateSlots: [4],
   },
 ];
 
@@ -115,26 +119,8 @@ export async function seedLiteSalesBooks(
       lcCode,
       b.name.toUpperCase(),
     );
-    if (!codeFree || !nameFree) continue;
-    await tx.$executeRawUnsafe(
-      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","CUR_USE","BOOK_INOUT",
-         "MAIN_BOOK","ITM_TYPE","BOOK_TYPE","BOOK_SR_NAME","RESET_BOOK","DATA_TYPE","TRFR_BOOK","DATA_TRFR","MENU_NAME",
-         "BOOK_TBL_NAME","BOOK_TBL_DETL","WITH_MOBILE_ENTRY")
-       VALUES ($1,$2,$3,$4,$5,$6,'Y',$7,$8,'A',$9,$10,'N','A','N','N',$11,'SL_DATA','SL_DETL','N')`,
-      tenantId,
-      coCode,
-      lcCode,
-      b.book,
-      b.name,
-      b.shortName,
-      family.inout,
-      family.mainBook,
-      b.bookType,
-      b.vchSeries,
-      b.menuName,
-    );
-    for (const slot of b.slots)
-      await tx.$executeRawUnsafe(
+    const insertSlot = (slot: { srNo: number; acCode: string }) =>
+      tx.$executeRawUnsafe(
         `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","BOOK_NAME","BOOK_SNAME","BOOK_TYPE",
            "ITM_TYPE","BOOK_INOUT","AC_CODE","AC_NAME","MAIN_BOOK","RESET_BOOK","DATA_TYPE")
          VALUES ($1::text,$2::text,$3,$4,$5,$6,$7,$8,'A',$9,$10::text,
@@ -152,6 +138,41 @@ export async function seedLiteSalesBooks(
         slot.acCode,
         family.mainBook,
       );
+    if (!codeFree) {
+      // A book of this code and family is there (this seed's, the migration's or the desktop's own): only the slots it
+      // gained later are added where it lacks them; every slot it has stays as it is (seedBookSlots.ts addLateSlots).
+      if (b.lateSlots)
+        await addLateSlots({
+          absent,
+          insertSlot,
+          coCode,
+          lcCode,
+          book: b.book,
+          mainBook: family.mainBook,
+          slots: b.slots,
+          lateSlots: b.lateSlots,
+        });
+      continue;
+    }
+    if (!nameFree) continue;
+    await tx.$executeRawUnsafe(
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","CUR_USE","BOOK_INOUT",
+         "MAIN_BOOK","ITM_TYPE","BOOK_TYPE","BOOK_SR_NAME","RESET_BOOK","DATA_TYPE","TRFR_BOOK","DATA_TRFR","MENU_NAME",
+         "BOOK_TBL_NAME","BOOK_TBL_DETL","WITH_MOBILE_ENTRY")
+       VALUES ($1,$2,$3,$4,$5,$6,'Y',$7,$8,'A',$9,$10,'N','A','N','N',$11,'SL_DATA','SL_DETL','N')`,
+      tenantId,
+      coCode,
+      lcCode,
+      b.book,
+      b.name,
+      b.shortName,
+      family.inout,
+      family.mainBook,
+      b.bookType,
+      b.vchSeries,
+      b.menuName,
+    );
+    for (const slot of b.slots) await insertSlot(slot);
     created += 1;
   }
   return created;

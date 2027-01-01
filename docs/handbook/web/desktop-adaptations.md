@@ -3490,6 +3490,18 @@ WEB-CHANGE of the account only: a company the web provisions gives SRT and 346 s
 `RETURN_BOOK_SLOTS`), the write-off account the web uses for the other books' kasar, in place of 00042. The forward migration
 `20270101063060_return_books_kasar_slot` adds the row to an older company's SRT / 346 that has no slot 4; a company's own slot 4
 stays. The refund kasar's ledger pair 28/29 stays on slot 3 (`Ac_Ledr.cs:1381-1383`), as on the desktop.
+Restore top-up (G374, decided by the Mac, 1 Jan 2027): a backup from before the migration brings SRT / 346 back with slots 1-3, so
+a restore adds the migration's slot 4 again to each of those books that had it just before, as B367 does for the gold accounts
+(`web/apps/api/src/modules/ops/returnKasarSlots.ts`); a slot 4 the backup carries of its own stays.
+Provision Company (G375): slot 4 is a late slot of SRT (`seedCompany.ts` `lateSlots`) and of 346 (`seedLiteSalesBooks.ts`), as
+slot 3 is of BKR / BKP (B117), so provisioning again adds it to a book of that code and family that lacks it (for example after a
+restore into a company that did not have it just before either); a slot 4 the company has, of any account, stays.
+
+**Rule for data-only migrations (G375, decided by the Mac, 1 Jan 2027).** Every forward migration that only adds company data
+(books, slots, accounts, tax codes, settings) needs a top-up on restore (as `goldAccounts.ts` B367 and `returnKasarSlots.ts`
+G374), until the next schema change makes older backups unrestorable. A restore brings the backup's rows back and migrations do
+not run again, so without the top-up a backup from before the migration takes its rows away again; a schema change ends the need,
+because files from before it are then refused (`409 backup-schema-mismatch`, data-backup.md).
 
 ## A sold tag's weight in a purchase edit (G364)
 
@@ -3501,6 +3513,40 @@ took it: a purchase edit that changes its item, pieces or weights, or drops its 
 already sold or issued, so its weight, pieces and item cannot be changed and its line cannot be removed. Nothing was saved.
 …", `web/apps/api/src/modules/purchase/purchaseDesktopRows.ts` `soldTagKeptMessage`). The rest of such a purchase (rate,
 party, another line) stays changeable, as on the desktop.
+
+## Prints of Z20: separators, the bill number, Group rows, In Out (G387 to G390; decided by the Mac, 1 Jan 2027)
+
+Win(2) Z20 set the prints the practical test had no desktop picture of beside fresh web prints
+(`orchestration/compare/findings/WIN2-Z20.md`).
+
+- **A system-default number prints grouped in threes (G387).** A field of a `.rpt` that uses the system defaults (id 17 in
+  `extraction_output/rpt_formats.json`, with the separator stored on) prints with a thousands separator in groups of three on
+  the app's own View: SalesRtnA4 `Os Bal` `-34,902.00 Dr` and `102,707.00 Cr` (the OCX viewer of the July 2025 build). Only the
+  .NET export route of the lab leaves the separator out (`-34902.00 Dr` for the same voucher), so an export picture is no
+  witness for a separator. U483 had taken two fields from export pictures; they now follow their file again, as SalesRtnA4's
+  `Os Bal` does: SalesBillVr `Amt Bal` / `Os Bal` (`@OpAmt` PHa Field7, `@ClAmt` GF1p Field54) `-60,000.00 Dr`, and the TagCanBill
+  line `Oth Amt` (GH2a Field13, `BAR_CAN_DETL.OTH_AMT`) `1,200.00`; the Oth Amt total (`#RTotal5`, own format) stays `1200.00`
+  (`web/apps/api/src/modules/documents/billFormats.ts`). Decided by the Mac, 1 Jan 2027: follow the app's own View.
+- **The bill number without a dash (G388).** `@RefNo` is `BOOK_SR_NAME & "-" & VCH_NO` (`SalesBillA4.xml:724-728`, the same on
+  SalesBillA4Gst, PurcBillA4Gst, PrRtnBillGst). Where the book has no series the desktop prints nothing (a NULL series makes the
+  whole string NULL: Estimate 032, Purchase Return 048) or `-00004` (an empty one). WEB-CHANGE, decided by the Mac, 1 Jan 2027:
+  a bill without its number helps nobody, so the web prints the number alone, `00004` and `00013 / Ref No : F1/RTN/001`, on
+  SalesBillA4, SalesBillA4Gst, SalesRtnA4Gst, PurcBillA4Gst and PrRtnBillGst (`seriesVchNo` in `billFormats.ts`). A book with
+  a series prints `T1-00004` as before. The GST registers (Gstr 1 / 2) and the Invoice No column of the Purchase Report's bill
+  view keep their file's join and are not part of this.
+- **Stock Report Group rows keep the group's name (G389).** The desktop's Group print (ItmStkWithGrid) labels the item-group
+  rows with a product's code and name (`FN FINE` over FINE GOLD's figures), while its own grid says `FINE GOLD`. WEB-CHANGE,
+  decided by the Mac, 1 Jan 2027: the web prints each group's own code and name, as the desktop's grid does.
+- **In Out: the Oth cell of an item line (G390).** LedrInOut prints the item line in the group header of `@ItmTchGroup`
+  (IT_CODE, touch and west; Section3 of the Jama and Udhar sub-reports, `LedrInOut.xml`). Its weights are sums over the group,
+  but Lbr (`{FINE_DATA.LBR_AMT}`), Oth (`{FINE_DATA.OTH_AMT}`) and the amount (`{@NetAmt}`) are plain fields, which Crystal takes
+  from the group's first record. Wh Sales 034/00008 (web WSALE 00022) has two F1GLD lines of the same touch and west, the tag
+  8.250 g with Oth 0 and the loose 4.000 g with Oth 200 (the 200 is in the grid and in MAIN_STOCK on both apps, findings F3), so
+  the desktop shows the first line's 0 as `-` and the web, which adds the group up, shows `200`. Not copied: the first record's
+  figure depends on the order the lines were typed in, the same voucher typed the other way round would print 200 on the desktop
+  too, and a group of one line (the usual case) prints the same on both. The 200 stands once in the amounts, on the
+  `OTHER CHARGES` line (U476), as on the desktop. Answered for the Mac by Win(2), 1 Jan 2027
+  (`web/apps/api/src/modules/reports/ledgerInOutPrint.ts`).
 
 ## The Book of a loaded voucher, and the date in a year that is over (U491, U492; decided by the Mac, 1 Jan 2027)
 

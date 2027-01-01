@@ -7,17 +7,13 @@ import {
   requireReason,
   requireReauthentication,
 } from '../utilities/dataRepair.js';
-import {
-  CompanyBackupValidationError,
-  loadBackupSchemaManifest,
-  orderedCompanyTables,
-  stableStringify,
-  type BackupEnvelope,
-} from './backupManifest.js';
+import { orderedCompanyTables } from './backupManifest.js';
 import { restoreCompanyTx, type TenantConfigLoad } from './backupRestoreEngine.js';
 import { goldAccountsOfTx, keepGoldAccountsTx } from './goldAccounts.js';
+import { keepReturnKasarSlotsTx, returnKasarSlotsOfTx } from './returnKasarSlots.js';
 import { withRestoreTransaction } from './backup.js';
 import { BackupRestoreError } from './backupRestoreError.js';
+import { assertLiveSchema } from './backupSchemaStamp.js';
 import { scanArchive, type ArchiveSummary, type RestoreSource } from './backupSource.js';
 import { countCompanyRows, isRecordedBackup, readCompanyLoginNames } from './backupSql.js';
 import { readiness, type PdfRendererProbe, type Readiness } from './health.js';
@@ -140,18 +136,6 @@ const asRestoreError = (error: unknown): never => {
   }
   throw error;
 };
-
-/** The refusal the restore itself makes: an archive made on another schema cannot be loaded. */
-async function assertLiveSchema(tx: any, document: BackupEnvelope): Promise<void> {
-  const live = await loadBackupSchemaManifest(tx);
-  if (
-    live.fingerprint !== document.manifest.fingerprint ||
-    stableStringify(live.tables) !== stableStringify(document.manifest.tables)
-  )
-    throw new CompanyBackupValidationError(
-      'live database schema does not exactly match the backup manifest',
-    );
-}
 
 /** Opens the archive for the signed-in company; asked only once the database is known to be ready. */
 export type OpenArchive = () => Promise<RestoreSource>;
@@ -296,6 +280,7 @@ export async function applyBackupRestore(
     );
     let checksum = '';
     const goldAccounts = await goldAccountsOfTx(tx, scope);
+    const returnKasarSlots = await returnKasarSlotsOfTx(tx, scope);
     const result = await restoreCompanyTx(tx, target, source, {
       mode: 'replace',
       archiveRunId: runId,
@@ -307,6 +292,7 @@ export async function applyBackupRestore(
       },
     });
     await keepGoldAccountsTx(tx, scope, goldAccounts);
+    await keepReturnKasarSlotsTx(tx, scope, returnKasarSlots);
     const diffs = Object.keys(result.inserted)
       .map((table) => ({
         table,

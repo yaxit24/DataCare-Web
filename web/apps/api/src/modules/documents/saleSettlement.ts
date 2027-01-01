@@ -1,6 +1,6 @@
 import { isWalkInAccount } from '../masters/walkInParty.js';
 import { printed } from '../reports/crystalPage.js';
-import { BILL_FORMATS, joinedParts, partyGstLine, billFigure } from './billFormats.js';
+import { BILL_FORMATS, joinedParts, partyGstLine, billFigure, seriesVchNo } from './billFormats.js';
 import { esc, num, type DocMeta } from './docChrome.js';
 
 /**
@@ -135,12 +135,12 @@ export function saleBillParty(h: any, p: any): { name: string; addr: string[]; e
 
 /**
  * `@RefNo` (SalesBillA4Gst): the book's series name and the voucher number, `T1-00028`, then "Ref No : " and the typed
- * Bill No when there is one. A document that is not a sale's own bill passes no series.
+ * Bill No when there is one. A document that is not a sale's own bill passes no series, and a book without one prints
+ * the number alone (G388).
  */
 export const saleInvoiceNo = (h: any, series?: string): string => {
   const billNo = String(h.BILL_NO ?? '').trim();
-  const no = series === undefined ? '' : `${series}-`;
-  return `${no}${h.VCH_NO ?? ''}${billNo ? ` / Ref No : ${billNo}` : ''}`;
+  return `${seriesVchNo(series, h.VCH_NO)}${billNo ? ` / Ref No : ${billNo}` : ''}`;
 };
 
 /** The settlement table below the bill body: the tender rows, and "Ref By :" beside the Bill Outstanding row. */
