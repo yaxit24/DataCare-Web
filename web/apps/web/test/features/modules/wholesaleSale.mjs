@@ -2634,6 +2634,35 @@ export const wholesaleSale = {
           // no kasar on it (U341)
           assert(!body.includes(none), `the bill has no ${none}`);
         assert.equal(await doc.title(), bookName, 'the bill is titled with the book name');
+        // G398c: "Vch Desc :" always prints (WhSalesBill.xml:1986 Section30, never suppressed), after the summary and
+        // before the balances; each balance caption is a one-line box (:2106-2215).
+        assert(
+          body.includes('Vch Desc :'),
+          'the Vch Desc caption prints with an empty description',
+        );
+        assert(
+          body.indexOf('Bill Oustanding') < body.indexOf('Vch Desc :') &&
+            body.indexOf('Vch Desc :') < body.indexOf('Oppning Bal :'),
+          'Vch Desc stands under the summary and above the balances',
+        );
+        for (const caption of [
+          'Oppning Bal :',
+          'OppningGold :',
+          'Oppning Silver :',
+          'Closing Silver :',
+        ]) {
+          const cell = doc.locator('td', { hasText: caption }).first();
+          // One line and the cell's padding; a wrapped caption (two lines) is about 3 font sizes high.
+          const lineHeight = await cell.evaluate(
+            (e) => parseFloat(getComputedStyle(e).fontSize) * 2.2,
+          );
+          const box = await cell.boundingBox();
+          assert(
+            box && box.height <= lineHeight,
+            `${caption} stays on one line (${box?.height} px)`,
+          );
+        }
+        const billPdf = await doc.pdf({ format: 'A4', printBackground: true });
         // HuId Prn (chkHuIdPrint, TR_WH_SALE.cs:13730-13733; WHS-411) prints WhHuidPrint in place of the bill.
         await doc.close();
         await page.getByRole('checkbox', { name: 'HuId Prn' }).check();
@@ -2657,7 +2686,7 @@ export const wholesaleSale = {
         return {
           observation: `the bill, titled ${bookName}, shows the party, the tag, the net amount and the four-column band`,
           expected: { title: bookName, shows },
-          output: Buffer.from(body),
+          output: billPdf,
         };
       },
     ),

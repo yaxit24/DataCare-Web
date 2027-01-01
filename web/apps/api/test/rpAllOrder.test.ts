@@ -13,6 +13,7 @@ import {
   type OrderMode,
 } from '../src/modules/reports/rpAll/orderLayouts.js';
 import { buildOrderQuery } from '../src/modules/reports/rpAll/orderQuery.js';
+import { rpAllPrintHtml } from '../src/modules/reports/rpAll/printHtml.js';
 import type { RpAllRecord } from '../src/modules/reports/rpAll/types.js';
 
 /**
@@ -179,7 +180,10 @@ const adjustRecords = (withBill: boolean): RpAllRecord[] =>
     return mine.map((a) => ({
       ...header(o),
       ...adjCols(a),
-      ...(withBill ? { billTotAmt: a.bill?.tot ?? 0, billPartyName: a.bill?.party ?? null } : {}),
+      // SL_DATA is NULL for an Order Cancel line (no bill): TOT_AMT stays NULL (G501).
+      ...(withBill
+        ? { billTotAmt: a.bill?.tot ?? null, billPartyName: a.bill?.party ?? null }
+        : {}),
     }));
   });
 
@@ -295,11 +299,28 @@ describe('Order Wise Bill (BtnOrdWithBill → OrdAdjBillWise)', () => {
         adjVchNo: 'C1',
         adjVchDate: '2026-01-25',
         billParty: 'ORDER CANCEL',
-        billTotAmt: 0,
+        billTotAmt: null,
         adjAmt: 1500,
       },
     ]);
     expect(r.grandTotal).toBe(false);
+  });
+  it('G501: the print leaves Total Adv. blank on the Order Cancel line and prints the bill total on the bill line', () => {
+    // OrdAdjBillWise.xml:725 Section5 Field9 {SL_DATA.TOT_AMT} at L6960, no suppress: NULL for a cancel line (book 081),
+    // blank on the desktop (Q-order-bill-wise-adjust-viewer-desk.png); the web printed 0.00.
+    const html = rpAllPrintHtml(
+      { ...r, template: 'OrdAdjBillWise', title: 'Bill Wise Order Adjust Report' },
+      { name: 'A', address: '' },
+    );
+    const lines = [...html.split('<tbody>')[1]!.matchAll(/<div class="line">(.*?)<\/div>/g)].map(
+      (m) => [...m[1]!.matchAll(/<b [^>]*>([^<]*)<\/b>/g)].map((t) => t[1]),
+    );
+    const o3 = lines.filter((l) => l.includes('S2') || l.includes('C1'));
+    expect(o3).toEqual([
+      expect.arrayContaining(['SB', 'S2', 'ALPHA JEWELS', '9000.00', '1500.00']),
+      expect.arrayContaining(['081', 'C1', 'ORDER CANCEL', '1500.00']),
+    ]);
+    expect(o3[1]).not.toContain('0.00');
   });
 });
 
@@ -397,6 +418,11 @@ describe('Order SQL follows the template record sets and binds every value', () 
     expect(t).toContain(
       's."CO_CODE" = a."CO_CODE" AND s."LC_CODE" = a."LC_CODE" AND s."CO_YEAR" = a."CO_YEAR" AND s."CO_BOOK" = a."CO_BOOK" AND s."VCH_NO" = a."VCH_NO"',
     );
+  });
+  it('G501: Bill Wise Adjust keeps SL_DATA.TOT_AMT NULL for a line without a bill (OrdAdjBillWise.xml:725 Field9)', () => {
+    const t = flat(sql('with-bill').text);
+    expect(t).toContain('s."TOT_AMT"::float8 AS "billTotAmt"');
+    expect(t).not.toContain('COALESCE(s."TOT_AMT", 0)');
   });
   it("Making Panding filters DESIGN_ISU = N only (the fully-adjusted flagging is one registration's branch, RP_ALL.cs:10925)", () => {
     const t = flat(sql('pending').text);
