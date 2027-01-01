@@ -313,11 +313,21 @@ describe('recovered order document contract', () => {
       expect(sections.filter((s) => s.printAtBottom).map((s) => s.name)).toEqual(
         name === 'OrderVch'
           ? ['Section7', 'Section23', 'Section20', 'Section21', 'Section22']
-          : ['Section7', 'Section18', 'Section19', 'Section23', 'Section20', 'Section21', 'Section22'],
+          : [
+              'Section7',
+              'Section18',
+              'Section19',
+              'Section23',
+              'Section20',
+              'Section21',
+              'Section22',
+            ],
       );
       const frame = sections[1]!.objects.find((o) => o.name === 'Line20')!;
       expect(frame).toMatchObject({ endSection: 'Section2', bottom: 735, top: 375 });
-      const rupees = sections.find((s) => s.name === 'Section2')!.objects.find((o) => o.name === 'Text20')!;
+      const rupees = sections
+        .find((s) => s.name === 'Section2')!
+        .objects.find((o) => o.name === 'Text20')!;
       if (name !== 'TourOrdImg') expect(rupees.colour).toBe('#000080');
       if (name !== 'OrderVch') {
         expect(sections[1]!.objects.find((o) => o.name === 'Box2')!.fill).toBe('#c0c0c0');

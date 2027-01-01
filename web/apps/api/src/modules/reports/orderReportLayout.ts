@@ -142,7 +142,11 @@ export function renderOrderReportLayout(spec: RptSpec, options: OrderLayoutOptio
     if (o.type === 'LineObject' || o.type === 'BoxObject') {
       // G393: a line down or a box that ends in another section (EndSectionName) is drawn over the page once the
       // page's sections stand. Neither inflates the owning band, or the half-page advance voucher loses its space.
-      if (o.endSection && o.endSection !== section.name && (o.type === 'BoxObject' || o.width === 0))
+      if (
+        o.endSection &&
+        o.endSection !== section.name &&
+        (o.type === 'BoxObject' || o.width === 0)
+      )
         return { html: '', bottom: 0, span: o };
       return {
         html: `<div data-object="${esc(o.name)}" style="${style}${lineStyle(o)}"></div>`,
@@ -196,11 +200,15 @@ export function renderOrderReportLayout(spec: RptSpec, options: OrderLayoutOptio
       // The XML's independently linked voucher-level received-metal rows must never join to SR_NO.
       for (const childSection of childSpec.areas.flatMap((area) => area.sections)) {
         for (const childRow of childSection.kind === 'Detail' ? data.detailRows : [{}]) {
-          const childBand = band(childSection, { ...data.header, ...childRow }, {
-            name: 'OrdRec',
-            left: sub.left,
-            width: sub.width,
-          });
+          const childBand = band(
+            childSection,
+            { ...data.header, ...childRow },
+            {
+              name: 'OrdRec',
+              left: sub.left,
+              width: sub.width,
+            },
+          );
           if (childBand) blocks.push(childBand);
         }
       }
@@ -353,11 +361,7 @@ export function renderOrderReportLayout(spec: RptSpec, options: OrderLayoutOptio
             o,
             p.part.x,
             top,
-            found
-              ? found.y + px(o.bottom ?? 0)
-              : p.zone === 'footer'
-                ? contentHeight
-                : footerTop,
+            found ? found.y + px(o.bottom ?? 0) : p.zone === 'footer' ? contentHeight : footerTop,
           ),
         );
         if (!found && p.zone === 'body') next.push({ o, scope: p.part.scope, x: p.part.x });

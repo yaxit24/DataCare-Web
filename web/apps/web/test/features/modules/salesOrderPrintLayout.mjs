@@ -42,7 +42,13 @@ const measure = (printed) =>
     }),
   );
 
-export const salesOrderPrintLayoutCases = ({ C, createOrder, openRecentOrders, listRow, ADVANCE }) => [
+export const salesOrderPrintLayoutCases = ({
+  C,
+  createOrder,
+  openRecentOrders,
+  listRow,
+  ADVANCE,
+}) => [
   C(
     'print.a4-layout-foot',
     'T16',
@@ -65,12 +71,15 @@ export const salesOrderPrintLayoutCases = ({ C, createOrder, openRecentOrders, l
       const variant = async (change) => {
         const next = change(structuredClone(body));
         delete next.requestedVchNo;
-        const response = await page.request.post('/api/sales-orders', {
+        const response = await page.request.post(request.url(), {
           data: next,
           headers: { ...headers, 'idempotency-key': randomUUID() },
         });
         assert.equal(response.status(), 201, await response.text());
-        return String((await response.json()).vchNo).padStart(5, '0');
+        const answer = await response.json();
+        if (answer.vchNo == null)
+          throw new Error(`variant saved as ${JSON.stringify(answer).slice(0, 400)}`);
+        return String(answer.vchNo).padStart(5, '0');
       };
       const lines = (count, remark) =>
         Array.from({ length: count }, (_, index) => ({
@@ -106,7 +115,9 @@ export const salesOrderPrintLayoutCases = ({ C, createOrder, openRecentOrders, l
       await printed.emulateMedia({ media: 'print' });
       const seen = {};
       for (const [name, vchNo] of Object.entries(orders)) {
-        await printed.goto(href.replace(/vchNo=[^&]*/, `vchNo=${vchNo}`));
+        const answer = await printed.goto(href.replace(/vchNo=[^&]*/, `vchNo=${vchNo}`));
+        if (!answer.ok())
+          throw new Error(`${name} print: ${answer.status()} ${await answer.text()}`);
         await printed.locator('article.order-page').first().waitFor();
         await ctx.shot(printed, `a4-${name}`);
         const sheets = await measure(printed);
@@ -114,7 +125,10 @@ export const salesOrderPrintLayoutCases = ({ C, createOrder, openRecentOrders, l
         // A4 sheet: 297 mm = 1122.5 px, the page footer ends at its foot less the xml's 24 px bottom margin.
         for (const sheet of sheets) {
           assert.ok(Math.abs(sheet.sheet - 1122) <= 1, `${name}: sheet ${sheet.sheet} px`);
-          assert.ok(Math.abs(sheet.footerBottom - 1098) <= 1, `${name}: footer ${sheet.footerBottom}`);
+          assert.ok(
+            Math.abs(sheet.footerBottom - 1098) <= 1,
+            `${name}: footer ${sheet.footerBottom}`,
+          );
           assert.equal(sheet.headFill, 'rgb(192, 192, 192)', `${name}: head row`);
           assert.ok(
             Math.abs(sheet.frameBottom - (sheet.footerTop + 49)) <= 1,
@@ -122,7 +136,10 @@ export const salesOrderPrintLayoutCases = ({ C, createOrder, openRecentOrders, l
           );
         }
         // The totals (the last 'print at bottom' band) touch the page footer, far below the last item of a short order.
-        assert.ok(Math.abs(last.lastBand - last.footerTop) <= 1, `${name}: ${JSON.stringify(last)}`);
+        assert.ok(
+          Math.abs(last.lastBand - last.footerTop) <= 1,
+          `${name}: ${JSON.stringify(last)}`,
+        );
         assert.ok(Math.abs(last.columnBottom - (last.totalsTop + 1)) <= 1, `${name}: columns`);
         assert.equal(last.rupees, 'rgb(0, 0, 128)');
         assert.match(last.text, /Net Amount :/);
@@ -140,7 +157,7 @@ export const salesOrderPrintLayoutCases = ({ C, createOrder, openRecentOrders, l
       await printed.close();
       assert.equal(seen['one-item-cash'].sheets, 1);
       assert.equal(seen['twelve-cash-cheque-card'].sheets, 1);
-      assert.equal(seen['forty-no-advance'].sheets, 2);
+      assert.equal(seen['forty-no-advance'].sheets, 3); // 15 items a sheet: each item line and its remark band
       return {
         observation: `A4 order prints: ${JSON.stringify(seen)}`,
         expected:
