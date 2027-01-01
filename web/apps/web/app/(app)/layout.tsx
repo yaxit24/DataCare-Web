@@ -25,6 +25,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState('Cannot reach server.');
   const [reloadRequired, setReloadRequired] = useState(false);
+  const [signInAgain, setSignInAgain] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,7 +47,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       } catch (e) {
         if (cancelled) return;
         if (e instanceof ApiError && e.status === 401) router.push('/login');
-        else {
+        else if (e instanceof ApiError && /^shop-/.test(e.body?.error ?? '')) {
+          setLoadError(e.body.message);
+          setSignInAgain(true);
+          setState('error');
+        } else {
           setLoadError(e instanceof PageContextError ? e.message : 'Cannot reach server.');
           setReloadRequired(e instanceof PageContextError);
           setState('error');
@@ -79,6 +84,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {reloadRequired && (
             <button onClick={() => window.location.reload()}>Reload current session</button>
           )}
+          {signInAgain && <button onClick={() => window.location.assign('/login')}>Sign in</button>}
         </div>
       </div>
     );
