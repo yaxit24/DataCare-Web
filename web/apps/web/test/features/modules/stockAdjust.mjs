@@ -844,6 +844,8 @@ export const stockAdjust = {
         // Two more vouchers: after the Delete of the newest one the other is the last row, the one a reset would take.
         const more = [];
         for (let i = 0; i < 2; i++) {
+          // The Print Menu's Exit puts the cursor back in Vch No; typing starts once it is there.
+          await page.waitForFunction(() => document.activeElement?.id === 'stock-adjust-vch-no');
           await looseLine(page, 1, { gross: 10.5, less: 0.5, touch: 91.6, sign: '+' });
           const response = await save(page);
           assert.equal(response.status(), 201, await response.text());
