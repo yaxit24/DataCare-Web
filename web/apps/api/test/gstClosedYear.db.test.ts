@@ -194,20 +194,4 @@ const nodesOf = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).fla
       await exec(`DELETE FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_YEAR"='2027-2028'`);
     }
   });
-
-  it('asks the GST questions without compiling them', async () => {
-    const asked: string[] = [];
-    const watched = runtime.$extends({
-      query: {
-        $allOperations: ({ operation, args, query }: any) => {
-          if (/Raw/.test(operation)) asked.push(JSON.stringify(args));
-          return query(args);
-        },
-      },
-    });
-    await gstReport(watched, request('HSN'));
-    const off = asked.findIndex((sql) => /SET LOCAL jit ?= ?off/i.test(sql));
-    expect(off).toBeGreaterThanOrEqual(0);
-    expect(asked.findIndex((sql) => sql.includes('ITEM_MAST'))).toBeGreaterThan(off);
-  });
 });

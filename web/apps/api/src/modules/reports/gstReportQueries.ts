@@ -1,10 +1,4 @@
-import {
-  SNAPSHOT_READ,
-  withTxBudget,
-  type Tx,
-  type TxBudgetPrisma,
-  type TxProfile,
-} from '../shared/txBudget.js';
+import type { Tx } from '../shared/txBudget.js';
 import type {
   GstReportInput,
   RawGstr3bResult,
@@ -37,21 +31,6 @@ function inValues(values: readonly string[], params: unknown[]): string {
     })
     .join(',');
 }
-
-/**
- * One snapshot for a GST question, without PostgreSQL's compiler (B436): these queries are long and read little, and
- * nearly all of the 2.8 s that HSN took for a busy shop's year went into compiling it.
- */
-export const gstSnapshot = <T>(
-  prisma: TxBudgetPrisma,
-  tenantId: string,
-  read: (tx: Tx) => Promise<T>,
-  profile: TxProfile = SNAPSHOT_READ,
-): Promise<T> =>
-  withTxBudget(prisma, tenantId, profile, async (tx) => {
-    await tx.$executeRawUnsafe('SET LOCAL jit = off');
-    return read(tx);
-  });
 
 /** One tenant-bound company caption read inside the report's shared snapshot. */
 export async function gstCompanyNameTx(tx: Tx, input: GstReportInput): Promise<string> {
