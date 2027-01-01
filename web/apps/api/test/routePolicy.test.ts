@@ -280,8 +280,9 @@ describe('route policy registry', () => {
     // The Settings page of every edition (O1): read, save the settings, save the columns: 984 + 3 = 987. The rights of a
     // user per menu, read and saved by an administrator in every edition (owner addition 31 Dec, O6): 987 + 2 = 989.
     // An administrator pauses a user and lets the user in again (owner addition, 1 Jan 2027): 989 + 1 = 990.
-    expect(routes).toHaveLength(990);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(990);
+    // The sign-up of a shop, what it offers and the sign-up itself (Phase B, S2): 990 + 2 = 992.
+    expect(routes).toHaveLength(992);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(992);
 
     const policies = routes.map((route) => ({
       ...route,

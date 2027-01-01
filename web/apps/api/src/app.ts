@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { outsideCommand } from './modules/shared/idempotencyContext.js';
 import { utilityRefusalText } from './modules/rbac/utilityRefusal.js';
 import { registerDataTypeRoute } from './routes/dataType.js';
+import { registerSignUpRoutes } from './routes/signUp.js';
 import {
   assertBooksMatchSessionType,
   BOOK_DATA_TYPE_MISMATCH_BODY,
@@ -15,7 +16,7 @@ import { sessionDataType } from './modules/auth/dataTypeAccess.js';
 import { CASH_BANK_CARD_UPI, tenantFeatureEnabledTx } from './modules/rbac/tenantFeatures.js';
 import { withTxBudget } from './modules/shared/txBudget.js';
 import { sessionReportQuery } from './modules/auth/dataTypePolicy.js';
-import type { EditionPolicy } from '@datacare/core';
+import type { EditionPolicy, SignUpMode } from '@datacare/core';
 import {
   assertFormClassified,
   EDITION_EXEMPT_ROUTES,
@@ -148,6 +149,8 @@ export interface BuildOpts {
   defaultTenantId?: string;
   /** `saas`: many shops, found by the username alone. Absent = `single`: this deployment's one shop. */
   mode?: 'single' | 'saas';
+  /** Who may make a new shop on the page; closed when absent. */
+  signUp?: SignUpMode;
   /** Only the forms of the Lite menus answer. Absent = where many shops share the service. */
   menusOnly?: boolean;
   /** Enable only when x-tenant-id is supplied by a trusted gateway (enabled by default in tests). */
@@ -954,6 +957,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     },
   );
 
+  registerSignUpRoutes(app, { prisma, mode: saas ? (opts.signUp ?? 'closed') : null });
   registerDataTypeRoute(app, {
     prisma,
     requireAuth,

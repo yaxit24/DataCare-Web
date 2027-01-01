@@ -19,6 +19,7 @@ async function main() {
     allowTenantHeader: config.allowTenantHeader,
     edition: config.edition,
     mode: config.mode,
+    signUp: config.signUp,
     trustProxy: process.env.TRUST_PROXY?.trim() || undefined,
   });
   // One catalog query now, so no posting or numbering transaction queries information_schema (N53). If the

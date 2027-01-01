@@ -178,12 +178,27 @@ export interface CreateDesktopUserInput {
   rights?: unknown;
 }
 
+export interface CreatedUser {
+  created: true;
+  loginName: string;
+  userType: 'U' | 'A';
+  message: string;
+}
+
 /** Save in add mode. A deleted login of the same name is reactivated (D35). */
 export async function createDesktopUser(
   prisma: any,
   scope: UserMasterScope,
   input: CreateDesktopUserInput,
-): Promise<{ created: true; loginName: string; userType: 'U' | 'A'; message: string }> {
+): Promise<CreatedUser> {
+  const user = await checkedUser(scope.coCode, input);
+  return withTxBudget(prisma, scope.tenantId, 'voucher', (tx) =>
+    createDesktopUserTx(tx, scope, input, user),
+  );
+}
+
+/** What can be refused, and the password's hash, before a transaction is open. */
+export async function checkedUser(coCode: string, input: CreateDesktopUserInput) {
   const loginName = nameOf(input.loginName);
   assertName(loginName);
   const password = typeof input.password === 'string' ? input.password : '';
@@ -192,81 +207,88 @@ export async function createDesktopUser(
   const userType = desktopUserType(input.userType);
   if (!userType) throw new UserMasterValidationError(USER_TEXT.NAME_REQUIRED, 'userType');
   const rights = input.rights === undefined ? undefined : rightsByForm(input.rights);
-  assertStrongPassword(password, { loginName, coCode: scope.coCode });
+  assertStrongPassword(password, { loginName, coCode: coCode });
   const passwordHash = await hashPassword(password);
   const mainUser = nameOf(input.mainUser).slice(0, USER_NAME_MAX) || null;
+  return { loginName, userType, rights, passwordHash, mainUser };
+}
 
-  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx) => {
-    await lockPersonTx(tx, scope, loginName);
-    const existing = await findLogin(tx, scope, loginName);
-    if (existing.some((row) => row.LOGIN_ACTIVE === 'Y'))
-      throw new UserMasterValidationError(USER_TEXT.NAME_EXISTS, 'loginName', 409);
-    const deleted = existing[0];
-    // In a shop of the service: the same person in other companies. The password given here becomes theirs there too.
-    const elsewhere = await personRowsTx(tx, scope, loginName);
-    await assertMayDecideFor(tx, scope, elsewhere, input.mainUser);
-    // A reactivated login keeps its original spelling, so its vouchers and audit rows still name it.
-    const storedName = deleted?.LOGIN_NAME ?? elsewhere[0]?.loginName ?? loginName;
-    if (deleted) {
+/** createDesktopUser inside a caller's transaction (the sign-up of a shop, platform/signUp.ts). */
+export async function createDesktopUserTx(
+  tx: Tx,
+  scope: UserMasterScope,
+  input: CreateDesktopUserInput,
+  { loginName, userType, rights, passwordHash, mainUser }: Awaited<ReturnType<typeof checkedUser>>,
+): Promise<CreatedUser> {
+  await lockPersonTx(tx, scope, loginName);
+  const existing = await findLogin(tx, scope, loginName);
+  if (existing.some((row) => row.LOGIN_ACTIVE === 'Y'))
+    throw new UserMasterValidationError(USER_TEXT.NAME_EXISTS, 'loginName', 409);
+  const deleted = existing[0];
+  // In a shop of the service: the same person in other companies. The password given here becomes theirs there too.
+  const elsewhere = await personRowsTx(tx, scope, loginName);
+  await assertMayDecideFor(tx, scope, elsewhere, input.mainUser);
+  // A reactivated login keeps its original spelling, so its vouchers and audit rows still name it.
+  const storedName = deleted?.LOGIN_NAME ?? elsewhere[0]?.loginName ?? loginName;
+  if (deleted) {
+    await tx.$executeRawUnsafe(
+      `UPDATE "LOGIN_MAST"
+          SET "LOGIN_PWD"=$1,"LOGIN_CATG"=$2,"MAIN_USER"=$3,"USER_UPDATE"='Y',"USER_DELETE"='Y',
+              "USER_PRINT"='Y',"PASSWORD_RESET_REQUIRED"='N',"PASSWORD_CHANGED_AT"=clock_timestamp(),
+              "LOGIN_ACTIVE"='Y',"DEACTIVATED_AT"=NULL,"DEACTIVATED_BY"=NULL,
+              "FAILED_LOGIN_COUNT"=0,"LOGIN_BLOCKED_UNTIL"=NULL
+        WHERE "row_id"=$4::bigint`,
+      passwordHash,
+      userType,
+      mainUser,
+      deleted.rowId,
+    );
+  } else {
+    await tx.$executeRawUnsafe(
+      `INSERT INTO "LOGIN_MAST"(
+         tenant_id,"CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG","MAIN_USER",
+         "USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED","PASSWORD_CHANGED_AT"
+       ) VALUES ($1,$2,$3,$4,$5,$6,'Y','Y','Y','N',clock_timestamp())`,
+      scope.tenantId,
+      scope.coCode,
+      storedName,
+      passwordHash,
+      userType,
+      mainUser,
+    );
+  }
+  if (elsewhere.length) {
+    await writePasswordTx(tx, elsewhere, passwordHash, 'N');
+    await endSessionsTx(tx, elsewhere, 'password-changed');
+    // Somebody who is paused is not let in by a new company.
+    if (elsewhere.some((row) => row.paused))
       await tx.$executeRawUnsafe(
-        `UPDATE "LOGIN_MAST"
-            SET "LOGIN_PWD"=$1,"LOGIN_CATG"=$2,"MAIN_USER"=$3,"USER_UPDATE"='Y',"USER_DELETE"='Y',
-                "USER_PRINT"='Y',"PASSWORD_RESET_REQUIRED"='N',"PASSWORD_CHANGED_AT"=clock_timestamp(),
-                "LOGIN_ACTIVE"='Y',"DEACTIVATED_AT"=NULL,"DEACTIVATED_BY"=NULL,
-                "FAILED_LOGIN_COUNT"=0,"LOGIN_BLOCKED_UNTIL"=NULL
-          WHERE "row_id"=$4::bigint`,
-        passwordHash,
-        userType,
-        mainUser,
-        deleted.rowId,
-      );
-    } else {
-      await tx.$executeRawUnsafe(
-        `INSERT INTO "LOGIN_MAST"(
-           tenant_id,"CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG","MAIN_USER",
-           "USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED","PASSWORD_CHANGED_AT"
-         ) VALUES ($1,$2,$3,$4,$5,$6,'Y','Y','Y','N',clock_timestamp())`,
-        scope.tenantId,
+        `UPDATE "LOGIN_MAST" SET "LOGIN_BLOCKED_UNTIL"='${PAUSED_UNTIL}' WHERE "CO_CODE"=$1 AND "LOGIN_NAME"=$2`,
         scope.coCode,
         storedName,
-        passwordHash,
-        userType,
-        mainUser,
       );
-    }
-    if (elsewhere.length) {
-      await writePasswordTx(tx, elsewhere, passwordHash, 'N');
-      await endSessionsTx(tx, elsewhere, 'password-changed');
-      // Somebody who is paused is not let in by a new company.
-      if (elsewhere.some((row) => row.paused))
-        await tx.$executeRawUnsafe(
-          `UPDATE "LOGIN_MAST" SET "LOGIN_BLOCKED_UNTIL"='${PAUSED_UNTIL}' WHERE "CO_CODE"=$1 AND "LOGIN_NAME"=$2`,
-          scope.coCode,
-          storedName,
-        );
-    }
-    const access = validateDataTypeAccess(
-      input.allowedDataTypes ?? 'ABC',
-      input.defaultDataType ?? 'C',
-    );
-    await tx.$executeRawUnsafe(
-      `UPDATE "LOGIN_MAST" SET "DATA_TYPE_ALLOW"=$1,"DATA_TYPE_DEFAULT"=$2
-      WHERE "CO_CODE"=$3 AND "LOGIN_NAME"=$4`,
-      access.allowed,
-      access.defaultType,
-      scope.coCode,
-      storedName,
-    );
-    // The desktop's Delete removed the rights at every location (:2082); a name made again starts without them.
-    await tx.$executeRawUnsafe(
-      `DELETE FROM "USER_SET" WHERE "CO_CODE"=$1 AND "USER_NAME"=$2`,
-      scope.coCode,
-      storedName,
-    );
-    for (const lcCode of seededLocations(scope))
-      await seedRights(tx, scope, lcCode, storedName, userType === 'A' ? undefined : rights);
-    return { created: true as const, loginName: storedName, userType, message: USER_TEXT.CREATED };
-  });
+  }
+  const access = validateDataTypeAccess(
+    input.allowedDataTypes ?? 'ABC',
+    input.defaultDataType ?? 'C',
+  );
+  await tx.$executeRawUnsafe(
+    `UPDATE "LOGIN_MAST" SET "DATA_TYPE_ALLOW"=$1,"DATA_TYPE_DEFAULT"=$2
+    WHERE "CO_CODE"=$3 AND "LOGIN_NAME"=$4`,
+    access.allowed,
+    access.defaultType,
+    scope.coCode,
+    storedName,
+  );
+  // The desktop's Delete removed the rights at every location (:2082); a name made again starts without them.
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "USER_SET" WHERE "CO_CODE"=$1 AND "USER_NAME"=$2`,
+    scope.coCode,
+    storedName,
+  );
+  for (const lcCode of seededLocations(scope))
+    await seedRights(tx, scope, lcCode, storedName, userType === 'A' ? undefined : rights);
+  return { created: true as const, loginName: storedName, userType, message: USER_TEXT.CREATED };
 }
 
 /**

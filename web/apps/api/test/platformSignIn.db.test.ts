@@ -371,6 +371,7 @@ const YEAR = `${startYear}-${startYear + 1}`;
       'browser_signed_in',
       'find_login',
       'known_browser',
+      'sign_up_shop',
       'take_turn',
       'this_shop',
       'this_shop_logins',

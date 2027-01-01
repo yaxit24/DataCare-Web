@@ -1,4 +1,4 @@
-import { isEditionCode, type EditionPolicy } from '@datacare/core';
+import { isEditionCode, isSignUpMode, type EditionPolicy, type SignUpMode } from '@datacare/core';
 import { businessTimeZone, businessTimeZoneProblems } from '../shared/businessClock.js';
 
 export interface RuntimeConfig {
@@ -7,6 +7,8 @@ export interface RuntimeConfig {
    * database; the username alone finds the shop (modules/platform).
    */
   mode: 'single' | 'saas';
+  /** Who may make a new shop on the page (APP_MODE=saas): nobody, somebody with an invitation, anybody. */
+  signUp: SignUpMode;
   isProduction: boolean;
   /** Whether a request may name its tenant (x-tenant-id) at sign-in: only a development server that asks for it. */
   allowTenantHeader: boolean;
@@ -63,7 +65,9 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runt
   const tenantId = env.APP_TENANT_ID?.trim() || env.DEMO_TENANT?.trim() || 'default';
   const problems: string[] = [];
   const mode = env.APP_MODE?.trim() || 'single';
+  const signUp = env.SIGNUP_MODE?.trim() || 'closed';
   if (mode !== 'single' && mode !== 'saas') problems.push('APP_MODE must be single or saas');
+  if (!isSignUpMode(signUp)) problems.push('SIGNUP_MODE must be closed, invite or open');
 
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,23}$/.test(tenantId)) {
     problems.push('APP_TENANT_ID must be 1-24 letters, numbers, underscores or hyphens');
@@ -100,6 +104,7 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runt
 
   return {
     mode: mode === 'saas' ? 'saas' : 'single',
+    signUp: isSignUpMode(signUp) ? signUp : 'closed',
     isProduction,
     allowTenantHeader: mode !== 'saas' && !isProduction && isEnabled(env.ALLOW_TENANT_HEADER),
     port,

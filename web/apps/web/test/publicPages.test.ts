@@ -7,6 +7,7 @@ import { EXAMPLE } from '../app/(public)/exampleBill';
 import PublicLayout from '../app/(public)/layout';
 import Home from '../app/(public)/page';
 import Privacy from '../app/(public)/privacy/page';
+import SignUp from '../app/(public)/signup/page';
 import Terms from '../app/(public)/terms/page';
 
 (globalThis as { React?: typeof React }).React = React;
@@ -33,6 +34,24 @@ describe('the public pages', () => {
     }
     vi.stubEnv('SIGNUP_MODE', 'open');
     expect(draw(Home)).toContain('href="/signup"');
+  });
+
+  it('show the sign-up as its mode says: closed, with an invitation code, or open', async () => {
+    const page = async (code?: string) => {
+      const drawn = await SignUp({ searchParams: Promise.resolve({ code }) });
+      return draw(() => drawn);
+    };
+    vi.stubEnv('APP_MODE', 'single');
+    await expect(page()).rejects.toThrow('404');
+    vi.stubEnv('APP_MODE', 'saas');
+    for (const mode of ['', 'closed', 'something']) {
+      vi.stubEnv('SIGNUP_MODE', mode);
+      expect(await page()).toContain('New shops cannot be created yet.');
+    }
+    vi.stubEnv('SIGNUP_MODE', 'invite');
+    expect(await page('AB-12')).toMatch(/name="inviteCode"[^>]*value="AB-12"/);
+    vi.stubEnv('SIGNUP_MODE', 'open');
+    expect(await page('AB-12')).not.toContain('inviteCode');
   });
 
   it('name no price before there is one, and mark the legal texts as drafts', () => {

@@ -42,9 +42,10 @@ REVOKE ALL ON ALL TABLES IN SCHEMA platform FROM app_user;
 GRANT USAGE ON SCHEMA platform TO app_user;
 GRANT EXECUTE ON FUNCTION platform.find_login(text), platform.this_shop(), platform.this_shop_logins(),
   platform.take_turn(text), platform.known_browser(text, text), platform.browser_signed_in(text, text),
-  platform.browser_failed(text, text, integer, integer, integer) TO app_user;
+  platform.browser_failed(text, text, integer, integer, integer),
+  platform.sign_up_shop(text, integer, text, text, text, integer) TO app_user;
 
--- platform_user: our own console and the sign-up. It sees the shops and the sign-in names, and no table of a shop's books.
+-- platform_user: our own console. The sign-up is app_user's, because one transaction makes the shop and its books. It sees the shops and the sign-in names, and no table of a shop's books.
 -- It can sign in only once it is given a password: -v platform_password=...
 \if :{?platform_password}
 \else
@@ -64,8 +65,8 @@ SELECT format('ALTER ROLE platform_user WITH LOGIN PASSWORD %L', :'platform_pass
  WHERE :'platform_password' <> '' \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO platform_user', current_database()) \gexec
 GRANT USAGE ON SCHEMA platform TO platform_user;
-GRANT SELECT, INSERT, UPDATE ON platform.shop, platform.contact, platform.operator, platform.operator_session
-  TO platform_user;
+GRANT SELECT, INSERT, UPDATE ON platform.shop, platform.contact, platform.operator, platform.operator_session,
+  platform.invite TO platform_user;
 GRANT SELECT ON platform.login TO platform_user;
 GRANT SELECT, INSERT ON platform.event TO platform_user;
 GRANT EXECUTE ON FUNCTION platform.free_login(text) TO platform_user;

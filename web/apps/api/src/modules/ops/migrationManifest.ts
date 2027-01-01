@@ -438,4 +438,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20270101230000_platform_known_browser',
     checksum: 'e7c5abbafb48fbbd8124b8421dbdef8898c7aa95649072125473a4235f0d0ab7',
   },
+  {
+    // Phase B, S2: invitations and the function that enters a new shop.
+    name: '20270102060000_platform_sign_up',
+    checksum: '0e9b7fb02cd4e938f94787d58b12be497e9c8e37891365f4eaca78da9b9111d7',
+  },
 ];

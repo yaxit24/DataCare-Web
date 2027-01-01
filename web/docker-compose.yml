@@ -47,6 +47,7 @@ services:
       # single: one shop (APP_TENANT_ID), signing in with its company code. saas: many shops, found by the username.
       # The web service below must have the same value.
       APP_MODE: ${APP_MODE:-single}
+      SIGNUP_MODE: ${SIGNUP_MODE:-closed}
       APP_TENANT_ID: ${APP_TENANT_ID:-default}
       DEMO_TENANT: ${DEMO_TENANT:-default}
       SEED_DEMO: ${SEED_DEMO:-0}
@@ -97,6 +98,7 @@ services:
       # Runtime copy (safety net); the effective value is the build-time one above.
       API_ORIGIN: http://api:4000
       APP_MODE: ${APP_MODE:-single}
+      SIGNUP_MODE: ${SIGNUP_MODE:-closed}
     depends_on:
       api:
         condition: service_healthy
