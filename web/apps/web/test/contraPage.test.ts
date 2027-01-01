@@ -96,7 +96,7 @@ describe('Contra Entry page (TR_CONTRA)', () => {
     expect(page).toContain('numberAfterSave({ vchNo: saved.vchNo, edited: !!loadedVch }, nextNo)');
     // The one CLEAR_DATA body runs after a save and behind Delete and Cancel: date today, grid blank, no voucher open.
     expect(page).toContain('clearEntry();');
-    expect(page).toContain('setVchDate(todayLocal())');
+    expect(page).toContain('setVchDate(openingDay())');
     expect(page).toContain('if (!loadedVch && nextNo) offer(nextNo)');
     // A late answer never replaces a typed number or an opened voucher's (lib/voucherNoBox, voucherNoBox.test.ts).
     expect(page).toContain('onChange={(e) => numberBox.type(e.target.value)}');
