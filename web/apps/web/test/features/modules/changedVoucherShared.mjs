@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ITEMS } from '../fixtures/catalogue.mjs';
 import { changesOfScreen, SECOND_ITEMS } from './changedBoxes.mjs';
 import { closePrintMenu } from './printMenu.mjs';
 
@@ -303,7 +304,17 @@ export async function withInstallerSettings(ctx, run) {
       ...names.map((n) => values[n]),
     );
   const items = [ctx.tenantId, SECOND_ITEMS.map((item) => item.code)];
+  // B434: the first gold item has a product and the second items have none, so a product code that stays behind is seen.
+  const product = (code) =>
+    ctx.owner.$executeRawUnsafe(
+      `UPDATE "ITEM_MAST" SET "PR_CODE"=$3 WHERE tenant_id=$1 AND "IT_CODE"=$2`,
+      ...[ctx.tenantId, ITEMS.gold.code, code],
+    );
+  const [{ code: productWas }] = await ctx.rows(
+    `SELECT "PR_CODE" AS code FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"='${ITEMS.gold.code}'`,
+  );
   await write(INSTALLER);
+  await product('GO');
   for (const item of SECOND_ITEMS)
     await ctx.owner.$executeRawUnsafe(
       `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","UNIT_NAME","IT_TOUCH","IT_WEST","IT_LBR_RATE","HSN_CODE")
@@ -318,6 +329,7 @@ export async function withInstallerSettings(ctx, run) {
       `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE" = ANY($2::text[])`,
       ...items,
     );
+    await product(productWas);
     await write(was);
   }
 }
