@@ -243,6 +243,36 @@ evening's reports.
 - Kept as on the desktop: Sales Reg has no UPI column; a walk-in bill typed straight into the grid has no name.
 - Open: Gstr 1 joins two bills of two locations with the same number and amount, as `Gstr_1.RPT` does (#480).
 
+### Z13: the other kinds of day, 1 January 2027
+
+On 8a3b6c221, the mock shop of Z12 with the clock moved on: 2 January (silver and wholesale), 3 January (openings, corrections), 1 April
+(year end). Through the screens, staff users where the step is theirs. The figures were worked out by hand before the entries.
+
+| | 2 January | 3 January | 2026-2027 after the late bill | 2027-2028, first day |
+|---|---|---|---|---|
+| Cash | 3,29,773.50 Dr | 2,79,773.50 Dr | 2,79,773.50 Dr | 3,03,163.50 Dr |
+| Bank | 50,600.00 Dr | the same | the same | the same |
+| CUST01 | 73,549.75 Dr, gold 3.500 Dr | 61,369.75 Dr | 1,01,166.50 Dr, gold 6.000 Dr (B431) | 1,01,166.50 Dr, gold 6.000 Dr |
+| CUST02 | 3,22,891.00 Dr, gold 4.000 Dr, silver 200.000 Dr | 3,85,192.00 Dr | the same | 3,75,192.00 Dr, gold and silver the same |
+| MIDWAY (opening in the middle of the year) | - | 12,345.50 Dr, gold 2.500 Cr, silver 150.000 Dr | the same | the same |
+| SUPP01 | 25,03,484.00 Cr | 25,06,327.00 Cr | the same | the same |
+| GST output, input | 27,518.20 Cr, 63,684.00 Dr | 27,521.74 Cr, 63,766.80 Dr | 27,701.74 Cr | 28,091.74 Cr |
+| Item GOLD | 272.266 g | the same | 271.266 g | 269.266 g |
+| Silver ornaments ORS | -123.250 g | 376.750 g, with the opening tag 426.750 g | the same | 426.750 g |
+
+- **The silver and wholesale day:** Rate cut both ways, Receive against fine, three tags on approval (one back, one sold), Stock Adjust,
+  Order Cancel with its advance, Tag Cancel: every balance, every stock and the prints as written beforehand.
+- **Corrections:** the rate of yesterday's purchase changed with two of its three tags sold; the weight of a sold tag, the tag taken out,
+  the whole purchase deleted: refused, with the reason. A receipt deleted, a bill moved to another party. The same again under Lock Date:
+  refused each time, no figure moved. Two persons on one bill: the second is refused, the first one's change stands.
+- **Year end:** Year Create, every button of Balance TrFr, a cash bill and a receipt in the new year, a bill of 31/03 in the old year
+  (the screen asks for the transfer again), the transfer once more. Parties, cash, bank, gold, silver, nine tags, open orders and
+  approvals open as they closed. The old year's reports before and after: only the late bill is new.
+- Found: **B430** the tax of a cash bill stood under IGST in the HSN section of the Gst Report (the bill and Gstr 3 were right).
+  **B431** the demo customer stood in group 30 PURCHASE, so neither year end carried the balance (our demo data, not a shop's).
+- Expectations of mine that were wrong: loose weight of a purchase with WthStk N goes into no stock; an item amount is a whole rupee.
+- Kept as on the desktop: an order whose advance a bill has used can be deleted (B262); the book of a loaded bill cannot be changed.
+
 ### Results of the Mac lanes
 
 | Lane | Result |
