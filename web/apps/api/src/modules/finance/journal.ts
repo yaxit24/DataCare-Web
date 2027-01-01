@@ -14,7 +14,6 @@ import {
   withOwnValuesTx,
   writeOwnValuesTx,
   type StoredOwnValues,
-  type WithOwn,
 } from '../shopConfig/ownValues.js';
 import {
   completeFinanceScope,
@@ -37,13 +36,15 @@ export class JournalValidationError extends Error {
     this.name = 'JournalValidationError';
   }
 }
-export interface JournalLineInput extends WithOwn {
+export interface JournalLineInput {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   acCode: string;
   drAmt?: number;
   crAmt?: number;
   desc?: string;
 }
-export interface JournalInput extends WithOwn {
+export interface JournalInput {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   scope: VoucherScope;
   vchDate?: Date | string;
   narration?: string;

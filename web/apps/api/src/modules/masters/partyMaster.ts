@@ -172,7 +172,8 @@ export interface PartyOpeningInput {
   silverSign?: string;
 }
 
-export interface PartySaveInput extends WithOwn {
+export interface PartySaveInput {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   scope: PartyScope;
   user: string;
   entryMode: 'A' | 'E';

@@ -14,7 +14,6 @@ import {
   withOwnValuesTx,
   writeOwnValuesTx,
   type StoredOwnValues,
-  type WithOwn,
 } from '../shopConfig/ownValues.js';
 import { requirePostingAccount, resolveBookSlotAccountTx } from '../shared/postingAccounts.js';
 
@@ -60,7 +59,8 @@ const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 1
  * with an optional cheque number and an optional kasar (discount / round-off) written off on that
  * party so their balance clears in full.
  */
-export interface BatchReceiptLineInput extends WithOwn {
+export interface BatchReceiptLineInput {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   partyAc: string; // who paid us
   partyName?: string;
   amount: number; // money actually received into cash/bank
@@ -76,7 +76,8 @@ export interface BatchReceiptLineInput extends WithOwn {
   itemDescriptionCode?: number; // IT_DESC — numeric in this table despite the name
 }
 
-export interface BatchReceiptInput extends WithOwn {
+export interface BatchReceiptInput {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   scope: VoucherScope;
   vchDate?: Date | string;
   lines: BatchReceiptLineInput[];

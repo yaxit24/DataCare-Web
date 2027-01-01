@@ -161,7 +161,8 @@ const SALE_LABOUR_TYPES: ReadonlySet<string> = new Set<LabourType>([
   'fixed',
 ]);
 
-export interface SaleLineInput extends WithOwn {
+export interface SaleLineInput {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   /** WP-26: the line's stone rows (SL_IDTL) as `getSale` returned them; written back unchanged. */
   stones?: Record<string, unknown>[];
   /**

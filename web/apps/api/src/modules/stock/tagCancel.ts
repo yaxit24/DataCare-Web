@@ -97,7 +97,8 @@ export type { TagCancelStoneInput } from './tagCancelRows.js';
 
 type CompleteScope = VoucherScope & { coYear: string; coBook: string };
 
-export interface TagCancelInput extends WithOwn {
+export interface TagCancelInput {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   scope: VoucherScope;
   /** Voucher date, `YYYY-MM-DD`; today when omitted (the form starts on the system date). */
   vchDate?: string | Date;

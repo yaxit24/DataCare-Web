@@ -50,7 +50,6 @@ import {
   storedOwnValuesTx,
   writeOwnValuesTx,
   type StoredOwnValues,
-  type WithOwn,
 } from '../shopConfig/ownValues.js';
 export { orderTenderRequest } from './salesOrderTender.js';
 import { fineWt } from '../shared/fine.js';
@@ -84,7 +83,8 @@ import { businessDate, businessNow, voucherDate } from '../shared/businessClock.
  * IS a money movement, posted balanced: Dr CASH / Cr customer (advance liability). Order book 'SOR'.
  */
 
-export interface SalesOrderInput extends WithOwn {
+export interface SalesOrderInput {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   dirtyFields?: string[];
   /** Trusted HTTP adapter policy; never copy this flag from caller JSON. */
   requireDesignSelection?: boolean;
@@ -147,7 +147,8 @@ export type SalesOrderEdit =
   | { kind: 'labour'; edit: OrderLabourEdit };
 
 /** A sales-order line (weight-based, like a sale line). */
-export interface SalesOrderLine extends WithOwn {
+export interface SalesOrderLine {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   dirtyFields?: string[];
   /** Persisted parent identity; reopening a voucher must not renumber its child references. */
   srNo?: number;

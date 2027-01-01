@@ -9,7 +9,6 @@ import {
   type TagCancelStoneCells,
 } from '@datacare/core';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
-import type { WithOwn } from '../shopConfig/ownValues.js';
 
 /**
  * TR_TAG_CAN row model — Tag Cancel, Tag Transfer and Stock Adjust (contract:
@@ -84,7 +83,8 @@ export interface TagCancelStoneInput {
  * stored as given; a cell left out is derived by replaying the given cells through the desktop grid arithmetic in
  * column order (K4). The screen sends every cell, so what it shows is what is saved.
  */
-export interface TagCancelLineInput extends WithOwn {
+export interface TagCancelLineInput {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   /** Col 1 TagNo. Blank → a loose line. */
   tagNo?: string;
   /** Col 40, the tag instance. Required when two live instances share the tag number. */

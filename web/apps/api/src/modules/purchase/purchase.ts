@@ -262,7 +262,8 @@ export interface PurchaseStoneInput extends StoneSubDetailInput {
   itType?: string; // [23] IT_TYPE
 }
 
-export interface PurchaseInput extends WithOwn {
+export interface PurchaseInput {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   scope: VoucherScope;
   mainUser?: string; // authenticated user; persisted and preserved by edit
   acCode: string; // supplier account (required)

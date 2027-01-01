@@ -104,7 +104,8 @@ async function withDesktopLockText<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-export interface FineJvLine extends WithOwn {
+export interface FineJvLine {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   crdr: 'DR' | 'CR' | string;
   acCode: string;
   /**
@@ -116,7 +117,8 @@ export interface FineJvLine extends WithOwn {
   itDesc?: string;
   fine: number;
 }
-export interface FineJvInput extends WithOwn {
+export interface FineJvInput {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   scope: VoucherScope;
   /** The grid, row 1 first. */
   lines: FineJvLine[];
@@ -137,7 +139,8 @@ export interface FineJvInput extends WithOwn {
 export interface FineJvResult {
   vchNo: number;
 }
-export interface FineJvGridLine extends WithOwn {
+export interface FineJvGridLine {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   crdr: 'DR' | 'CR';
   acCode: string;
   acName: string;

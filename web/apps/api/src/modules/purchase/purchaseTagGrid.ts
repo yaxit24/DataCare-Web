@@ -40,7 +40,8 @@ const round2 = (n: number): number => round(n, 2);
 const round3 = (n: number): number => round(n, 3);
 
 /** One row of the tag grid (TR_PURC `MSG[i, c]`, the BAR_DETL column it saves to at TR_PURC.cs:13348-13390). */
-export interface PurchaseTagRowInput extends WithOwn {
+export interface PurchaseTagRowInput {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   itCode?: string; // [2]  IT_CODE; blank = the item line's
   tagNo?: string; // [3]  TAG_NO; blank = NewTagNo (TR_PURC.cs:9302-9304, :11177-11302)
   tagSrno?: number; // [45] TAG_SRNO

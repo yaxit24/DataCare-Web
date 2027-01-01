@@ -306,7 +306,8 @@ const round2 = (n: number): number => round(n, 2);
  * and `bankName` the Chq Ac Name and Bank Name boxes (TR_CASH.cs:1730-1830, :3699-3736). An omitted cell is what
  * the desktop writes for an empty one: '' for text, 0 for amounts, the voucher date for the clearing date.
  */
-export interface ReceiptPaymentLine extends WithOwn {
+export interface ReceiptPaymentLine {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   partyAc: string;
   partyName?: string;
   amount: number;
@@ -324,7 +325,8 @@ export interface ReceiptPaymentLine extends WithOwn {
    */
   srNo?: number;
 }
-export interface ReceiptPaymentLinesInput extends WithOwn {
+export interface ReceiptPaymentLinesInput {
+  own?: unknown; // S9a, WithOwn of shopConfig/ownValues.ts
   scope: VoucherScope;
   mode?: PayMode; // cash|cheque|card|upi|bank
   bankAc?: string; // cash/bank ledger (defaults to the book's slot 1)
