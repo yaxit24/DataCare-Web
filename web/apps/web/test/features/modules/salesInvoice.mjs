@@ -493,6 +493,49 @@ export const salesInvoice = {
     ),
 
     C(
+      'entry.book-list-search',
+      'T01',
+      'read-only',
+      'B439: with several SALES books the screen opens on the list of them. MS_BOOKLIST.cs:545-660 tSearchText_TextChanged: a letter of the code or the name puts the cursor on the book that starts with it and hides none; Enter takes that book, not the first.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        let real;
+        // The shop has one SALES book; two more around it in the list, as a shop with an estimate book has.
+        await page.route(/\/context\/books$/, async (route) => {
+          const response = await route.fetch();
+          const rows = await response.json();
+          real = rows.find((row) => row.MAIN_BOOK === 'SALES');
+          const more = (CO_BOOK, BOOK_NAME) => ({ ...real, CO_BOOK, BOOK_NAME });
+          await route.fulfill({
+            response,
+            json: [...rows, more('Z91', 'AAA ESTIMATE'), more('Z92', 'ZZZ SALES')],
+          });
+        });
+        await page.goto('/txn/sales');
+        const current = page.getByTestId('book-list').locator('tr[aria-selected="true"]');
+        await current.waitFor();
+        assert.equal(await current.getAttribute('data-code'), 'Z91', 'opens on the first by name');
+        for (const [text, code] of [
+          ['zzz', 'Z92'],
+          [real.CO_BOOK, real.CO_BOOK],
+        ]) {
+          await page.getByLabel('Help search', { exact: true }).fill('');
+          await page.keyboard.type(text);
+          assert.equal(await current.getAttribute('data-code'), code, `typing ${text}`);
+          assert.equal(await page.getByTestId('book-list').locator('tr').count(), 3, 'none hidden');
+        }
+        await ctx.shot(page, 'book-list-search');
+        await page.keyboard.press('Enter');
+        await page.getByTestId('book-list').waitFor({ state: 'detached' });
+        assert.equal(await page.getByLabel('Configured book').inputValue(), real.CO_BOOK);
+        return {
+          expected: { first: 'Z91', taken: real.CO_BOOK, rows: 3 },
+          observation: `the list opened on Z91; "zzz" went to Z92 and "${real.CO_BOOK}" to ${real.CO_BOOK}, which Enter took`,
+        };
+      },
+    ),
+    C(
       'tax.second-master-same-rate',
       'T15',
       'mutation',

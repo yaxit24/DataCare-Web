@@ -466,6 +466,72 @@ export const newUserPermissionCases = (C) => [
       }
     },
   ),
+  C(
+    'permissions.users-table',
+    'T03',
+    'mutation',
+    'Owner addition, 1 Jan 2027: the list of users shows what each may do; it is changed, paused and let in again from there. The desktop can only delete a user (MS_USER.cs:2067-2093)',
+    async (ctx) => {
+      const name = 'QT12LIST';
+      await forget(ctx, name, [], []);
+      try {
+        const mine = await userWithChoice(ctx, name, 'Sales counter');
+        const { page } = await ctx.session();
+        await page.goto('/admin/users');
+        const row = page.getByTestId('users-table').getByRole('row', { name: new RegExp(name) });
+        const shows = (text) => row.getByRole('cell', { name: text, exact: true }).waitFor();
+        await shows('Sales counter');
+        await shows('Active');
+        const press = (button) => row.getByRole('button', { name: button, exact: true }).click();
+
+        await press('Change permissions');
+        await page.getByLabel(`Permissions of ${name}`, { exact: true }).selectOption('Purchase');
+        await tick(page, 'View Stock Report').uncheck();
+        await page.getByRole('button', { name: 'Update User Right', exact: true }).click();
+        await page
+          .getByTestId('user-rights-answer')
+          .filter({ hasText: 'Data Are Update.' })
+          .waitFor();
+        await row.getByText(/^Own selection \(\d+ of \d+ menus\)$/).waitFor();
+        await mine.page.goto('/');
+        await mine.page.getByRole('link', { name: 'Purchase Rpt', exact: true }).waitFor();
+        const menus = await mine.page.locator('nav a').allTextContents();
+        assert.ok(!menus.includes('Sales') && !menus.includes('Stock Report'), menus.join());
+
+        await press('Pause');
+        await shows('Paused');
+        await row.scrollIntoViewIfNeeded();
+        await ctx.shot(page, 'users-table-1366');
+        const refused = await mine.page.evaluate(async () => (await fetch('/api/me')).status);
+        assert.equal(refused, 401, 'signed out at once');
+        await press('Let in again');
+        await shows('Active');
+        const again = await ctx.session({ user: name, password: PASSWORD, slot: `${name}2` });
+        await again.page.locator('nav a').first().waitFor();
+        assert.deepEqual(await again.page.locator('nav a').allTextContents(), menus);
+        const rows = await ctx.rows(
+          `SELECT "LOGIN_ACTIVE" active, "LOGIN_BLOCKED_UNTIL" until FROM "LOGIN_MAST" WHERE tenant_id=$1 AND "LOGIN_NAME"=$2`,
+          name,
+        );
+        assert.deepEqual(rows, [{ active: 'Y', until: null }]);
+        // The administrator has every right and no button to pause himself.
+        const own = page
+          .getByTestId('users-table')
+          .getByRole('row')
+          .filter({ hasText: 'Everything' });
+        assert.ok((await own.count()) >= 1);
+        return {
+          observation:
+            'rights shown, changed from the list, paused (signed out at once), let in again with the same menus',
+          expected: { afterPause: 401 },
+          database: { rows },
+          downstream: { menus },
+        };
+      } finally {
+        await forget(ctx, name, [], []);
+      }
+    },
+  ),
   ...Object.entries(CHOICES).map(([choice, [work, look]]) =>
     C(
       `permissions.${slug(choice)}`,

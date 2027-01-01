@@ -1,3 +1,4 @@
+import { notPausedSql } from './userPauseSql.js';
 import { withTxBudget, type Tx } from '../shared/txBudget.js';
 import type { UserRights } from '@datacare/types';
 import { rightsOf, type LoginMastRow } from '../auth/auth.service.js';
@@ -73,9 +74,9 @@ export async function loadPrincipalTx(tx: Tx, input: PrincipalInput): Promise<Pr
     `SELECT "CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG",
               "USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED"
          FROM "LOGIN_MAST"
-        WHERE "LOGIN_NAME"=$1 AND "CO_CODE" IN ($2,$3) AND "LOGIN_ACTIVE"='Y'
+        WHERE "LOGIN_NAME"=$1 AND "CO_CODE" IN ($2,$3) AND "LOGIN_ACTIVE"='Y' AND ${notPausedSql()}
           AND EXISTS (SELECT 1 FROM "LOGIN_MAST" s
-                       WHERE s."LOGIN_NAME"=$1 AND s."CO_CODE"=$3 AND s."LOGIN_ACTIVE"='Y')
+                       WHERE s."LOGIN_NAME"=$1 AND s."CO_CODE"=$3 AND s."LOGIN_ACTIVE"='Y' AND ${notPausedSql('s')})
         ORDER BY CASE WHEN "CO_CODE"=$2 THEN 0 ELSE 1 END`,
     input.loginName,
     input.coCode,

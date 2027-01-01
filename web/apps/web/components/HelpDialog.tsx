@@ -14,6 +14,7 @@ import {
   type HelpStrayInput,
   searchHelp,
   type HelpColumn,
+  type HelpSearchMode,
 } from '../lib/msHelp';
 import { voucherMnemonicOf } from '../lib/voucherMnemonics';
 
@@ -66,6 +67,7 @@ export function HelpDialog<T extends Record<string, unknown>>({
   testId,
   initialText = '',
   startAtLast = false,
+  search: ownSearch,
   onF1,
 }: {
   /** The dialog's accessible name ("Party help"). */
@@ -85,11 +87,13 @@ export function HelpDialog<T extends Record<string, unknown>>({
   initialText?: string;
   /** HelpSelect = 0 (MS_HELP.cs:1243-1258): the last row is current on opening, e.g. the newest voucher of a book. */
   startAtLast?: boolean;
+  /** A list that is not MS_HELP and searches its own way, whatever HELP_SERCH says. */
+  search?: HelpSearchMode;
   /** F1 in the help (MS_HELP_KeyDown, MS_HELP.cs:2240-2253: MsCreat, the help closes and the screen opens its master). */
   onF1?: () => void;
 }) {
   const settings = useCompanySettings();
-  const mode = helpSearchMode(companySetting(settings, 'HELP_SERCH'));
+  const mode = ownSearch ?? helpSearchMode(companySetting(settings, 'HELP_SERCH'));
   const visible = useMemo(() => columns.filter((c) => c.width !== 0), [columns]);
   const [text, setText] = useState('');
   const [col, setCol] = useState(0);

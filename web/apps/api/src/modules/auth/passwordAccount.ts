@@ -1,6 +1,7 @@
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { assertStrongPassword, hashPassword, verifyPassword } from './password.js';
+import { KEEP_PAUSE_SQL } from '../rbac/userPauseSql.js';
 
 export class PasswordChangeError extends Error {
   constructor(
@@ -90,7 +91,7 @@ export async function resetUserPassword(
         await tx.$executeRawUnsafe(
           `UPDATE "LOGIN_MAST"
               SET "LOGIN_PWD"=$1,"PASSWORD_RESET_REQUIRED"='Y',"PASSWORD_CHANGED_AT"=NOW(),
-                  "FAILED_LOGIN_COUNT"=0,"LOGIN_BLOCKED_UNTIL"=NULL
+                  "FAILED_LOGIN_COUNT"=0,"LOGIN_BLOCKED_UNTIL"=${KEEP_PAUSE_SQL}
             WHERE "CO_CODE"=$2 AND "LOGIN_NAME"=$3 AND "LOGIN_ACTIVE"='Y'`,
           nextHash,
           input.coCode,

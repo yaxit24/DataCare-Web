@@ -134,7 +134,18 @@ export function MenuRightsGrid({
 
   return (
     <div className="panel" data-testid="user-rights-grid">
-      <UpdateRow answer={answer} disabled={busy || !loaded} onClick={update} />
+      <div className="row" style={{ alignItems: 'center', gap: 8 }}>
+        {user && loaded && (
+          <PermissionsChoice
+            id="picked-permissions"
+            label={`Permissions of ${user}`}
+            cells={cells}
+            forms={LITE_RIGHT_FORMS.filter((form) => known.has(form))}
+            onChange={setCells}
+          />
+        )}
+        <UpdateRow answer={answer} disabled={busy || !loaded} onClick={update} />
+      </div>
       {user && loaded && (
         <RightsTable cells={cells} known={known} onChange={setCells} around={360} />
       )}
@@ -158,14 +169,46 @@ export function NewUserPermissions({
   selectRef: Ref<HTMLSelectElement>;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 }) {
-  const choice = choiceOfRights(cells, LITE_RIGHT_FORMS);
+  return (
+    <PermissionsChoice
+      id="user-permissions"
+      cells={cells}
+      forms={LITE_RIGHT_FORMS}
+      onChange={onChange}
+      selectRef={selectRef}
+      onKeyDown={onKeyDown}
+    />
+  );
+}
+
+/** The choices by name, for a new user and for one who is there already; the table under it shows what each ticks. */
+function PermissionsChoice({
+  id,
+  label,
+  cells,
+  forms,
+  onChange,
+  selectRef,
+  onKeyDown,
+}: {
+  id: string;
+  /** For a box without a caption of its own. */
+  label?: string;
+  cells: MenuRightCells;
+  forms: readonly string[];
+  onChange: (cells: MenuRightCells) => void;
+  selectRef?: Ref<HTMLSelectElement>;
+  onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
+}) {
+  const choice = choiceOfRights(cells, forms);
   return (
     <select
-      id="user-permissions"
+      id={id}
+      aria-label={label}
       ref={selectRef}
       value={choice}
       style={{ width: 200 }}
-      onChange={(event) => onChange(rightsOfChoice(event.target.value, LITE_RIGHT_FORMS))}
+      onChange={(event) => onChange(rightsOfChoice(event.target.value, forms))}
       onKeyDown={onKeyDown}
     >
       {RIGHTS_CHOICE_NAMES.map((name) => (

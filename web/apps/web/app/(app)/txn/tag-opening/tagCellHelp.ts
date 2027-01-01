@@ -1,4 +1,4 @@
-import type { HelpColumn } from '../../../../lib/msHelp';
+import type { HelpColumn, HelpName } from '../../../../lib/msHelp';
 import { editCell, type WorkContext } from './tagOpeningWork';
 import type { Line } from './tagOpeningLine';
 
@@ -9,7 +9,7 @@ import type { Line } from './tagOpeningLine';
 export type CellHelpKind = 'counter' | 'karigar' | 'design' | 'order' | 'lot';
 export type HelpRow = Record<string, string | number>;
 
-const columns = (...list: Array<[key: string, name: string, width: number]>): HelpColumn[] =>
+const columns = (...list: Array<[key: string, name: HelpName, width: number]>): HelpColumn[] =>
   list.map(([key, name, width]) => ({ key, name, width }));
 
 export const CELL_HELPS: Record<CellHelpKind, { label: string; columns: HelpColumn[] }> = {
@@ -48,7 +48,7 @@ export const CELL_HELPS: Record<CellHelpKind, { label: string; columns: HelpColu
       ['code', 'VchNoL', 70],
       ['design', 'DesignL', 100],
       ['item', 'ItNameL', 160],
-      ['remark', 'OrderDesc', 160],
+      ['remark', 'OrderDescL', 160],
       ['size', 'SizeL', 90],
       ['ordSrno', 'SrNoM', 60],
       ['karigarName', 'KrgrL', 110],
@@ -64,7 +64,7 @@ export const CELL_HELPS: Record<CellHelpKind, { label: string; columns: HelpColu
       ['code', 'LotNoL', 100],
       ['name', 'ItNameL', 150],
       ['itCode', 'ItCodeL', 80],
-      ['karigar', 'KrCode', 70],
+      ['karigar', 'KrCodeL', 70],
       ['lotPcs', 'LotPcsM', 70],
       ['lotGwt', 'LogGwtW', 80],
       ['lotNwt', 'LotNwtW', 80],

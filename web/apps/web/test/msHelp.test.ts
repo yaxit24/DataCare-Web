@@ -14,6 +14,7 @@ import {
   type HelpStrayPlace,
   vbVal,
   type HelpColumn,
+  type HelpName,
 } from '../lib/msHelp';
 
 /**
@@ -22,7 +23,7 @@ import {
  * (MS_HELP.cs:1745-2035). A search that matches nothing leaves the grid as it was (`if (dataView.Count <= 0) goto end`).
  */
 const groupCols: HelpColumn[] = [
-  { key: 'code', name: 'GrCode' },
+  { key: 'code', name: 'GrCode' as HelpName },
   { key: 'name', name: 'AcGroupL' },
   { key: 'sub', name: 'MainGroupL' },
 ];
@@ -85,7 +86,7 @@ describe('searchHelp, mode S (Selected Col, the default)', () => {
   });
   it('a column without L/M/D/W is a numeric >= filter on Val(text)', () => {
     const cols: HelpColumn[] = [
-      { key: 'no', name: 'VchNo' },
+      { key: 'no', name: 'VchNo' as HelpName },
       { key: 'party', name: 'PartyL' },
     ];
     const rows = [
@@ -226,7 +227,7 @@ describe('helpColumnStep: Left and Right clear the text and show every row again
 });
 
 describe('the cells of the help grid (MS_HELP.cs:1289-1335, :727-743, :1005)', () => {
-  const cell = (name: string, value: unknown) => helpCell({ x: value }, { key: 'x', name });
+  const cell = (name: HelpName, value: unknown) => helpCell({ x: value }, { key: 'x', name });
   it('shows weights with three decimals and amounts with two, on the right', () => {
     expect(cell('GrWtW', 10.5)).toEqual({ text: '10.500', align: 'right' });
     expect(cell('MrpR', 0)).toEqual({ text: '0.00', align: 'right' });
@@ -470,5 +471,28 @@ describe('which keys and pastes the open help takes from the page behind it (B39
     expect(found.rows?.[found.current ?? -1]).toEqual({ vchNo: '00012' });
     // Backspace that reaches the page takes one off, in its place in the run.
     expect(run(['0', '0', '1', 'Backspace', '2'].map((k) => [key(k), behind])).text).toBe('002');
+  });
+});
+
+describe('searchHelp, mode B (the book list, MS_BOOKLIST.cs:545-660)', () => {
+  const books = [
+    { BOOK_NAME: 'ESTIMATE', CO_BOOK: '032' },
+    { BOOK_NAME: 'SALES GOLD', CO_BOOK: '041' },
+    { BOOK_NAME: 'SALES SILVER', CO_BOOK: '035' },
+  ];
+  const columns: HelpColumn[] = [
+    { key: 'BOOK_NAME', name: 'BookNameL' },
+    { key: 'CO_BOOK', name: 'BookCodeL' },
+  ];
+  const at = (text: string) => searchHelp(books, columns, 0, text, 'B');
+  it('finds a book by its code or its name, from the first letter, and hides none', () => {
+    expect(at('041')).toEqual({ rows: books, current: 1 });
+    expect(at('E')).toEqual({ rows: books, current: 0 });
+    expect(at('sales g')).toEqual({ rows: books, current: 1 });
+  });
+  it('stays on the last of several, and where it was when nothing starts with the text', () => {
+    expect(at('SALES').current).toBe(2);
+    expect(at('GOLD').current).toBeNull();
+    expect(at('').current).toBeNull();
   });
 });

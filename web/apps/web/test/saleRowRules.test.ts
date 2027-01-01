@@ -150,7 +150,7 @@ describe('stones, credit notes and the boxes own lookups', () => {
     expect(names(saleItemPath('G'))).toEqual(['ItemNameL', 'ItCodeL', 'GroupL']);
     expect(names(saleTagPath(undefined))[0]).toBe('TagNoL');
     expect(names(creditNotePath({ acCode: 'C1', coBook: 'SL', vchNo: '' }))).toEqual([
-      ...['PartyNameL', 'AcCodeL', 'VchNoT', 'OrderDtL', 'CrntAmtR', 'AdjAmtR'],
+      ...['PartyNameL', 'AcCodeL', 'VchNoL', 'OrderDtL', 'CrntAmtR', 'AdjAmtR'],
     ]);
   });
   it('the cash party is 00045 or its web WALKIN', () => {

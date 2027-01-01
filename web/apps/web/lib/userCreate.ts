@@ -47,7 +47,7 @@ export function rightsGridKind(
   return rightsScreenVisible(edition) ? 'forms' : 'menus';
 }
 
-/** Web texts for the D34 password rule (the desktop accepts any password, so it has none). */
+/** Web texts for the D34 password rule (the desktop accepts any password, so it has none); the last three only where many shops sign in. */
 const REASON_TEXT: Record<string, string> = {
   'min-8': 'Password must have at least 8 characters.',
   'max-128': 'Password may have at most 128 characters.',

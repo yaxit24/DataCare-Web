@@ -9,7 +9,7 @@ import { HelpDialog } from '../../../../components/HelpDialog';
 import { ActionBar } from '../../../../components/ActionBar';
 import { LabelPrinterSetup } from '../../../../components/LabelPrinterSetup';
 import { labelSheetUrl, readLabelPrinter } from '../../../../lib/labelPrinter';
-import type { HelpColumn } from '../../../../lib/msHelp';
+import type { HelpColumn, HelpName } from '../../../../lib/msHelp';
 
 /**
  * Tag Print (desktop UT_TAG_PRINT, Other → Tag Print; MDI_FORM.cs:8596-8605), laid out as its form spec
@@ -93,7 +93,7 @@ interface HelpState {
   /** The voucher help of F1 (BtnF1_Click): a pick clears the form first (CLEAR_DATA, UT_TAG_PRINT.cs:5256-5263). */
   clear?: boolean;
 }
-const columnsOf = (...columns: Array<[string, string, number]>): HelpColumn[] =>
+const columnsOf = (...columns: Array<[string, HelpName, number]>): HelpColumn[] =>
   columns.map(([key, name, width]) => ({ key, name, width }));
 /**
  * Each help's columns: the row key, the desktop alias (its last letter is the MS_HELP search type) and the ColWidth:
