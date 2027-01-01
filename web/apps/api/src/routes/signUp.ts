@@ -67,7 +67,9 @@ export function registerSignUpRoutes(
       if (await tooMany(ofAddress, req))
         return reply.code(429).send({ error: 'too-many', message: TOO_MANY });
       try {
-        const address = createHmac('sha256', secret).update(`sign-up|${callerAddress(req)}`).digest('hex');
+        const address = createHmac('sha256', secret)
+          .update(`sign-up|${callerAddress(req)}`)
+          .digest('hex');
         return reply
           .code(201)
           .send(await signUpShop(prisma, mode, req.body as SignUpInput, address, limits));
