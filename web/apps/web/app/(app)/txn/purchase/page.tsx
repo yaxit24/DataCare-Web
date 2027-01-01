@@ -894,6 +894,7 @@ function PlainPurchasePage() {
                 <BookSelect
                   askOnOpen
                   value={coBook}
+                  disabled={!!loadedVchNo}
                   onChange={chooseBook}
                   onBooks={(rows) => {
                     booksRef.current = rows;

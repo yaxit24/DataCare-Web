@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28",
+  "generatedAt": "2027-01-01",
   "proves": "Each high-severity Crystal layout renders, binds and positions reproducibly; any engine or spec change alters the checksum.",
   "doesNotProve": "Pixel equality with desktop output. That requires the desktop runtime and is tracked as G5.",
   "reports": [
@@ -1359,8 +1359,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 93,
-      "htmlBytes": 24282,
-      "sha256": "3c48cd9b009356d8b5de48081f99862c39e723d1dd4a0ab38912531b98b22172"
+      "htmlBytes": 24356,
+      "sha256": "83bcac186efb8ee4ed68608d70f9f46bd0b6146f09111139330a0d07254c047e"
     },
     {
       "report": "OrderBill",
@@ -1368,8 +1368,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 93,
-      "htmlBytes": 23512,
-      "sha256": "e621624a9ff742e08daed424b32a0aab78f89f85637f61238420e283f2993141"
+      "htmlBytes": 23586,
+      "sha256": "5e31d3c3bf397e5eacfc4a75b2de84ca988683c9e9d62cc0daaa403f8109d182"
     },
     {
       "report": "OrderCancelVch",
@@ -1386,8 +1386,8 @@
       "areas": 7,
       "sections": 11,
       "objects": 58,
-      "htmlBytes": 12977,
-      "sha256": "b79fca68c8ab7992dc2657550c7ee023cb36a370468f8f932c78ac66a9ffa7c2"
+      "htmlBytes": 13051,
+      "sha256": "d35840d4b633a50159734075f7280dc7bfa3b8b7822cd8788dd8e7e5505d085d"
     },
     {
       "report": "OthCommVch",
@@ -2178,8 +2178,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 93,
-      "htmlBytes": 24258,
-      "sha256": "05b0940d929c108931250dd02617aa4d122adffd1a82329ccd6fc4e863e22e80"
+      "htmlBytes": 24332,
+      "sha256": "c28afbeb0a8a500d286183904a182cf57fb2c1d74612032fa5795fa5877f1c29"
     },
     {
       "report": "TourOrdVch",
@@ -2187,8 +2187,8 @@
       "areas": 9,
       "sections": 15,
       "objects": 92,
-      "htmlBytes": 22709,
-      "sha256": "5cb010da8d492b7c0e24c440c1488ac108361f426b798e032e09e1a7a630433c"
+      "htmlBytes": 22783,
+      "sha256": "27fd5a73214905347913d401a0f4a085bc9356433e7b07f1af80839ef0252641"
     },
     {
       "report": "UserDtlRpt",

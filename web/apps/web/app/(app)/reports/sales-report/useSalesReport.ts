@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useRef, useState } from 'react';
 import { ApiError, downloadPdf, get, getDownload } from '../../../../lib/api';
-import { todayLocal } from '../../../../lib/localDate';
+import { openingDay } from '../../../../lib/localDate';
 import type { SalesFilters, SalesReportMode, SalesResult } from './types';
 
 /** The answers to the desktop Yes/No prompts (RP_ALL.cs:7584, :9053, :11009, :11749). */
@@ -65,8 +65,8 @@ const messageOf = (error: unknown): string => {
 export function useSalesReport(lcCode: string, employees: readonly string[]) {
   const [filters, setFiltersState] = useState<SalesFilters>(() => ({
     // RP_ALL.cs:7197, :7203: both boxes start at the system date.
-    fromDate: todayLocal(),
-    toDate: todayLocal(),
+    fromDate: openingDay(),
+    toDate: openingDay(),
     lcCode,
     bookCode: '',
     selectBook: false,
