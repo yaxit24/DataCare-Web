@@ -279,8 +279,9 @@ describe('route policy registry', () => {
     // The Company screen's next Co Code, deleted companies included (MS_COMPANY.cs:5691-5699; O5): 983 + 1 = 984.
     // The Settings page of every edition (O1): read, save the settings, save the columns: 984 + 3 = 987. The rights of a
     // user per menu, read and saved by an administrator in every edition (owner addition 31 Dec, O6): 987 + 2 = 989.
-    expect(routes).toHaveLength(989);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(989);
+    // An administrator pauses a user and lets the user in again (owner addition, 1 Jan 2027): 989 + 1 = 990.
+    expect(routes).toHaveLength(990);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(990);
 
     const policies = routes.map((route) => ({
       ...route,

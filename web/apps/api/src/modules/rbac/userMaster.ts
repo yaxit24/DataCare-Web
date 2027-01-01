@@ -5,6 +5,7 @@ import { startTagCounterTx } from '../stock/srnoMastTags.js';
 import { lockCompanyLogins } from './companyLoginsLock.js';
 import { FORM_CATALOG, formKey } from './formCatalog.js';
 import { rightsByForm, seededLocations, type MenuRight } from './menuRights.js';
+import { KEEP_PAUSE_SQL, notPausedSql } from './userPauseSql.js';
 import { isAdminRole, LastAdministratorValidationError } from './users.js';
 
 /**
@@ -115,7 +116,11 @@ interface LoginRow {
 }
 
 /** The company's row for a name, matched without regard to case as the desktop's DataView filter does. */
-async function findLogin(tx: Tx, scope: UserMasterScope, loginName: string): Promise<LoginRow[]> {
+export async function findLogin(
+  tx: Tx,
+  scope: UserMasterScope,
+  loginName: string,
+): Promise<LoginRow[]> {
   return tx.$queryRawUnsafe<LoginRow[]>(
     `SELECT "row_id"::text AS "rowId","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG","LOGIN_ACTIVE","DATA_TYPE_ALLOW","DATA_TYPE_DEFAULT"
        FROM "LOGIN_MAST" WHERE "CO_CODE"=$1 AND upper("LOGIN_NAME")=upper($2)
@@ -382,7 +387,7 @@ export async function updateDesktopUser(
               "PASSWORD_CHANGED_AT"=CASE WHEN $2::text IS NULL THEN "PASSWORD_CHANGED_AT" ELSE clock_timestamp() END,
               "PASSWORD_RESET_REQUIRED"=CASE WHEN $2::text IS NULL THEN "PASSWORD_RESET_REQUIRED" ELSE 'N' END,
               "FAILED_LOGIN_COUNT"=CASE WHEN $2::text IS NULL THEN "FAILED_LOGIN_COUNT" ELSE 0 END,
-              "LOGIN_BLOCKED_UNTIL"=CASE WHEN $2::text IS NULL THEN "LOGIN_BLOCKED_UNTIL" END
+              "LOGIN_BLOCKED_UNTIL"=CASE WHEN $2::text IS NULL THEN "LOGIN_BLOCKED_UNTIL" ELSE ${KEEP_PAUSE_SQL} END
         WHERE "row_id"=$3::bigint`,
       sameType ? row.LOGIN_CATG : userType,
       nextHash,
@@ -406,14 +411,14 @@ export async function updateDesktopUser(
 }
 
 /** N169/G178: the company keeps at least one active administrator. Locks the admins' rows. */
-async function assertAnotherAdministrator(
+export async function assertAnotherAdministrator(
   tx: Tx,
   scope: UserMasterScope,
   loginName: string,
 ): Promise<void> {
   const admins = await tx.$queryRawUnsafe<Array<{ LOGIN_NAME: string }>>(
     `SELECT "LOGIN_NAME" FROM "LOGIN_MAST"
-      WHERE "CO_CODE"=$1 AND "LOGIN_ACTIVE"='Y' AND upper(coalesce("LOGIN_CATG",'')) LIKE 'A%'
+      WHERE "CO_CODE"=$1 AND "LOGIN_ACTIVE"='Y' AND ${notPausedSql()} AND upper(coalesce("LOGIN_CATG",'')) LIKE 'A%'
       ORDER BY "row_id" FOR UPDATE`,
     scope.coCode,
   );

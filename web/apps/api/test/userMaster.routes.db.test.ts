@@ -383,6 +383,76 @@ type Row = Record<string, any>;
     );
   });
 
+  it('a paused user is signed out and kept out, keeps everything, and is let in again', async () => {
+    const pause = (name: string, paused: unknown, who = 'owner') =>
+      app.inject({
+        method: 'POST',
+        url: `/admin/users/${name}/pause`,
+        headers: as(who),
+        payload: { paused },
+      });
+    const listed = async (name: string) =>
+      (await app.inject({ method: 'GET', url: '/admin/users', headers: as('owner') }))
+        .json()
+        .find((u: Row) => u.loginName === name);
+    const made = await create({
+      loginName: 'MEENA',
+      password: 'chandni-chowk',
+      confirmPassword: 'chandni-chowk',
+      userType: 'User',
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    await signIn('MEENA', 'chandni-chowk');
+    const before = await loginRow('MEENA');
+    const rightsOf = () =>
+      rows(
+        `SELECT * FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"='MEENA' ORDER BY row_id`,
+        TENANT,
+      );
+    const rights = await rightsOf();
+
+    const paused = await pause('MEENA', true);
+    expect(paused.statusCode, paused.body).toBe(200);
+    expect(paused.json()).toMatchObject({ paused: true });
+    expect(await listed('MEENA')).toMatchObject({ paused: true, self: false });
+    // Signed out at once, and the right password is answered like a wrong one.
+    expect((await app.inject({ method: 'GET', url: '/me', headers: as('MEENA') })).statusCode).toBe(
+      401,
+    );
+    expect((await login('MEENA', 'chandni-chowk')).json()).toEqual({
+      error: 'invalid-credentials',
+    });
+    // Even where a session row were left open; and neither a second Pause nor a new password ends it.
+    await owner.$executeRawUnsafe(
+      `UPDATE "auth_session" SET revoked_at=NULL WHERE tenant_id=$1 AND login_name='MEENA'`,
+      TENANT,
+    );
+    expect((await app.inject({ method: 'GET', url: '/me', headers: as('MEENA') })).statusCode).toBe(
+      401,
+    );
+    expect((await pause('MEENA', true)).statusCode).toBe(200);
+    const reset = await app.inject({
+      method: 'POST',
+      url: '/admin/users/MEENA/password-reset',
+      headers: as('owner'),
+      payload: { newPassword: 'another-chowk' },
+    });
+    expect(reset.statusCode, reset.body).toBe(200);
+    expect((await login('MEENA', 'another-chowk')).statusCode).toBe(401);
+
+    expect((await pause('MEENA', false)).json()).toMatchObject({ paused: false });
+    expect((await login('MEENA', 'another-chowk')).statusCode).toBe(200);
+    expect(await rightsOf()).toEqual(rights);
+    expect((await loginRow('MEENA')).LOGIN_CATG).toBe(before.LOGIN_CATG);
+
+    // Nobody pauses himself, no user pauses anyone, and an unclear request changes nothing.
+    expect((await pause('owner', true)).statusCode).toBe(409);
+    await signIn('SURESH', 'suresh@2026');
+    expect((await pause('MEENA', 'yes')).statusCode).toBe(400);
+    expect((await pause('NOBODY', true)).statusCode).toBe(404);
+    expect(await listed('MEENA')).toMatchObject({ paused: false });
+  });
+
   it('D35: a deleted administrator in mid-session is refused on the next request and writes nothing', async () => {
     const created = await create({
       loginName: 'KAMAL',

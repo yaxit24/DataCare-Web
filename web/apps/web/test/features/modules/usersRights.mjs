@@ -274,16 +274,14 @@ export const usersRights = {
       'password-rule.d34',
       'T03',
       'mutation',
-      'D34 (document 12 §4): the desktop accepts any password (:1981); the web refuses fewer than 8 characters, a common password and one made from the login name or company code, with no composition rule, and writes nothing',
+      'D34 (document 12 §4): the desktop accepts any password (:1981); the web refuses fewer than 8 and more than 128 characters and writes nothing; one made from the user name is taken (owner, 1 Jan 2027)',
       async (ctx) =>
         withUsers(ctx, ['QT03NEW'], async () => {
           const { page } = await ctx.session();
           await openUsers(page);
           const refusals = [
             ['tulsiba', 'Password must have at least 8 characters.'],
-            ['Password123', 'This password is too common. Please choose another.'],
-            ['qt03new-2026', 'Password may not be made from the user name.'],
-            ['01010101', 'Password may not be made from the company code.'],
+            ['k'.repeat(129), 'Password may have at most 128 characters.'],
           ];
           const seen = [];
           for (const [password, text] of refusals) {
@@ -295,18 +293,18 @@ export const usersRights = {
             seen.push(await msgText(page));
             assert.equal(await loginRow(ctx, 'QT03NEW'), undefined, `${password} wrote a row`);
           }
-          // Eight lower-case letters: no composition rule.
+          // The user name and digits: no other rule in a shop of its own.
           await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           // Cancel re-reads the user list and returns the caret to the name box (clear(), :2095-2117); the
           // caret arrives when that read answers. Wait for it before typing: Playwright's fill types into the
           // focused element between two protocol steps, so a list reply landing mid-typing could move the
           // caret under a keystroke already aimed at another box and the Save would then never post.
           await page.waitForFunction(() => document.activeElement?.id === 'user-name');
-          await createThroughScreen(page, 'QT03NEW', 'tulsibag');
+          await createThroughScreen(page, 'QT03NEW', 'qt03new1');
           const row = await loginRow(ctx, 'QT03NEW');
           assert.match(row.pwd, /^\$argon2id\$/);
           return {
-            observation: `refused: ${seen.join(' | ')}; "tulsibag" accepted`,
+            observation: `refused: ${seen.join(' | ')}; "qt03new1" accepted`,
             expected: refusals.map(([, text]) => text),
             database: { refusedRows: 0, acceptedRow: row.name },
             downstream: { hash: 'argon2id' },
