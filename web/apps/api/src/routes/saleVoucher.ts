@@ -70,6 +70,7 @@ export function registerSaleVoucherRoutes(
   const saleInput = (req: FastifyRequest, b: Record<string, any>) => ({
     ...h.saleInput(req, b),
     taxAmount: b.taxAmount,
+    own: b.own,
     edition: (app as any).editionPolicy?.code ?? undefined,
   });
   // `run` answers the domain errors and rethrows the rest; the linked purchase's missing right is a 403.
