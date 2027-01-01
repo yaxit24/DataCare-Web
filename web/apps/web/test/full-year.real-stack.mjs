@@ -24,6 +24,7 @@ import {
 } from './features/harness.mjs';
 import { ITEMS, PARTIES, USERS, seedCatalogue } from './features/fixtures/catalogue.mjs';
 import { businessToday, fiscalYearStart } from './features/fixtures/businessClock.mjs';
+import { hsnTimes } from './hsn-times.mjs';
 import { reportsAgree } from './full-year-agreement.mjs';
 import { serverIsLost, shopIsSpoiled } from './full-year-recovery.mjs';
 import { addMixedVouchers } from './full-year-vouchers.mjs';
@@ -519,6 +520,7 @@ try {
   }
 
   phase = 'agreement';
+  await hsnTimes({ owner, app: stack.runtime, tenant: TENANT, start: START, today: TODAY, log }).catch((e) => console.error(e));
   log('the reports are compared with each other');
   try {
     await reportsAgree({
@@ -533,6 +535,8 @@ try {
     exitCode = 1;
   }
 
+  for (const t of times.filter((x) => x.phase === 'agreement' && x.url.includes('gst-report')))
+    log(`HSN http ${t.status} ${t.ms} ms ${t.url}`);
   phase = 'recovery';
   log('the server is lost');
   await serverIsLost(log);
