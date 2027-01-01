@@ -686,7 +686,8 @@ const FORMS: Record<string, { at: string; edit?: string; form: Form }> = {
     });
     const kept = await shop.ok('GET', url);
     expect(kept.lines.map((line: Json) => line.srNo)).toEqual([2]);
-    const end = { ...last.get(url)!, lines: [lineOwn('B')(1), lineOwn('B')(3)] };
+    const end = { ...last.get(url)! };
+    end.lines = [lineOwn('B')(1), lineOwn('B')(3)];
     expect(seen(TWO_LISTS, kept)).toEqual(end);
     // Values for the received lines only: those of the goods given stay.
     await shop.ok('PUT', url, {

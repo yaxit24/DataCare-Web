@@ -8,12 +8,7 @@ import {
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessNow, businessToday } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
-import {
-  ownOfRow,
-  storedOwnValuesTx,
-  writeOwnValuesTx,
-  type WithOwn,
-} from '../shop/ownValues.js';
+import { ownOfRow, storedOwnValuesTx, writeOwnValuesTx, type WithOwn } from '../shop/ownValues.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import {
   assertFiscalDateTx,
