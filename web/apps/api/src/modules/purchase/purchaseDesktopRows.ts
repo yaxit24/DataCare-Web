@@ -159,6 +159,14 @@ export interface SoldPurchaseTag {
 }
 
 /**
+ * G364: the refusal of a purchase edit that changes or drops a sold tag, in plain words (what, which tag, what to do; Z10).
+ * The rest of the purchase (rate, party, another line) stays changeable.
+ */
+export const soldTagKeptMessage = (tagNo: string): string =>
+  `Tag ${tagNo} is already sold or issued, so its weight, pieces and item cannot be changed and its line cannot be ` +
+  'removed. Nothing was saved. The rate, the party and the other lines can still be changed.';
+
+/**
  * An edit of a purchase after one of its tags was sold. TR_PURC does not look at the sale: it rewrites BAR_DETL and the
  * purchase's own '+' MAIN_STOCK rows and leaves the sale's '-' row (TR_PURC.cs:12390-13380). The web allows the edit too,
  * but the sold tag itself must come back with the same number, item, pieces and weights: the sale took exactly those out
@@ -210,8 +218,8 @@ export function assertSoldTagsKept(
       round(now.grossWt, 3) !== round(tag.grossWt, 3) ||
       round(now.netWt, 3) !== round(tag.netWt, 3)
     )
-      throw new PurchaseValidationError(
-        `tag ${tag.tagNo} is already issued: its item, pieces and weights cannot be changed or removed`,
-      );
+      // G364 (WEB-CHANGE, decided by the Mac, 1 Jan 2027): the desktop saves a sold tag's new weight and leaves the tag
+      // at -1.000 g in stock; the web keeps the sold tag as it is and says so in plain words (Z10).
+      throw new PurchaseValidationError(soldTagKeptMessage(tag.tagNo));
   }
 }

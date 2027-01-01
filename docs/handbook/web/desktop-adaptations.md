@@ -3455,3 +3455,14 @@ WEB-CHANGE of the account only: a company the web provisions gives SRT and 346 s
 `RETURN_BOOK_SLOTS`), the write-off account the web uses for the other books' kasar, in place of 00042. The forward migration
 `20270101063060_return_books_kasar_slot` adds the row to an older company's SRT / 346 that has no slot 4; a company's own slot 4
 stays. The refund kasar's ledger pair 28/29 stays on slot 3 (`Ac_Ledr.cs:1381-1383`), as on the desktop.
+
+## A sold tag's weight in a purchase edit (G364)
+
+WEB-CHANGE, decided by the Mac, 1 Jan 2027. The desktop lets a purchase be edited after one of its tags is sold and saves a
+new weight for that tag without a message: BAR_DETL takes the new weight, the purchase's MAIN_STOCK `+` row takes it too and
+the sale's `-` row keeps the old one, so the sold tag stays at -1.000 g in stock (Win(2) Z14 part 4; the desktop checks a sold
+tag only on delete, `TR_PURC.cs:13434-13442`, and on an item-code change, `:10185`). The web keeps the sold tag as the sale
+took it: a purchase edit that changes its item, pieces or weights, or drops its line, is refused in plain words ("Tag … is
+already sold or issued, so its weight, pieces and item cannot be changed and its line cannot be removed. Nothing was saved.
+…", `web/apps/api/src/modules/purchase/purchaseDesktopRows.ts` `soldTagKeptMessage`). The rest of such a purchase (rate,
+party, another line) stays changeable, as on the desktop.

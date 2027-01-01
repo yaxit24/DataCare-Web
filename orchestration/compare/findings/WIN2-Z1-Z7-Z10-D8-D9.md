@@ -247,6 +247,7 @@ Paths are under `web/apps/api/src/`. "New text" is the desktop's MsgBox text whe
 | 39 | `book-data-type-unavailable` | `modules/shared/bookPolicy.ts:263` | vouchers / reports on a book of the other data type | the code | "This book is of the other data type and cannot be used here. Choose another book." |
 | 40 | `data-type-not-allowed` | `modules/auth/dataTypeAccess.ts:57` | data-type switch | the code | "You may not open this data type. Ask the administrator." |
 | 41 | `feature-unavailable` | `dataTypeAccess.ts:55` | data-type switch | the code | "This company does not use data types." |
+| 42 | `PurchaseValidationError` (G364, added 1 Jan 2027) | `modules/purchase/purchaseDesktopRows.ts` `soldTagKeptMessage` | Purchase edit that changes or drops a sold tag | "tag … is already issued: its item, pieces and weights cannot be changed or removed" | "Tag … is already sold or issued, so its weight, pieces and item cannot be changed and its line cannot be removed. Nothing was saved. The rate, the party and the other lines can still be changed." (WEB-CHANGE, decided by the Mac, 1 Jan 2027) |
 
 Already a sentence today (no change): `invalid-credentials`, `weak-password`, `current-password-invalid`, `context-stale`,
 `session-invalid`, `unauthenticated`, `transaction-timeout`, `invalid-data`, `company-busy`, `forbidden` with a message,
