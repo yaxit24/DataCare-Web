@@ -123,13 +123,17 @@ d('company provisioning produces a postable company', () => {
                   // 8 to 11 (MS_UPDATE.cs:23749-23761, N240).
                   book === 'LBR'
                   ? 6
-                  : book === 'CRD' || book === 'DIR'
-                    ? 2
-                    : // FSL/FPR (fine settlement) each carry their single configured control slot.
-                      book === 'FSL' || book === 'FPR'
-                      ? 1
-                      : // OTH INC / OTH EXP: slot 1, cash 2, kasar 3 (N240); BKR / BKP: bank 1, kasar 2, bank charges 3 (B117).
-                        3,
+                  : // The Sales Return SRT and the Credit Note 346 add slot 4, the received kasar (Ac_Ledr.cs:1377-1379,
+                    // Ac_Rojmel.cs:606; G370).
+                    book === 'SRT' || book === '346'
+                    ? 4
+                    : book === 'CRD' || book === 'DIR'
+                      ? 2
+                      : // FSL/FPR (fine settlement) each carry their single configured control slot.
+                        book === 'FSL' || book === 'FPR'
+                        ? 1
+                        : // OTH INC / OTH EXP: slot 1, cash 2, kasar 3 (N240); BKR / BKP: bank 1, kasar 2, bank charges 3 (B117).
+                          3,
       );
   });
 
@@ -399,7 +403,8 @@ d('company provisioning produces a postable company', () => {
     // 181: the tax and URD purchase books 041-044, five purchase slots each (G104), and the Estimate 032 (five slots, as
     // SL) and the Credit Note 346 (three, as SRT) of G201.
     // 212: the installer's purchase books 035 to 039 (five slots each), 049 and 348 (three each), WP-FX15.
-    expect(await count('BOOK_DETL')).toBe(212);
+    // 214: slot 4, the received kasar, of SRT and 346 (G370).
+    expect(await count('BOOK_DETL')).toBe(214);
   });
 
   /**

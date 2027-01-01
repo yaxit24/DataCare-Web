@@ -928,8 +928,10 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
     ).rejects.toEqual(
       expect.objectContaining<Partial<PurchaseValidationError>>({
         name: 'PurchaseValidationError',
+        // G364: the refusal in plain words (Z10).
         message:
-          'tag TAG001 is already issued: its item, pieces and weights cannot be changed or removed',
+          'Tag TAG001 is already sold or issued, so its weight, pieces and item cannot be changed and its line ' +
+          'cannot be removed. Nothing was saved. The rate, the party and the other lines can still be changed.',
       }),
     );
 
