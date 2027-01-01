@@ -294,7 +294,7 @@ const CHANGES: BridgeChange[] = [
       backup: 0,
     });
     expect(preview.notice).toBe(
-      'This backup is from an earlier version of HemaCloud. After the restore these will be empty: DESIGN_MAST (2 rows).',
+      'This backup is from an earlier version of HemaCloud. After the restore these will be empty: Designs (2 rows).',
     );
 
     const outcome = await restore(path);
@@ -434,5 +434,56 @@ const CHANGES: BridgeChange[] = [
     for (const [name, list] of Object.entries(archive.rows))
       expect(live[name], name).toBe(checksumBackupRows(list));
     expect(toppedUp).toEqual([archive.rows.AC_MAST!.length]);
+  }, 240_000);
+
+  it("S9a, by this version's own list: a file from before a shop's own settings and fields is restored, every new column empty", async () => {
+    const NEW = ['shop_config', 'shop_config_log', 'print_layout'];
+    const at = EXPECTED_MIGRATIONS.findIndex(({ name }) => name === '20270102090000_shop_config');
+    const header = structuredClone(archive.header);
+    header.migration = EXPECTED_MIGRATIONS[at - 1]!.name;
+    header.manifest.tables = header.manifest.tables.filter(({ name }) => !NEW.includes(name));
+    const withOwn = header.manifest.tables.filter((t) =>
+      t.columns.some((c) => c.name === 'custom'),
+    );
+    expect(withOwn.length).toBe(16);
+    for (const table of withOwn)
+      table.columns = table.columns.filter((column) => column.name !== 'custom');
+    header.manifest.fingerprint = schemaFingerprint(header.manifest.tables);
+    const old = Object.fromEntries(
+      Object.entries(structuredClone(archive.rows))
+        .filter(([name]) => !NEW.includes(name))
+        .map(([name, list]) => [name, list.map(({ custom: _custom, ...row }) => row)]),
+    );
+    const path = await recorded({ header, rows: old });
+
+    await afterTheBackup();
+    await owner.$executeRawUnsafe(
+      `INSERT INTO shop_config(tenant_id,"CO_CODE",kind,key,value) VALUES ($1,$2,'message','made-later','{}'),($1,$3,'message','other','{}')`,
+      TENANT,
+      CO,
+      CO2,
+    );
+    await owner.$executeRawUnsafe(
+      `UPDATE "AC_MAST" SET custom='{"shoe":"7"}' WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+      TENANT,
+      CO,
+    );
+    const answer = { coCode: CO, password: PASSWORD, reason: REASON };
+    expect((await previewBackupRestore(runtime, scope, open(path))).notice).toBe(
+      "This backup is from an earlier version of HemaCloud. After the restore these will be empty: The shop's own settings (1 row).",
+    );
+    await applyBackupRestore(runtime, scope, open(path), answer);
+
+    const live = (await takeBackup()).rows;
+    for (const [name, list] of Object.entries(old))
+      expect(
+        live[name]!.map(({ custom: _custom, ...row }) => row),
+        name,
+      ).toEqual(list);
+    const own = `SELECT count(*)::int n FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND custom<>'{}'`;
+    expect(await count(own, TENANT, CO)).toBe(0);
+    expect(await rows(`SELECT "CO_CODE" co FROM shop_config WHERE tenant_id=$1`, TENANT)).toEqual([
+      { co: CO2 },
+    ]);
   }, 240_000);
 });

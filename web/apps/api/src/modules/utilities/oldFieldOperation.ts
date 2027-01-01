@@ -47,6 +47,7 @@ const TABLE_WORDS: Readonly<Record<string, string>> = {
   CO_SET_NEW: 'Company settings',
   DESIGN_DETL: 'Designs',
   DHRN_DATA: 'Dhiran vouchers',
+  DESIGN_MAST: 'Designs',
   DHRN_ISU_DATA: 'Dhiran issues',
   DHRN_ISU_DETL: 'Dhiran issue lines',
   DHRN_REC_DATA: 'Dhiran receipts',
@@ -85,6 +86,8 @@ const TABLE_WORDS: Readonly<Record<string, string>> = {
   SL_PR_DETL: 'Old metal lines',
   SRNO_MAST: 'Tag serials',
   TAX_MAST: 'Taxes',
+  print_layout: "The shop's own print designs",
+  shop_config: "The shop's own settings",
 };
 export const tableWords = (table: string): string => TABLE_WORDS[table] ?? 'Other records';
 
