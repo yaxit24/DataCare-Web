@@ -666,6 +666,12 @@ Phase B: many shops in one database (`APP_MODE=saas`). No desktop counterpart.
 - `web/apps/api/src/modules/platform/tooMany.ts` — `tooMany`.
 - `web/apps/api/src/modules/platform/signUp.ts` — `signUpShop`, `signUpOptions`, `signUpYears`.
 
+### shopConfig
+
+Phase B: what a shop has its own way, one row per difference. No desktop counterpart.
+
+- `web/apps/api/src/modules/shopConfig/shopConfig.ts` — `shopConfigTx`, `saveShopConfigTx`, `shopConfigHistoryTx`, `undoShopConfigTx`.
+
 ### posting
 
 Prior obligations: P01-01..P01-05; X05/X06. Operator surfaces: `all mutation routes; no standalone operator form`.
