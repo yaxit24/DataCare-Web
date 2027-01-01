@@ -72,4 +72,5 @@ GRANT SELECT, INSERT, UPDATE ON platform.shop, platform.contact, platform.operat
   platform.invite TO platform_user;
 GRANT SELECT ON platform.login TO platform_user;
 GRANT SELECT, INSERT ON platform.event TO platform_user;
-GRANT EXECUTE ON FUNCTION platform.free_login(text) TO platform_user;
+GRANT EXECUTE ON FUNCTION platform.free_login(text), platform.shop_use(text[]), platform.shop_administrators(text),
+  platform.new_password(text, text, text, text) TO platform_user;
