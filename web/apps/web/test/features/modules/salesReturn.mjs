@@ -297,7 +297,9 @@ export const salesReturnSetup = Object.freeze({
   pickParty,
   fillLine,
   openSaved,
+  createReturn,
   LINE_R,
+  EXPECT_R,
 });
 
 export const salesReturn = {

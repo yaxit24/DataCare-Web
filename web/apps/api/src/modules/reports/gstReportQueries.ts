@@ -195,6 +195,31 @@ function hsnArmScope(alias: string, input: GstReportInput): string {
 }
 
 /**
+ * B433: a line's part of its credit note's tax. The desktop reads RTN_IT_TAX_AMT (RP_GST.cs:2719), which its Sales Return
+ * never fills, so the goods came off and their GST stayed (WEB-CHANGE, decided by the Mac, 1 Jan 2027). The note's stored tax
+ * is shared by the value of the lines; each takes the difference of two rounded running sums, so they add up to it exactly.
+ */
+function noteLinesSql(scope: string): string {
+  const note = `PARTITION BY l.tenant_id,l."LC_CODE",l."CO_BOOK",l."VCH_NO"`;
+  const value = (rows: string) => `SUM(COALESCE(l."NET_AMT",0)::numeric) OVER (${note}${rows})`;
+  const upTo = (last: string) =>
+    `COALESCE(round(h.tax*${value(
+      ` ORDER BY l."SR_NO",l.ctid ROWS BETWEEN UNBOUNDED PRECEDING AND ${last}`,
+    )}/NULLIF(${value('')},0),4),0)`;
+  return `SELECT l.*,h.igst,
+                CASE WHEN COALESCE(l."RTN_IT_TAX_AMT",0)<>0 THEN l."RTN_IT_TAX_AMT"::numeric
+                     ELSE ${upTo('CURRENT ROW')}-${upTo('1 PRECEDING')} END AS note_tax
+           FROM "SL_DETL_RTN" l
+           LEFT JOIN LATERAL (
+             SELECT COALESCE(s."TAX_AMT",0)::numeric AS tax,COALESCE(s."IGST_TAX",0)<>0 AS igst
+               FROM "SL_DATA" s
+              WHERE s.tenant_id=l.tenant_id AND s."CO_CODE"=l."CO_CODE" AND s."LC_CODE"=l."LC_CODE"
+                AND s."CO_YEAR"=l."CO_YEAR" AND s."CO_BOOK"=l."CO_BOOK" AND s."VCH_NO"=l."VCH_NO" LIMIT 1
+           ) h ON TRUE
+          WHERE ${scope}`;
+}
+
+/**
  * The five source arms of RP_GST HSN: sale, return, e-credit, labour item and labour service.
  *
  * B430: a party is interstate only when its type is 'I', as its bill was posted (Ac_Tax.cs:229-250). RP_GST.cs:2887 calls
@@ -227,14 +252,16 @@ export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHs
         WHERE ${scope('d')} AND bk.tenant_id=$1 AND bk."BOOK_TYPE"='T'
           AND bk."MAIN_BOOK" IN ('SALES','LABOUR WORK','SERVICE INC','E INVOICE')
        UNION ALL
-       SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",${gstTypeOfVoucherSql('r', 'ac."AC_GST_TYPE"', ['SL_DATA'])},
+       SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",
+              CASE WHEN r.note_tax=0 OR r.igst IS NULL THEN ${gstTypeOfVoucherSql('r', 'ac."AC_GST_TYPE"', ['SL_DATA'])}
+                   WHEN r.igst THEN 'I' ELSE 'L' END,
               -(CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(r."ITM_PCS",0) ELSE COALESCE(r."ITM_NWT",0) END)::numeric,
-              -COALESCE(r."NET_AMT",0)::numeric,-COALESCE(r."RTN_IT_TAX_AMT",0)::numeric,0::numeric
-         FROM "SL_DETL_RTN" r
+              -COALESCE(r."NET_AMT",0)::numeric,-r.note_tax,0::numeric
+         FROM (${noteLinesSql(scope('l'))}) r
          JOIN "ITEM_MAST" i ON i.tenant_id=r.tenant_id AND i."CO_CODE"=r."CO_CODE" AND i."IT_CODE"=r."IT_CODE"
          JOIN "BOOK_DATA" bk ON bk.tenant_id=r.tenant_id AND bk."CO_CODE"=r."CO_CODE" AND bk."LC_CODE"=r."LC_CODE" AND bk."CO_BOOK"=r."CO_BOOK"
          LEFT JOIN "AC_MAST" ac ON ac.tenant_id=r.tenant_id AND ac."CO_CODE"=r."CO_CODE" AND ac."LC_CODE"=r."LC_CODE" AND ac."AC_CODE"=r."AC_CODE"
-        WHERE ${scope('r')} AND bk.tenant_id=$1 AND bk."BOOK_TYPE"='T'
+        WHERE bk.tenant_id=$1 AND bk."BOOK_TYPE"='T'
        UNION ALL
        SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",${gstTypeOfVoucherSql('d', 'ac."AC_GST_TYPE"', ['SL_DATA'])},
               -(CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(d."ITM_PCS",0) ELSE COALESCE(d."ITM_NWT",0) END)::numeric,
