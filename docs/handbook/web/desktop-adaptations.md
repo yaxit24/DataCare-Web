@@ -444,7 +444,7 @@ what differs, and why:
 - **Completion text.** The desktop shows none after a restore; the web shows "Restore Process Complete.", the
   counterpart of the Backup button's "Backup Process Complete." (`:1250`).
 - **The shop's clock (B454).** The file name and the "taken" time of a restore show the day and hour of the shop
-  (`shared/businessClock.ts`), as the desktop's `Now` on the shop's PC does (`:1216-1248`); the server itself runs in UTC.
+  (`web/apps/api/src/modules/shared/businessClock.ts`), as the desktop's `Now` on the shop's PC does (`:1216-1248`); the server itself runs in UTC.
 
 Evidence: `backupRestoreRoute.db.test.ts`, the browser cases of `dataBackupRestore.mjs`, and
 `web/scripts/restore-drill.mjs` (`docs/handbook/web/data-backup.md`, "Restore (B12)").
