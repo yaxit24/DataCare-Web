@@ -998,6 +998,7 @@ export const dataRefresh = {
       'D-REF-2: previews and applies remain visible in the compatibility history',
       async (ctx) =>
         approvalLifecycle(ctx, async ({ page }) => {
+          ctx.shopOfItsOwn(); // Data Repair is no Lite menu
           await page.goto('/utilities/data-repair');
           await page.getByRole('heading', { name: /Data Repair/ }).waitFor();
           const operationTable = page.getByRole('table').first();

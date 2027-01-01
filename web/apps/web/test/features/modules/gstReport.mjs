@@ -1349,6 +1349,7 @@ export const gstReport = {
       'mutation',
       "U25 (WP-T3G): a Sale line carries no ITM_CGST/SGST/IGST_AMT and a 0 line Tax% (TR_SALE.cs:15365-15491, :15437); the web's HSN Tax Summary and GSTR-1 HSN readers take the bill's rate for the slab and split the line's IT_TAX_AMT (the header tax spread, :16138-16164): local two halves, inter-state all IGST (shared/saleLineGst.ts). Hand-worked: net 63,609 x 3% = 1,908.27; halves 954.14 + 954.13",
       async (ctx) => {
+        ctx.shopOfItsOwn(); // the HSN Tax Summary is no Lite menu
         const ITEM = 'GSTR1'; // IT_CODE is varchar(5)
         await ctx.rows(
           `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","RATE_TYPE")
