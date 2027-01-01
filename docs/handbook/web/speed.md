@@ -63,6 +63,14 @@ the square of the year. `gstReportQueries.ts` and `gstPrintData.ts` read the hea
 The GST questions also run with `SET LOCAL jit = off` (`gstSnapshot`): PostgreSQL took longer to compile the HSN query than to
 answer it.
 
+## The sizes PostgreSQL works with (B437)
+
+PostgreSQL plans a report by the sizes it has counted. Right after a restore or an import it has counted nothing of the new
+rows. It counts by itself after about a minute (34 s in the mock shop); until then a report can take a slow plan. So Restore
+Data, the Lite import and Data Refresh have the tables counted at once. Only the tables' owner may do it: `ANALYZE` as
+`app_user` is skipped with a warning and no error. `refreshStatistics.ts` therefore calls the owner's function
+`datacare_refresh_statistics()` (migration `20270101130000`). Data Refresh says "tables counted" only when some were.
+
 ## A year on paper
 
 Chromium's print of one long table grows much faster than its length: 5,000 rows take a second, 20,000 up to 39 seconds, and

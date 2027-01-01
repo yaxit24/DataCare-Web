@@ -1,4 +1,5 @@
 import { notCarriedOpening } from '../shared/carriedOpening.js';
+import { refreshStatistics } from '../ops/refreshStatistics.js';
 import { withTxBudget } from '../shared/txBudget.js';
 
 /**
@@ -29,7 +30,7 @@ export async function dataRefresh(
   analyzed: boolean;
   checks: { label: string; ok: boolean; detail: string }[];
 }> {
-  return withTxBudget(prisma, s.tenantId, 'heavy', async (tx: any) => {
+  const report = await withTxBudget(prisma, s.tenantId, 'heavy', async (tx: any) => {
     const q = (sql: string, ...p: unknown[]) => tx.$queryRawUnsafe(sql, ...p);
 
     // ledger totals (informational only)
@@ -98,15 +99,6 @@ export async function dataRefresh(
       }
     }
 
-    // refresh planner statistics (safe maintenance, no data change) — best-effort
-    let analyzed = false;
-    try {
-      await tx.$executeRawUnsafe('ANALYZE');
-      analyzed = true;
-    } catch {
-      analyzed = false;
-    }
-
     const checks = [
       {
         label: 'Referential integrity — voucher party links',
@@ -133,11 +125,6 @@ export async function dataRefresh(
         ok: true,
         detail: `Σ Dr = ${dr.toFixed(2)}, Σ Cr = ${cr.toFixed(2)} (openings/stock held separately)`,
       },
-      {
-        label: 'Query planner statistics refreshed',
-        ok: analyzed,
-        detail: analyzed ? 'ANALYZE completed' : 'skipped (insufficient privilege)',
-      },
     ];
 
     return {
@@ -146,8 +133,16 @@ export async function dataRefresh(
       orphanParty,
       orphanDetl,
       counts,
-      analyzed,
       checks,
     };
   });
+  // After the report: the request's first transaction keeps its answer. It may say done only when tables were counted (B437).
+  const counted = (await refreshStatistics(prisma, s.tenantId)) ?? 0;
+  const analyzed = counted > 0;
+  report.checks.push({
+    label: 'Query planner statistics refreshed',
+    ok: analyzed,
+    detail: analyzed ? `${counted} tables counted` : 'not done',
+  });
+  return { ...report, analyzed };
 }
