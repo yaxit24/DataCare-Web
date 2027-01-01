@@ -112,6 +112,21 @@ const alertOf = async (page) =>
   (await page.getByRole('alert').allTextContents()).join(' / ').trim() || 'nothing said';
 
 /**
+ * U491: the Book of a loaded voucher is locked, as the desktop opens one form for one book (CurBookHelp, DC_Main.cs:1541).
+ * Sales Order, Tag Cancel and Stock Adjust clear the form on another book instead; a screen without the box has nothing to lock.
+ */
+async function bookLocked(page) {
+  const path = new URL(page.url()).pathname;
+  const book = page.getByRole('combobox', { name: 'Configured book', exact: true }).first();
+  if (
+    /(item|party)-opening|sales-order|tag-cancel|stock-adjust/.test(path) ||
+    !(await book.count())
+  )
+    return;
+  assert.equal(await book.isDisabled(), true, `the Book of a loaded voucher on ${path}`);
+}
+
+/**
  * Runs the comparison for every box of `changes`, or with `auto` for every box of the screen (changedBoxes.mjs).
  * `voucher`: { open(page), type(page), save(page) -> number, load(page, number), remove(page, number) }.
  * `later`: a second line, added when the voucher is opened again; the fresh one has it from the start.
@@ -141,6 +156,7 @@ export async function changedEqualsFresh(
   const reopened = async (no, step) => {
     await voucher.open(page);
     await voucher.load(page, no);
+    await bookLocked(page);
     await step(page);
     await voucher.save(page);
   };

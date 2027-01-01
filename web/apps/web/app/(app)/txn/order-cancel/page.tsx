@@ -590,6 +590,7 @@ function OrderCancelPage() {
               <label>Book</label>
               <BookSelect
                 value={coBook}
+                disabled={!!loadedVch}
                 onChange={setCoBook}
                 preferred="ORC"
                 mainBooks={ORDER_CANCEL_MAIN_BOOKS}

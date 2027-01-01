@@ -531,6 +531,67 @@ export const purchaseReport = {
       },
     ),
     C(
+      'print.bill-invoice-no-without-series',
+      'T05',
+      'output',
+      'RP_ALL.cs:9615-9683 Purchase Bill opens PurcBillA4Gst; PurcBillA4Gst.xml @RefNo = BOOK_SR_NAME & "-" & VCH_NO. G388 rule on the bill view (WEB-CHANGE, decided by the Mac, 1 Jan 2027): a book without a series prints the number alone',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openReport(page);
+        const vchNo = await purchase.createOne(ctx, page);
+        const book = purchase.BOOK;
+        const series = (value) =>
+          ctx.rows(
+            `UPDATE "BOOK_DATA" b SET "BOOK_SR_NAME"=$2 FROM "BOOK_DATA" o
+              WHERE b.row_id=o.row_id AND b.tenant_id=$1 AND b."CO_CODE"='01' AND b."CO_BOOK"=$3
+              RETURNING o."BOOK_SR_NAME" was`,
+            value,
+            book,
+          );
+        /** The Invoice No cell of the voucher's bill footer: the only cell that carries the number. */
+        const invoiceNo = async () => {
+          await openReport(page);
+          await runMode(page, 'bill');
+          const cells = await reportGrid(page)
+            .locator('tbody tr')
+            .evaluateAll((trs) =>
+              trs.flatMap((tr) =>
+                [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()),
+              ),
+            );
+          // The Invoice No is `[SERIES-]VCH_NO[ / Ref No : BILL_NO]`; other books may carry the same number with their own series.
+          const number = new RegExp(`^(\\S*-)?${vchNo}( / Ref No : .*)?$`);
+          return cells.filter((cell) => number.test(cell));
+        };
+        // The seeded book may carry no series of its own: each half sets the series it needs and the old one comes back.
+        const [kept] = await series(null);
+        let alone;
+        let withSeries;
+        try {
+          alone = await invoiceNo();
+          await ctx.shot(page, 'bill-invoice-no-without-series');
+          await series('PX');
+          withSeries = await invoiceNo();
+        } finally {
+          await series(kept?.was ?? null);
+        }
+        assert.ok(
+          alone.some((cell) => cell === vchNo || cell.startsWith(`${vchNo} / Ref No : `)),
+          `G388: an Invoice No is the number alone, no dash: ${alone.join(' | ')}`,
+        );
+        assert.ok(!alone.some((cell) => cell.startsWith(`-${vchNo}`)), alone.join(' | '));
+        assert.ok(
+          withSeries.some((cell) => cell.startsWith(`PX-${vchNo}`)),
+          `a book with a series keeps SERIES-NUMBER: ${withSeries.join(' | ')}`,
+        );
+        return {
+          observation: `Purchase Bill view: book ${book} without a series prints ${alone.join(' | ')}; with its series ${withSeries.join(' | ')}`,
+          expected: { withoutSeries: vchNo, withSeries: `PX-${vchNo}` },
+          output: { withoutSeries: alone, withSeries },
+        };
+      },
+    ),
+    C(
       'invalid.reversed-date-and-empty-result',
       'T06',
       'refusal',

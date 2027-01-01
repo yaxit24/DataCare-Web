@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { monthStartLocal, todayLocal } from '../lib/localDate';
+import { monthStartLocal, openingDay, setOpenYear, todayLocal } from '../lib/localDate';
 
 describe('local calendar date defaults', () => {
   const zone = process.env.TZ;
@@ -31,5 +31,23 @@ describe('local calendar date defaults', () => {
   it('gives the first day of the local month', () => {
     expect(monthStartLocal(new Date(2026, 9, 1, 0, 30))).toBe('2026-10-01');
     expect(monthStartLocal(new Date(2027, 1, 28, 12))).toBe('2027-02-01');
+  });
+});
+
+describe('the day a voucher opens with (U492)', () => {
+  const year = { opening: '2025-04-01', closing: '2026-03-31' };
+  afterEach(() => setOpenYear(null));
+
+  it('is today inside the open year, and the nearest day of the year outside it', () => {
+    setOpenYear(year);
+    expect(openingDay(new Date(2025, 11, 31))).toBe('2025-12-31');
+    expect(openingDay(new Date(2026, 2, 31))).toBe('2026-03-31');
+    expect(openingDay(new Date(2026, 3, 1))).toBe('2026-03-31');
+    expect(openingDay(new Date(2025, 2, 31))).toBe('2025-04-01');
+  });
+
+  it('is today when the year has no clear dates', () => {
+    setOpenYear(null);
+    expect(openingDay(new Date(2026, 3, 1))).toBe('2026-04-01');
   });
 });

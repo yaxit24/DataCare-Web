@@ -705,6 +705,7 @@ function LegacySaleReturnForm() {
               <BookSelect
                 askOnOpen
                 value={coBook}
+                disabled={!!editing}
                 onChange={setCoBook}
                 preferred="SRT"
                 mainBooks={['SALES RETURNE']}

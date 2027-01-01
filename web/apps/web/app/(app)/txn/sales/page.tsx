@@ -1074,6 +1074,7 @@ function SalesEntryPage() {
               <BookSelect
                 askOnOpen
                 value={coBook}
+                disabled={!!loadedVchNo}
                 onChange={setCoBook}
                 preferred="SAL"
                 mainBooks={SALE_MAIN_BOOKS}
