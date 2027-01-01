@@ -6,6 +6,7 @@ import { changedTables, tenantFingerprint, withReadFault } from '../faults.mjs';
 import { salesScreen } from './salesInvoice.mjs';
 import { salesReturnSetup } from './salesReturn.mjs';
 import { printRowsOf } from '../printRows.mjs';
+import { assertHeadRowKept, headRowOnPaper, postTaxedSale } from './printColour.mjs';
 
 /**
  * Frozen browser matrix: Report → Gst Report (desktop RP_GST, non-UAE only).
@@ -2510,6 +2511,41 @@ export const gstReport = {
           observation: seen.join('; '),
           expected: 'From Date: label true, true; To Date: label true, true',
         };
+      },
+    ),
+    C(
+      'print.head-row-without-background-graphics',
+      'T16',
+      'output',
+      'G396 (Mac, 1 Jan 2027): the Gstr 1 print (gstPrintHtml.ts, th #eee) printed to a real PDF without background graphics keeps its grey head row and captions (print-color-adjust:exact; apps/api/test/printColourAdjust.test.ts)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const sale = await postTaxedSale(page);
+        await openOn(page);
+        const { query } = await pressPrintForm(page, 'Gstr 1');
+        const sheet = await page.context().newPage();
+        try {
+          const found = await headRowOnPaper(
+            ctx,
+            sheet,
+            `/api/reports/gst-report/print?${query}&format=html`,
+            'th',
+            'gstr1-report',
+          );
+          assertHeadRowKept(found);
+          assert.equal(
+            found.headFill,
+            'rgb(238, 238, 238)',
+            'the grey head row of gstPrintHtml.ts',
+          );
+          return {
+            observation: JSON.stringify({ sale, ...found }),
+            expected: 'the grey head row and its captions on the paper',
+            output: Buffer.from(JSON.stringify(found, null, 2)),
+          };
+        } finally {
+          await sheet.close();
+        }
       },
     ),
     C(

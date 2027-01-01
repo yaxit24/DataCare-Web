@@ -55,7 +55,7 @@ export function rpAllReportHtml(response: RpAllPrintable, table: ExportTable): s
     })
     .join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>${e(response.title)}</title><style>
-body{font:9px Arial,sans-serif;color:#111}h1{font-size:15px;margin:0 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:2px 3px;vertical-align:top}th{background:#eee;text-align:left}thead{display:table-header-group}tr.total,tr.group,tr.selection,tr.voucher{font-weight:bold}</style></head><body>
+body{font:9px Arial,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:15px;margin:0 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:2px 3px;vertical-align:top}th{background:#eee;text-align:left}thead{display:table-header-group}tr.total,tr.group,tr.selection,tr.voucher{font-weight:bold}</style></head><body>
 <h1>${e(response.title)}</h1><div>${e(response.caption)} · ${e(response.template)}</div>
 <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></body></html>`;
 }
