@@ -198,28 +198,32 @@ function hsnArmScope(alias: string, input: GstReportInput): string {
  * B433: a line's part of its credit note's tax. The desktop reads RTN_IT_TAX_AMT (RP_GST.cs:2719), which its Sales Return
  * never fills, so the goods came off and their GST stayed (WEB-CHANGE, decided by the Mac, 1 Jan 2027). The note's stored tax
  * is shared by the value of the lines; each takes the difference of two rounded running sums, so they add up to it exactly.
- * SL_DATA has no index on the voucher key: the headers of the notes' books are read once, never a line at a time.
+ *
+ * Lines and headers go through one sorted pass: SL_DATA has no index on the voucher key, and a join of the two took over a
+ * minute on a busy shop when the planner knew nothing of its size.
  */
 function noteLinesSql(scope: string): string {
-  const note = `PARTITION BY l.tenant_id,l."LC_CODE",l."CO_BOOK",l."VCH_NO"`;
-  const value = (rows: string) => `SUM(COALESCE(l."NET_AMT",0)::numeric) OVER (${note}${rows})`;
+  const note = `PARTITION BY u."CO_BOOK",u."VCH_NO"`;
   const upTo = (last: string) =>
-    `COALESCE(round(h.tax*${value(
-      ` ORDER BY l."SR_NO",l.ctid ROWS BETWEEN UNBOUNDED PRECEDING AND ${last}`,
-    )}/NULLIF(${value('')},0),2),0)`;
-  return `SELECT l.*,h.igst,
-                CASE WHEN COALESCE(l."RTN_IT_TAX_AMT",0)<>0 THEN l."RTN_IT_TAX_AMT"::numeric
+    `COALESCE(round(MAX(u.tax) OVER (${note})*SUM(u.net) OVER (${note} ORDER BY u.line,u.sr
+       ROWS BETWEEN UNBOUNDED PRECEDING AND ${last})/NULLIF(SUM(u.net) OVER (${note}),0),2),0)`;
+  return `SELECT * FROM (
+         SELECT u.*,bool_or(u.header_igst) OVER (${note}) AS igst,
+                CASE WHEN u.own_tax<>0 THEN u.own_tax
                      ELSE ${upTo('CURRENT ROW')}-${upTo('1 PRECEDING')} END AS note_tax
-           FROM "SL_DETL_RTN" l
-           LEFT JOIN (
-             SELECT DISTINCT ON (s."CO_BOOK",s."VCH_NO") s."CO_BOOK",s."VCH_NO",
-                    COALESCE(s."TAX_AMT",0)::numeric AS tax,COALESCE(s."IGST_TAX",0)<>0 AS igst
+           FROM (
+             SELECT 1 AS line,l."SR_NO"::numeric AS sr,l.tenant_id,l."CO_CODE",l."LC_CODE",l."CO_YEAR",l."CO_BOOK",
+                    l."VCH_NO",l."AC_CODE",l."IT_CODE",l."ITM_PCS"::numeric,l."ITM_NWT"::numeric,
+                    COALESCE(l."NET_AMT",0)::numeric AS net,COALESCE(l."RTN_IT_TAX_AMT",0)::numeric AS own_tax,
+                    NULL::numeric AS tax,NULL::boolean AS header_igst
+               FROM "SL_DETL_RTN" l WHERE ${scope}
+             UNION ALL
+             SELECT 0,0,s.tenant_id,s."CO_CODE",s."LC_CODE",s."CO_YEAR",s."CO_BOOK",s."VCH_NO",NULL,NULL,0,0,0,0,
+                    COALESCE(s."TAX_AMT",0)::numeric,COALESCE(s."IGST_TAX",0)<>0
                FROM "SL_DATA" s
               WHERE s.tenant_id=$1 AND s."CO_CODE"=$2 AND s."LC_CODE"=$3 AND s."CO_YEAR"=$4
-                AND s."CO_BOOK" IN (SELECT l."CO_BOOK" FROM "SL_DETL_RTN" l WHERE ${scope})
-              ORDER BY s."CO_BOOK",s."VCH_NO",s.row_id
-           ) h ON h."CO_BOOK"=l."CO_BOOK" AND h."VCH_NO"=l."VCH_NO"
-          WHERE ${scope}`;
+           ) u
+       ) n WHERE n.line=1`;
 }
 
 /**
@@ -242,7 +246,8 @@ export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHs
   if (input.partyCode) params.push(input.partyCode);
   const scope = (alias: string) => hsnArmScope(alias, input);
   return tx.$queryRawUnsafe<RawHsnReportRow[]>(
-    `WITH source AS (
+    `WITH notes AS MATERIALIZED (${noteLinesSql(scope('l'))}),
+     source AS (
        SELECT i."HSN_CODE" AS hsn,i."RATE_TYPE" AS rate_type,i."IT_TYPE" AS item_type,
               ${gstTypeOfVoucherSql('d', 'ac."AC_GST_TYPE"', ['SL_DATA'])} AS gst_type,
               CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(d."ITM_PCS",0) ELSE COALESCE(d."ITM_NWT",0) END::numeric AS qty,
@@ -259,8 +264,8 @@ export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHs
               CASE WHEN r.note_tax=0 OR r.igst IS NULL THEN ${gstTypeOfVoucherSql('r', 'ac."AC_GST_TYPE"', ['SL_DATA'])}
                    WHEN r.igst THEN 'I' ELSE 'L' END,
               -(CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(r."ITM_PCS",0) ELSE COALESCE(r."ITM_NWT",0) END)::numeric,
-              -COALESCE(r."NET_AMT",0)::numeric,-r.note_tax,0::numeric
-         FROM (${noteLinesSql(scope('l'))}) r
+              -r.net,-r.note_tax,0::numeric
+         FROM notes r
          JOIN "ITEM_MAST" i ON i.tenant_id=r.tenant_id AND i."CO_CODE"=r."CO_CODE" AND i."IT_CODE"=r."IT_CODE"
          JOIN "BOOK_DATA" bk ON bk.tenant_id=r.tenant_id AND bk."CO_CODE"=r."CO_CODE" AND bk."LC_CODE"=r."LC_CODE" AND bk."CO_BOOK"=r."CO_BOOK"
          LEFT JOIN "AC_MAST" ac ON ac.tenant_id=r.tenant_id AND ac."CO_CODE"=r."CO_CODE" AND ac."LC_CODE"=r."LC_CODE" AND ac."AC_CODE"=r."AC_CODE"
