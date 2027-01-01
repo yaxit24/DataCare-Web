@@ -3723,7 +3723,8 @@ Win(2) G391 looked at every Lite print at 1366 x 768 and on A4 and found no page
     had set it back to normal (`web/apps/api/test/support/paperCss.ts` finds the same order in any rule).
 - **Every print keeps its colours without "Background graphics" (G396, decided by the Mac, 1 Jan 2027).** G394b printed a
   web bill to a real PDF as the browser prints by default (`printBackground: false`): the blue head row of the items
-  table (`docChrome.ts` DOC_CSS, `#0b5cab` with white captions) printed white, so the columns had no names. Every print
+  table (`docChrome.ts` DOC_CSS, `#0b5cab` with white captions) lost its blue, and the white captions printed pale grey
+  (the browser darkens light text when it drops the background): hard to read, not missing. Every print
   page of the web with a fill now carries `-webkit-print-color-adjust:exact;print-color-adjust:exact` on its `body` (the
   property is inherited, so fills set inline in the body are kept too): docShell's page (every web bill and voucher),
   the master lists (`masterPrint.ts`), the form layout page, the Crystal report page (`crystalPage.ts`), the Gstr prints
