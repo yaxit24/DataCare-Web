@@ -71,6 +71,13 @@ Data, the Lite import and Data Refresh have the tables counted at once. Only the
 `app_user` is skipped with a warning and no error. `refreshStatistics.ts` therefore calls the owner's function
 `datacare_refresh_statistics()` (migration `20270101130000`). Data Refresh says "tables counted" only when some were.
 
+**Phase B, many shops on one server:** the function counts the tables of every shop in the database. Then it must not run at
+every click of Data Refresh: at most once in ten minutes, or only after a restore or an import.
+
+**Choosing the hosting:** the app switches JIT off with the startup parameter `options` (`packages/db/src/client.ts`). A
+connection pooler such as PgBouncer refuses that parameter unless it is told to ignore it; then JIT is switched off on the
+role instead (`ALTER ROLE ... SET jit = off`).
+
 ## A year on paper
 
 Chromium's print of one long table grows much faster than its length: 5,000 rows take a second, 20,000 up to 39 seconds, and
