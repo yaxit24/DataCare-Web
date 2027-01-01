@@ -1511,6 +1511,26 @@ export const employeeMaster = {
       },
     ),
     C(
+      'keyboard.from-the-menu',
+      'T17',
+      'read-only',
+      'B442, MS_EMP.cs:1271, :1444 (tEmpName.Focus() ends CLEAR_DATA): opened with a click on its menu line, the form has the cursor in Employee Name and takes what is typed',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/dashboard');
+        await page.locator('nav').getByRole('link', { name: 'Employee', exact: true }).click();
+        await page.getByRole('heading', { name: 'Employee Master', exact: true }).waitFor();
+        await page.waitForLoadState('networkidle');
+        await page.waitForTimeout(300);
+        await page.keyboard.type('qz');
+        const observation = `Employee Name ${await label(page, 'Employee Name').inputValue()}`;
+        await ctx.shot(page, 'employee-from-the-menu');
+        assert.equal(observation, 'Employee Name QZ');
+        return { observation, expected: 'Employee Name QZ' };
+      },
+    ),
+    C(
       'keyboard.desktop-keys',
       'T17',
       'mutation',

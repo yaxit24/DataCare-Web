@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { round, vbVal } from '@datacare/core';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { MasterPrintPanel } from '../../../../components/MasterPrintPanel';
+import { focusIsFree } from '../../../../lib/initialFocus';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { NewAccountDialog } from '../../../../components/NewAccountDialog';
@@ -155,8 +156,9 @@ export default function EmployeeMasterPage() {
       setTimeout(() => {
         // The first load only puts the cursor in the name box when nothing else holds it: the list answers after the
         // page is already usable, and a field the operator reached meanwhile (Account Code, then F1) keeps the focus.
+        // The menu line that opened the screen is no such field: tEmpName.Focus() (MS_EMP.cs:1271, B442).
         const active = document.activeElement;
-        if (initial && active && active !== document.body && active !== nameRef.current) return;
+        if (initial && !focusIsFree(active) && active !== nameRef.current) return;
         nameRef.current?.focus();
       }, 0);
     }
