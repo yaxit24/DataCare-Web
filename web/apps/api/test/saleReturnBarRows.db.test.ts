@@ -121,7 +121,13 @@ databaseDescribe(
         vchNo,
       );
     const ids = (table: string, vchNo: string) =>
-      ofVoucher<{ tag: string; id: number }>(table, vchNo, `"TAG_NO" tag,"VCH_SRNO"::float id`);
+      // MAIN_STOCK has two rows a line: without the id their order is the database's choice.
+      ofVoucher<{ tag: string; id: number }>(
+        table,
+        vchNo,
+        `"TAG_NO" tag,"VCH_SRNO"::float id`,
+        '"SR_NO","VCH_SRNO"',
+      );
 
     const cleanup = async (): Promise<void> => {
       const tables: Array<{ table_name: string }> = await owner.$queryRawUnsafe(
