@@ -1359,8 +1359,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 93,
-      "htmlBytes": 25347,
-      "sha256": "f0ab2f9ca7647db847b089e8ee18abaa5b6a41dd4745932ede101592528a4c1b"
+      "htmlBytes": 25404,
+      "sha256": "413cda3955eba1af76d08eb6a9e9e6e5608bc1d4ea0113d4e7fcac179ba58353"
     },
     {
       "report": "OrderBill",
@@ -1368,8 +1368,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 93,
-      "htmlBytes": 24407,
-      "sha256": "19dea418bef59297763c1884d6f4c3c5fdc508fc83801585f15a78bee1358885"
+      "htmlBytes": 24464,
+      "sha256": "7a977e1709f3d9f35ea87ffcd3bb2f79c1facf1ffe91ebd5c5e4afb28f5a9ac3"
     },
     {
       "report": "OrderCancelVch",
@@ -1386,8 +1386,8 @@
       "areas": 7,
       "sections": 11,
       "objects": 58,
-      "htmlBytes": 13966,
-      "sha256": "b1d0b96f5de1e502efce23422b1689431e728d9daab5e847da001d3bea0b97d7"
+      "htmlBytes": 14023,
+      "sha256": "a2497dfa4c5a98de41ea14509083a7f41453ba402a6195613c32755df4db65e0"
     },
     {
       "report": "OthCommVch",
@@ -2178,8 +2178,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 93,
-      "htmlBytes": 25323,
-      "sha256": "4e6c2e7af965ec2199c9c851d2fa26643f433e65516a2af0b1c3c0e678564db1"
+      "htmlBytes": 25380,
+      "sha256": "62d595e25af3d1e566e8286abf2dbe7f088e1d84c1e31bb14e35eb3b1ba4c522"
     },
     {
       "report": "TourOrdVch",
@@ -2187,8 +2187,8 @@
       "areas": 9,
       "sections": 15,
       "objects": 92,
-      "htmlBytes": 23494,
-      "sha256": "60831efb125e39a44a4d461871a8a8bf0359b41c135316c19eb2c4b4a8854fba"
+      "htmlBytes": 23551,
+      "sha256": "0a64244f8dfe0081e5eb2fbcc2950b0f83e8b65ba003446db4dd7ad806d5cfb9"
     },
     {
       "report": "UserDtlRpt",
