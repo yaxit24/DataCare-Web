@@ -15,6 +15,7 @@ import { withRestoreTransaction } from './backup.js';
 import { refreshStatistics } from './refreshStatistics.js';
 import { BackupRestoreError } from './backupRestoreError.js';
 import { assertLiveSchema, shopMoment } from './backupSchemaStamp.js';
+import type { SchemaBridge } from './backupSchemaBridge.js';
 import { scanArchive, type ArchiveSummary, type RestoreSource } from './backupSource.js';
 import { countCompanyRows, isRecordedBackup, readCompanyLoginNames } from './backupSql.js';
 import { readiness, type PdfRendererProbe, type Readiness } from './health.js';
@@ -70,6 +71,8 @@ type ReadinessProbe = (
 ) => Promise<Readiness>;
 export interface BackupRestoreDeps {
   readiness?: ReadinessProbe;
+  /** S7: the bridge list for a file of an earlier schema; `SCHEMA_BRIDGE` unless a test gives its own. */
+  bridge?: SchemaBridge;
 }
 
 export interface BackupRestorePreview {
@@ -183,7 +186,7 @@ export async function previewBackupRestore(
   const listed = orderedCompanyTables(envelope.manifest);
   const tables = listed.map((table) => table.name);
   return withTxBudget(prisma, scope.tenantId, 'maintenance', async (tx: any) => {
-    await assertLiveSchema(tx, envelope);
+    await assertLiveSchema(tx, envelope, deps.bridge);
     await assertRecordedBackup(tx, scope, seal.checksum);
     const now = await countCompanyRows(tx, listed, target);
     const changes = tables
@@ -289,6 +292,7 @@ export async function applyBackupRestore(
     const result = await restoreCompanyTx(tx, target, source, {
       mode: 'replace',
       archiveRunId: runId,
+      ...(deps.bridge ? { bridge: deps.bridge } : {}),
       // The file as it was read now, not as it was when it was checked: nothing of the company has been touched yet.
       accept: async ({ seal, facts }) => {
         checksum = seal.checksum;
@@ -298,7 +302,7 @@ export async function applyBackupRestore(
     });
     await keepGoldAccountsTx(tx, scope, goldAccounts);
     await keepReturnKasarSlotsTx(tx, scope, returnKasarSlots);
-    const diffs = Object.keys(result.inserted)
+    const diffs = [...new Set([...Object.keys(result.inserted), ...Object.keys(result.deleted)])]
       .map((table) => ({
         table,
         insert: result.inserted[table] ?? 0,
@@ -327,6 +331,11 @@ export async function applyBackupRestore(
         `archived ${result.archived} replaced rows to company_reset_archive`,
         `kept ${result.keptSecrets} live passwords and keys`,
         `tenant configuration loaded ${JSON.stringify(result.tenantConfig.loaded)}`,
+        ...(result.bridge
+          ? [
+              `bridged from ${result.bridge.from} to ${result.bridge.to}: emptied ${JSON.stringify(result.bridge.emptied)}, widened ${JSON.stringify(result.bridge.widened)}, top-ups ${JSON.stringify(result.bridge.topUps)}`,
+            ]
+          : []),
       ]),
       scope.operator.slice(0, 64),
       reason,
