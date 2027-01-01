@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -282,6 +283,32 @@ const YEAR = `${startYear}-${startYear + 1}`;
       RED,
     );
     expect((await signIn('asha')).json().scope.coCode).toBe('01');
+
+    // There again, but deleted on User Create or paused: the company does not open either.
+    await addUser(RED, 'ASHA', 'U', SECOND, '02');
+    const open = async (state: string) => {
+      await owner.$executeRawUnsafe(
+        `UPDATE "LOGIN_MAST" SET ${state} WHERE tenant_id=$1 AND "CO_CODE"='02' AND "LOGIN_NAME"='ASHA'`,
+        RED,
+      );
+      const who = await signIn('asha');
+      const answer = await saas.inject({
+        method: 'POST',
+        url: '/context/select',
+        headers: { cookie: cookie(who) },
+        payload: {
+          coCode: '02',
+          selectionId: randomUUID(),
+          expectedContextEpoch: (await ask(who, '/me')).context.contextEpoch,
+        },
+      });
+      return answer.statusCode;
+    };
+    expect(await open(`"LOGIN_ACTIVE"='N'`)).toBeGreaterThanOrEqual(400);
+    expect(
+      await open(`"LOGIN_ACTIVE"='Y',"LOGIN_BLOCKED_UNTIL"='9999-12-31T00:00:00Z'`),
+    ).toBeGreaterThanOrEqual(400);
+    expect(await open(`"LOGIN_BLOCKED_UNTIL"=NULL`)).toBe(200);
   });
 
   it('locks the day before when the sign-in opens the company, as Open Company does', async () => {
