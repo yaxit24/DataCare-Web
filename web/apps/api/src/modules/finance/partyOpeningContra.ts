@@ -57,6 +57,8 @@ export interface OpeningContraResult {
   message?: string;
   inserted: number;
   updated: number;
+  /** An amount of the year moved. Opening the form writes the same pair again each time, which changes nothing (B453). */
+  changed?: boolean;
 }
 
 interface ContraRow {
@@ -228,6 +230,7 @@ export async function postOpeningContra(
     });
     let inserted = 0;
     let updated = 0;
+    let changed = false;
     for (const group of groups) {
       if (!group.clg || !group.op) continue;
       const opening: any[] = await tx.$queryRawUnsafe(
@@ -243,7 +246,7 @@ export async function postOpeningContra(
       if (!opening.length) continue;
       const amount = Number(opening[0].amt);
       const existing: any[] = await tx.$queryRawUnsafe(
-        `SELECT "VCH_NO" vch FROM "CONTRA_DATA"
+        `SELECT "VCH_NO" vch, coalesce("CR_AMT",0)::float amt FROM "CONTRA_DATA"
           WHERE "CO_CODE"=$1 AND "LC_CODE"=$2 AND "CO_YEAR"=$3 AND "CO_BOOK"=$4 AND "AC_CODE"=$5 AND "CRDR_TYPE"='Cr'
             AND "VCH_DATE"::date=$6::date
           ORDER BY "VCH_NO", "SR_NO" LIMIT 1`,
@@ -255,6 +258,7 @@ export async function postOpeningContra(
         vchDate,
       );
       const key = { CO_CODE: coCode, LC_CODE: lcCode, CO_YEAR: coYear };
+      if (Number(existing[0]?.amt ?? 0) !== amount) changed = true;
       if (existing.length) {
         const vchNo = text(existing[0].vch);
         // :3336-3337: the amount follows the opening on both rows, then the voucher's legs are rebuilt (:3338).
@@ -315,6 +319,6 @@ export async function postOpeningContra(
       next += 1;
       inserted += 1;
     }
-    return { needsConfirmation: false, inserted, updated };
+    return { needsConfirmation: false, inserted, updated, changed };
   });
 }

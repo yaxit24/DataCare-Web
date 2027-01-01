@@ -14,7 +14,7 @@ import { keepReturnKasarSlotsTx, returnKasarSlotsOfTx } from './returnKasarSlots
 import { withRestoreTransaction } from './backup.js';
 import { refreshStatistics } from './refreshStatistics.js';
 import { BackupRestoreError } from './backupRestoreError.js';
-import { assertLiveSchema } from './backupSchemaStamp.js';
+import { assertLiveSchema, shopMoment } from './backupSchemaStamp.js';
 import type { SchemaBridge } from './backupSchemaBridge.js';
 import { scanArchive, type ArchiveSummary, type RestoreSource } from './backupSource.js';
 import { countCompanyRows, isRecordedBackup, readCompanyLoginNames } from './backupSql.js';
@@ -80,6 +80,8 @@ export interface BackupRestorePreview {
     company: string;
     companyName: string;
     generatedAt: string;
+    /** `generatedAt` by the shop's clock, dd/MM/yyyy HH:mm. */
+    takenAt: string;
     checksum: string;
     tables: number;
     rows: number;
@@ -201,6 +203,7 @@ export async function previewBackupRestore(
         company: envelope.source.companyCode,
         companyName: facts.companyName,
         generatedAt: envelope.generatedAt,
+        takenAt: shopMoment(envelope.generatedAt),
         checksum: seal.checksum,
         tables: seal.totals.companyTables,
         rows: seal.totals.rows,

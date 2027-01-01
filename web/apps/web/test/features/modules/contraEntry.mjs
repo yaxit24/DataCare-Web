@@ -36,7 +36,7 @@ import { formCases } from './contraEntryForm.mjs';
 import { zoomCases } from './contraEntryZoom.mjs';
 import { CONTRA_ENTRY_INPUTS } from './contraEntryInputs.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
-import { printFromMenu, printMenu } from './printMenu.mjs';
+import { assertInSight, printFromMenu, printMenu } from './printMenu.mjs';
 
 /**
  * Feature: Transaction → Contra Entry (desktop TR_CONTRA, web /txn/contra).
@@ -1354,10 +1354,16 @@ export const contraEntry = {
         const frame = page.locator('iframe[title="Contra voucher print"]');
         await printMenu(page).waitFor();
         assert.equal(await frame.count(), 0, 'nothing prints before the menu');
+        await page.setViewportSize({ width: 1366, height: 768 });
         await printFromMenu(page);
         await frame.waitFor();
         const printed = await frame.getAttribute('srcdoc');
         assert.ok(printed.includes('818'), printed.slice(0, 200));
+        // B446: the print opens over the form, and the next voucher's first key takes it away.
+        await assertInSight(frame);
+        await ctx.shot(page, 'contra-print-in-sight');
+        await page.getByLabel('Narration row 1', { exact: true }).fill('NEXT');
+        await frame.waitFor({ state: 'detached' });
         const viewer = await ctx.session(as(USERS.printViewer.user));
         await openContra(viewer.page);
         await fillVoucherNo(viewer.page, savedNo);

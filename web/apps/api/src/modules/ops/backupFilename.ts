@@ -1,5 +1,6 @@
 import { APP_NAME } from '@datacare/core';
 import type { PrismaClient } from '@datacare/db';
+import { businessNow } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 
 const two = (value: number): string => String(value).padStart(2, '0');
@@ -12,8 +13,8 @@ export interface BackupFilenameInput {
 
 /**
  * Reproduce UT_BKP.cs:1216-1248, whose name starts with "Next", under the web app's own name, without accepting a browser path or other request input.
- * The API process uses its configured local business clock, matching desktop DateAndTime.Now; the suggestion
- * stays stable for the whole hour. The ending says what the file is: lines of JSON, packed (B275).
+ * The day and hour are the shop's (shared/businessClock.ts), matching desktop DateAndTime.Now, whatever zone the server
+ * runs in (B454); the suggestion stays stable for the whole hour. The ending says what the file is: lines of JSON, packed (B275).
  */
 export function buildBackupFilename({
   fiscalYear,
@@ -28,9 +29,10 @@ export function buildBackupFilename({
     .replace(/[^A-Z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 24);
-  const stamp = `${two(now.getDate())}${two(now.getMonth() + 1)}${two(
-    now.getFullYear() % 100,
-  )}_${two(now.getHours())}`;
+  const clock = businessNow(now); // its UTC parts are the shop's clock
+  const stamp = `${two(clock.getUTCDate())}${two(clock.getUTCMonth() + 1)}${two(
+    clock.getUTCFullYear() % 100,
+  )}_${two(clock.getUTCHours())}`;
   return `${APP_NAME}${year.slice(-2)}${type ? `_${type}` : ''}_${stamp}.json.gz`;
 }
 
