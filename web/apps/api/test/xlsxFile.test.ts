@@ -80,6 +80,16 @@ describe('the file of an Excel export', () => {
     expect(await readBack(texts)).toEqual(texts);
   });
 
+  it('cuts a text at the 32,767 letters Excel takes, never through a pair', async () => {
+    const most = 32_767;
+    const long = 'x'.repeat(most);
+    expect(await readBack([long, `${long}y`, `${long.slice(1)}💍`, `${long.slice(2)}💍z`])).toEqual(
+      [long, long, long.slice(1), `${long.slice(2)}💍`],
+    );
+    // What XML forbids is not counted.
+    expect(await readBack([`\u0000${long}`])).toEqual([long]);
+  });
+
   it('leaves out what XML forbids and keeps the rest of the text', async () => {
     expect(
       await readBack([
