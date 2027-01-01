@@ -28,6 +28,8 @@ interface UserRow {
   loginName: string;
   role: string;
   coCode: string;
+  /** Another shop of the service had the user name first, so this user signs in with another one. */
+  signInName?: string;
 }
 type Box = 'name' | 'oldPassword' | 'newPassword' | 'confirmPassword' | 'userType';
 /** The tab order of the form (MS_USER designer TabIndex 0-4, :1067-1098); Enter walks it and then Save (TabIndex 5). */
@@ -388,6 +390,11 @@ export default function UserCreatePage() {
                 onBlur={leaveName}
                 onKeyDown={(e) => onBoxKeyDown(e, 'name')}
               />,
+            )}
+            {existing(values.name)?.signInName && (
+              <p className="muted" style={{ margin: '0 0 6px 148px' }}>
+                Signs in as {existing(values.name)?.signInName}
+              </p>
             )}
             {row('oldPassword', password('oldPassword', leaveOldPassword))}
             {row(

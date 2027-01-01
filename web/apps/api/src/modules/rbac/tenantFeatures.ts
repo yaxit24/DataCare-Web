@@ -1,5 +1,5 @@
 /**
- * Per-tenant plan feature flags (`tenant_feature`, operator-provisioned; a missing row means ON).
+ * Per-tenant plan feature flags (`tenant_feature`, operator-provisioned). Without a row a feature is what the list here says.
  *
  * Owner rule (2026-11-27): a web extension the desktop does not have may stay when it is useful to real shops, behind a
  * per-tenant flag that defaults on. With the flag off the screen behaves exactly as the desktop form.
@@ -12,8 +12,11 @@
  */
 export const CASH_BANK_CARD_UPI = 'cashBankCardUpi';
 
-export const TENANT_FEATURES = [CASH_BANK_CARD_UPI] as const;
-export type TenantFeatureName = (typeof TENANT_FEATURES)[number];
+/** Every feature and whether a shop without a row has it. One that is sold, or made for a few shops, is `false`. */
+export const TENANT_FEATURE_DEFAULTS = {
+  [CASH_BANK_CARD_UPI]: true,
+} as const satisfies Record<string, boolean>;
+export type TenantFeatureName = keyof typeof TENANT_FEATURE_DEFAULTS;
 
 export async function tenantFeatureEnabledTx(
   tx: { $queryRawUnsafe: <T>(sql: string, ...values: unknown[]) => Promise<T> },
@@ -25,5 +28,5 @@ export async function tenantFeatureEnabledTx(
     tenantId,
     feature,
   );
-  return rows[0]?.enabled !== false;
+  return rows[0]?.enabled ?? TENANT_FEATURE_DEFAULTS[feature];
 }

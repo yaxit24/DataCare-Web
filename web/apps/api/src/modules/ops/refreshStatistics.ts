@@ -7,18 +7,25 @@ import { withTxBudget, type TxBudgetPrisma } from '../shared/txBudget.js';
  *
  * Only the tables' owner may count, so the work is in a function of the owner (migration 20270101130000). Returns how many
  * tables were counted, and null when it could not be done: what ran before it stands either way.
+ *
+ * The count is of the whole database. Where many shops share one (APP_MODE=saas) it runs at most once in ten minutes, and
+ * the answer in between is 0; a shop with a database of its own always gets its turn.
  */
 export async function refreshStatistics(
   prisma: TxBudgetPrisma,
   tenantId: string,
 ): Promise<number | null> {
   try {
-    const [row] = await withTxBudget(prisma, tenantId, 'maintenance', (tx) =>
-      tx.$queryRawUnsafe<Array<{ counted: number }>>(
+    return await withTxBudget(prisma, tenantId, 'maintenance', async (tx) => {
+      const [turn] = await tx.$queryRawUnsafe<Array<{ mine: boolean }>>(
+        `SELECT platform.take_turn('statistics') AS mine`,
+      );
+      if (!turn?.mine) return 0;
+      const [row] = await tx.$queryRawUnsafe<Array<{ counted: number }>>(
         'SELECT public.datacare_refresh_statistics()::int AS counted',
-      ),
-    );
-    return row?.counted ?? null;
+      );
+      return row?.counted ?? null;
+    });
   } catch (error) {
     console.error('the planner statistics were not refreshed', error);
     return null;

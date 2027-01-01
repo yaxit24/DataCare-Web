@@ -656,6 +656,14 @@ Prior obligations: P00-01..P00-05, P14-01/P14-02; X01/X02/X04/X34. Operator surf
 3. Remove a required test case while preserving aggregate totals; completeness gate fails even when all remaining cases pass.
 4. Replay a complete desktop journey into the web then compare raw tables, reopened UI and printed report; retain failures and do not downgrade the expected footprint to match current output.
 
+### platform
+
+Phase B: many shops in one database (`APP_MODE=saas`). No desktop counterpart.
+
+- `web/apps/api/src/modules/platform/signIn.ts` — `signInByName`.
+- `web/apps/api/src/modules/platform/shopConfig.ts` — `shopConfig`.
+- `web/apps/api/src/modules/platform/lastOpened.ts` — `lastOpenedScopeTx`.
+
 ### posting
 
 Prior obligations: P01-01..P01-05; X05/X06. Operator surfaces: `all mutation routes; no standalone operator form`.
