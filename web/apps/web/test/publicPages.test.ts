@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { OFFER } from '@datacare/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EXAMPLE } from '../app/(public)/exampleBill';
 import PublicLayout from '../app/(public)/layout';
@@ -35,10 +34,9 @@ describe('the public pages', () => {
     expect(draw(Home)).toContain('href="/signup"');
   });
 
-  it('name no price before there is one, and mark the legal texts as drafts', () => {
+  it('say that it is free for now, and mark the legal texts as drafts', () => {
     vi.stubEnv('APP_MODE', 'saas');
-    for (const plan of OFFER.plans)
-      if (plan.perMonth === null) expect(draw(Home)).toContain('The price is not announced yet.');
+    expect(draw(Home)).toContain('Free for now');
     for (const page of [Privacy, Terms]) expect(draw(page)).toContain('This is a draft.');
   });
 

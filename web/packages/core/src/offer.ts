@@ -1,19 +1,9 @@
 /**
- * What the service offers: the one place the public pages and the sign-up read it from. The owner decides these values; until
- * then a price is null and the pages say that it is not announced. `operator` is who runs the service, as the law wants it named.
+ * Who runs the service, as the law wants it named; the owner fills it in. There is no plan and no price: for now anybody can
+ * create a shop and use it (owner decision, 2 Jan 2027). Payment comes later, and its plans and prices belong here then.
  */
-export interface OfferPlan {
-  name: string;
-  /** Rupees without GST. */
-  perMonth: number | null;
-  perYear: number | null;
-}
-export const OFFER: {
-  trialDays: number;
-  plans: readonly OfferPlan[];
-  operator: { name: string | null; address: string | null; email: string | null };
-} = {
-  trialDays: 14, // proposed; to be confirmed by the owner
-  plans: [{ name: 'Lite', perMonth: null, perYear: null }],
-  operator: { name: null, address: null, email: null },
+export const OPERATOR: { name: string | null; address: string | null; email: string | null } = {
+  name: null,
+  address: null,
+  email: null,
 };

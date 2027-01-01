@@ -179,12 +179,9 @@
   padding: 64px 0;
   background: var(--bg);
 }
-.plan h3 {
-  margin: 0 0 8px;
-  font-size: 22px;
-}
-.plan p {
-  margin: 0 0 4px;
+.price p {
+  max-width: 62ch;
+  margin: 0;
 }
 .questions {
   display: grid;
