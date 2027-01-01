@@ -253,6 +253,7 @@ export const restoreRefusalCases = [
       await open(page);
       await select(page);
       const artifact = await download(page);
+      const before = { runs: (await restoreRuns(ctx)).length, archived: await archivedRows(ctx) };
       // This version's bridge list has no table change yet, so no real file is from an earlier version: the server's
       // answer to the check is given the line and the count the server writes for such a file (backupRestoreOps.ts
       // previewBackupRestore, proved with a real older file by backupSchemaBridge.db.test.ts).
@@ -288,6 +289,11 @@ export const restoreRefusalCases = [
         observation:
           'a backup from an earlier version: the check shows the one plain line naming the table that will be empty and its rows, and that table in the list of differences (Now 2, Backup 0)',
         expected: { notice, row: 'DESIGN_MAST 2 0' },
+        // Only the check ran: no restore, nothing archived.
+        database: {
+          before,
+          after: { runs: (await restoreRuns(ctx)).length, archived: await archivedRows(ctx) },
+        },
       };
     },
   ),
