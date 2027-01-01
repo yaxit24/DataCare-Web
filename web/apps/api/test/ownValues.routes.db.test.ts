@@ -231,6 +231,8 @@ const FORMS: Record<string, { at: string; edit?: string; form: Form }> = {
   },
   '/sales-returns': { at: '/sales-returns', form: TWO_LISTS },
   '/wholesale-sales': { at: '/wholesale-sales', form: TWO_LISTS },
+  '/rate-cut': { at: '/rate-cut', form: TWO_LISTS },
+  '/tour-sales': { at: '/tour-sales', form: TWO_LISTS },
   '/wholesale-quotations': { at: '/wholesale-quotations', form: TWO_LISTS },
   '/sales/wholesale-sale-return': { at: '/sales/wholesale-sale-return', form: GRID },
 };
@@ -895,6 +897,12 @@ const FORMS: Record<string, { at: string; edit?: string; form: Form }> = {
         own: undefined,
         lines: [lineOwn('B')(1), { stamp: 'new' }],
       });
+      await allStand();
+    }, 120_000);
+
+    it('rate cut and tour sale, saved by the same writer', async () => {
+      await walk('/rate-cut', wholesale([LOOSE, LOOSE], { coBook: 'RTC', receivedLines: FINE }));
+      await walk('/tour-sales', wholesale([LOOSE, LOOSE], { coBook: 'TSL', receivedLines: FINE }));
       await allStand();
     }, 120_000);
 
