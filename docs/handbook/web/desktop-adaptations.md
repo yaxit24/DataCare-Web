@@ -2068,9 +2068,9 @@ B226 and U244):
     346): second, with the inward supplies, positive.
   - _A zero rate or amount prints `-` (U244)._ In the bill rows of Gstr 1 and Gstr 2 and in the summary lines of Gstr 3
     (the files' own number format: `zeroValueText` `-` in `extraction_output/rpt_formats.json`, not in `rpt_xml`).
-    The Grand Total row, the set totals and the Payable and Balance Tax cells keep their numbers: every cell the screens
-    show there is non-zero, so what the desktop prints for a zero total of Gstr 1 and Gstr 2 is not known. Those two group digits the Indian way, the web-wide
-    adaptation; Gstr 3 prints the formats of its file: `1,372,075.00`, a tax of a line without a comma, and `-` for every zero.
+    The Grand Total row, the set totals and the Payable and Balance Tax cells keep their numbers (for the zero totals of
+    Gstr 1 and Gstr 2 see G502 below). Gstr 1 and Gstr 2 print no thousand separator (G502, below); Gstr 3 prints the
+    formats of its file: `1,372,075.00`, a tax of a line without a comma, and `-` for every zero.
 - **State Code (B226).** The joins to `STATE_MAST` compare the party's state with `STATE_NAME` as SQL Server does,
   without case and with trailing blanks ignored (`RP_GST.cs:2665, :3195, :3217`: `LEFT JOIN STATE_MAST ... ON
 B.AC_STATE = C.STATE_NAME`). The desktop's installer ships `STATE_MAST` filled (37 states, one of them
@@ -2156,6 +2156,28 @@ B2CS(7)` (`:2025`), runs only with `CRYSTAL_RPT` = N, which a Lite company does 
   the sign (`NotNegative`). D11 (November 2023, credit notes only) printed the inward line 84,000 / - / 540 / 540, Payable
   Tax blank and Balance Tax 84,000 / - / 540 / 540. D10 (one sale, one credit note) printed Payable Tax 36,000, which is
   60,000 less 24,000.
+- **The Gstr 1 and Gstr 2 paper as the March files draw it (G502).** Lab finding (round 2, GSTR 1 on A4, pictures
+  `E-gstr1-a4-p1..p4` against `D10-gstr1-desk`); the authority is the March `extraction_output/rpt_xml/Gstr_1.xml` and
+  `Gstr_2.xml` (the lab's installed Gstr_1.rpt is the 2019 file, G392). The figures are unchanged.
+  - _The Grand Total once, at the end._ It is the files' ReportFooter (`Gstr_1.xml:1503-1608`, `Gstr_2.xml:1423-1513`);
+    the PageFooter is empty (`Gstr_1.xml:1706-1709`). The web had it in a `tfoot`, which the browser repeats at the foot of
+    every printed page, so each page showed the full-period total as if it were that page's. It is now a body of its own
+    after the last bill (a `thead` repeats, a second `tbody` does not), bold, without cell rules, over the rule `Line11`.
+  - _The head in a closed grid._ `Box1` (`Gstr_1.xml:383-664`): the YEAR / MONTH band, then rows 1, 2a, 2b, 3a and 3b in
+    ruled cells, the number of 2 and of 3 standing over its a and b, the value column from `Line18` (8280). `{@CurMonth}`
+    prints in the label cell of 3b after "Aggregate Turnover - " (`Field14`, Left 3270), not in the value cell. Gstr 2 has
+    rows 1 and 2 only (`Gstr_2.xml:374-561`). The company's GST number stays in the value cell of row 1 as before.
+  - _The two-row tax head._ IGST, CGST and SGST over `Line21` (Top 765), Rate and Amount under it; Invoice, Date, Party
+    Name, Gst No, Value Of Goods, Total and State Code stand over both rows (`Gstr_1.xml:817-1240`).
+  - _The invoice number on one line._ The columns take the widths of the files' column rules (`Line2` 1313 ... `Line25`
+    15435 of `Box2` 240-16275: the Invoice column is 6.69 % of the width), in a fixed table layout, and the Invoice and
+    Date cells do not wrap.
+  - _No thousand separator._ Every Gstr_1 and Gstr_2 figure has `useThousandsSeparator` false in
+    `extraction_output/rpt_formats.json`, and D10 prints `60000.00`; the web printed the Indian grouping (`1,26,975.00`).
+    Now `126975.00`, a minus leading. The Grand Total's CGST (`Field29` `Sum({@CGST})`) is `suppressIfZero`, so a zero
+    CGST total is blank; the other zero totals print `0.00`, as D10's IGST total does.
+  - _Not changed here._ The lighter heading of pages 2 on (the file's page header Section2 is a box with the form,
+    period and company; the web's is the `@page` heading) and the grey shading of the column head.
 
 ## Hallmark Sale (WP-T5)
 

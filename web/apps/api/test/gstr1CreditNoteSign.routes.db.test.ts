@@ -23,8 +23,8 @@ const TAX = { taxRatePct: 3, taxCode: '10', interState: false };
   const no = (r: Json) => String(r.vchNo ?? r.voucherNo).padStart(5, '0');
   const cellsOf = (row: string) =>
     [...row.matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((m) => m[1]!.replace(/<[^>]+>/g, '').trim());
-  const rowsIn = (html: string, part: 'tbody' | 'tfoot') =>
-    [...html.matchAll(new RegExp(`<${part}>(.*?)</${part}>`, 'gs'))].map((m) =>
+  const rowsIn = (html: string, part: '<tbody>' | '<tbody class="grand">') =>
+    [...html.matchAll(new RegExp(`${part}(.*?)</tbody>`, 'gs'))].map((m) =>
       [...m[1]!.matchAll(/<tr[^>]*>(.*?)<\/tr>/gs)].map((row) => cellsOf(row[1]!)),
     );
 
@@ -92,8 +92,8 @@ const TAX = { taxRatePct: 3, taxCode: '10', interState: false };
     expect(r.status, r.body.slice(0, 300)).toBe(200);
     const html: string = r.body;
     expect(html).toContain('Gstr 1 Total Entry');
-    const table = html.slice(html.indexOf('<th>Invoice</th>'));
-    const lines = rowsIn(table, 'tbody')[0]!;
+    const table = html.slice(html.indexOf('Invoice</th>'));
+    const lines = rowsIn(table, '<tbody>')[0]!;
     const byNo = (book: string, vch: string) =>
       lines.find((cells) => cells[0] === `${prefix[book]}-${vch}`);
     expect(lines).toHaveLength(2);
@@ -103,36 +103,38 @@ const TAX = { taxRatePct: 3, taxCode: '10', interState: false };
       '15/03/2026',
       'Retail One',
       '',
-      '60,000.00',
+      '60000.00',
       '-',
       '-',
       '1.50',
       '900.00',
       '1.50',
       '900.00',
-      '61,800.00',
+      '61800.00',
     ]);
     expect(lineOf(byNo('346', note))).toEqual([
       '15/03/2026',
       'Retail One',
       '',
-      '-24,000.00',
+      '-24000.00',
       '-',
       '-',
       '1.50',
       '-360.00',
       '1.50',
       '-360.00',
-      '-24,720.00',
+      '-24720.00',
     ]);
     // Grand Total: Value 60,000 - 24,000; IGST 0; CGST and SGST 900 - 360 each (GST 1,080); Total 61,800 - 24,720.
-    const total = rowsIn(table, 'tfoot')[0]![0]!;
+    // G502: the Grand Total once, in its own body after the bills (no tfoot repeated on every page).
+    expect(html).not.toContain('<tfoot');
+    const total = rowsIn(table, '<tbody class="grand">')[0]![0]!;
     expect(total.filter((cell) => /\d/.test(cell))).toEqual([
-      '36,000.00',
+      '36000.00',
       '0.00',
       '540.00',
       '540.00',
-      '37,080.00',
+      '37080.00',
     ]);
   });
 });
