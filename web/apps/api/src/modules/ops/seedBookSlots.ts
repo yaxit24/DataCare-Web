@@ -61,6 +61,22 @@ export const SALE_BOOK_SLOTS: Array<{ srNo: number; acCode: string }> = [
 ];
 
 /**
+ * G370 / G371 (lead decision 1 Jan): BOOK_DETL of a Sales Return book (SRT, the desktop's 046; the Credit Note 346): 1 sale,
+ * 2 cash, 3 round-off, 4 the received kasar. SaleReturn_Ledr posts a kasar the customer is let off on the receipt side of
+ * an exchange as the pair 26 party Cr / 27 slot 4 Dr (Ac_Ledr.cs:1377-1379), and SaleReturn_RojMel writes the refund
+ * kasar's day-book row 10 on slot 4 Cr (Ac_Rojmel.cs:606). The installer's 046 / 346 carry 00042 KASAR AVAK there
+ * (BOOK_DETL.json); the web's write-off account is KASAR. Without it the receipt-side kasar was refused ("book SRT
+ * account row 4 is missing") and row 10 was skipped. Migration 20270101063060_return_books_kasar_slot adds it to older
+ * companies.
+ */
+export const RETURN_BOOK_SLOTS: Array<{ srNo: number; acCode: string }> = [
+  { srNo: 1, acCode: GOLD_SALES },
+  { srNo: 2, acCode: 'CASH' },
+  { srNo: 3, acCode: 'ROUNDOFF' },
+  { srNo: 4, acCode: 'KASAR' },
+];
+
+/**
  * B117: BOOK_DETL of a BANK REC / BANK PAY book as the desktop installer ships it (BOOK_IDTL SR_NO 1-3: 00075 BANK A/C,
  * the kasar account, 00048 BANK CHARGES A/C). Bank_Ledr settles every voucher to slot 1, posts the kasar legs to slot 2
  * and the bank-charges counter leg to slot 3 (Ac_Ledr.cs:587-609); Bank_Rojmel does the same for the day book

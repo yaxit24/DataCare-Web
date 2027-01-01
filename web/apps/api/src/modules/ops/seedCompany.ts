@@ -10,6 +10,7 @@ import {
   GOLD_PURCHASE,
   GOLD_SALES,
   PURCHASE_BOOK_SLOTS,
+  RETURN_BOOK_SLOTS,
   SALE_BOOK_SLOTS,
   WHOLESALE_SLOTS,
 } from './seedBookSlots.js';
@@ -372,7 +373,14 @@ const BOOKS: {
       { srNo: 3, acCode: 'KASAR' },
     ],
   },
-  { book: 'SRT', name: 'Sales Return', workflow: 'SALES RETURN', acCode: GOLD_SALES },
+  // G370: slot 4, the received kasar (seedBookSlots.ts RETURN_BOOK_SLOTS).
+  {
+    book: 'SRT',
+    name: 'Sales Return',
+    workflow: 'SALES RETURN',
+    acCode: GOLD_SALES,
+    slots: RETURN_BOOK_SLOTS,
+  },
   // G104: the desktop template's tax purchase books 041 / 042 and URD purchase books 043 / 044 (BOOK_DATA template rows,
   // web/apps/api/test/fixtures/desktop-template/BOOK_DATA.json: MAIN_BOOK PURCHASE, BOOK_TYPE 'T', ITM_TYPE G / S, short
   // names TGLPR / TSLPR / GLURD / SLURD). MS_UPDATE.cs:24507-24519 keeps 043 / 044 named and in use (CUR_USE 'Y') on

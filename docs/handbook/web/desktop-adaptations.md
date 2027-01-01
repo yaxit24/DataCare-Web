@@ -265,9 +265,9 @@ still prefers `SRT`).
   the new books carries the template's short name as `VCH_TYPE` (`MIXSL`, `CRNOT`).
 - **Slots.** The installer gives 032 the slots of 026 and 346 those of 046. The web gives them the layouts of its own Sales and
   Sales Return books, which are the slots the web writers resolve: 032 slots 1 to 5 (sale, cash, round-off, order advance, discount;
-  the template's slot 3 is kasar javk, the web's `ROUNDOFF`, as in `SL`), 346 slots 1 to 3. The template's slots 6 to 8 of 032 (labour
-  income, cash purchase, scheme bonus) and 4 to 5 of 346 (kasar avak, discount) are read by no web writer of these families and are not
-  seeded. Every slot row names its book and carries the book's type, as `MS_BOOK.cs:2628-2671` writes them.
+  the template's slot 3 is kasar javk, the web's `ROUNDOFF`, as in `SL`), 346 slots 1 to 4 (slot 4, the kasar avak, is the web's
+  `KASAR` since G370; see "Received kasar on a Sales Return" below). The template's slots 6 to 8 of 032 (labour income, cash
+  purchase, scheme bonus) and 5 of 346 (discount) are read by no web writer of these families and are not seeded. Every slot row names its book and carries the book's type, as `MS_BOOK.cs:2628-2671` writes them.
 - **Existing companies.** Provisioning only seeds an absent book, so a company provisioned before gets the books from the forward
   migration `20261202140000_lite_estimate_credit_note_books` when the release is deployed, and from Provision Company (Admin) for a
   company restored from an older backup. Where a company has the web's `SL` (and `SRT`) the migration adds 032 (and 346) at the same
@@ -3443,3 +3443,15 @@ working date 03/02/2024, purchase 9,000 dated 03/02/2024; the bill printed closi
 The web dates the linked purchase on the sale's date (`web/apps/api/src/modules/sales/linkedOldPurchaseSale.ts:466`,
 `vchDate: voucherDate(input.vchDate)`), so the closing on the sale bill includes it. A sale on the working date and an
 edited sale work the same on both apps (the purchase is in the closing, or out of it, on both).
+
+## Received kasar on a Sales Return (G370, G371; lead decision, 1 Jan)
+
+The installer's Sales Return 046 and Credit Note 346 carry slot 4 = 00042 KASAR AVAK (BOOK_DETL.json). SaleReturn_Ledr posts a
+kasar the customer is let off on the receipt side of an exchange as 26 party Cr / 27 slot 4 Dr (`Ac_Ledr.cs:1377-1379`), and
+SaleReturn_RojMel writes the refund kasar's day-book row 10 on slot 4 Cr (`Ac_Rojmel.cs:606`). The web's SRT and 346 had slots 1
+to 3 only, so such an exchange was refused ("book SRT account row 4 is missing") and row 10 was not written.
+
+WEB-CHANGE of the account only: a company the web provisions gives SRT and 346 slot 4 = `KASAR` (`seedBookSlots.ts`
+`RETURN_BOOK_SLOTS`), the write-off account the web uses for the other books' kasar, in place of 00042. The forward migration
+`20270101063060_return_books_kasar_slot` adds the row to an older company's SRT / 346 that has no slot 4; a company's own slot 4
+stays. The refund kasar's ledger pair 28/29 stays on slot 3 (`Ac_Ledr.cs:1381-1383`), as on the desktop.

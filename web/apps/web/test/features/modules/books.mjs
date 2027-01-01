@@ -3070,7 +3070,7 @@ export const books = {
                   resetBook: 'N',
                   trfrBook: 'N',
                   mobileEntry: 'N',
-                  slots: ['00003', 'CASH', 'ROUNDOFF'],
+                  slots: ['00003', 'CASH', 'ROUNDOFF', 'KASAR'],
                 },
               ],
             ]) {

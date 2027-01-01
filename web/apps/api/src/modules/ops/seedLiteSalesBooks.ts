@@ -1,5 +1,5 @@
 import { type BookWorkflow, workflowPolicy } from '../shared/bookPolicy.js';
-import { GOLD_SALES, SALE_BOOK_SLOTS } from './seedBookSlots.js';
+import { RETURN_BOOK_SLOTS, SALE_BOOK_SLOTS } from './seedBookSlots.js';
 
 /**
  * G201 (WP-C1G): the Lite desktop's Estimate (032) and Credit Note (346) books, for a company the web provisions.
@@ -27,10 +27,11 @@ import { GOLD_SALES, SALE_BOOK_SLOTS } from './seedBookSlots.js';
  * them is a decision for the lead (plan G201), not made here.
  *
  * Slots: the installer gives 032 the slots of 026 and 346 those of 046, so the new books take the layouts of the web books
- * of their families, SL for 032 (`SALE_BOOK_SLOTS`, slots 1 to 5, which the Sales writer resolves) and SRT for 346 (slots 1 to 3,
- * which the Sales Return writer resolves), named for the new book and stamped with its type as MS_BOOK stamps every slot
- * (MS_BOOK.cs:2628-2671). The installer's extra slots (032: labour income 6, cash purchase 7, scheme bonus 8; 346: kasar avak
- * 4, discount 5) are not read by a web writer of these families and are not seeded.
+ * of their families, SL for 032 (`SALE_BOOK_SLOTS`, slots 1 to 5, which the Sales writer resolves) and SRT for 346
+ * (`RETURN_BOOK_SLOTS`, slots 1 to 4, which the Sales Return writer resolves; slot 4 since G370), named for the new book
+ * and stamped with its type as MS_BOOK stamps every slot (MS_BOOK.cs:2628-2671). The installer's extra slots (032: labour
+ * income 6, cash purchase 7, scheme bonus 8; 346: discount 5) are not read by a web writer of these families and are not
+ * seeded.
  *
  * Existing companies. seedCompany only seeds an absent book, so provisioning again (Admin, Provision Company) adds these
  * books to a company that lacks them, and the migration 20261202140000_lite_estimate_credit_note_books does the same for every
@@ -59,13 +60,6 @@ interface LiteSalesBook {
   menuName: string;
   slots: ReadonlyArray<{ srNo: number; acCode: string }>;
 }
-
-/** BOOK_DETL of the web's Sales Return book SRT (no `slots` in its BOOKS entry): 1 sale, 2 cash, 3 round-off. */
-const RETURN_BOOK_SLOTS: ReadonlyArray<{ srNo: number; acCode: string }> = [
-  { srNo: 1, acCode: GOLD_SALES },
-  { srNo: 2, acCode: 'CASH' },
-  { srNo: 3, acCode: 'ROUNDOFF' },
-];
 
 export const LITE_SALES_BOOKS: readonly LiteSalesBook[] = [
   {
