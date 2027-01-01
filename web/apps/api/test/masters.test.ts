@@ -13,6 +13,7 @@ import {
   importMaster,
   AC_MAST_CONFIG,
   ITEM_MAST_CONFIG,
+  masterListOrder,
 } from '../src/modules/masters/master.service.js';
 
 describe('master builders', () => {
@@ -110,6 +111,16 @@ describe('master builders', () => {
         { tenant_id: 'tenant-b', CO_CODE: '99', LC_CODE: '88', CO_BOOK: 'SAL' },
       ),
     ).toEqual({ CO_CODE: '01', LC_CODE: '02', CO_BOOK: 'SAL' });
+  });
+
+  it('the list is ordered by the key columns the table has, then row_id (B396)', () => {
+    expect(
+      masterListOrder(AC_MAST_CONFIG, new Set(['CO_CODE', 'AC_CODE', 'AC_NAME', 'row_id'])),
+    ).toBe(' ORDER BY "CO_CODE","AC_CODE","row_id"');
+    expect(masterListOrder(AC_MAST_CONFIG, new Set(['AC_CODE', 'AC_NAME']))).toBe(
+      ' ORDER BY "AC_CODE"',
+    );
+    expect(masterListOrder(AC_MAST_CONFIG, new Set(['AC_NAME']))).toBe('');
   });
 
   it('configs expose expected keys', () => {

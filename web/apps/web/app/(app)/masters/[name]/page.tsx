@@ -5,6 +5,7 @@ import { get, post, put, del, downloadCsv, ApiError } from '../../../../lib/api'
 import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { filterMasterRows } from '../../../../lib/masterSearch';
+import { masterDeleteQuestion, masterRowKeys } from '../../../../lib/masterRowKey';
 import { EntityImagePanel, type ImageEntityType } from '../../../../components/EntityImagePanel';
 
 /**
@@ -291,7 +292,7 @@ export default function MasterPage() {
 
   async function remove(row: Record<string, any>) {
     if (!meta) return;
-    if (!confirm('Delete this record?')) return;
+    if (!confirm(masterDeleteQuestion(row, meta.keyColumns))) return;
     const key = Object.fromEntries(meta.keyColumns.map((k) => [k, row[k]]));
     try {
       await del(`/masters/${name}`, key);
@@ -374,6 +375,7 @@ export default function MasterPage() {
   }
 
   const shownRows = filterMasterRows(rows, search);
+  const rowKeys = masterRowKeys(shownRows, meta?.keyColumns ?? []);
   const cols = rows[0]
     ? Object.keys(rows[0])
         .filter((c) => c !== 'tenant_id')
@@ -517,7 +519,7 @@ export default function MasterPage() {
           </thead>
           <tbody>
             {shownRows.map((r, i) => (
-              <tr key={i}>
+              <tr key={rowKeys[i]}>
                 {cols.map((c) => (
                   <td key={c}>{String(r[c] ?? '')}</td>
                 ))}
