@@ -3605,3 +3605,17 @@ Verdict: **SAME-AS-SOURCE.** The March 2026 source and its layout print the note
 (2019) is older. The web keeps its minus line (`gstPrintFigures.ts` `signed`). Case:
 `web/apps/api/test/gstr1CreditNoteSign.routes.db.test.ts` saves the sale and the Credit Note 346 through `POST /sales` and
 `POST /sales-returns` and holds the minus line and the Grand Total 36,000.00 / 540.00 / 540.00 / 37,080.00.
+
+## The Book of a loaded voucher, and the date in a year that is over (U491, U492; decided by the Mac, 1 Jan 2027)
+
+- **A loaded voucher keeps its Book (U491).** The desktop opens one form for one book (`CurBookHelp`,
+  `DC_Main.cs:1541-1562`), so a voucher on the screen cannot be taken into another book. The web has a Book box on the
+  form; while a saved voucher is loaded the box is locked, and Cancel frees it. Before, the screen kept "Loaded #" under the
+  other book, Save answered "changed by someone else" and Delete "not found". Sales Order, Tag Cancel and Stock Adjust
+  clear the form on another book instead, as before.
+- **The date in a year that is over (U492).** Vouchers: SAME. Every voucher screen proposes today in every year
+  (`MDI_FORM.cs:11138`, `TR_SALE.cs:14012`), and Save refuses a date outside the year (`TR_SALE.cs:15060`, "Voucher Date Not
+  In Current Year"). A proposed 31 March would be saved without a word by a clerk who is still signed in to the old year on
+  1 April. Reports: WEB-CHANGE. The dates of the Sales, Purchase, Tag Stock and HuId reports open on the year's last day in
+  a year that is over, and on its first day in a year that has not begun (`openingDay` in `web/apps/web/lib/localDate.ts`; the
+  two days come with `/me`, from `YEAR_MAST`, as the save guard reads them). A report writes nothing.

@@ -14,6 +14,7 @@ import { KeyboardNav } from '../../components/KeyboardNav';
 import { GlobalFormKeys } from '../../components/GlobalFormKeys';
 import NumberTyping from '../../components/NumberTyping';
 import { UnsavedEntryGuard } from '../../components/UnsavedEntryGuard';
+import { setOpenYear } from '../../lib/localDate';
 import { abandonEntries } from '../../lib/keptScreens';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -39,6 +40,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           router.push('/select');
           return;
         }
+        setOpenYear(me.year);
         setSession(me);
         setState('ready');
       } catch (e) {

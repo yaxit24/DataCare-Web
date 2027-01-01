@@ -539,6 +539,7 @@ function FineJvPage() {
               <label>Book</label>
               <BookSelect
                 value={coBook}
+                disabled={!!loadedVch}
                 onChange={setCoBook}
                 preferred="FJV"
                 mainBooks={FINE_JV_MAIN_BOOKS}
