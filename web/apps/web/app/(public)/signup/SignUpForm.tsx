@@ -45,10 +45,11 @@ export function SignUpForm({ invited, code }: { invited: boolean; code: string }
   const done = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    get<Options>('/signup')
-      .then((o) => {
-        setOptions(o);
-        setForm((f) => ({ ...f, coYear: f.coYear || (o.years[0] ?? '') }));
+    get<Partial<Options>>('/signup')
+      .then(({ years, states }) => {
+        if (!years?.length || !states?.length) throw new Error('no years or states');
+        setOptions({ years, states });
+        setForm((f) => ({ ...f, coYear: f.coYear || years[0]! }));
       })
       .catch(() =>
         setProblem({ field: null, message: 'The page could not be loaded. Please open it again.' }),

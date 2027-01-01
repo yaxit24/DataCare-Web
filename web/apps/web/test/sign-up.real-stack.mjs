@@ -97,6 +97,16 @@ try {
     await box(page, 'terms').check();
   };
 
+  // --- an answer without the years and states is one that did not come
+  const empty = await open();
+  await empty.route('**/api/signup', (route) => route.fulfill({ json: { mode: 'open' } }));
+  await empty.goto('/signup');
+  await empty
+    .getByText('The page could not be loaded. Please open it again.', { exact: true })
+    .waitFor();
+  assert.ok(await empty.getByRole('button', { name: 'Create the shop' }).isDisabled());
+  await empty.close();
+
   // --- from the public page to the shop
   const page = await open();
   await page.goto('/');
