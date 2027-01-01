@@ -508,6 +508,22 @@ describe('Purchase Bill → PurcBillA4Gst', () => {
 });
 
 describe('two purchases with one number in two locations (B426)', () => {
+  it.each([
+    ['report', 'vchAmt'],
+    ['bill', 'totAmt'],
+  ])('%s totals both bills once, before B426 too: 1,000.50 and 250.25', (mode, column) => {
+    const rows = [1, 2].flatMap((srNo) =>
+      joined([V1])
+        .slice(0, 1)
+        .flatMap((r) => [
+          { ...r, srNo, totAmt: 1000.5 },
+          { ...r, srNo, lcCode: '02', totAmt: 250.25 },
+        ]),
+    );
+    const out = shapePurchaseResult(parsePurchaseRequest({ mode, ...Q }, SESSION), rows);
+    expect(out.totals[column]).toBe(1250.75);
+  });
+
   it.each(['report', 'bill', 'party', 'party-summary'])('%s heads each bill once', (mode) => {
     const at = joined([V1]);
     const two = [1, 2].flatMap((srNo) => at.slice(0, 1).map((r) => ({ ...r, srNo })));
