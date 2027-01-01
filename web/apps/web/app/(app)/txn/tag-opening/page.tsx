@@ -1211,14 +1211,14 @@ function TagOpeningPage() {
         <fieldset
           className="panel"
           aria-label="Opening tag details"
-          // U02: the tag grid scrolls inside its own box (the desktop's grid), the form fits 1366x768.
+          // U02: the form fits 1366x768. What does not fit above the Employee line scrolls in this box.
           style={{
             overflow: 'auto',
             minWidth: 0,
             border: 0,
             padding: 0,
             margin: 0,
-            maxHeight: 'max(180px, calc(100vh - 570px))',
+            maxHeight: 'max(180px, calc(100vh - 250px))',
           }}
         >
           <div className="toolbar" style={{ marginBottom: 6 }}>
@@ -1248,67 +1248,81 @@ function TagOpeningPage() {
               </button>
             )}
           </div>
-          <table className="grid tight">
-            <thead>
-              <tr>
-                <th className="sr">Sr</th>
-                {columns.map((column) => (
-                  <th key={column.key} className={column.numeric ? 'num' : undefined}>
-                    {column.caption}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody data-testid="tag-opening-grid" onKeyDown={onGridKeyDown}>
-              {lines.map((line, i) => (
-                <tr key={`${line.vchSrno ?? 'new'}-${i}`}>
-                  <td className="sr muted">{i + 1}</td>
-                  <TagRowCells
-                    columns={columns}
-                    line={line}
-                    row={i}
-                    fine={weight3(rowFine(line))}
-                    itemSearchPath={`/stock/tag-opening/items?${scopeQuery}&itType=${itemType}`}
-                    gridCell={gridCell}
-                    onChange={(key, value) => setLine(i, key, value)}
-                    onItemPick={(picked) => void takeItem(i, String(picked.code ?? ''))}
-                    onLabourPick={(picked) => pickLabourCode(i, picked)}
-                    onFocusCell={(key) => {
-                      // TR_TAG_OPBL reads the scale only while the gross-weight cell is current; the image and stone
-                      // panels follow the row the cursor is on.
-                      if (key === 'grossWt') setScaleRow(i);
-                      setImageRow(i);
-                    }}
-                    onBlurCell={(key) => {
-                      if (key === 'grossWt')
-                        setScaleRow((current) => (current === i ? null : current));
-                      leaveRow(i, key);
-                    }}
-                    onReadScale={() => readScale(i)}
-                    onCamera={() => {
-                      setImageRow(i);
-                      setCameraRequest((request) => request + 1);
-                    }}
-                    onHelp={(kind) => void openCellHelp(kind, i)}
-                    knownCounter={(code) =>
-                      !counters.length || counters.some((counter) => counter.code === code.trim())
-                    }
-                  />
+          {/* B448: the tags scroll in a box as high as the desktop's grid (MSG 1158x220, TR_TAG_OPBL.cs:3320), so the
+              tags entered before stay in sight; its captions and its total line (MSG_TOT) stay too. */}
+          <div
+            data-testid="tag-opening-box"
+            style={{
+              overflow: 'auto',
+              maxHeight: 'max(220px, calc(100vh - 548px))',
+              ...{ scrollPaddingTop: 28, scrollPaddingBottom: 28 },
+            }}
+          >
+            <table className="grid tight">
+              <thead>
+                <tr>
+                  <th className="sr">Sr</th>
+                  {columns.map((column) => (
+                    <th key={column.key} className={column.numeric ? 'num' : undefined}>
+                      {column.caption}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-            {/* TOP-052: MSG_TOT, the total line under the grid (:5406-5448). */}
-            <tfoot data-testid="tag-opening-totals">
-              <tr>
-                <td />
-                {columns.map((column) => (
-                  <td key={column.key} className={column.numeric ? 'num' : undefined}>
-                    {column.key === 'itCode' ? 'Total :' : columnTotal(lines, column.key)}
-                  </td>
+              </thead>
+              <tbody data-testid="tag-opening-grid" onKeyDown={onGridKeyDown}>
+                {lines.map((line, i) => (
+                  <tr key={`${line.vchSrno ?? 'new'}-${i}`}>
+                    <td className="sr muted">{i + 1}</td>
+                    <TagRowCells
+                      columns={columns}
+                      line={line}
+                      row={i}
+                      fine={weight3(rowFine(line))}
+                      itemSearchPath={`/stock/tag-opening/items?${scopeQuery}&itType=${itemType}`}
+                      gridCell={gridCell}
+                      onChange={(key, value) => setLine(i, key, value)}
+                      onItemPick={(picked) => void takeItem(i, String(picked.code ?? ''))}
+                      onLabourPick={(picked) => pickLabourCode(i, picked)}
+                      onFocusCell={(key) => {
+                        // TR_TAG_OPBL reads the scale only while the gross-weight cell is current; the image and stone
+                        // panels follow the row the cursor is on.
+                        if (key === 'grossWt') setScaleRow(i);
+                        setImageRow(i);
+                      }}
+                      onBlurCell={(key) => {
+                        if (key === 'grossWt')
+                          setScaleRow((current) => (current === i ? null : current));
+                        leaveRow(i, key);
+                      }}
+                      onReadScale={() => readScale(i)}
+                      onCamera={() => {
+                        setImageRow(i);
+                        setCameraRequest((request) => request + 1);
+                      }}
+                      onHelp={(kind) => void openCellHelp(kind, i)}
+                      knownCounter={(code) =>
+                        !counters.length || counters.some((counter) => counter.code === code.trim())
+                      }
+                    />
+                  </tr>
                 ))}
-              </tr>
-            </tfoot>
-          </table>
+              </tbody>
+              {/* TOP-052: MSG_TOT, the total line under the grid (:5406-5448). */}
+              <tfoot
+                data-testid="tag-opening-totals"
+                style={{ position: 'sticky', bottom: 0, background: '#fff' }}
+              >
+                <tr>
+                  <td />
+                  {columns.map((column) => (
+                    <td key={column.key} className={column.numeric ? 'num' : undefined}>
+                      {column.key === 'itCode' ? 'Total :' : columnTotal(lines, column.key)}
+                    </td>
+                  ))}
+                </tr>
+              </tfoot>
+            </table>
+          </div>
           {/* TOP-012: lblItem, the item name of the current row (:8155). */}
           <div className="muted" data-testid="tag-opening-item-name">
             {itemNames[currentItem] ? `${itemNames[currentItem]} : It Name` : ''}
