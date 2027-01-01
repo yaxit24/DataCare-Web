@@ -1,5 +1,5 @@
 /**
- * Visual probe (orchestration/LITE-FINISH-PLAN.md §12): opens each of the 49 Lite menus (lib/liteMenus.ts) at the
+ * Visual probe (orchestration/LITE-FINISH-PLAN.md §12): opens each of the 49 Lite menus (core liteMenus.ts) at the
  * desktop's 1366x768 as the seeded admin and records load time, console/page errors, failed API calls, horizontal
  * overflow, controls past the right edge and the initially focused element, with a screenshot per screen.
  *
@@ -9,8 +9,9 @@
  * Writes PROBE_OUT/probe.json and PNGs. It reports; it does not fail. Build the web app for PARITY_API_PORT first.
  */
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { LITE_MENUS } from '@datacare/core';
 import {
   SECOND_TENANT,
   TENANT,
@@ -21,13 +22,7 @@ import {
   authenticatedContext,
 } from './harness.mjs';
 import { seedCatalogue, USERS } from './fixtures/catalogue.mjs';
-const liteSrc = readFileSync(new URL('../../lib/liteMenus.ts', import.meta.url), 'utf8');
-const menuRoutes = () =>
-  [...liteSrc.matchAll(/\['([^']+)', '([^']+)', '([^']+)', '[^']+'\]/g)].map((m) => ({
-    group: m[1],
-    label: m[2],
-    route: m[3],
-  }));
+const menuRoutes = () => LITE_MENUS.map(([group, label, route]) => ({ group, label, route }));
 
 // U01: the probe is a Lite pass; set FEATURE_E2E_EDITION to probe another edition.
 process.env.FEATURE_E2E_EDITION ??= 'L';
