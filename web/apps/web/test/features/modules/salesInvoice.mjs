@@ -2211,6 +2211,38 @@ export const salesInvoice = {
     ),
 
     C(
+      'b444.balances-beside-the-title',
+      'T17',
+      'read-only',
+      'B444: the live rate and both balances of the party stand between the shortcuts and the header boxes, so they cover neither, however wide they are; at 1366x768',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openSales(page);
+        await pickParty(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_A);
+        await page.locator('.desk-strip [data-testid]').nth(1).waitFor();
+        const refNo = await field(page, 'Ref No').boundingBox();
+        const gaps = await page.evaluate((refNoTop) => {
+          const strips = [...document.querySelectorAll('.desk-strip > div')].map((element) =>
+            element.getBoundingClientRect(),
+          );
+          return {
+            strips: strips.length,
+            belowShortcuts:
+              Math.min(...strips.map((at) => at.top)) >=
+              document.querySelector('.form-key-hints').getBoundingClientRect().bottom,
+            aboveRefNo: Math.max(...strips.map((at) => at.bottom)) <= refNoTop,
+          };
+        }, refNo.y);
+        await ctx.shot(page, 'b444-balances');
+        const expected = { strips: 2, belowShortcuts: true, aboveRefNo: true };
+        assert.deepEqual(gaps, expected);
+        return { observation: JSON.stringify(gaps), expected };
+      },
+    ),
+
+    C(
       'b443.saved-note-leaves-for-the-next-bill',
       'T17',
       'mutation',
