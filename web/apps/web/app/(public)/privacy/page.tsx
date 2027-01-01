@@ -21,11 +21,16 @@ export default function Privacy() {
         [
           'Who can see it',
           'The users you create, within the rights you give them. Other shops cannot see it. We do not sell it and do not use it for advertising.',
-          'The companies that run our servers keep it for us: [names and country of the hosting companies].',
+          'We rent our servers from a hosting company. It stores the data for us and may not use it for anything else.',
+          'We give data to an authority only when the law obliges us to.',
         ],
         [
           'How long we keep it',
-          'As long as your shop exists with us. After you close it we delete it within [number] days, except what the law tells us to keep. You can download a backup before that.',
+          'As long as your shop exists with us. After you close it, you have 90 days to download a backup. Then we delete it, except what the law tells us to keep. It leaves our own backups within 30 days after that.',
+        ],
+        [
+          'How we protect it',
+          'The connection is encrypted, and so are our backups. Each shop is kept apart from the others inside the database itself. If data of your shop is ever exposed, we tell you without delay.',
         ],
         [
           'Cookies',
@@ -33,7 +38,7 @@ export default function Privacy() {
         ],
         [
           'Your rights',
-          'You can ask what we keep about you, and have it corrected or deleted. Complaints go to [name of the grievance officer].',
+          'You can ask what we keep about you, and have it corrected or deleted. Write to us, and we answer within 30 days. If you are a customer of a shop, ask the shop first: it decides what it records.',
         ],
       ]}
     />

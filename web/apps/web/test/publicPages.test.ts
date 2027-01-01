@@ -54,11 +54,11 @@ describe('the public pages', () => {
     expect(await page('AB-12')).not.toContain('inviteCode');
   });
 
-  it('say that it is free for now, and mark the legal texts as drafts', () => {
+  it('say that it is free for now, and the legal texts are dated and have no gap left to fill in', () => {
     vi.stubEnv('APP_MODE', 'saas');
     expect(draw(Home)).toContain('Free for now');
     for (const page of [Privacy, Terms]) {
-      expect(draw(page)).toContain('This is a draft.');
+      expect(draw(page)).not.toMatch(/[[\]]|draft|lawyer/i);
       expect(draw(page)).toContain(`dateTime="${TERMS_DATE}"`);
     }
   });

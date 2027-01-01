@@ -111,7 +111,10 @@ Fastify is used directly rather than NestJS (`project-memory/decisions/ADR-0003-
   its company, as on the desktop.
 - **The wait after wrong passwords (saas)** falls on who typed them. A browser that signed in with a name before keeps a
   cookie with a random number, of which `platform.browser` holds the SHA-256, and has its own count; all other browsers
-  share the count on `LOGIN_MAST`. A pause keeps both out. One address may try 60 sign-ins a minute.
+  share the count on `LOGIN_MAST`. A pause keeps both out. One address may try 60 sign-ins a minute. In memory, the API
+  also counts per address and user name (10 a minute) and per user name (30 wrong passwords in 15 minutes, then a wait);
+  a browser known for the name passes the second (`web/apps/api/src/modules/auth/loginNameBrake.ts`). With one shop
+  the account is shop, company and name, and an address that signed in to it passes instead.
 - **The sign-up (saas)**, `/signup`. `SIGNUP_MODE` is `closed` (the default), `invite` or `open`. One transaction makes the
   shop, active at once and without an end date, its first company and year with the books, taxes and masters of every new
   company, and the administrator (`web/apps/api/src/modules/platform/signUp.ts`); a refusal leaves nothing behind.
@@ -234,6 +237,10 @@ provider has been accepted; unconfigured messaging can report a simulated send (
   `RUN_DB_INTEGRITY_TESTS=1 npx vitest run test/isolationThreeShops.db.test.ts` (`S3_SWEEP_MODES=single` or `saas`
   for one deployment). `web/apps/api/test/isolationBusyShop.db.test.ts` (only with `RUN_S3_LOAD=1`, not CI)
   measures two quiet shops' reads and prints beside one shop firing concurrent exports and prints.
+  `web/apps/api/test/isolationWrites.db.test.ts` proves the writes: A works a whole day through the write routes in
+  `saas` and `single` (wholesale menus, edits and deletes, receipts, masters, tag moves, Year Create and Balance TrFr,
+  Data Refresh repairs, its own backup restored) while every row of B, C, any other tenant and the shared tables, read
+  as the owner and hashed per table, must stay identical (`S3W_MODES`, `S3W_REPORT=<file>`).
 
 ## 13. Running locally
 
