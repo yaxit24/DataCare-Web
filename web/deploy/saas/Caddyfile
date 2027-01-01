@@ -1,0 +1,17 @@
+# The TLS front of the SaaS stack (RUNBOOK.md "Test site and production").
+#   SITE_ADDRESS  the name the shops type: localhost for the test site, the real DNS name in production
+#   CADDY_TLS     internal = Caddy's local CA (test site; its root is /data/caddy/pki/authorities/local/root.crt)
+#                 an e-mail address = a certificate by ACME (production only; needs DNS and ports 80/443)
+{
+	# The root of the local CA is never put into the container's trust store; whoever tests trusts it by hand.
+	skip_install_trust
+	admin 127.0.0.1:2019
+}
+
+{$SITE_ADDRESS:localhost} {
+	tls {$CADDY_TLS:internal}
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	# The web app is the only upstream; it proxies /api to the private API. Caddy sets X-Forwarded-For and -Proto.
+	reverse_proxy web:4001
+}
