@@ -2402,7 +2402,9 @@ for the same content in a web layout. What the web does and where it differs:
   stays in Add mode, `:13724-13741`), so it goes with the bill's own right. A request that leaves a stored purchase out
   never removes it: only `remove`, which names each one, deletes, and that needs Purchase Delete. Still different: a
   user without Purchase View sees the bill's old gold amount and weight but the stored purchase does not open for them
-  (the desktop has no View check there, so such a user with the Edit right could change it on the desktop).
+  (the desktop has no View check there, so such a user with the Edit right could change it on the desktop). Decided by
+  the Mac, 1 Jan 2027: it stays so, because in Lite a menu without View shows nothing of that menu; the bill itself still
+  opens and saves unchanged for that user.
 - **Ledger Report voucher-wise Gold and Silver summaries and the With Weight print (WP-R1J, G111, G52).** With "Vch Summ"
   ticked the desktop walks the voucher grid and runs twelve (Gold, `Gold_Summ` `RP_LEDR.cs:8437-8658`) or eleven (Silver,
   `Silver_Summ` `:8659-8870`) `INSERT` sources per voucher into the shared `FINE_DATA` table before Crystal opens
