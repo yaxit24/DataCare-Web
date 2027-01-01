@@ -298,6 +298,51 @@ other, to the paisa and the milligram (`web/apps/web/test/full-year-agreement.mj
 ledger. All agree. What two reports do not share is named with its amount, 1B among them: 230.46 for that year. Found on the way and mended: **B432**,
 a sale without tax stood in the GST registers of an invoice book.
 
+### Z24: the whole update, rehearsed on the practice app's mock shop, 1 January 2027
+
+From e05a5fd17 to 11c713c6e, as [`web/DEPLOY.md`](../web/DEPLOY.md) does it.
+
+| Step | Result |
+|---|---|
+| Backup of the old version, restored | 1,875 rows, every table the same |
+| The migrations | change two rows of data: slot 4 KASAR for SRT and for 346 (G370). Besides them only the list of migrations grows, by two |
+| 1,600 answers of the app, old against new | 1,590 the same. The other 10 are explained: the Sales Return Register (#766), a new field for advances in bills (#752), and the count of migrations |
+| Totals of ten reports | the same |
+
+### The walk through the menus: Company, Master, Tran 1, 1 January 2027
+
+A mock company on 5879087a5, at 1366x768 in a browser without a window, mostly by keyboard. All 30 menus were opened and worked in.
+Posting, stock and GST of the vouchers that were followed agree with the desktop's rules, and parties, bank, cash and GST opened the new year as the old one closed.
+Found: B439 to B454.
+
+| | Finding | State on 1 January |
+|---|---|---|
+| **B439** | The list of books ignored what was typed; Enter took the first book, so a sale could land in the estimate book without tax | mended, #779 |
+| **B451** | With "sale below the stock" on No only the net weight was compared, with the stock of all years together | mended, #780 |
+| **B440** | Esc in the Old Gold window of Sales drops a typed purchase without a question | in work |
+| **B441** | Alt+C, D, P and X do nothing on Group, Tax, Employee, Product and AutoItem | in work |
+| **B442** | Employee opened from the menu leaves the cursor on the menu; Settings too | in work |
+| **B443** | The "Saved" card covers the next bill on Sales | in work |
+| **B444** | The rate strip lies over Ref No on Sales when the party has both balances | in work |
+| **B445** | Cancel does not return to Voucher No on Sales, Sales Return, Sales Order, Wh Sales and Tag Opening | in work |
+| **B446** | The print of Purchase Rtn and the lists of Party and Address appear below the visible screen; Contra's partly | in work |
+| **B447** | Party Opening shows the party's code, never the name | in work |
+| **B448** | Tag Opening shows one tag row at a height of 768 | in work |
+| **B449** | Settings changed but not saved are dropped without a question when another menu is opened. The desktop has no counterpart | to decide |
+| **B450** | After the refusal for a missing PAN the cursor stands in a box behind the bottom bar | in work |
+| **B452** | New column settings do not reach a Sales screen that was kept half-made | to decide |
+| **B453** | Opening Party Opening in a carried year says the balances must be transferred again, though nothing changed | in work |
+| **B454** | The name of a backup and the text at the restore give UTC, not the shop's time | in work |
+
+**Not tried,** so nothing is said about it: a real printer or barcode scanner, two people at once, a slow or broken network, another edition.
+Of the menus: a second company, logo, delete of a year; Balance TrFr with tags in stock, open orders, approvals or open bills (the mock company
+had none; Z12 did this); Undo in Data Refresh; a damaged backup file; photo and family of a party; stones in Item Opening; images and import from
+a file; an order's advance settled on a bill; scheme, card and credit note as payment on Sales; old gold on Wh Sales; edit of Purchase Rtn and
+Bank Payment; print, edit and delete of Cash Payment and Bank Received.
+
+**Not explained yet:** the ledger of the old year of this mock company differs by 0.40 between debit and credit, one deleted bill by 0.03.
+The desktop's rounding can do this, but it was not traced.
+
 ### Results of the Mac lanes
 
 | Lane | Result |
