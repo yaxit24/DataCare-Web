@@ -30,6 +30,8 @@ export interface UserRow {
   userUpdate: boolean; // USER_UPDATE = 'Y' (Phase 13 rights matrix; create/update)
   userDelete: boolean; // USER_DELETE = 'Y' (delete)
   userPrint: boolean; // USER_PRINT  = 'Y' (print)
+  /** What this user types at the sign-in, where it is not the user name (APP_MODE=saas). */
+  signInName?: string;
 }
 
 export interface SetUserRoleInput {
@@ -156,7 +158,10 @@ export async function listUsers(
       : '"LOGIN_NAME","LOGIN_CATG","CO_CODE"';
     const rows: Record<string, string | null>[] = coCode
       ? await tx.$queryRawUnsafe(
-          `SELECT ${cols},"DATA_TYPE_ALLOW","DATA_TYPE_DEFAULT" FROM "LOGIN_MAST" WHERE "CO_CODE"=$1 AND "LOGIN_ACTIVE"='Y' ORDER BY "LOGIN_NAME"`,
+          `SELECT ${cols},"DATA_TYPE_ALLOW","DATA_TYPE_DEFAULT",
+                  (SELECT p.login FROM platform.this_shop_logins() p
+                    WHERE upper(p.login_name)=upper("LOGIN_NAME")) AS "signInName"
+             FROM "LOGIN_MAST" WHERE "CO_CODE"=$1 AND "LOGIN_ACTIVE"='Y' ORDER BY "LOGIN_NAME"`,
           coCode,
         )
       : await tx.$queryRawUnsafe(
@@ -171,6 +176,10 @@ export async function listUsers(
       userUpdate: rightFlag(r.USER_UPDATE),
       userDelete: rightFlag(r.USER_DELETE),
       userPrint: rightFlag(r.USER_PRINT),
+      // Only where it is not the user name itself: another shop of the service had the name first.
+      ...(r.signInName && r.signInName !== r.LOGIN_NAME?.toLowerCase()
+        ? { signInName: r.signInName }
+        : {}),
     }));
   });
 }

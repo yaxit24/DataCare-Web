@@ -428,4 +428,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20270101130000_refresh_statistics',
     checksum: '677bc30745e3c67055daab4e24ed09fae125a3fae51708788059a063bbb48297',
   },
+  {
+    // Phase B, S1: schema platform, the sign-in names of all shops and the trigger that keeps them.
+    name: '20270101190000_platform_sign_in',
+    checksum: 'bfdf87b1904315369c1c0c7d17376ea79cd161a378851f9ab847dfa41bc66617',
+  },
 ];

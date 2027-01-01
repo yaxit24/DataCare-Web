@@ -388,7 +388,7 @@ export async function loadBackupSchemaManifest(tx: Queryable): Promise<BackupSch
        JOIN pg_catalog.pg_namespace n ON n.oid=rel.relnamespace
        LEFT JOIN pg_catalog.pg_class refrel ON refrel.oid=con.confrelid
        LEFT JOIN pg_catalog.pg_namespace refn ON refn.oid=refrel.relnamespace
-      WHERE n.nspname='public'
+      WHERE n.nspname='public' AND con.contype<>'t'
       ORDER BY rel.relname,con.conname`,
   );
   const indexRows = await tx.$queryRawUnsafe<IndexRow[]>(
@@ -416,7 +416,9 @@ export async function loadBackupSchemaManifest(tx: Queryable): Promise<BackupSch
        FROM pg_catalog.pg_trigger tr
        JOIN pg_catalog.pg_class rel ON rel.oid=tr.tgrelid
        JOIN pg_catalog.pg_namespace n ON n.oid=rel.relnamespace
-      WHERE n.nspname='public' AND NOT tr.tgisinternal
+       JOIN pg_catalog.pg_proc fn ON fn.oid=tr.tgfoid
+       JOIN pg_catalog.pg_namespace fnn ON fnn.oid=fn.pronamespace
+      WHERE n.nspname='public' AND NOT tr.tgisinternal AND fnn.nspname<>'platform'
       ORDER BY rel.relname,tr.tgname`,
   );
   const sequenceRows = await tx.$queryRawUnsafe<SequenceRow[]>(

@@ -173,4 +173,12 @@ describe('business time zone (B37, WP-X3)', () => {
       );
     }
   });
+
+  it('serves one shop unless APP_MODE=saas, and then takes no shop from a request', () => {
+    expect(resolveRuntimeConfig({}).mode).toBe('single');
+    const saas = resolveRuntimeConfig({ APP_MODE: 'saas', ALLOW_TENANT_HEADER: '1' });
+    expect(saas).toMatchObject({ mode: 'saas', allowTenantHeader: false });
+    expect(resolveRuntimeConfig({ ALLOW_TENANT_HEADER: '1' }).allowTenantHeader).toBe(true);
+    expect(() => resolveRuntimeConfig({ APP_MODE: 'many' })).toThrow('APP_MODE');
+  });
 });
