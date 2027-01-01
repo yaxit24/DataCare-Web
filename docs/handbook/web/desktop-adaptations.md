@@ -3570,6 +3570,25 @@ Win(2) G391 looked at every Lite print at 1366 x 768 and on A4 and found no page
   Proposed by Win(2), agreed by the Mac, 1 Jan 2027: the sheet is at most 765 px wide (TagCanBill.xml PageContentWidth 11475 twips) in the
   middle of the window, as the other bills show their sheet (`web/apps/api/src/modules/stock/tagCancelBill.ts`). Nothing
   changes on paper: the A4 page is narrower than 765 px.
+- **The order page as the xml draws it (G393, decided by the Mac, 1 Jan 2027).** The A4 picture of U500 showed the Sales
+  Order's totals directly under the last item with a large empty space below, the item columns running through the totals
+  and ending in the air at two heights, the frame open at mid page and no grey head row or blue captions. The xml of all
+  five order prints (OrderBill, OrderVch, OrdVchImg, TourOrdVch, TourOrdImg) says three things the web did not read:
+  the group footer Area8 (Net Amount, Tax, Total, the received-metal sub-report, Cash / Card / Chq) is
+  `EnablePrintAtBottomOfPage="True"` (`OrderBill.xml:1629`); the item columns (Line6-Line9, Line12, Line14) start in the
+  page header and end 15 twips into Section7 (`EndSectionName="Section7" Bottom="15"`, `OrderBill.xml:1004-1349`), the Lbr
+  Rate and Net Amount columns (Line13, Line15) at the top of the page footer Section2, and the frame (Line18, Line20) 735
+  twips into Section2, below Delevery; the head row box Box2 is Silver, Net Amount / Total Amount / Rupees / Delevery /
+  Total Advance are Navy, the ledger balances Blue and the stone lines Gray. The web now stands the print-at-bottom sections
+  at the foot of the order's last page directly above the page footer (a page without room for them gives them the next
+  page), draws each line down or box that ends in another section from its start to that section's place, whatever stands
+  between (to the foot of the page when its end section is on a later page, and on from the top of the next), and prints
+  the xml's text, line and fill colours. On the printer's A4 the page is A4's height less the xml's margins, so the page
+  footer stands at the foot of the sheet (`web/scripts/extract-order-report-specs.py`, `report-specs/*.spec.json`,
+  `web/apps/api/src/modules/reports/orderReportLayout.ts`; pictures in `orchestration/compare/evidence/G393/`). The
+  Vch Date label and its value stand where the xml puts them (label 6720-7815 twips, value from 7800): the desktop's
+  space there comes from its narrower text, which is 83-88 % of the web's width on every text of the page, and is not
+  copied here.
 
 ## Gstr 1 credit note sign (G392, decided by the Mac, 1 Jan 2027)
 

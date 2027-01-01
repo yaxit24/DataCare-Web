@@ -13,6 +13,7 @@ import { fillVoucherNo } from './voucherBox.mjs';
 import { salesOrderC6Cases } from './salesOrderC6.mjs';
 import { salesOrderOpeningCases } from './salesOrderOpeningCases.mjs';
 import { salesOrderProofCases } from './salesOrderProofs.mjs';
+import { salesOrderPrintLayoutCases } from './salesOrderPrintLayout.mjs';
 import { checkVoucherHelp } from './voucherHelpShared.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
@@ -3990,5 +3991,6 @@ export const salesOrder = {
     ...salesOrderOpeningCases({ C, openOrder, createOrder, loadOrder }),
     ...salesOrderC6Cases({ ...SCREEN, seedApprovalTag }),
     ...salesOrderProofCases({ ...SCREEN, createOrder, deleteLoaded, openDetails }),
+    ...salesOrderPrintLayoutCases({ C, createOrder, openRecentOrders, listRow, ADVANCE }),
   ],
 };
