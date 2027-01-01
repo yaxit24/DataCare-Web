@@ -438,8 +438,15 @@ export function salesInvoiceFx14Cases(h) {
           const refused = await h.save(page);
           assert.equal(refused.status(), 400);
           await becomes(page, () => focused(page), 'Pan No');
-          await assertInSight(page.locator('#sales-party-pan')); // B450: not behind the action bar
+          // B450: the box is not behind the action bar, and the form did not move up under the refusal to show it.
+          await page.locator('[data-shell-message="pinned"]').waitFor();
           await ctx.shot(page, 'sales-pan-box');
+          await assertInSight(page.locator('#sales-party-pan'));
+          const title = await page
+            .getByRole('heading', { name: 'Sales', exact: true })
+            .boundingBox();
+          const refusal = await page.locator('[data-shell-message="pinned"]').boundingBox();
+          assert.ok(title.y >= refusal.y + refusal.height, 'the head of the form stays in sight');
           await page.keyboard.type('abcde1234f');
           await page.keyboard.press('Enter');
           await becomes(page, () => focused(page), 'Save');
