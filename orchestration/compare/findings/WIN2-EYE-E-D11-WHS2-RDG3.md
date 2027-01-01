@@ -16,10 +16,10 @@ EYE read pairs of pictures only: no browser, no code, no SQL. It found two kinds
 |---|---|---|---|
 | Broken copy of the desktop page | Order forms | Totals under the last line, open frame | G393, #756 (merged) |
 | Broken copy | TagCanBill, OrderCancelVch | Open frame, no column rules; no Rs box, no stamp box | G394, #759 (merged) |
-| Broken copy | Tag numbers and HUIDs on the Crystal prints | Cut or shrunk | G397, #769 (approved; merges after #770) |
+| Broken copy | Tag numbers and HUIDs on the Crystal prints | Cut or shrunk | G397, #769 (approved, with `main` in) |
 | Broken copy | Ledger Gold No and Silver No; long party name in the Sales Report; WhSalesBill balance captions | Frame stops under Net Fine; name shrunk to a tiny font; captions wrap | G398a-c, #770 (merged) |
 | Broken copy | GSTR 1 (and GSTR 2) | Grand Total on every page; loose head | G502, #772 (merged) |
-| Web design, not a copy | The `docChrome` voucher bills: SalesBillA4 / A4Gst / Hz / Vr, PurcBillA4Gst, PrRtnBillGst, SalesRtnA4, Credit Note, CashBankBill, RateCutBill, WhSalesBill | Blue head row, no outer frame, totals under the lines, footer in dashed rules | The owner's decision: these bills keep the web design. G396, #767 (merged) keeps their colours on paper without Background graphics |
+| Web design, not a copy | The `docChrome` voucher bills: SalesBillA4 / A4Gst / Hz / Vr, PurcBillA4Gst, PrRtnBillGst, SalesRtnA4, Credit Note, CashBankBill, RateCutBill, WhSalesBill | Blue head row, no outer frame, totals under the lines, footer in dashed rules | Open with the owner (1 Jan 2027); until then no bill is switched. G396, #767 (merged) keeps their colours on paper without Background graphics |
 
 The reports (ledgers, stock, HUID, cash and bank, order report, GSTR 3) looked the same as the desktop to the eye. The small
 report faults went to lane E.
@@ -100,7 +100,7 @@ re-inserts CO_MAST and updates a trial value (`MS_COMPANY.cs:5931`, `:5977`, `:6
 | Exchange tax on the net, Gstr 1 / 3 / HSN figures | SAME as the web | Win(3), 1 Jan 2027, #751 |
 | Credit Note exchange, the Gstr 3 sign, G500 | Written in the handbook | #763, 1 Jan 2027 |
 | Order print Vch Desc crossing the rule | As the desktop (the xml) | G393 #756 already prints it so |
-| A note on the above for the web build | U502 note | Coming |
+| A note on the above for the web build | U502 note | #773 (Win(3)) |
 
 ## WHS2: the WhSalesBill summary (G399)
 
