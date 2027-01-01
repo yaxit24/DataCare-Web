@@ -57,6 +57,12 @@ export function writesVoucher(policy: RoutePolicy | undefined): boolean {
   );
 }
 
+const nothingPosted = new WeakSet<FastifyRequest>();
+/** A route of a voucher form says that this request moved no balance, so no year has to be carried again (B453). */
+export function postedNothing(req: FastifyRequest): void {
+  nothingPosted.add(req);
+}
+
 /** The year the session year's balances were carried to by Ac Balence or Item Stock; null when they were not. */
 export async function carriedToYearTx(
   tx: any,
@@ -83,6 +89,7 @@ export function registerCarriedYearNotice(app: FastifyInstance, prisma: any): vo
     const session = (req as { session?: Record<string, any> }).session;
     const policy = (req.routeOptions.config as any)?.authorizationPolicy as RoutePolicy | undefined;
     if (!session?.coYear || reply.statusCode >= 300 || !writesVoucher(policy)) return payload;
+    if (nothingPosted.has(req)) return payload;
     try {
       const scope = {
         tenantId: session.tenantId,

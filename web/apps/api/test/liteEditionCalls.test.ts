@@ -2,8 +2,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { formTier, ROUTE_EDITION } from '@datacare/core';
-import { EDITION_EXEMPT_ROUTES } from '../src/modules/rbac/editionGate.js';
+import { formTier, LITE_MENU_FORMS, LITE_MENUS, ROUTE_EDITION } from '@datacare/core';
+import { EDITION_EXEMPT_ROUTES, outsideMenusRefusal } from '../src/modules/rbac/editionGate.js';
 import { resolvePolicyForm, routePolicyFor } from '../src/modules/rbac/routePolicy.js';
 
 /**
@@ -107,16 +107,11 @@ describe('Lite screens use only Lite APIs (D33)', () => {
   });
 
   // B407: a Lite menu screen, or a module it shares, must not read under a form that Lite's rights table (the forms of
-  // lib/liteMenus.ts) does not show, or no administrator can give a user that right. GET /settings and GET
+  // core liteMenus.ts) does not show, or no administrator can give a user that right. GET /settings and GET
   // /integrations/device-settings were such reads (Utilities/Settings); they are now for every signed-in user.
   it('no Lite menu screen or shared module calls a route whose form is missing from the Lite rights table', () => {
-    const menus = [
-      ...readFileSync(resolve(web, 'lib/liteMenus.ts'), 'utf8').matchAll(
-        /\[\s*'[^']*',\s*'[^']*',\s*'([^']+)',\s*'([^']+)'\s*\]/g,
-      ),
-    ];
-    const liteForms = new Set(menus.map((m) => m[2]!));
-    const liteHrefs = new Set(menus.map((m) => m[1]!.split('?')[0]!));
+    const liteForms = LITE_MENU_FORMS;
+    const liteHrefs = new Set(LITE_MENUS.map(([, , href]) => href.split('?')[0]!));
     expect(liteForms.size).toBeGreaterThan(40);
     const routes = declaredRoutes();
     const problems: string[] = [];
@@ -138,6 +133,42 @@ describe('Lite screens use only Lite APIs (D33)', () => {
       }
     }
     expect(problems).toEqual([]);
+  });
+
+  // S1: where many shops share the service a shop reaches only its menus' forms. Every address a Lite menu screen or the
+  // dashboard names, however it calls it, must be open there. The browser suites run with the same rule (harness.mjs).
+  it('a shop of the service may ask for every address its screens name', () => {
+    const shop = { code: 'L', beta: false } as const;
+    const routes = declaredRoutes();
+    const closed = new Set<string>();
+    let checked = 0;
+    for (const href of new Set(['/dashboard', ...LITE_MENUS.map(([, , h]) => h.split('?')[0]!)])) {
+      const dir = resolve(web, 'app/(app)' + href);
+      for (const name of readdirSync(dir).filter((n) => /\.tsx?$/.test(n)))
+        for (const m of readFileSync(resolve(dir, name), 'utf8').matchAll(
+          /['"`](?:\/api)?(\/[a-z][^'"`?\s]*)/g,
+        )) {
+          const url = m[1]!.replace(/\$\{[^}]*\}/g, 'x1').replace(/\/+$/, '');
+          for (const route of routes.filter((r) => r.pattern.test(url)).slice(0, 1)) {
+            const key = `${route.method} ${route.path}`;
+            const policy = routePolicyFor(route.method, route.path);
+            if (policy?.kind !== 'form' || EDITION_EXEMPT_ROUTES.has(key)) continue;
+            const params: Record<string, string> = {};
+            route.path.split('/').forEach((part, i) => {
+              if (part.startsWith(':')) params[part.slice(1)] = url.split('/')[i] ?? '';
+            });
+            const form = resolvePolicyForm(policy, params);
+            if (!form) continue;
+            checked += 1;
+            if (outsideMenusRefusal(form, key, shop)) closed.add(`${href}: ${url}`);
+          }
+        }
+    }
+    expect(checked).toBeGreaterThan(150);
+    expect([...closed].sort()).toEqual([
+      '/dashboard: /masters/accounts', // a link of the higher editions' dashboard
+      '/dashboard: /reports/trial-balance', // a tile Lite does not draw (B388)
+    ]);
   });
 
   it('the exempt reads are the configuration every edition loads, and nothing else', () => {

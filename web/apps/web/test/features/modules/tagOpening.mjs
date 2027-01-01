@@ -357,6 +357,38 @@ export const tagOpening = {
       },
     ),
     C(
+      'layout.rows-in-sight',
+      'T17',
+      'read-only',
+      'B448, TR_TAG_OPBL.cs:3311-3320: the tag grid is 220 high, so the tags entered before stay in sight while the next is typed; its total line and the stones of the row stand under it. At 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openScreen(page);
+        for (let row = 1; row <= 6; row++)
+          await fillTag(page, row, { gross: '5.5', net: '5', touch: '91.6' });
+        const seen = (selector) =>
+          page.evaluate(
+            (find) =>
+              [...document.querySelectorAll(find)].filter((element) => {
+                const box = element.getBoundingClientRect();
+                const at = document.elementFromPoint(box.left + 4, box.top + box.height / 2);
+                return Boolean(at && element.contains(at));
+              }).length,
+            selector,
+          );
+        const facts = {
+          tags: await seen('[data-testid="tag-opening-grid"] > tr'),
+          total: await seen('[data-testid="tag-opening-totals"] > tr'),
+          stones: await seen('[data-testid="tag-opening-stones"] tbody tr'),
+        };
+        await ctx.shot(page, 'tag-rows-in-sight');
+        const expected = { tags: 6, total: 1, stones: 1 };
+        assert.deepEqual(facts, expected);
+        return { observation: JSON.stringify(facts), expected };
+      },
+    ),
+    C(
       'field.only-tag-entry-stock',
       'T02',
       'mutation',

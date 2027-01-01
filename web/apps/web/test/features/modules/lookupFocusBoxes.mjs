@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 
 /**
- * Feature: the code box on its own (LookupPicker), on the Opening Balance screen, whose Account box takes its
- * list and its pick from the shared pieces alone (WP-X2F round 2: U200, U201 and the review findings of #404).
+ * Feature: the code box on its own (LookupPicker), on Party Opening, whose Party Code box takes its list
+ * and its pick from the shared pieces alone (WP-X2F round 2: U200, U201 and the review findings of #404).
  *
  * Desktop rules used for the expected values:
  * - A code box shows nothing when it takes the focus; its help opens on F1 and on Enter with a code that is not
@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
  * the box when a lookup cannot be read, and the help dialog's search box keeping its text on a click.
  */
 const path = (r) => new URL(r.url()).pathname;
-const isOpening = (r) => /^\/api\/accounts\/[^/]+\/opening$/.test(path(r));
+const isOpening = (r) => /^\/api\/(ac-opbl\/\d+|accounts\/\d+\/opening)$/.test(path(r));
 const waitFocusLabel = (page, label) =>
   page.waitForFunction(
     (want) => document.activeElement?.getAttribute('aria-label') === want,
@@ -26,6 +26,14 @@ const helpRows = (page) => page.locator('[data-testid="lookup-help"] tr[data-row
 const selection = (locator) =>
   locator.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
 const BOX = 'search accounts… (F1)';
+/** The form opens with the cursor in Party Code (TR_AC_OPBL.cs:2248) and its contra opening worked out. */
+async function openPartyOpening(page) {
+  await page.goto('/txn/ac-opbl');
+  await waitFocusLabel(page, 'Party Code');
+  await page.waitForLoadState('networkidle');
+}
+/** With something typed Esc does not close the form (TR_AC_OPBL.cs:2918-2944). */
+const typeAmount = (page, text) => page.getByLabel('Opening Amount', { exact: true }).fill(text);
 
 /** The cases; `C` builds a case of the module and `withParty` runs one with its account in AC_MAST. */
 export const boxCases = ({ C, withParty, PARTY }) => [
@@ -38,7 +46,7 @@ export const boxCases = ({ C, withParty, PARTY }) => [
       withParty(ctx, async () => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
-        await page.goto('/masters/opening-balance');
+        await openPartyOpening(page);
         const box = page.getByPlaceholder(BOX);
         const picker = box.locator('xpath=..');
         const handle = await picker.elementHandle();
@@ -47,42 +55,44 @@ export const boxCases = ({ C, withParty, PARTY }) => [
           assert.equal(await picker.getAttribute('data-lookup-open'), null, `no list after ${how}`);
           assert.equal(await page.getByRole('dialog').count(), 0, `no help after ${how}`);
         };
-        const onLoad = () =>
-          page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Load');
+        const left = () =>
+          page.waitForFunction((el) => !el.contains(document.activeElement), handle);
         await box.focus();
         await quiet('a focus call');
         await page.keyboard.press('Tab');
-        await onLoad();
+        await left();
         await page.keyboard.press('Shift+Tab');
         await page.waitForFunction(
           () => document.activeElement?.getAttribute('placeholder') === 'search accounts… (F1)',
         );
         await quiet('Shift+Tab');
         await page.keyboard.press('Tab');
-        await onLoad();
+        await left();
         await box.click();
         await quiet('a click');
         // A key typed opens the list; Esc closes it.
-        await page.keyboard.type('e2ef');
+        await page.keyboard.type('E2EF');
         await page.waitForFunction((el) => el.dataset.lookupOpen === 'true', handle);
         await page.keyboard.press('Escape');
         await page.waitForFunction((el) => el.dataset.lookupOpen !== 'true', handle);
         // F1 opens MS_HELP over the form; Esc closes it and the cursor stays in the box.
         await page.keyboard.press('F1');
-        const dialog = page.getByRole('dialog', { name: 'Party help' });
+        const dialog = page.getByRole('dialog', { name: 'Party Code help' });
         await dialog.waitFor();
         await page.keyboard.press('Escape');
         await dialog.waitFor({ state: 'detached' });
         // Esc before the list has arrived keeps it from opening for the text typed so far.
         await box.fill('');
-        await page.keyboard.type('e2');
+        await typeAmount(page, '5');
+        await box.focus();
+        await page.keyboard.type('E2');
         await page.keyboard.press('Escape');
         await quiet('Esc before the list arrived');
         // The whole code and Enter at once, before any list: looked up exactly and loaded.
         await box.fill('');
         await page.keyboard.type(PARTY.code);
         const [loaded] = await Promise.all([
-          page.waitForResponse((r) => path(r) === `/api/accounts/${PARTY.code}/opening`),
+          page.waitForResponse((r) => path(r) === `/api/ac-opbl/${PARTY.code}`),
           page.keyboard.press('Enter'),
         ]);
         assert.equal(loaded.status(), 200);
@@ -108,24 +118,30 @@ export const boxCases = ({ C, withParty, PARTY }) => [
       withParty(ctx, async () => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
-        await page.goto('/masters/opening-balance');
+        await openPartyOpening(page);
         const box = page.getByPlaceholder(BOX);
         await box.fill(PARTY.code);
         await box.press('Enter');
-        const amount = page.locator('form.panel input').first();
-        await amount.waitFor();
+        const amount = page.getByLabel('Opening Amount', { exact: true });
+        await page.waitForFunction(() =>
+          document
+            .querySelector('[data-testid="party-opening-bills"], table.grid')
+            ?.contains(document.activeElement),
+        );
         // A picker the page gives the focus to: its code is selected and the typed code replaces it.
         await box.focus();
         assert.deepEqual(await selection(box), [0, PARTY.code.length, PARTY.code.length]);
         await page.keyboard.type('E2');
         assert.equal(await box.inputValue(), 'E2', 'the typed keys replaced the code');
-        // A plain box: the amount (a figure the page loaded) is selected when the cursor comes to it.
+        // A plain box: the amount, as the page wrote it when the cursor left, is selected when the cursor comes to it.
+        await amount.fill('5');
+        await box.focus();
         await amount.focus();
         const shown = await amount.inputValue();
-        assert.ok(shown.length > 0, 'the loaded amount is shown');
+        assert.ok(shown.length > 0, 'the amount is shown');
         assert.deepEqual(await selection(amount), [0, shown.length, shown.length]);
-        await page.keyboard.type('5');
-        assert.equal(await amount.inputValue(), '5', 'the typed digit replaced the amount');
+        await page.keyboard.type('7');
+        assert.equal(await amount.inputValue(), '7', 'the typed digit replaced the amount');
         // A click goes where the mouse is: the caret, no selection.
         await box.click({ position: { x: 6, y: 8 } });
         const [start, end] = await selection(box);
@@ -133,7 +149,7 @@ export const boxCases = ({ C, withParty, PARTY }) => [
         // The help dialog's search box keeps what was typed in it: a click on a row gives it the focus back and
         // the next key goes on from the text.
         await box.press('F1');
-        const dialog = page.getByRole('dialog', { name: 'Party help' });
+        const dialog = page.getByRole('dialog', { name: 'Party Code help' });
         await dialog.waitFor();
         const search = page.getByLabel('Help search', { exact: true });
         await page.keyboard.type('e2ef');
@@ -144,7 +160,7 @@ export const boxCases = ({ C, withParty, PARTY }) => [
         await page.keyboard.press('Escape');
         await dialog.waitFor({ state: 'detached' });
         return {
-          observation: `the picker's code, the loaded amount were selected on focus and the typed keys replaced them; a click left a caret [${start},${end}]; the help search kept its text`,
+          observation: `the picker's code and the amount were selected on focus and the typed keys replaced them; a click left a caret [${start},${end}]; the help search kept its text`,
           expected: {
             picker: 'selected',
             plainBox: 'selected',
@@ -168,6 +184,7 @@ export const boxCases = ({ C, withParty, PARTY }) => [
         page.on('request', (r) => {
           if (isOpening(r)) effects.push(path(r));
         });
+        // The box alone: this older page has no Esc of its own, which closes a Lite form or goes to Save.
         await page.goto('/masters/opening-balance');
         const box = page.getByPlaceholder(BOX);
         const picker = box.locator('xpath=..');
@@ -247,6 +264,65 @@ export const boxCases = ({ C, withParty, PARTY }) => [
           observation:
             'Esc after the request had started and with the box still focused: no list, no pick, no help and no load of the party for the type-ahead, the exact lookup and the unknown code; without Esc the same lookup loaded the party',
           expected: { dropped: ['e2ef', PARTY.code, 'ZZZ'], control: effects },
+        };
+      }),
+  ),
+  C(
+    'lookup.failed-lookup-on-party-opening',
+    'T04',
+    'read-only',
+    'Review of #404, on a required box of a Lite screen (tAcCode, TR_AC_OPBL.cs:2959-3032): a typed code that Enter looks up and the server cannot answer is reported in an alert under the box, picks nothing and keeps the code; the next Enter asks again and loads the party',
+    async (ctx) =>
+      withParty(ctx, async () => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const effects = [];
+        const lookups = [];
+        page.on('request', (r) => {
+          if (isOpening(r)) effects.push(path(r));
+        });
+        await openPartyOpening(page);
+        const box = page.getByPlaceholder(BOX);
+        // A refused read (403): the harness takes a 5xx in the console for a page error, a 4xx is the case's answer.
+        const failing = (url) =>
+          url.pathname === '/api/lookup/accounts' &&
+          !url.searchParams.has('help') &&
+          url.searchParams.get('q') === PARTY.code;
+        const refuse = (route) => {
+          lookups.push(route.request().url());
+          return route.fulfill({
+            status: 403,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'forbidden', message: 'E2E lookup failure' }),
+          });
+        };
+        await page.route(failing, refuse);
+        const alert = page.getByTestId('lookup-help-error');
+        await box.fill(PARTY.code);
+        await box.press('Enter');
+        await alert.waitFor();
+        assert.equal(await alert.getAttribute('role'), 'alert');
+        assert.equal(
+          (await alert.innerText()).trim(),
+          'The code could not be looked up: E2E lookup failure',
+        );
+        assert.deepEqual(effects, [], 'a refused lookup picks nothing');
+        assert.equal(await page.getByRole('dialog').count(), 0, 'and opens no help');
+        assert.equal(await box.inputValue(), PARTY.code, 'the typed code stays');
+        // The next Enter asks again, and the answer that comes this time is taken.
+        await page.unroute(failing, refuse);
+        const [loaded] = await Promise.all([
+          page.waitForResponse((r) => isOpening(r)),
+          box.press('Enter'),
+        ]);
+        assert.equal(loaded.status(), 200);
+        assert.equal(await alert.count(), 0, 'the alert goes once the lookup is read');
+        assert.equal(await box.inputValue(), PARTY.code);
+        await ctx.shot(page, 'party-opening-after-a-failed-lookup');
+        return {
+          observation:
+            'a refused lookup on Enter showed "The code could not be looked up: E2E lookup failure" and picked nothing; the next Enter asked again and loaded the party',
+          expected: { alert: 'The code could not be looked up: E2E lookup failure', retried: true },
         };
       }),
   ),

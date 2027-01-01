@@ -4,10 +4,12 @@ import { useRouter } from 'next/navigation';
 import { round, vbVal } from '@datacare/core';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { MasterPrintPanel } from '../../../../components/MasterPrintPanel';
+import { focusIsFree } from '../../../../lib/initialFocus';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { NewAccountDialog } from '../../../../components/NewAccountDialog';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { MasterButton } from '../MasterButton';
 import { MasterBanner } from '../MasterBanner';
 
 /**
@@ -154,8 +156,9 @@ export default function EmployeeMasterPage() {
       setTimeout(() => {
         // The first load only puts the cursor in the name box when nothing else holds it: the list answers after the
         // page is already usable, and a field the operator reached meanwhile (Account Code, then F1) keeps the focus.
+        // The menu line that opened the screen is no such field: tEmpName.Focus() (MS_EMP.cs:1271, B442).
         const active = document.activeElement;
-        if (initial && active && active !== document.body && active !== nameRef.current) return;
+        if (initial && !focusIsFree(active) && active !== nameRef.current) return;
         nameRef.current?.focus();
       }, 0);
     }
@@ -546,39 +549,21 @@ export default function EmployeeMasterPage() {
           </div>
         </div>
         <div className="row" style={{ gridArea: 'buttons', gap: 8, justifyContent: 'flex-end' }}>
-          <button
-            ref={saveRef}
-            type="button"
-            className="primary"
-            data-save-mnemonic
+          <MasterButton
+            action="save"
+            buttonRef={saveRef}
             disabled={busy}
             onClick={() => void save()}
-          >
-            Save
-          </button>
-          <button
-            type="button"
-            className="ghost"
+          />
+          <MasterButton
+            action="print"
             disabled={busy}
             style={{ order: -1 }}
             onClick={() => void print()}
-          >
-            Print
-          </button>
-          <button
-            type="button"
-            className="ghost"
-            disabled={busy}
-            onClick={() => void clear('name')}
-          >
-            Cancel
-          </button>
-          <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
-            Delete
-          </button>
-          <button type="button" className="ghost" onClick={() => router.back()}>
-            Exit
-          </button>
+          />
+          <MasterButton action="cancel" disabled={busy} onClick={() => void clear('name')} />
+          <MasterButton action="delete" disabled={busy} onClick={() => void remove()} />
+          <MasterButton action="exit" onClick={() => router.back()} />
         </div>
         <div className="panel" style={{ gridArea: 'list', width: 450 }}>
           <input

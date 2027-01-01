@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { masterLettersCase } from './masterLetters.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { tenantFingerprint, changedTables } from '../faults.mjs';
 import { menuRowsInView, newUserPermissionCases } from './newUserPermissions.mjs';
@@ -191,6 +192,11 @@ export const usersRights = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    masterLettersCase(C, {
+      source: 'MS_USER.cs:969-1022',
+      open: openUsers,
+      box: (page) => page.locator('#user-name'),
+    }),
     C(
       'entry.desktop-form',
       'T01',

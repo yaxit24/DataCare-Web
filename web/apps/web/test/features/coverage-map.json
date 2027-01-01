@@ -350,6 +350,7 @@
     "tagOpening": {
       "covers": [
         "web/apps/web/app/(app)/txn/tag-opening/page.tsx",
+        "web/apps/web/app/(app)/txn/tag-opening/TagOpeningBox.tsx",
         "web/apps/web/app/(app)/txn/tag-opening/TagRowCells.tsx",
         "web/apps/web/app/(app)/txn/tag-opening/tagOpeningColumns.ts",
         "web/apps/web/app/(app)/txn/tag-opening/tagOpeningGrid.ts",

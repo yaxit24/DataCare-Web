@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { masterLettersCase } from './masterLetters.mjs';
 import { menuRefused } from './menuRefused.mjs';
 import { readFile } from 'node:fs/promises';
 import { businessToday } from '../fixtures/businessClock.mjs';
@@ -480,6 +481,11 @@ export const books = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    masterLettersCase(C, {
+      source: 'MS_BOOK.cs:1623-1676',
+      open: openScreen,
+      box: (page) => page.locator('#book-name'),
+    }),
     // ---------------------------------------------------------------- T01 Entry/defaults
     C(
       'entry.menu-opens',

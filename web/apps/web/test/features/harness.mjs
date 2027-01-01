@@ -139,6 +139,8 @@ export async function startStack({ artifacts }) {
   }
   const app = await buildApp({
     ...(editionCode ? { edition: { code: editionCode, beta: false } } : {}),
+    // As a shop of the service: every Lite screen must do with the forms of the Lite menus.
+    menusOnly: editionCode === 'L',
     prisma: runtime,
     secret: randomBytes(32).toString('hex'),
     secureCookies: false,

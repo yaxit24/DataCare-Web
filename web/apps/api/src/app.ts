@@ -21,6 +21,7 @@ import {
   EDITION_EXEMPT_ROUTES,
   editionDescriptor,
   editionRefusal,
+  outsideMenusRefusal,
   ledgerAgeingRefusal,
 } from './modules/rbac/editionGate.js';
 import { LastDayLockConfigurationError } from './modules/shared/lastDayLock.js';
@@ -129,6 +130,7 @@ import { loginAccountKey, loginRateLimitKey } from './modules/auth/loginRateLimi
 import { LoginNameBrake, type LoginNameBrakeOptions } from './modules/auth/loginNameBrake.js';
 import { callerAddress } from './modules/auth/callerAddress.js';
 import type { ShopConfig } from './modules/platform/shopConfig.js';
+import { shopStateRefusal } from './modules/platform/shopState.js';
 import { signInByName } from './modules/platform/signIn.js';
 import { runWithCompanyWriteScope } from './modules/shared/companyWriteScope.js';
 import { NO_VOUCHER_DATE, validationWords, voucherDateEmptied } from './validationWords.js';
@@ -147,6 +149,8 @@ export interface BuildOpts {
   defaultTenantId?: string;
   /** `saas`: many shops, found by the username alone. Absent = `single`: this deployment's one shop. */
   mode?: 'single' | 'saas';
+  /** Only the forms of the Lite menus answer. Absent = where many shops share the service. */
+  menusOnly?: boolean;
   /** Enable only when x-tenant-id is supplied by a trusted gateway (enabled by default in tests). */
   allowTenantHeader?: boolean;
   /** Proxy addresses allowed to supply the real client IP. Defaults to the local Next server. */
@@ -177,6 +181,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
   const { prisma, secret } = opts;
   const startedAt = Date.now();
   const saas = opts.mode === 'saas';
+  const menusOnly = opts.menusOnly ?? saas;
   const metrics = new MetricsRegistry();
   const loginNameBrake = new LoginNameBrake(opts.loginNameBrake);
   const app = Fastify({
@@ -685,16 +690,16 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     ) {
       return reply.code(403).send({ error: 'password-reset-required' });
     }
+    const routeKey = `${req.method} ${req.routeOptions.url}`;
+    const closed = shopStateRefusal(state.shop?.status, routeKey);
+    if (closed) return reply.code(403).send(closed);
     // N171: a route of a higher desktop edition is refused before any rights or scope check.
     const edition = editionOf(req);
-    if (
-      edition &&
-      policy.kind === 'form' &&
-      !EDITION_EXEMPT_ROUTES.has(`${req.method} ${req.routeOptions.url}`)
-    ) {
+    if (edition && policy.kind === 'form' && !EDITION_EXEMPT_ROUTES.has(routeKey)) {
       const form = resolvePolicyForm(policy, req.params as Record<string, unknown>);
       const refusal = form
         ? (editionRefusal(form, edition) ??
+          (menusOnly ? outsideMenusRefusal(form, routeKey, edition) : null) ??
           ledgerAgeingRefusal(req.routeOptions.url, req.query, edition))
         : null;
       if (refusal) return reply.code(403).send(refusal);

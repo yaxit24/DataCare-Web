@@ -80,6 +80,12 @@ export const shopSettingsCases = (C) => [
           await page.goto('/dashboard');
           await page.locator('nav').getByRole('link', { name: 'Settings', exact: true }).click();
           await counter.waitFor();
+          // B442: the cursor goes from the menu line into the page's first box, as on every other screen.
+          await page.waitForFunction(
+            () => document.activeElement?.id === 'setting-screen',
+            undefined,
+            { timeout: 5000 },
+          );
           await counter.check();
           await start.selectOption('P');
           await ctx.shot(page, 'shop-settings');

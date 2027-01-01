@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { assertInSight } from './printMenu.mjs';
 
 /**
  * G30 (WP-P1, D8): the printed master document. Each master's Print opens UT_REPORT with its Crystal report and
@@ -17,10 +18,14 @@ export function masterPrintDocumentCase(h) {
     `G30: Print now prints the ${h.report} rows as a web document (D8): the company, "${h.title}", the headings and cells shown on the screen in the same order, and "Records : n"`,
     async (ctx) => {
       const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
       await h.openScreen(page);
       await h.button(page, 'Print').click();
       const sheet = page.getByTestId(h.sheet);
       await sheet.waitFor();
+      // B446: the list stands under the form; the page goes to it.
+      await assertInSight(sheet, 60);
+      await ctx.shot(page, 'print-in-sight');
       const texts = (tr) =>
         [...tr.matchAll(/<t[hd][^>]*>([^<]*)<\/t[hd]>/g)].map((m) =>
           m[1].replaceAll('&amp;', '&').trim(),

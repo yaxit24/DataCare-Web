@@ -945,6 +945,41 @@ const chromeCases = CHROME_SCREENS.flatMap(([slug, route, fits, focus, source]) 
     : []),
 ]);
 
+/** [slug, route, the Voucher No box, the desktop's CLEAR_DATA]. */
+const CANCEL_HOME = [
+  ['sales', '/txn/sales', 'Voucher No', 'TR_SALE.cs:13840, :13989'],
+  ['sales-return', '/txn/sale-return', 'Vch No', 'TR_SALE_RTN.cs:10007'],
+  ['sales-order', '/txn/sales-order', 'Order number', 'TR_SALE_ORD.cs:8521'],
+  ['wh-sales', '/txn/wholesale-sale', 'Voucher No', 'TR_WH_SALE.cs:12152'],
+  ['tag-opening', '/txn/tag-opening', 'Voucher No', 'TR_TAG_OPBL.cs:10193'],
+];
+const cancelHomeCase = ([slug, route, box, source]) =>
+  C(
+    `cancel.voucher-no.${slug}`,
+    'T17',
+    'read-only',
+    `B445. ${source}: Cancel is CLEAR_DATA, which ends with the cursor in Voucher No, for Alt+C in a field and for a click`,
+    async (ctx) => {
+      const page = await open(ctx, route);
+      const after = async (act) => {
+        await page
+          .getByLabel(/^(Vch |Order )?date$/i)
+          .first()
+          .focus();
+        await act();
+        await settle(page);
+        return focused(page);
+      };
+      const alt = await after(() => page.keyboard.press('Alt+c'));
+      await ctx.shot(page, `cancel-voucher-no-${slug}`);
+      const click = await after(() => page.locator('button[data-mnemonic="cancel"]').click());
+      const observation = `after Alt+C ${alt}; after a click ${click}`;
+      const expected = `after Alt+C ${box}; after a click ${box}`;
+      assert.equal(observation, expected);
+      return { observation, expected };
+    },
+  );
+
 export const voucherShell = {
   feature: 'voucher-shell',
   title: 'Shared voucher shell: header Enter, save refusals at the top, F-key strip (WP-A2F)',
@@ -1001,6 +1036,7 @@ export const voucherShell = {
       },
     ),
     ...DATE_FLOWS.map(dateFlowCase),
+    ...CANCEL_HOME.map(cancelHomeCase),
     C(
       'header-enter.bank-desc-save',
       'T17',

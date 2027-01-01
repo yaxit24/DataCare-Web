@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { masterLettersCase } from './masterLetters.mjs';
 import { menuRefused } from './menuRefused.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
@@ -221,6 +222,11 @@ export const productMaster = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    masterLettersCase(C, {
+      source: "the form's resx and MS_PRODUCT.cs",
+      open: openScreen,
+      box: (page) => page.locator('#product-name'),
+    }),
     C(
       'entry.defaults',
       'T01',

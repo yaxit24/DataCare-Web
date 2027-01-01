@@ -353,6 +353,14 @@ function PartyOpeningPage() {
               onEnterLocked={() => void open(acCode, toGrid)}
             />
           </div>
+          {/* tAcName, beside the code without a caption: filled with the opening (TR_AC_OPBL.cs:1214-1219, :2968, :3009). */}
+          <input
+            aria-label="Party Name"
+            value={loaded?.acCode === acCode.trim() ? (loaded.acName ?? '') : ''}
+            readOnly
+            tabIndex={-1}
+            style={{ width: 350, background: 'var(--muted-bg,#f3f4f6)' }}
+          />
         </div>
       </section>
       <BillGrid
