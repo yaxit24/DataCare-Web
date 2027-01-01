@@ -776,6 +776,56 @@ const wholesaleStateFitCases = [
     },
   ),
   C(
+    'chrome.fits-1366x768.wholesale-long-balances',
+    'T17',
+    'read-only',
+    'U468. TR_WH_SALE.cs:4879-4881, :5434, :5895-5897 (NextDm): the item name stands over the grid beside Opening and Closing, its stock under the grid; with the figures of a busy party and item the heading stays one line, so the work area does not scroll at 1366x768 and the balances and the stock are whole',
+    async (ctx) => {
+      const { page } = await openWholesale(ctx);
+      await page.setViewportSize({ width: 1366, height: 768 });
+      // Only the size of the figures is made: a party and an item of a shop that has traded for years.
+      await page.route(/\/api\/party\/[^/]+\/balance/, async (route) => {
+        const response = await route.fetch();
+        const json = { ...(await response.json()), amount: -12345678.5, gold: 1234.567 };
+        await route.fulfill({ response, json: { ...json, silver: 12345.678 } });
+      });
+      await page.route(/\/wholesale-sales\/entry-helps\?.*stockOf=/, async (route) => {
+        const response = await route.fetch();
+        const stock = { pcs: 1234, grossWt: 12785.8, netWt: 12748.8 };
+        await route.fulfill({ response, json: { ...(await response.json()), stock } });
+      });
+      const party = page.getByLabel('Party', { exact: true });
+      await party.fill(PARTIES.local.code);
+      await party
+        .locator('xpath=..')
+        .getByText(PARTIES.local.code, { exact: true })
+        .first()
+        .waitFor();
+      await party.press('Enter');
+      const item = page.getByLabel('ItCode Issue line 1', { exact: true });
+      await item.fill(ITEMS.gold.code);
+      await item.locator('xpath=..').getByText(ITEMS.gold.code, { exact: true }).first().waitFor();
+      await item.press('Enter');
+      const stock = page.getByTestId('wholesale-sale-row-stock');
+      await stock.filter({ hasText: 'N = 12748.80' }).waitFor();
+      await settle(page);
+      const scroll = (await chromeFacts(page)).vScroll;
+      const whole = {};
+      for (const name of ['opening-amount', 'closing-silver', 'row-stock'])
+        whole[name] = await page.getByTestId(`wholesale-sale-${name}`).evaluate((el) => {
+          const own = el.getBoundingClientRect();
+          const panel = el.closest('.panel').getBoundingClientRect();
+          return own.height < 24 && own.left >= panel.left && own.right <= panel.right;
+        });
+      await ctx.shot(page, 'fits-wholesale-long-balances');
+      const observation = `scroll ${scroll}; whole ${JSON.stringify(whole)}`;
+      const expected =
+        'scroll 0; whole {"opening-amount":true,"closing-silver":true,"row-stock":true}';
+      assert.equal(observation, expected, `${observation}; ${await blockHeights(page)}`);
+      return { observation, expected };
+    },
+  ),
+  C(
     'chrome.fits-1366x768.wholesale-status-line',
     'T17',
     'mutation',

@@ -87,7 +87,7 @@ import {
 import { VoucherDayTime } from './VoucherDayTime';
 import { useFormEscape } from './useFormEscape';
 import { WholesalePartyBalance } from './WholesalePartyBalance';
-import { WholesaleRowInfo } from './WholesaleRowInfo';
+import { useWholesaleRowInfo } from './WholesaleRowInfo';
 import { RowPicture } from './RowPicture';
 import { EmployeeName } from './EmployeeName';
 import { BookSelect } from './BookSelect';
@@ -329,6 +329,16 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const setHeader = (field: keyof VoucherHeader, value: string) =>
     setVoucher((v) => ({ ...v, header: { ...v.header, [field]: value } }));
   const linesKey = (side: Side) => (side === 'issue' ? 'issued' : 'received');
+  const rowInfo = useWholesaleRowInfo({
+    endpoint: cfg.endpoint,
+    line:
+      cursorRow && workflow !== 'tour-sale'
+        ? voucher[linesKey(cursorRow.side)][cursorRow.index]
+        : undefined,
+    received: cursorRow?.side === 'receive',
+    date: h.vchDate,
+    testId: cfg.testId,
+  });
   /** The bag weight of a silver company comes off the net: as OthWt, or as BagTot where that column shows (:9196-9222). */
   const bagInto = () =>
     companyItemType.current !== 'S' || workflow === 'tour-sale' || !isShown('issue', 'BAGWT')
@@ -1090,30 +1100,22 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             </tbody>
           </table>
         </div>
-        <p className="muted" style={{ marginTop: 8 }}>
-          Pcs <b data-testid={totalsTestId('pcs')}>{sum((l) => Number(l.pcs || 0))}</b> · GrWt{' '}
-          <b data-testid={totalsTestId('gross')}>{weight(sum((l) => Number(l.grossWt || 0)))}</b> ·
-          NetWt <b data-testid={totalsTestId('net-wt')}>{weight(sum((_, r) => r.netWt))}</b> · Fine{' '}
-          <b data-testid={totalsTestId('fine')}>{weight(view.totals.handledFine)}</b> · ItAmt{' '}
-          <b data-testid={totalsTestId('item-amount')}>{money(view.totals.itemAmount)}</b> · Lbr{' '}
-          <b data-testid={totalsTestId('labour')}>{money(view.totals.labourAmount)}</b> · Oth{' '}
-          <b data-testid={totalsTestId('other')}>{money(view.totals.otherAmount)}</b> · NetAmt{' '}
-          <b data-testid={totalsTestId('net-amount')}>{money(view.totals.netAmount)}</b>
-        </p>
+        <div className="row-foot">
+          <p className="muted" style={{ marginTop: 8 }}>
+            Pcs <b data-testid={totalsTestId('pcs')}>{sum((l) => Number(l.pcs || 0))}</b> · GrWt{' '}
+            <b data-testid={totalsTestId('gross')}>{weight(sum((l) => Number(l.grossWt || 0)))}</b>{' '}
+            · NetWt <b data-testid={totalsTestId('net-wt')}>{weight(sum((_, r) => r.netWt))}</b> ·
+            Fine <b data-testid={totalsTestId('fine')}>{weight(view.totals.handledFine)}</b> · ItAmt{' '}
+            <b data-testid={totalsTestId('item-amount')}>{money(view.totals.itemAmount)}</b> · Lbr{' '}
+            <b data-testid={totalsTestId('labour')}>{money(view.totals.labourAmount)}</b> · Oth{' '}
+            <b data-testid={totalsTestId('other')}>{money(view.totals.otherAmount)}</b> · NetAmt{' '}
+            <b data-testid={totalsTestId('net-amount')}>{money(view.totals.netAmount)}</b>
+          </p>
+          {cursorRow?.side === side ? rowInfo.stock : null}
+        </div>
       </>
     );
   }
-
-  const rowInfo = (side: Side) =>
-    workflow !== 'tour-sale' && cursorRow?.side === side ? (
-      <WholesaleRowInfo
-        endpoint={cfg.endpoint}
-        line={voucher[linesKey(side)][cursorRow.index]}
-        received={side === 'receive'}
-        date={h.vchDate}
-        testId={cfg.testId}
-      />
-    ) : null;
 
   return (
     <div
@@ -1289,7 +1291,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       </div>
 
       <div className="panel">
-        <div className="toolbar" style={{ justifyContent: 'space-between' }}>
+        <div className="toolbar row-head" style={{ justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0 }}>Issue</h2>
           {/* V17-04: over the grid, where the desktop has LOpAmt (TR_WH_SALE.cs:5434), so a long line has room. */}
           <WholesalePartyBalance
@@ -1300,7 +1302,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             band={preview.band}
             id={id}
           />
-          {rowInfo('issue')}
+          {cursorRow?.side === 'issue' ? rowInfo.name : null}
           {whSale ? null : (
             <GridModeToggle
               full={fullIssue}
@@ -1328,9 +1330,9 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       </div>
 
       <div className="panel">
-        <div className="toolbar" style={{ justifyContent: 'space-between' }}>
+        <div className="toolbar row-head" style={{ justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0 }}>Receive</h2>
-          {rowInfo('receive')}
+          {cursorRow?.side === 'receive' ? rowInfo.name : null}
           {whSale ? null : (
             <GridModeToggle
               full={fullReceive}
