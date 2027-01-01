@@ -33,7 +33,9 @@ CREATE TABLE "shop_config_log" (
 );
 CREATE INDEX "shop_config_log_key" ON "shop_config_log" ("tenant_id", "co_code", "kind", "key", "row_id");
 
--- The differences of a shop's print from the standard one, by the name of the object.
+-- The differences of a shop's print from the standard one, by the name of the object. A version that was live keeps what it
+-- prints, because old bills are printed again with it: the app may change "state" only (setup_roles.sql), and a draft is saved
+-- by writing it anew. No trigger, because a restore takes no company table that has one (ops/backupSource.ts).
 CREATE TABLE "print_layout" (
   "row_id"       bigserial PRIMARY KEY,
   "tenant_id"    varchar(24) NOT NULL,
@@ -59,21 +61,6 @@ END
 $function$;
 CREATE TRIGGER "shop_config_log_immutable_trg" BEFORE UPDATE OR DELETE ON "shop_config_log"
   FOR EACH ROW EXECUTE FUNCTION "shop_config_log_immutable"();
-
--- A version that was live keeps what it prints: old bills are printed again with it. Only its state may change.
-CREATE FUNCTION "print_layout_live_immutable"() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $function$
-BEGIN
-  IF OLD."state" <> 'draft' AND (NEW."state" = 'draft'
-     OR (OLD.tenant_id, OLD."CO_CODE", OLD."layout", OLD."version", OLD."base_version", OLD."patch")
-        IS DISTINCT FROM (NEW.tenant_id, NEW."CO_CODE", NEW."layout", NEW."version", NEW."base_version", NEW."patch")) THEN
-    RAISE EXCEPTION 'a print layout that was live is not changed; make a new version';
-  END IF;
-  RETURN NEW;
-END
-$function$;
-CREATE TRIGGER "print_layout_live_immutable_trg" BEFORE UPDATE ON "print_layout"
-  FOR EACH ROW EXECUTE FUNCTION "print_layout_live_immutable"();
 
 DO $policy$
 DECLARE t text;

@@ -7368,7 +7368,7 @@ model ShopConfigLog {
   @@map("shop_config_log")
 }
 
-/// A shop's print as its differences from the standard. The one-live index and the immutability trigger are migration-owned.
+/// A shop's print as its differences from the standard. The one-live index is migration-owned; the app may update state only.
 model PrintLayout {
   rowId       BigInt @id @default(autoincrement()) @map("row_id")
   tenantId    String @map("tenant_id") @db.VarChar(24)
