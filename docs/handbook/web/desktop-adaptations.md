@@ -139,7 +139,7 @@ The keys, captions, field order and focus copy the desktop. Only placement and s
   wording stays with their lanes (U100, U13).
 - **Initial focus.** As on the desktop (`CurActCtrl = tVchNo`, `TR_SALE.cs:13989`, `TR_PURC.cs:11891`,
   `TR_CASH.cs:2601`), the cursor starts in Voucher No. A screen can name a different first field with
-  `data-initial-focus`.
+  `data-initial-focus`. Cancel (CLEAR_DATA) brings the cursor back there on every screen with the shared action bar (B445).
 
 ## Company reset
 
