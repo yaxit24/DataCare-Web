@@ -1553,9 +1553,24 @@ try {
   // The desktop binds these in MDI_FORM.cs (the shell), so they work from anywhere. The web previously
   // mounted them on 13 transaction pages only, and discarded every Ctrl press outright, so all eight
   // desktop chords did nothing. Both facts are asserted here.
+  // The Logout button is server-rendered: a key pressed before React has taken the page over reaches no listener and is
+  // lost (F5 timed out so in CI). Wait for React's props on the button, then two frames for the shell's key effect.
+  const shellListens = async () => {
+    await page.getByRole('button', { name: 'Logout' }).waitFor();
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('button')].some(
+        (b) =>
+          b.textContent?.trim() === 'Logout' &&
+          Object.keys(b).some((k) => k.startsWith('__reactProps$')),
+      ),
+    );
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+  };
   const ctrlChord = async (key, expectedPath) => {
     await page.goto(`${origin}/dashboard`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: 'Logout' }).waitFor();
+    await shellListens();
     await page.keyboard.down('Control');
     await page.keyboard.press(key);
     await page.keyboard.up('Control');
@@ -1578,7 +1593,7 @@ try {
 
   // A plain F-key must work away from the transaction pages too.
   await page.goto(`${origin}/masters/accounts`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Logout' }).waitFor();
+  await shellListens();
   await page.keyboard.press('F5');
   await page.waitForURL((url) => url.pathname === '/txn/sales', { timeout: 10000 });
   assert.equal(
