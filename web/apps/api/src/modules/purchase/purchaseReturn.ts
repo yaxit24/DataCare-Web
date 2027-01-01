@@ -46,9 +46,10 @@ import {
   type PurchaseReturnPostingFacts,
 } from './purchaseReturnPosting.js';
 import { purchaseBookItemTypeTx } from './purchaseTcs.js';
+import { writeOwnValuesTx, type StoredOwnValues, type WithOwn } from '../shopConfig/ownValues.js';
 import { readWholesaleSettingsTx } from '../sales/rateCutMasters.js';
 
-export interface PurchaseReturnInput {
+export interface PurchaseReturnInput extends WithOwn {
   scope: VoucherScope;
   acCode: string;
   acName?: string;
@@ -287,6 +288,8 @@ export interface PurchaseReturnWriteContext {
   persistedClock?: unknown;
   /** A new voucher (EntryMode 'A'): the loose negative-stock refusal applies only then (TR_KR_ISU.cs:3917). */
   isNew?: boolean;
+  /** S9a: the own values stored before an edit's rewrite. */
+  savedOwn?: StoredOwnValues;
 }
 
 function assertReturnRequest(input: PurchaseReturnInput, lines: PurchaseLineInput[]): void {
@@ -837,6 +840,7 @@ export async function writePurchaseReturnTx(
       ...(remarkRows.length ? [{ table: 'REMARK_DATA', rows: remarkRows }] : []),
     ],
   });
+  await writeOwnValuesTx(tx, 'purchase', input.scope, key.VCH_NO, input, lines, ctx.savedOwn);
   return { vchNo, totals };
 }
 
@@ -894,5 +898,6 @@ export function purchaseReturnInputFromBody(
     add2: textOf(b.add2),
     add3: textOf(b.add3),
     city: textOf(b.city),
+    own: b.own,
   };
 }

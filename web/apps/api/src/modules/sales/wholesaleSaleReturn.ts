@@ -3,6 +3,7 @@ import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { voucherDate } from '../shared/businessClock.js';
 import { assertCompanyTypeAndYearTx } from '../shared/saveGuards.js';
 import { withTxBudget } from '../shared/txBudget.js';
+import { carryTagOwnValuesTx } from '../shopConfig/ownValues.js';
 import { assertBalanced, assertPeriodOpen, insertRowTx } from '../posting/posting.js';
 import {
   resolveBookAccountTx,
@@ -1098,6 +1099,7 @@ async function writeTx(
       DATA_TRFR: 'N',
       MAIN_USER: identity.mainUser || null,
     });
+    await carryTagOwnValuesTx(tx, scope, identity.voucherNo);
   }
 
   // The desktop's save runs Wh_Sales_Rtn_Ledr and Wh_Sales_Rtn_Rojmel over the header and lines it just stored

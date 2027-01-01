@@ -16,6 +16,7 @@ import { insertDesktopDeleteAuditTx } from '../finance/lifecycle.js';
 import { deleteFactsTx } from '../finance/cashBankLock.js';
 import { restoreTagTx } from '../stock/stock.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
+import { storedOwnValuesTx } from '../shopConfig/ownValues.js';
 import { assertPeriodOpen, reverseVoucherTx } from '../posting/posting.js';
 import { getPurchase, type PurchaseLineInput, PurchaseValidationError } from './purchase.js';
 import {
@@ -268,6 +269,7 @@ export async function editPurchaseReturn(
 
     const tagStockOnly = await tagStockOnlyReturnTagsTx(tx, scope, voucherNo);
     const persistedHidden = text(persisted.HD_VCH_NO);
+    const savedOwn = await storedOwnValuesTx(tx, 'purchase', scope, voucherNo);
     await deleteVoucherWriteSetTx(tx, {
       tables: PURCHASE_RETURN_WRITE_TABLES,
       key: { scope, voucherNo },
@@ -283,6 +285,7 @@ export async function editPurchaseReturn(
       bookPolicy,
       mainUser: persisted.MAIN_USER == null ? null : String(persisted.MAIN_USER),
       persistedClock: persisted.VCH_CLOCK,
+      savedOwn,
     });
     return { ...written, version: await returnVersionTx(tx, scope, voucherNo) };
   });

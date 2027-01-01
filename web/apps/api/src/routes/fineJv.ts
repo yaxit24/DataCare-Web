@@ -16,6 +16,7 @@ import {
   refuseEntryClockOnEdit,
 } from '../modules/finance/contraEntryClock.js';
 import { contraVoucherData, fineJvVoucherHtml } from '../modules/finance/contraVoucher.js';
+import { OWN_VALUES_SCHEMA } from '../modules/shopConfig/ownValues.js';
 import { resolvePrintScope, sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 
 /**
@@ -53,6 +54,7 @@ const FINE_JV_LINE_SCHEMA = {
     itDesc: { type: 'string', maxLength: 150 },
     // A negative fine is saved with its sign (FJV-052); a blank cell (0) is a row not saved.
     fine: { type: 'number' },
+    own: OWN_VALUES_SCHEMA,
   },
 } as const;
 
@@ -72,6 +74,7 @@ const FINE_JV_BODY_SCHEMA = {
     // mTime, the clock the form opened with (GET /fine-jv/clock): a create only (U216).
     vchTime: { type: 'string', pattern: ENTRY_CLOCK_PATTERN },
     expectedVersion: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+    own: OWN_VALUES_SCHEMA,
   },
 } as const;
 
@@ -159,6 +162,7 @@ export function registerFineJvRoutes(app: FastifyInstance, h: FineJvRouteHelpers
       empCode: b.empCode,
       vchTime: b.vchTime,
       expectedVersion: b.expectedVersion,
+      own: b.own,
     };
   };
 

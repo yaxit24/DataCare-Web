@@ -23,6 +23,7 @@ import { dotNetRoundDouble, purchaseDefaultLabourType, round } from '@datacare/c
 import { nextTagNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { numberBlankTagsTx } from './purchaseTagNumber.js';
 import { PurchaseValidationError } from './purchaseValidation.js';
+import { ownLinesAt, ownOfRow, type WithOwn } from '../shopConfig/ownValues.js';
 import {
   purchaseTagStoneDiamondRowsTx,
   purchaseTagStoneRows,
@@ -39,7 +40,7 @@ const round2 = (n: number): number => round(n, 2);
 const round3 = (n: number): number => round(n, 3);
 
 /** One row of the tag grid (TR_PURC `MSG[i, c]`, the BAR_DETL column it saves to at TR_PURC.cs:13348-13390). */
-export interface PurchaseTagRowInput {
+export interface PurchaseTagRowInput extends WithOwn {
   itCode?: string; // [2]  IT_CODE; blank = the item line's
   tagNo?: string; // [3]  TAG_NO; blank = NewTagNo (TR_PURC.cs:9302-9304, :11177-11302)
   tagSrno?: number; // [45] TAG_SRNO
@@ -176,6 +177,8 @@ export interface TagGridResult {
   /** The tags' stones: BAR_IDTL (TR_PURC.cs:13059-13143) and their DM_DATA rows (Ac_Stock.cs:757). */
   stones: Record<string, unknown>[];
   diamonds: Record<string, unknown>[];
+  /** S9a: the typed rows by the SR_NO they are stored under, for their own values. */
+  own: WithOwn[];
   /** TR_PURC.cs:13304: the grid totals Mrp, or GrWt + LbrAmt + OthAmt, are not zero, so BAR_DATA is written. */
   hasContent: boolean;
 }
@@ -196,7 +199,7 @@ export async function purchaseTagGridTx(
       : [],
   );
   if (!flat.length)
-    return { barDetl: [], mainStock: [], stones: [], diamonds: [], hasContent: false };
+    return { barDetl: [], mainStock: [], stones: [], diamonds: [], own: [], hasContent: false };
   if (ctx.isTagBook)
     throw new PurchaseValidationError(
       'a TAG PURCHASE book has no tag grid: enter the tag on the line',
@@ -414,6 +417,7 @@ export async function purchaseTagGridTx(
   );
   return {
     ...{ barDetl, mainStock, stones, diamonds },
+    own: ownLinesAt(rows.map((row, index) => [ctx.srNoOffset + index + 1, row.in] as const)),
     hasContent: mrpTotal !== 0 || round3(totals) !== 0,
   };
 }
@@ -461,6 +465,7 @@ export function purchaseTagRowView(
     ordAc: text(row.ORD_AC),
     ordLcCode: text(row.ORD_LC_CODE),
     ...(stones.length ? { stones } : {}),
+    ...ownOfRow(row),
   };
 }
 

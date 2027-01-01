@@ -4,6 +4,7 @@ import { businessToday } from '../shared/businessClock.js';
 import type { StoneSubDetailInput } from '../shared/stoneSubDetail.js';
 import { completeFinanceScope, num, text } from '../finance/lifecycle.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
+import type { WithOwn } from '../shopConfig/ownValues.js';
 import type { PartReturnAck } from './approvalPartReturn.js';
 
 export type ApprovalKind = 'issue' | 'return';
@@ -62,7 +63,7 @@ export interface TourStoneInput extends StoneSubDetailInput {
   itType?: string;
 }
 
-export interface TourIssueLine {
+export interface TourIssueLine extends WithOwn {
   /** The Net cell still stands as the import into a return left it: the Mrp, or empty (TR_APR_ISU.cs:7750-7753). */
   netAsImported?: boolean;
   oldSrNo?: number;
@@ -132,7 +133,7 @@ export interface TourIssueLine {
   stones?: TourStoneInput[];
 }
 
-export interface TourIssueInput {
+export interface TourIssueInput extends WithOwn {
   scope: VoucherScope;
   vchDate?: Date | string;
   partyAc?: string;

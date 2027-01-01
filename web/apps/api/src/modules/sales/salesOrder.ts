@@ -44,6 +44,14 @@ import type { LinkedSaleHook } from './linkedOldMetal.js';
 import { orderStockWrites } from './salesOrderStock.js';
 import * as orderTags from './salesOrderTags.js';
 import { orderPostingRowsTx } from './salesOrderPostingRows.js';
+import {
+  ownLinesAt,
+  ownOfRow,
+  storedOwnValuesTx,
+  writeOwnValuesTx,
+  type StoredOwnValues,
+  type WithOwn,
+} from '../shopConfig/ownValues.js';
 export { orderTenderRequest } from './salesOrderTender.js';
 import { fineWt } from '../shared/fine.js';
 import { resolveBookSlotAccountTx } from '../shared/postingAccounts.js';
@@ -76,7 +84,7 @@ import { businessDate, businessNow, voucherDate } from '../shared/businessClock.
  * IS a money movement, posted balanced: Dr CASH / Cr customer (advance liability). Order book 'SOR'.
  */
 
-export interface SalesOrderInput {
+export interface SalesOrderInput extends WithOwn {
   dirtyFields?: string[];
   /** Trusted HTTP adapter policy; never copy this flag from caller JSON. */
   requireDesignSelection?: boolean;
@@ -139,7 +147,7 @@ export type SalesOrderEdit =
   | { kind: 'labour'; edit: OrderLabourEdit };
 
 /** A sales-order line (weight-based, like a sale line). */
-export interface SalesOrderLine {
+export interface SalesOrderLine extends WithOwn {
   dirtyFields?: string[];
   /** Persisted parent identity; reopening a voucher must not renumber its child references. */
   srNo?: number;
@@ -552,6 +560,7 @@ type OrderWriteContext = {
   previousLines?: Record<string, any>[];
   previousHeader?: Record<string, any>;
   previousComponents?: Record<string, any>[];
+  savedOwn?: StoredOwnValues;
   /** The advance the saved order reopens with (its ADV_AMT or RCUT_AMT, `orderTenderView`). */
   previousAdvance?: number;
   /** The saved Tour ledger is the earlier web cash pair (keys 51/52) rather than Order_Ledr's legs. */
@@ -1243,6 +1252,10 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
           timestamp,
         );
     }
+    const ownLines = ownLinesAt(orderLines.map((line, i) => [parentNumbers[i]!, line] as const));
+    await writeOwnValuesTx(
+      ...([tx, 'salesOrder', scoped, key.VCH_NO, input, ownLines, lifecycle?.savedOwn] as const),
+    );
     return { vchNo: no, total: totals.total, advance: tenders.orderAdvanceTotal(tender) };
   };
   return { tenantId, run };
@@ -1417,7 +1430,9 @@ export async function getSalesOrder(
       address3: text(x.ADD3),
       city: text(x.CITY),
       mobile: text(x.MOBILE),
+      ...ownOfRow(x),
       lines: d.map((r) => ({
+        ...ownOfRow(r),
         srNo: n(r.SR_NO),
         tagNo: text(r.TAG_NO) === 'N' ? '' : text(r.TAG_NO),
         itCode: text(r.IT_CODE),
@@ -1612,6 +1627,7 @@ async function runSalesOrderEditTx(
   // B264: the Sales Order save checks neither the line flags nor SL_ORD_ADJ (orderDeleteRule.ts).
   if (input.orderMainBook === 'TOUR ORDER') await assertOrderUnconsumedTx(tx, scope, voucherNo);
   const hd = formatVoucherNo(text(persisted.HD_VCH_NO));
+  const savedOwn = await storedOwnValuesTx(tx, 'salesOrder', scope, voucherNo);
   await deleteVoucherWriteSetTx(tx, {
     tables: ORDER_WRITE_TABLES,
     key: { scope, voucherNo },
@@ -1628,6 +1644,7 @@ async function runSalesOrderEditTx(
       persistedClock: state.SL_ORD_DATA[0].VCH_CLOCK,
       previousLines: state.SL_ORD_DETL,
       previousComponents: state.SL_ORD_IDTL,
+      savedOwn,
       previousHeader: state.SL_ORD_DATA[0],
       earlierWebCashPair: state.AC_DATA.some((row: Record<string, unknown>) =>
         /^.{21}5[12]$/.test(String(row.LEDR_KEY ?? '')),

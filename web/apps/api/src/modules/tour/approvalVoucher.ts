@@ -62,6 +62,12 @@ import {
   type TourReturnInput,
   type TourReturnResult,
 } from './approvalTypes.js';
+import {
+  ownOfRow,
+  storedOwnValuesTx,
+  writeOwnValuesTx,
+  type StoredOwnValues,
+} from '../shopConfig/ownValues.js';
 import { assertGoodsKeptTx, removedReturnRows } from './approvalReturnLinks.js';
 
 export * from './approvalTypes.js';
@@ -187,6 +193,7 @@ async function writeTx(
   lines: TourIssueLine[],
   /** The voucher's own Isu No (APR_DATA); each row carries its own (approvalRows.ts sourceLinesTx). */
   source?: { year: string; book: string; no: string },
+  savedOwn?: StoredOwnValues,
 ): Promise<TourIssueResult | TourReturnResult> {
   const scope = completeApprovalScope(input.scope);
   const partyAc = text(input.partyAc ?? input.salesmanAc);
@@ -230,6 +237,7 @@ async function writeTx(
   await setBarFlagsTx(tx, scope.tenantId, details, kind);
   if (kind === 'return') await setSourceReceivedTx(tx, scope.tenantId, details, 'Y');
   await rebuildRemarkTx(tx, scope, identity, book, partyAc, description);
+  await writeOwnValuesTx(tx, 'approval', scope, identity.voucherNo, input, lines, savedOwn);
   const version = await voucherVersionTx(
     tx,
     VERSION_TABLES,
@@ -334,6 +342,7 @@ function viewOf(
     origBook: text(header.ISU_DBCD),
     origYear: text(header.ISU_YRCD),
     version,
+    ...ownOfRow(header),
     lines: state.details.map((row) => {
       const line = lineFromRow({
         ...row,
@@ -474,6 +483,7 @@ function comparable(input: TourIssueInput, fallback: ApprovalView): string {
     partyAc: text(input.partyAc ?? input.salesmanAc ?? fallback.partyAc),
     empCode: input.empCode === undefined ? fallback.empCode : text(input.empCode),
     vchDesc: input.vchDesc === undefined ? fallback.vchDesc : text(input.vchDesc).toUpperCase(),
+    own: input.own ?? fallback.own,
     origVchNo:
       returning && rtn.origVchNo != null && String(rtn.origVchNo).trim()
         ? formatVoucherNo(rtn.origVchNo)
@@ -490,6 +500,7 @@ function comparableView(view: ApprovalView): string {
     partyAc: view.partyAc,
     empCode: view.empCode,
     vchDesc: view.vchDesc,
+    own: view.own,
     origVchNo: view.origVchNo,
     origBook: view.origBook,
     origYear: view.origYear,
@@ -615,13 +626,19 @@ async function edit(
         vchDesc:
           input.vchDesc === undefined ? current.view.vchDesc : text(input.vchDesc).toUpperCase(),
       };
-      const sent = sparseLinesWithFallback(input.lines, current.view.lines) as TourIssueLine[];
+      let sent = sparseLinesWithFallback(input.lines, current.view.lines) as TourIssueLine[];
+      // A line that names its saved row has that row's own values by now: without any it has none (S9a).
+      if (current.view.lines.some((line) => line.own))
+        sent = sent.map((line) =>
+          num(line.oldSrNo ?? line.origSrNo) ? { ...line, own: line.own ?? {} } : line,
+        );
       // The return's rows are worked with their issue lines below, so a cell the request leaves out keeps the issue's.
       let lines = kind === 'issue' && !emptied ? normalizeApprovalLines(sent) : sent;
       if (kind === 'issue') {
         lines = issueLinesWithPersistedLifecycle(lines, current.state.details);
         lines = await resolveStoneItemsTx(tx, scope, lines);
       }
+      const savedOwn = await storedOwnValuesTx(tx, 'approval', scope, voucherNo);
       await clearEffectsTx(tx, scope, kind, current.state);
       await deleteVoucherWriteSetTx(tx, {
         tables: DELETE_TABLES,
@@ -673,7 +690,8 @@ async function edit(
         lines = await resolveStoneItemsTx(tx, scope, lines);
         source = returnHeaderSource(rtn, scope.coYear);
       }
-      return writeTx(tx, kind, mergedInput, current.book, identity, lines, source);
+      const { book } = current;
+      return writeTx(tx, kind, mergedInput, book, identity, lines, source, savedOwn);
     }),
   );
 }

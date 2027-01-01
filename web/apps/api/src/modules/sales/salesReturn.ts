@@ -1,4 +1,13 @@
 import { codeNotInCompanyTx } from '../shared/codesInCompany.js';
+import {
+  carryTagOwnValuesTx,
+  ownOfRow,
+  storedOwnValuesTx,
+  withOwnValuesTx,
+  writeOwnValuesTx,
+  type StoredOwnValues,
+  type WithOwn,
+} from '../shopConfig/ownValues.js';
 import { builtInAccountTx } from '../masters/builtInAccounts.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { desktopLabourTypeFor } from '../shared/labourDesktop.js';
@@ -104,7 +113,7 @@ import {
 } from './saleReturnTags.js';
 import { deleteDetailTagSerialsTx } from '../stock/srnoMastTags.js';
 
-export interface SaleReturnInput {
+export interface SaleReturnInput extends WithOwn {
   scope: VoucherScope;
   /** The Vch No box of a new return (saleReturnNumber.ts). */
   requestedVchNo?: string | number;
@@ -190,6 +199,7 @@ type SaleReturnWriteContext = {
   persistedHeader?: Record<string, unknown>;
   /** B214: the voucher's tag rows, read before the rewrite, so an edit keeps their numbers and ids. */
   savedTags?: SavedReturnTags;
+  savedOwn?: StoredOwnValues;
   editingUser?: string;
 };
 
@@ -762,6 +772,9 @@ export async function createSaleReturn(
         ...remarks,
       ],
     });
+    const [voucherNo, own] = [formatVoucherNo(vchNo), lifecycle?.savedOwn];
+    await writeOwnValuesTx(tx, 'salesReturn', input.scope, voucherNo, input, sent, own);
+    if (tagDetails.length) await carryTagOwnValuesTx(tx, input.scope, voucherNo);
     return {
       vchNo,
       totals: {
@@ -967,7 +980,7 @@ export async function saleForReturn(
               d."PR_CODE" "prCode",d."KR_NAME" "karigarName",d."DESIGN_IMG_ID" "designImageId",
               d."HM_ID2" "hallmarkId2",d."HM_ID3" "hallmarkId3",d."HM_ID4" "hallmarkId4",
               ${n('HM_ID_WT', 'hallmarkIdWt')},${n('HM_ID2_WT', 'hallmarkId2Wt')},
-              ${n('HM_ID3_WT', 'hallmarkId3Wt')},${n('HM_ID4_WT', 'hallmarkId4Wt')}
+              ${n('HM_ID3_WT', 'hallmarkId3Wt')},${n('HM_ID4_WT', 'hallmarkId4Wt')},d."custom"
          FROM "SL_DETL" d
          LEFT JOIN "ITEM_MAST" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE"
         WHERE d.tenant_id=$1 AND d."CO_CODE"=$2 AND d."LC_CODE"=$3 AND d."CO_YEAR"=$4
@@ -993,7 +1006,11 @@ export async function saleForReturn(
       // MSG2_TOTAL row 2), so the bill's own rate is not returned.
       interState: Number(hdr[0].IGST_TAX ?? 0) > 0,
       billNo: hdr[0].BILL_NO ?? formatVoucherNo(input.origVchNo),
-      lines: detail.map((line, index) => ({ ...line, stones: stones.get(index) ?? [] })),
+      lines: detail.map(({ custom, ...line }, index) => ({
+        ...line,
+        ...ownOfRow({ custom }),
+        stones: stones.get(index) ?? [],
+      })),
     };
   });
 }
@@ -1080,14 +1097,14 @@ export async function getSaleReturn(
           vchSrno: num(line.vchSrno),
         }),
       });
-    return {
+    return withOwnValuesTx(tx, 'salesReturn', scope, voucherNo, {
       ...savedReturnHeader(headers[0]),
       hdVchNo: text(headers[0].HD_VCH_NO), // SRT-031
       lines: details.map(savedReturnLine).map(withStones(receivedStones)),
       issuedLines: issued.map(savedIssuedLine).map(withStones(givenStones)),
       // N51/D17: PUT sends this back as expectedVersion; a stale copy is 409 voucher-version-conflict.
       version: await voucherVersionTx(tx, SALE_RETURN_WRITE_TABLES, versionKeyOf(scope, voucherNo)),
-    };
+    });
   });
 }
 
@@ -1143,6 +1160,7 @@ export async function editSaleReturn(
     (await linkedReturnGuardTx(tx, 'sale', own, SaleValidationError))(input.issuedLines ?? []);
     const hiddenVoucherNo = formatVoucherNo(text(persisted.HD_VCH_NO));
     const savedTags = await savedReturnTagsTx(tx, scope, voucherNo);
+    const savedOwn = await storedOwnValuesTx(tx, 'salesReturn', scope, voucherNo);
     await deleteVoucherWriteSetTx(tx, {
       tables: SALE_RETURN_WRITE_TABLES,
       key: { scope, voucherNo },
@@ -1157,6 +1175,7 @@ export async function editSaleReturn(
       persistedHeader: priorHeader,
       editingUser: text(input.mainUser) || undefined,
       savedTags,
+      savedOwn,
     });
   });
 }

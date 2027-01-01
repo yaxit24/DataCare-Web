@@ -9,6 +9,12 @@ import {
   type SavedTagRow,
 } from './tagOpeningRows.js';
 import {
+  ownOfRow,
+  storedOwnValuesTx,
+  writeOwnValuesTx,
+  type StoredOwnValues,
+} from '../shopConfig/ownValues.js';
+import {
   afterTagOpeningSaveTx,
   auditDeletedVoucherTx,
   auditRemovedTagRowsTx,
@@ -129,6 +135,7 @@ type WriteContext = {
   persistedClock?: unknown;
   /** The tag rows an edit replaces: each written row starts from the one it had (TOP-072). */
   savedTagRows?: SavedTagRow[];
+  savedOwn?: StoredOwnValues;
   /** BAR_DATA columns the form does not own, or that keep their saved value (LOT_NO, DATA_TRFR, the renumber links). */
   headerCarry?: Record<string, unknown>;
   lotNo?: string;
@@ -617,6 +624,7 @@ async function writeTagOpeningTx(
   });
   await postTagOpeningExtrasTx(tx, scope, ctx.voucherNo, policy);
   await afterTagOpeningSaveTx(tx, scope, ctx.voucherNo, details); // B235 SRNO_MAST, :11312 TAG_GEN
+  await writeOwnValuesTx(tx, 'tagOpening', scope, ctx.voucherNo, input, lines, ctx.savedOwn);
   return {
     vchNo: Number(ctx.voucherNo),
     tags: input.lines.length,
@@ -910,7 +918,7 @@ async function getHeaderAndRows(
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     await resolveBookTx(tx, scope, kind);
     const headers: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-      `SELECT "VCH_NO","VCH_DATE"::text,"VCH_TIME","HD_VCH_NO","MAIN_USER","STK_IT_CODE","AC_CODE","EMP_CODE","VCH_DESC","LOT_NO","USER_DELETE"
+      `SELECT "VCH_NO","VCH_DATE"::text,"VCH_TIME","HD_VCH_NO","MAIN_USER","STK_IT_CODE","AC_CODE","EMP_CODE","VCH_DESC","LOT_NO","USER_DELETE","custom"
          FROM "BAR_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
           AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`,
       ...params(scope, voucherNo),
@@ -977,8 +985,10 @@ export async function getTagOpening(
     vchDesc: text(header.VCH_DESC),
     lotNo: text(header.LOT_NO),
     ...read,
+    ...ownOfRow(header),
     lines: rows.map((row) => ({
       ...tagOpeningLineView(row),
+      ...ownOfRow(row),
       // The stone rows hang on the tag's OLD_SRNO (Ac_Stock.cs:730), which a deleted row makes differ from SR_NO.
       stones: stones.get(n(row.OLD_SRNO) || n(row.SR_NO)) ?? [],
     })),
@@ -1119,6 +1129,7 @@ export async function editTagOpening(
     // a kept tag is rewritten with the voucher (:10852-10866).
     const keep = new Set(input.lines.map((line) => text(line.tagNo)).filter(Boolean));
     ctx.savedTagRows = await savedTagRowsTx(tx, params(scope, voucherNo));
+    ctx.savedOwn = await storedOwnValuesTx(tx, 'tagOpening', scope, voucherNo);
     // A row whose number was cleared for another item of its group is the same tag, not a removed one.
     for (const line of input.lines)
       if (!text(line.tagNo) && n(line.vchSrno))

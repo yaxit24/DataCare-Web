@@ -10,6 +10,13 @@ import {
   type LedgerLine,
 } from '../posting/posting.js';
 import {
+  storedOwnValuesTx,
+  withOwnValuesTx,
+  writeOwnValuesTx,
+  type StoredOwnValues,
+  type WithOwn,
+} from '../shopConfig/ownValues.js';
+import {
   completeFinanceScope,
   configuredBookTx,
   createIdentityTx,
@@ -30,13 +37,13 @@ export class JournalValidationError extends Error {
     this.name = 'JournalValidationError';
   }
 }
-export interface JournalLineInput {
+export interface JournalLineInput extends WithOwn {
   acCode: string;
   drAmt?: number;
   crAmt?: number;
   desc?: string;
 }
-export interface JournalInput {
+export interface JournalInput extends WithOwn {
   scope: VoucherScope;
   vchDate?: Date | string;
   narration?: string;
@@ -57,6 +64,7 @@ async function writeJournalTx(
   tx: any,
   input: JournalInput,
   identity: VoucherIdentity,
+  savedOwn?: StoredOwnValues,
 ): Promise<JournalResult> {
   const raw = input.lines ?? [];
   if (raw.length < 2) throw new JournalValidationError('journal voucher requires at least 2 lines');
@@ -147,6 +155,7 @@ async function writeJournalTx(
       ...(rojmelRows.length ? [{ table: 'ROJ_MEL_DATA', rows: rojmelRows }] : []),
     ],
   });
+  await writeOwnValuesTx(tx, 'contra', input.scope, key.VCH_NO, input, raw, savedOwn);
   return { vchNo: identity.vchNo };
 }
 
@@ -178,7 +187,7 @@ export async function getJournal(prisma: any, scope: VoucherScope, requested: nu
       voucherNo,
     );
     if (!rows.length) throw new JournalValidationError(`journal voucher not found: ${voucherNo}`);
-    return {
+    return withOwnValuesTx(tx, 'contra', scope, voucherNo, {
       voucherNo,
       hiddenVoucherNo: text(rows[0]!.HD_VCH_NO),
       mainUser: text(rows[0]!.MAIN_USER),
@@ -190,7 +199,7 @@ export async function getJournal(prisma: any, scope: VoucherScope, requested: nu
         crAmt: num(r.CR_AMT),
         desc: text(r.IT_DESC),
       })),
-    };
+    });
   });
 }
 export async function editJournal(prisma: any, input: JournalInput, requested: number | string) {
@@ -204,6 +213,7 @@ export async function editJournal(prisma: any, input: JournalInput, requested: n
       requestedVoucherNo: requested,
       requestedDate: date,
     });
+    const savedOwn = await storedOwnValuesTx(tx, 'contra', input.scope, identity.voucherNo);
     await replaceWriteSetTx(
       tx,
       input.scope,
@@ -211,7 +221,7 @@ export async function editJournal(prisma: any, input: JournalInput, requested: n
       identity.hiddenVoucherNo,
       WRITE_TABLES,
     );
-    return writeJournalTx(tx, input, identity);
+    return writeJournalTx(tx, input, identity, savedOwn);
   });
 }
 export async function deleteJournal(

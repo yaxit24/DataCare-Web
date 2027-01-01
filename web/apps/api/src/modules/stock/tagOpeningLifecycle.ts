@@ -5,9 +5,10 @@ import { type StoneSubDetailInput } from '../shared/stoneSubDetail.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 import { deleteTagImagesTx } from '../images/tagImages.js';
+import type { WithOwn } from '../shopConfig/ownValues.js';
 import { deleteSrnoMastTagRowsTx } from './srnoMastTags.js';
 
-export interface TagOpeningLine {
+export interface TagOpeningLine extends WithOwn {
   tagNo?: string;
   vchSrno?: number;
   /** The number is the one the screen generated when the item was entered (TOP-026), not typed. */
@@ -125,7 +126,7 @@ export interface TagOpeningStone extends StoneSubDetailInput {
   karigarLessWt?: number;
 }
 
-export interface TagOpeningInput {
+export interface TagOpeningInput extends WithOwn {
   scope: VoucherScope;
   mainUser?: string;
   vchDate?: Date | string;

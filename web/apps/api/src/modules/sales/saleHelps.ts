@@ -5,6 +5,7 @@ import { accountOpeningBalance } from '../finance/acBalance.js';
 import { getEntityImageState } from '../images/entityImage.js';
 import { formatVoucherNo } from '../vouchers/numbering.js';
 import { SaleValidationError } from './sales.js';
+import { ownOfRow, type WithOwn } from '../shopConfig/ownValues.js';
 
 /**
  * The help lists and labels of the Sales form that read more than one master (NextDm TR_SALE.cs): the party's order tags
@@ -22,21 +23,25 @@ const read = <T>(prisma: any, scope: Scope, fn: (tx: any) => Promise<T>): Promis
   withTxBudget(prisma, scope.tenantId, 'read', fn);
 const trimmed = (rows: Row[]): Array<Record<string, string>> =>
   rows.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, text(v)])));
+/** An order's line with the shop's own values of it, which go to the bill (S9a). */
+type OrderLine = Record<string, string> & WithOwn;
+const withOwn = (rows: Row[]): OrderLine[] =>
+  rows.map(({ custom, ...row }) => Object.assign(trimmed([row])[0]!, ownOfRow({ custom })));
 
 /** SAL-082, :11891: F1 in TagNo, the tags of this party's sales orders that are not sold yet. */
 export function saleOrderTags(
   prisma: any,
   scope: Scope,
   query: { acCode: string; itType: string },
-): Promise<Array<Record<string, string>>> {
+): Promise<OrderLine[]> {
   return read(prisma, scope, async (tx) =>
-    trimmed(
+    withOwn(
       await tx.$queryRawUnsafe(
         `SELECT a."ORD_NO" "ordNo",d.name "acName",a."TAG_NO" "tagNo",a."DESIGN_NO" "designNo",i."IT_NAME" "itName",
                 a."IT_CODE" "itCode",to_char(coalesce(a."ITM_GWT",0),'${WEIGHT}') "grossWt",
                 to_char(coalesce(a."ITM_NWT",0),'${WEIGHT}') "netWt",to_char(coalesce(a."ITM_MRP",0),'${MONEY}') mrp,
                 coalesce(a."VCH_SRNO",0) "vchSrno",a."ORD_YRCD" "ordYrcd",a."ORD_DBCD" "ordDbcd",
-                coalesce(a."ORD_SRNO",0) "ordSrno",b."TAG_STK_LESS" "tagStkLess"
+                coalesce(a."ORD_SRNO",0) "ordSrno",b."TAG_STK_LESS" "tagStkLess",b."custom"
            FROM "BAR_DETL" a
            JOIN "SL_ORD_DETL" b ON b.tenant_id=a.tenant_id AND b."CO_CODE"=a."CO_CODE" AND b."LC_CODE"=a."LC_CODE"
             AND b."CO_YEAR"=a."ORD_YRCD" AND b."CO_BOOK"=a."ORD_DBCD" AND b."VCH_NO"=a."ORD_NO"
@@ -62,19 +67,15 @@ export function saleOrderTags(
  * first. The desktop's `A AND B OR C AND D` lets its second half read other companies and locations; here both halves
  * stay in the bill's own.
  */
-export function saleOrderRates(
-  prisma: any,
-  scope: Scope,
-  acCode: string,
-): Promise<Array<Record<string, string>>> {
+export function saleOrderRates(prisma: any, scope: Scope, acCode: string): Promise<OrderLine[]> {
   return read(prisma, scope, async (tx) =>
-    trimmed(
+    withOwn(
       await tx.$queryRawUnsafe(
         `SELECT a."AC_NAME" "acName",to_char(a."VCH_DATE",'DD/MM/YYYY') "orderDt",a."VCH_NO" "orderNo",
                 b."ITM_REMARK" "itemName",b."DESIGN_NO" "designNo",to_char(coalesce(b."ITM_GWT",0),'${WEIGHT}') "grossWt",
                 to_char(coalesce(b."ITM_RATE",0),'${MONEY}') rate,to_char(coalesce(b."LBR_RATE",0),'${MONEY}') "lbrRate",
                 to_char(coalesce(b."LBR_AMT",0),'${MONEY}') "lbrAmt",to_char(coalesce(b."ITM_GHT_WT",0),'${WEIGHT}') "ghtWt",
-                b."RATE_FIX" "rateFix"
+                b."RATE_FIX" "rateFix",b."custom"
            FROM "SL_ORD_DATA" a
            JOIN "SL_ORD_DETL" b ON b.tenant_id=a.tenant_id AND b."CO_CODE"=a."CO_CODE" AND b."LC_CODE"=a."LC_CODE"
             AND b."CO_YEAR"=a."CO_YEAR" AND b."CO_BOOK"=a."CO_BOOK" AND b."VCH_NO"=a."VCH_NO"

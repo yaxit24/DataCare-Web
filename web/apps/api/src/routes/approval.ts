@@ -25,6 +25,7 @@ import { approvalDesignHelp, approvalEntryHelps } from '../modules/tour/approval
 import { readApprovalTagRate } from '../modules/tour/approvalTagRate.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
 import { formatVoucherNo, type VoucherScope } from '../modules/vouchers/numbering.js';
+import { OWN_VALUES_SCHEMA } from '../modules/shopConfig/ownValues.js';
 import { resolvePrintScope, sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 
 /** Approval Isu/Approval Rtn (TR_APR_ISU) routes, kept out of the size-capped txn.ts. */
@@ -168,6 +169,7 @@ const LINE_SCHEMA = {
     isuSrNo: SERIAL,
     designImageId: text(50),
     stones: { type: 'array', maxItems: 200, items: STONE_SCHEMA },
+    own: OWN_VALUES_SCHEMA,
   },
 } as const;
 
@@ -180,6 +182,7 @@ const COMMON_PROPERTIES = {
   empCode: { type: 'string', maxLength: 3 },
   vchDesc: { type: 'string', maxLength: 255 },
   expectedVersion: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+  own: OWN_VALUES_SCHEMA,
   // No lines: an opened voucher saved with every row taken off (TR_APR_ISU.cs:6101-6142); a new voucher refuses them.
   lines: { type: 'array', minItems: 0, maxItems: 200, items: LINE_SCHEMA },
 } as const;
@@ -400,6 +403,7 @@ export function registerApprovalRoutes(app: FastifyInstance, h: ApprovalRouteHel
       empCode: b.empCode,
       vchDesc: b.vchDesc,
       expectedVersion: b.expectedVersion,
+      own: b.own,
       lines: b.lines,
     };
   };
