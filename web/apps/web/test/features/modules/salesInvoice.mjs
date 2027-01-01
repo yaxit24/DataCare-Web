@@ -2211,6 +2211,33 @@ export const salesInvoice = {
     ),
 
     C(
+      'b443.saved-note-leaves-for-the-next-bill',
+      'T17',
+      'mutation',
+      'B443, TR_SALE.cs:16263-16264: after the save and its print the form is free for the next bill; the "Saved" note goes with the first thing typed in the form, and nothing covers the item row',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const before = await counts(ctx);
+        const vchNo = await createOneLine(ctx, page);
+        await closePrintMenu(page);
+        const panel = page.getByTestId('sales-saved');
+        await panel.waitFor();
+        await ctx.shot(page, 'b443-saved-note');
+        await field(page, 'Ref No').pressSequentially('7');
+        await panel.waitFor({ state: 'detached' });
+        await ctx.shot(page, 'b443-next-bill');
+        const after = await counts(ctx);
+        return {
+          observation: `note shown after the save of ${vchNo}, gone after one key in Ref No`,
+          expected: 'the note goes with the first key of the next bill',
+          database: { before, after },
+          downstream: { vchNo, oneSaleMore: after.sl === before.sl + 1 },
+        };
+      },
+    ),
+
+    C(
       'u02.saved-panel-over-the-form',
       'T17',
       'mutation',

@@ -3106,6 +3106,8 @@ Where the web differs on purpose:
 - **Esc in the Old Gold / Old Silver window (B440)** closes it only while nothing was typed (`TR_PURC.cs:13494-13538`). The
   desktop compares the tag totals only, so there Esc drops a typed item row; the web counts the lines, the tags, the tax,
   the discount and the round off, as on Purchase (PUR-272). Cancel is the desktop's Exit: it closes the window as it is.
+- **The "Saved" note leaves by itself (B443).** The web's note over the form (U02) goes with the first thing typed in the
+  form, so it never covers the next bill; Close still takes it away. Cash and Bank vouchers use the same note.
 
 ## Data Refresh and Balance TrFr (WP-FX11)
 
