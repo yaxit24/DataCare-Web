@@ -88,7 +88,7 @@ import { useOrderEscape } from '../../../../lib/salesOrderEscape';
 import { openDocument } from '../../../../lib/openDocument';
 import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import { usePrintGate } from '../../../../lib/formRights';
-import { confirmVoucherDelete, deleteFactsFor } from '../../../../lib/voucherRefusal';
+import { confirmOrderDelete, deleteFactsFor } from '../../../../lib/voucherRefusal';
 import type { SaleTagScanCells } from '../../../../lib/saleTagScan';
 import {
   SalesOrderDesignPicker,
@@ -932,8 +932,10 @@ function SalesOrderPage() {
       upiChanged() ||
       // B262: TR_SALE_ORD.cs:9696 asks this, then deletes the order even when a sale adjusted it (:9700-9745).
       // B393: the order's Lock Date and own USER_DELETE come with its read; unknown rights leave it to the route.
-      !confirmVoucherDelete(deleteFactsFor(printGate, f.vchDate, selected.original), (text) =>
-        setMsg({ kind: 'err', text }),
+      !confirmOrderDelete(
+        deleteFactsFor(printGate, f.vchDate, selected.original),
+        selected.original,
+        (text) => setMsg({ kind: 'err', text }),
       )
     )
       return;

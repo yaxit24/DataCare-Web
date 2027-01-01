@@ -6,6 +6,7 @@ import {
   confirmVoucherDelete,
   deleteFactsFor,
   deleteFactsOf,
+  orderDeleteQuestion,
   voucherDeleteRefusal,
 } from '../lib/voucherRefusal';
 import {
@@ -18,6 +19,20 @@ import {
 const read = (path: string) => readFileSync(join(__dirname, '..', path), 'utf8');
 const NO_RIGHTS = 'You Have No Rights.....';
 const QUESTION = 'Are You Sure To Delete This Voucher now?';
+
+describe('U493: the delete question of an order', () => {
+  it('names the bill and the amount when the advance is in a bill, else it is the plain question', () => {
+    for (const view of [null, {}, { advanceInBills: [] }])
+      expect(orderDeleteQuestion(view)).toBe(QUESTION);
+    const bills = [
+      { bill: 'GST/12', amount: 150000 },
+      { bill: 'SL 00013', amount: 0.5 },
+    ];
+    expect(orderDeleteQuestion({ advanceInBills: bills })).toBe(
+      `The advance of this order is used: 1,50,000.00 in bill GST/12, 0.50 in bill SL 00013.\n\n${QUESTION}`,
+    );
+  });
+});
 
 describe('B377: Delete refuses before it asks (TR_SALE.cs:16124-16130)', () => {
   it('refuses without the delete right and never asks the question', () => {

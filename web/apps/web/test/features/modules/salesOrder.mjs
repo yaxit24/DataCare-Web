@@ -2359,6 +2359,14 @@ export const salesOrder = {
           PARTIES.local.code,
           ADVANCE,
         );
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","BILL_NO")
+           VALUES($1,'01',$2,$3,'${SALE_BOOK}',$4,$5::date,$6,'B62/7')`,
+          ...[ctx.tenantId, key.lc, key.yr, vchNo, businessToday(), PARTIES.local.code],
+        );
+        // U493 (decided by the Mac, 1 Jan 2027): the same question, after the bill and the amount.
+        const used = ADVANCE.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+        const QUESTION = `The advance of this order is used: ${used} in bill B62/7.\n\nAre You Sure To Delete This Voucher now?`;
         const adj = () =>
           ctx.rows(
             `SELECT btrim("CO_BOOK") book,"ORD_SIGN" sign,"ORD_AMT"::float amt FROM "SL_ORD_ADJ"
@@ -2379,7 +2387,7 @@ export const salesOrder = {
           });
           const removed = await deleteLoaded(page, vchNo);
           assert.equal(removed.status(), 200, await removed.text());
-          assert.deepEqual(seen, ['Are You Sure To Delete This Voucher now?']);
+          assert.deepEqual(seen, [QUESTION]);
           await page.getByText('Delete Success.', { exact: true }).waitFor();
           assert.deepEqual(
             [await header(ctx, vchNo), await lines(ctx, vchNo), await ledger(ctx, vchNo)],
@@ -2391,16 +2399,17 @@ export const salesOrder = {
           assert.equal(round2((await balance(ctx, PARTIES.local.code)) - party0), 0);
           return {
             observation: `order ${vchNo} adjusted by a sale: asked "${seen[0]}", deleted, 'Delete Success.'; SL_ORD_ADJ left ${JSON.stringify(left)}`,
-            expected: { dialogs: ['Are You Sure To Delete This Voucher now?'], left: 1 },
+            expected: { dialogs: [QUESTION], left: 1 },
             database: { left },
             downstream: { partyDelta: 0 },
           };
         } finally {
-          await ctx.owner.$executeRawUnsafe(
-            `DELETE FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "CO_BOOK"='${SALE_BOOK}' AND "VCH_NO"=$2`,
-            ctx.tenantId,
-            vchNo,
-          );
+          for (const table of ['SL_ORD_ADJ', 'SL_DATA'])
+            await ctx.owner.$executeRawUnsafe(
+              `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='${SALE_BOOK}' AND "VCH_NO"=$2`,
+              ctx.tenantId,
+              vchNo,
+            );
         }
       },
     ),

@@ -2,6 +2,33 @@ import type { VoucherScope } from '../vouchers/numbering.js';
 import { SaleValidationError } from './sales.js';
 
 /**
+ * U493 (decided by the Mac, 1 Jan 2027): the bills that took this order's advance (the sale's '-' SL_ORD_ADJ rows,
+ * TR_SALE.cs:15506-15560), for the question before the order's delete. The delete itself stays allowed (B262).
+ */
+export async function billsWithOrderAdvanceTx(
+  tx: any,
+  scope: VoucherScope,
+  voucherNo: string,
+): Promise<Array<{ bill: string; amount: number }>> {
+  return tx.$queryRawUnsafe(
+    `SELECT coalesce(nullif(btrim(s."BILL_NO"),''),a."CO_BOOK"||' '||a."VCH_NO") AS bill,
+            sum(coalesce(a."ORD_AMT",0))::float AS amount
+       FROM "SL_ORD_ADJ" a
+       JOIN "SL_DATA" s ON s.tenant_id=a.tenant_id AND s."CO_CODE"=a."CO_CODE" AND s."LC_CODE"=a."LC_CODE"
+        AND s."CO_YEAR"=a."CO_YEAR" AND s."CO_BOOK"=a."CO_BOOK" AND s."VCH_NO"=a."VCH_NO"
+      WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."ORD_LC"=$3 AND a."ORD_YRCD"=$4 AND a."ORD_DBCD"=$5
+        AND a."ORD_NO"=$6 AND a."ORD_SIGN"='-'
+      GROUP BY 1 HAVING sum(coalesce(a."ORD_AMT",0))<>0 ORDER BY 1`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coYear,
+    scope.coBook,
+    voucherNo,
+  );
+}
+
+/**
  * Whether a saved Tour Order's lines are already used: issued to a karigar (DESIGN_ISU), tagged (TAG_GEN), sold by tag
  * (TAG_SALE) or adjusted by a later voucher (an SL_ORD_ADJ row other than the order's own '+' advance). The Tour Order
  * edit and delete refuse all four.

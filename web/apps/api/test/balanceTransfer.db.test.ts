@@ -378,6 +378,40 @@ databaseDescribe('Balance TrFr: Ac Balance (Rtl_AcOpbl)', () => {
     expect(heads(await opData())).toEqual([row('P1', 100, 'C'), row('P2', 200, 'C')]);
   });
 
+  it('U494: the answer names a billed account of another group that keeps its balance, and nothing else changes', async () => {
+    for (const [code, gr] of [
+      ['LOST', '3'],
+      ['EVEN', '3'],
+      ['RENT', '4'],
+    ] as const)
+      await account(code, gr);
+    await leg('P1', 100, 0);
+    await leg('LOST', 0, 5000);
+    await leg('RENT', 0, 700); // an expense: its year ends, it is no party of a bill
+    for (const [vch, ac] of [
+      ['00001', 'P1'],
+      ['00002', 'LOST'],
+      ['00003', 'EVEN'],
+    ])
+      await exec(
+        TENANT,
+        `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE")
+         VALUES ($1,$2,$3,$4,'SAL',$5,'2025-10-01'::date,$6)`,
+        ...[TENANT, CO, LC, FROM, vch, ac],
+      );
+    expect(await carry.ac(TO)).toMatchObject({
+      rows: 1,
+      leftBehind: ['ACCOUNT LOST (5,000.00 Dr)'],
+    });
+    expect(
+      await query(
+        `SELECT "AC_CODE" ac FROM "OP_DATA" WHERE tenant_id=$1 AND "CO_YEAR"=$2`,
+        TENANT,
+        TO,
+      ),
+    ).toEqual([{ ac: 'P1' }]);
+  });
+
   it('B324: a code with a balance and no account in Party Master stops the carry before it writes; every such code is named', async () => {
     await leg('P1', 1000, 0);
     await carry.ac(TO);

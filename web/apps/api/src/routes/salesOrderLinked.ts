@@ -4,6 +4,7 @@ import {
   linkedPurchaseViewsTx,
   purchaseViewCheck,
 } from '../modules/sales/linkedOldPurchaseSale.js';
+import { billsWithOrderAdvanceTx } from '../modules/sales/orderDeleteRule.js';
 import { getSalesOrder } from '../modules/sales/salesOrder.js';
 import { salesOrderLinkedHook } from '../modules/sales/salesOrderLinkedPurchase.js';
 import type { VoucherScope } from '../modules/vouchers/numbering.js';
@@ -59,6 +60,7 @@ export function salesOrderLinkRoutes(h: {
       // One read transaction: the order and the purchases linked to it.
       return getSalesOrder(h.prisma, scope, vchNo, {
         extra: async (tx, voucherNo) => ({
+          advanceInBills: await billsWithOrderAdvanceTx(tx, scope, voucherNo), // U493
           linkedOldPurchases: await linkedPurchaseViewsTx(
             tx,
             scope,
