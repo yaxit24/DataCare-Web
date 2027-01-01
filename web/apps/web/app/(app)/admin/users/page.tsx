@@ -29,6 +29,18 @@ interface UserRow {
   role: string;
   coCode: string;
 }
+/**
+ * A password typed here is another user's. In a password box the browser offers the administrator's own saved one, and a
+ * click puts that into the new user; a text box that shows dots (globals.css) is left alone.
+ */
+const SOMEONE_ELSES_PASSWORD = {
+  type: 'text',
+  className: 'dots-only',
+  autoComplete: 'off',
+  autoCapitalize: 'none',
+  spellCheck: false,
+} as const;
+
 type Box = 'name' | 'oldPassword' | 'newPassword' | 'confirmPassword' | 'userType';
 /** The tab order of the form (MS_USER designer TabIndex 0-4, :1067-1098); Enter walks it and then Save (TabIndex 5). */
 const ORDER: Box[] = ['name', 'oldPassword', 'newPassword', 'confirmPassword', 'userType'];
@@ -321,8 +333,7 @@ export default function UserCreatePage() {
   const password = (box: 'oldPassword' | 'newPassword' | 'confirmPassword', onBlur: () => void) => (
     <input
       id={`user-${box}`}
-      type="password"
-      autoComplete={box === 'oldPassword' ? 'current-password' : 'new-password'}
+      {...SOMEONE_ELSES_PASSWORD}
       ref={(el) => {
         boxes.current[box] = el;
       }}
@@ -546,8 +557,7 @@ export default function UserCreatePage() {
               <input
                 id="user-reset"
                 ref={resetBox}
-                type="password"
-                autoComplete="new-password"
+                {...SOMEONE_ELSES_PASSWORD}
                 value={resetPassword}
                 onChange={(event) => setResetPassword(event.target.value)}
                 // Enter presses Reset and revoke sessions.

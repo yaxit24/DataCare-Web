@@ -1092,20 +1092,21 @@ export const usersRights = {
             assert.equal(migrated.reset, 'Y');
             const fields = page.locator('input[type=password]');
             await fields.nth(0).fill(temporary);
+            await fields.nth(1).fill('qt15old');
+            await fields.nth(2).fill('qt15old');
+            await page.getByRole('button', { name: /change/i }).click();
+            await page.getByText('Password must have at least 8 characters.').waitFor();
+            // Made from the user name, which a shop of its own may choose (owner, 1 Jan 2027).
             await fields.nth(1).fill('qt15old99');
             await fields.nth(2).fill('qt15old99');
-            await page.getByRole('button', { name: /change/i }).click();
-            await page.getByText('Password may not be made from the user name.').waitFor();
-            await fields.nth(1).fill('nayi-chabi-15');
-            await fields.nth(2).fill('nayi-chabi-15');
             await page.getByRole('button', { name: /change/i }).click();
             await page.waitForURL('**/select', { timeout: 20_000 });
             const changed = await loginRow(ctx, 'QT15OLD');
             assert.equal(changed.reset, 'N');
             return {
               observation:
-                'plain-text login refused and left alone; reset by the administrator it signed in and was sent to Change Password; a name-based password was refused (D34), a good one accepted',
-              expected: { hashed: true, forcedChange: true, d34Refusal: 'login-name' },
+                'plain-text login refused and left alone; reset by the administrator it signed in and was sent to Change Password; 7 characters were refused (D34), 8 and more accepted, also made from the user name',
+              expected: { hashed: true, forcedChange: true, d34Refusal: 'min-8' },
               database: { resetAfterLogin: migrated.reset, resetAfterChange: changed.reset },
               downstream: { landedOn: '/select' },
             };

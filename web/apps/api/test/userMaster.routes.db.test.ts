@@ -210,8 +210,8 @@ type Row = Record<string, any>;
         // The desktop's DataView filter does not distinguish case.
         {
           loginName: 'ramesh',
-          password: 'kesarbagh',
-          confirmPassword: 'kesarbagh',
+          password: 'suresh@2026',
+          confirmPassword: 'suresh@2026',
           userType: 'User',
         },
         409,
@@ -226,14 +226,11 @@ type Row = Record<string, any>;
     expect(await fingerprint()).toEqual(before);
   });
 
-  it('T03 D34: one refusal per rule, 8 characters with no composition rule accepted', async () => {
+  it('T03 D34: under 8 and over 128 characters are refused; a common password or the user name is taken', async () => {
     const before = await fingerprint();
     const refused: Array<[string, string]> = [
       ['tulsiba', 'min-8'],
       ['k'.repeat(129), 'max-128'],
-      ['Password123', 'common-password'],
-      ['suresh@2026', 'login-name'],
-      ['01010101', 'company-code'],
     ];
     for (const [password, reason] of refused) {
       const response = await create({
@@ -248,8 +245,8 @@ type Row = Record<string, any>;
     expect(await fingerprint()).toEqual(before);
     const accepted = await create({
       loginName: 'SURESH',
-      password: 'kesarbagh',
-      confirmPassword: 'kesarbagh',
+      password: 'suresh@2026',
+      confirmPassword: 'suresh@2026',
       userType: 'Admin',
     });
     expect(accepted.statusCode, accepted.body).toBe(201);
@@ -372,7 +369,7 @@ type Row = Record<string, any>;
   });
 
   it('D35 defence in depth: an inactive login is refused even if a session row were left open', async () => {
-    await signIn('SURESH', 'kesarbagh');
+    await signIn('SURESH', 'suresh@2026');
     await owner.$executeRawUnsafe(
       `UPDATE "LOGIN_MAST" SET "LOGIN_ACTIVE"='N' WHERE tenant_id=$1 AND "LOGIN_NAME"='SURESH'`,
       TENANT,
@@ -484,8 +481,8 @@ type Row = Record<string, any>;
         url: '/admin/users',
         payload: {
           loginName: 'X1',
-          password: 'kesarbagh',
-          confirmPassword: 'kesarbagh',
+          password: 'suresh@2026',
+          confirmPassword: 'suresh@2026',
           userType: 'Admin',
         },
       },
