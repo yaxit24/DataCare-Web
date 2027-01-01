@@ -102,7 +102,7 @@ import {
   savedReturnTagsTx,
   type SavedReturnTags,
 } from './saleReturnTags.js';
-import { deleteDetailTagSerialsTx } from '../stock/srnoMastTags.js';
+import { deleteDetailTagSerialsTx, writeBarTagSerialsTx } from '../stock/srnoMastTags.js';
 
 export interface SaleReturnInput {
   scope: VoucherScope;
@@ -762,6 +762,14 @@ export async function createSaleReturn(
         ...remarks,
       ],
     });
+    // TR_SALE_RTN writes no SRNO_MAST row for a tag it takes back (only its delete removes one, :14959); on the desktop
+    // Data Refresh's hidden SrNo Mast Update adds it (MS_UPDATE.cs:32465-32495). The web has no Data Refresh (owner
+    // decision, 2 Jan 2027), so the save writes the returned tags' rows, as Purchase and Tag Opening do (B235).
+    await writeBarTagSerialsTx(
+      tx,
+      input.scope,
+      tagDetails.filter((row) => !['', 'N'].includes(String(row.TAG_NO ?? '').trim())),
+    );
     return {
       vchNo,
       totals: {

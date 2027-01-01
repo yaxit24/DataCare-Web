@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openShop, type Json, type Shop } from './support/wholeDay.js';
+import { expectNothingToRefresh, openShop, type Json, type Shop } from './support/wholeDay.js';
 import { DayBooks } from './support/wholeDayBooks.js';
 import {
   addParties,
@@ -390,4 +390,8 @@ const TRADING = new Set(['00003', '00008', 'KASAR', 'OLDGOLD', 'SLVSALE']);
     books.set('000/00000', opening);
     await books.check('the new year after the transfer');
   });
+
+  it('at the end of the day nothing of Data Refresh finds anything to put right', async () => {
+    await expectNothingToRefresh(shop, [YEAR, NEXT]);
+  }, 300_000);
 });

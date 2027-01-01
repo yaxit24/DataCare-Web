@@ -3947,6 +3947,43 @@ writer and asking the refresh step, which then finds nothing.
   Refresh's hidden SrNo Mast Update adds them (`MS_UPDATE.cs:32465-32495`). A company whose type is neither blank nor P takes
   the next tag serial from those rows (B364), so an imported tag's number could be given again. The import now adds the rows
   that button would, and its preview counts them (`srnoMastTags.ts` `insertMissingTagSerialsTx`). Test: `dataImport.db.test.ts`.
+- **Sales Return tags and SRNO_MAST.** TR_SALE_RTN writes no SRNO_MAST row for a tag it takes back (its delete removes
+  one, `:14959`); SrNo Mast Update adds it on the desktop. The web's save writes the returned tags' rows as Purchase and Tag
+  Opening do (`salesReturn.ts`, `writeBarTagSerialsTx`).
+- **WEB-CHANGE: the approval mark after a deleted bill.** The desktop's Sales and Wh Sales delete mark every tag of the
+  bill out on approval (`BAR_DETL.APR_ISU = 'Y'`, `TR_SALE.cs:16326-16330`, `TR_WH_SALE.cs:13571-13577`), also a tag sold
+  straight from stock, and leave the mark to Approval Adj (`MS_UPDATE.cs:8818-8820`), which sets `Y` only for a tag an open
+  approval line holds. A tag marked out with no open approval cannot be sold, so the web's delete and edit write what
+  Approval Adj would (`web/apps/api/src/modules/shared/approvalTagFlag.ts`). Test: `wholeDay2Corrections.routes.db.test.ts` (enter and delete).
+- **The counter of a stock row.** A line saved with no counter leaves `MAIN_STOCK.TBL_CODE` blank on the desktop too; its
+  Stock refresh writes `001` (`MS_UPDATE.cs:2896`, `:3047`). The Lite reports that read the counter of a stock row read a
+  blank one as `001`: the Stock Report already did (`web/apps/api/src/modules/reports/stockReport/sql.ts`), Tag Stock Out and All (filter and column,
+  `tagStock.ts`) and the Sales Report's Counter Sales (`web/apps/api/src/modules/reports/rpAll/salesMoreQuery.ts`) now do. Old rows need nothing.
+- **What the Stock check's "minor" cells are, and who reads them.** After a day of every Lite voucher the check finds, on
+  stock rows, only cells that are empty where the desktop's refresh writes its default. Each column was searched in the Lite
+  readers (reports, sums, Excel sheets and prints):
+
+  | Column (MAIN_STOCK) | Empty here, refresh writes | Lite readers found | Decision |
+  | --- | --- | --- | --- |
+  | TBL_CODE | `''` / `001` | Stock Report (reads blank as 001), Tag Stock Out and All (filter, column), Counter Sales (group), Tag Stock data checks (shown only) | the three readers read blank as `001` |
+  | EMP_CODE | NULL / `''` | none in Lite (Graph Report and the order-tag reports are Standard, and read sale rows, which carry it) | recorded |
+  | ITM_SIZE | NULL / `''` | Stock Report size group (coalesces to `''`), Tag Stock All size filter (only a typed size) | recorded |
+  | ITM_LOT | NULL / `''` | Stock Report Item Lot (leaves out blank and NULL alike) | recorded |
+  | ITM_DISC | NULL / `0` | none | recorded |
+
+- **Two refresh corrections the web's save does not follow, because the desktop's save does not either.** The header
+  discount of a sale: the desktop posts the stock row before it spreads the discount (`TR_SALE.cs:16127`, spread at
+  `:16166-16193`), so its saved row holds the line's own discount and its refresh writes line plus spread (`Ac_Stock.cs:114`).
+  The whole-day bill SL/00004 (a sale on an order with a header discount of 100): the desktop's save `ITM_DISC` 0, the
+  desktop's refresh 100, the web 0, as the save. And a Tag Cancel line whose tag number has five characters or fewer: the
+  refresh makes it `N` (`MS_UPDATE.cs:2731`), which would turn the cancelled tag into loose stock; the web keeps the tag.
+- **BANK_RECONCILE is not needed on the web.** The Account button's first step rebuilds it from the ledger (accounts of groups
+  02, 22 and 23). No Lite screen, report, print or export reads it (searched: `reports/`, `finance/`, `sales/`, `stock/`; its
+  only readers carry a reconciled leg when a voucher is re-keyed, `saleBankClearing.ts`, `contraClearing.ts`). The proof
+  leaves that step out; the Standard catalogue notes it at Bank Reconcile.
+- **The proof.** At the end of each whole day (`wholeDay1Retail`, `wholeDay2Corrections`, `wholeDay3NewYear` in both years)
+  nothing of Data Refresh finds anything to put right (`web/apps/api/src/modules/utilities/refreshFindings.ts`, which names what it leaves out and
+  why). It runs in CI; a finding names a screen to mend.
 - **Purchase tag data type: nothing to mend.** The desktop saves a purchased tag's `BAR_DETL.DATA_TYPE` blank (`TR_PURC.cs:13023`)
   and its Stock refresh makes it A (`MS_UPDATE.cs:2746`). The web's posting layer already stamps the book's data type on every
-  BAR_DETL row it writes (`posting/dataType.ts`); `purchaseTagRateType.db.test.ts` proves it, so A Stock Set finds nothing.
+  BAR_DETL row it writes (`web/apps/api/src/modules/posting/dataType.ts`); `purchaseTagRateType.db.test.ts` proves it, so A Stock Set finds nothing.
