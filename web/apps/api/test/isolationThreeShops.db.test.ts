@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
-import * as core from '@datacare/core';
-import { formAvailability } from '@datacare/core';
+import { writeFileSync } from 'node:fs';
+import { formAvailability, LITE_MENU_FORMS } from '@datacare/core';
 import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -45,10 +44,6 @@ const SWEEP_MODES = (process.env.S3_SWEEP_MODES ?? 'single,saas')
   .split(',')
   .map((mode) => mode.trim())
   .filter((mode): mode is Mode => mode === 'single' || mode === 'saas');
-/** S1 part 2a (#782): the shop's state and the Lite menus. Its tests run once it is merged. */
-const PART_2A = existsSync(new URL('../src/modules/platform/shopState.ts', import.meta.url));
-const LITE_MENU_FORMS = (core as Record<string, unknown>).LITE_MENU_FORMS as
-  ReadonlySet<string> | undefined;
 const SECRET = 's3-isolation-three-shops-signing-secret-over-32';
 const SCOPE = { coCode: '01', lcCode: '01', coYear: YEAR };
 const WIDE = {
@@ -518,7 +513,7 @@ function candidates(path: string, viewer: ShopKey): string[] {
     it('saas: the header names no shop, a session keeps its own shop whatever the request says', async () => {
       const response = await apps.saas.inject({
         method: 'GET',
-        url: '/masters/accounts?coCode=01',
+        url: '/masters/party-master?coCode=01',
         headers: { cookie: cookies.saas.A, 'x-tenant-id': SHOPS.B.tenantId },
       });
       expect(response.statusCode, response.body).toBe(200);
@@ -545,71 +540,64 @@ function candidates(path: string, viewer: ShopKey): string[] {
       expect(response.json().error).toBe('edition-unavailable');
     });
 
-    // S1 part 2a (#782): these run once it is merged; until then they are skipped, never passed.
-    it.skipIf(!PART_2A || !LITE_MENU_FORMS)(
-      'saas, after #782: a route outside the Lite menus is refused to a Lite shop [skipped until #782 merges]',
-      async () => {
-        const outside = registeredRoutes(apps.saas).find((r) => {
-          const policy = routePolicyFor(r.method, r.path);
-          return (
-            r.method === 'GET' &&
-            !r.path.includes(':') &&
-            policy?.kind === 'form' &&
-            typeof policy.form === 'string' &&
-            !policy.form.startsWith('@') &&
-            formAvailability(policy.form, { code: 'L', beta: false }) !== 'unavailable' &&
-            !LITE_MENU_FORMS!.has(policy.form)
-          );
-        });
-        expect(outside, 'a GET route of a Lite form outside the menus').toBeDefined();
-        const response = await call(
-          'saas',
-          'A',
-          'GET',
-          `${outside!.path}?${new URLSearchParams(SCOPE)}`,
+    it('saas: a route outside the Lite menus is refused to a Lite shop', async () => {
+      const outside = registeredRoutes(apps.saas).find((r) => {
+        const policy = routePolicyFor(r.method, r.path);
+        return (
+          r.method === 'GET' &&
+          !r.path.includes(':') &&
+          policy?.kind === 'form' &&
+          typeof policy.form === 'string' &&
+          !policy.form.startsWith('@') &&
+          formAvailability(policy.form, { code: 'L', beta: false }) !== 'unavailable' &&
+          !LITE_MENU_FORMS.has(policy.form)
         );
-        expect(response.statusCode, response.body).toBe(403);
-        for (const url of ['/ops/metrics', '/ops/invariants', '/audit'])
-          expect((await call('saas', 'A', 'GET', url)).statusCode, url).toBe(403);
-      },
-    );
+      });
+      expect(outside, 'a GET route of a Lite form outside the menus').toBeDefined();
+      const response = await call(
+        'saas',
+        'A',
+        'GET',
+        `${outside!.path}?${new URLSearchParams(SCOPE)}`,
+      );
+      expect(response.statusCode, response.body).toBe(403);
+      for (const url of ['/ops/metrics', '/ops/invariants', '/audit'])
+        expect((await call('saas', 'A', 'GET', url)).statusCode, url).toBe(403);
+    });
 
-    it.skipIf(!PART_2A)(
-      'saas, after #782: a read_only shop reads, prints, exports and backs up, and saves nothing [skipped until #782 merges]',
-      async () => {
+    it('saas: a read_only shop reads, prints, exports and backs up, and saves nothing', async () => {
+      await owner.$executeRawUnsafe(
+        `UPDATE platform.shop SET status='read_only' WHERE tenant_id=$1`,
+        SHOPS.C.tenantId,
+      );
+      try {
+        const party = {
+          ...SCOPE,
+          code: 'S3RO1',
+          name: 'S3C-READ-ONLY',
+          group: '20',
+          gstType: 'L',
+        };
+        const refused = await call('saas', 'C', 'POST', '/masters/party-master', party);
+        expect(refused.statusCode, refused.body).toBe(403);
+        expect(refused.json().error).toBe('shop-read-only');
+        for (const url of [
+          `/sales/00001?coBook=SL`,
+          `/reports/sales-register/export.csv?${new URLSearchParams({ coCode: '01', coYear: YEAR, fromDate: '2025-04-01', toDate: '2026-03-31' })}`,
+          '/backup',
+        ]) {
+          const answer = await call('saas', 'C', 'GET', url);
+          expect(answer.statusCode, `${url}: ${answer.body.slice(0, 200)}`).toBe(200);
+        }
+        // Another shop is not touched by C's state: its write reaches validation, not the shop's refusal.
+        const other = await call('saas', 'A', 'POST', '/masters/party-master', { ...SCOPE });
+        expect(other.json().error).not.toBe('shop-read-only');
+      } finally {
         await owner.$executeRawUnsafe(
-          `UPDATE platform.shop SET status='read_only' WHERE tenant_id=$1`,
+          `UPDATE platform.shop SET status='active' WHERE tenant_id=$1`,
           SHOPS.C.tenantId,
         );
-        try {
-          const party = {
-            ...SCOPE,
-            code: 'S3RO1',
-            name: 'S3C-READ-ONLY',
-            group: '20',
-            gstType: 'L',
-          };
-          const refused = await call('saas', 'C', 'POST', '/masters/party-master', party);
-          expect(refused.statusCode, refused.body).toBe(403);
-          expect(refused.json().error).toBe('shop-read-only');
-          for (const url of [
-            `/sales/00001?coBook=SL`,
-            `/reports/sales-register/export.csv?${new URLSearchParams({ ...SCOPE, fromDate: '2025-04-01', toDate: '2026-03-31' })}`,
-            '/backup',
-          ]) {
-            const answer = await call('saas', 'C', 'GET', url);
-            expect(answer.statusCode, `${url}: ${answer.body.slice(0, 200)}`).toBe(200);
-          }
-          // Another shop is not touched by C's state: its write reaches validation, not the shop's refusal.
-          const other = await call('saas', 'A', 'POST', '/masters/party-master', { ...SCOPE });
-          expect(other.json().error).not.toBe('shop-read-only');
-        } finally {
-          await owner.$executeRawUnsafe(
-            `UPDATE platform.shop SET status='active' WHERE tenant_id=$1`,
-            SHOPS.C.tenantId,
-          );
-        }
-      },
-    );
+      }
+    });
   },
 );
