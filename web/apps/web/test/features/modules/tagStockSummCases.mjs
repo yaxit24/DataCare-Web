@@ -97,8 +97,12 @@ export const summCases = [
           page.getByRole('button', { name: 'Summ', exact: true }).click(),
         ]);
         const doc = await read(popup);
+        // The page number stands in the page's margin box (@page @top-right), which only paper and a PDF have.
+        const css = await popup.evaluate(() => document.querySelector('style').textContent);
+        assert.match(css, /@top-right\{content:"\\A" counter\(page\)/, 'the page number rule');
+        const pdf = await popup.pdf({ preferCSSPageSize: true });
         await popup.close();
-        return { doc, questions };
+        return { doc, questions, pdf };
       };
       const title = `Tag Wise Stock Summary As on Date ${ui(iso(5, 31))}`;
       const heads = [
@@ -165,11 +169,7 @@ export const summCases = [
       return {
         observation: `Yes: ${yes.doc.rows.length} lines (TS1 ${ring.join(' / ')}); No: ${no.doc.rows.length} lines; totals ${all.join(' / ')} equal the Stock Tag footer`,
         expected: { yes: 'TagStkSummRpt', no: 'TagStkItemSumRpt', totals: all, title },
-        output: Buffer.from(
-          [...yes.doc.rows, ...no.doc.rows]
-            .map((r) => `${r.kind}: ${r.cells.join(' | ')}`)
-            .join('\n'),
-        ),
+        output: yes.pdf,
       };
     },
   ),

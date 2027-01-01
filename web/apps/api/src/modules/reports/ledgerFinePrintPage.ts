@@ -121,13 +121,15 @@ function dayByDay(r: FinePrintResult): string {
         ...halfClosings(r, t.drFine, t.crFine, t.drAmt, t.crAmt),
       }),
     ),
-    page.line('foot', () => undefined),
   );
+  // The frame and the column rules of the page header end in the page footer (JmUdFine.xml:596, 648-698, 1816): they run
+  // to the foot of every page, not only to the closing (D2-gold-no-off-p1-desk.png, G398a).
   return page.html({
     title: r.title,
     heading: halvesHeading(r, acLabel(r)),
     body: body.join(''),
     template: r.report,
+    frame: true,
   });
 }
 

@@ -600,6 +600,7 @@ const clone = <T>(value: T): T => structuredClone(value);
 
     it('a file without the stamp, as every file made before G375, restores as today', async () => {
       const { migration: _stamp, ...unstamped } = clone(archive.header);
+      await owner.$executeRawUnsafe(`UPDATE pg_class SET reltuples=-1 WHERE relname='AC_MAST'`);
       const response = await post(
         '/backup/restore',
         adminCookie,
@@ -607,6 +608,11 @@ const clone = <T>(value: T): T => structuredClone(value);
       );
       expect(response.statusCode, response.body).toBe(200);
       expect(await liveChecksums()).toEqual(rowChecksums(archive.rows));
+      // B437: PostgreSQL knows the size of what came back.
+      const [size] = await owner.$queryRawUnsafe<Array<{ n: number }>>(
+        `SELECT reltuples::int n FROM pg_class WHERE relname='AC_MAST'`,
+      );
+      expect(size!.n).toBeGreaterThan(0);
     }, 240_000);
 
     it('a header field this version does not know trips no check', async () => {

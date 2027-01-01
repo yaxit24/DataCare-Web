@@ -63,6 +63,21 @@ the square of the year. `gstReportQueries.ts` and `gstPrintData.ts` read the hea
 The API's connections run without PostgreSQL's compiler (`-c jit=off`, `web/packages/db/src/client.ts`): 72 questions of the
 screens over a busy shop's whole year took 55.4 s with it and 42.4 s without (run 53123158153, 1 January 2027).
 
+**Choosing the hosting:** the app switches JIT off with the startup parameter `options` (`web/packages/db/src/client.ts`). A
+connection pooler such as PgBouncer refuses that parameter unless it is told to ignore it; then JIT is switched off on the
+role instead (`ALTER ROLE ... SET jit = off`).
+
+## The sizes PostgreSQL works with (B437)
+
+PostgreSQL plans a report by the sizes it has counted. Right after a restore or an import it has counted nothing of the new
+rows. It counts by itself after about a minute (34 s in the mock shop); until then a report can take a slow plan. So Restore
+Data, the Lite import and Data Refresh have the tables counted at once. Only the tables' owner may do it: `ANALYZE` as
+`app_user` is skipped with a warning and no error. `refreshStatistics.ts` therefore calls the owner's function
+`datacare_refresh_statistics()` (migration `20270101130000`). Data Refresh says "tables counted" only when some were.
+
+**Phase B, many shops on one server:** the function counts the tables of every shop in the database. Then it must not run at
+every click of Data Refresh: at most once in ten minutes, or only after a restore or an import.
+
 ## A year on paper
 
 Chromium's print of one long table grows much faster than its length: 5,000 rows take a second, 20,000 up to 39 seconds, and
@@ -84,3 +99,14 @@ A page drawn from a Crystal file has no clipped, transformed or absolutely place
 Chromium walks every layer for every sheet (the Sales Report took 115 s with them, `crystalPage.ts`).
 
 Tag Stock prints from the browser.
+
+## Excel files (U495)
+
+`web/apps/api/src/modules/reports/xlsxFile.ts` writes every Excel export, without a package. The package before it made the
+whole file in one go on the server's only thread: with 30,000 tags nobody else was served for three seconds. Now the rows are
+written in blocks, compressed outside that thread and dropped, and the server answers others in between: 0.7 s for such a file,
+and a small question during it waits 10 ms (laptop, 1 January 2027). The files say the same as before, cell for cell
+(`web/apps/api/test/fixtures/xlsx`, recorded from the old writer for every kind of export).
+
+Excel refuses a whole file when one cell holds more than 32,767 letters, so the writer cuts a longer text there. Only the Excel
+file is cut; the voucher keeps its text.

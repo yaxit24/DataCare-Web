@@ -340,7 +340,12 @@ const inYear = (o: Order, year: string) =>
               rows.flatMap(({ uses }) => [
                 ...uses.map((u) => ({
                   ...{ adjBook: u.book, adjVchNo: u.vch, adjVchDate: u.date },
-                  ...{ billParty: u.party, billTotAmt: u.bill, adjAmt: u.amt },
+                  // An Order Cancel line has no SL_DATA row: TOT_AMT is NULL, printed blank (G501, OrdAdjBillWise.xml:725).
+                  ...{
+                    billParty: u.party,
+                    billTotAmt: u.party === 'ORDER CANCEL' ? null : u.bill,
+                    adjAmt: u.amt,
+                  },
                 })),
               ]),
             );

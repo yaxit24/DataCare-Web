@@ -51,13 +51,14 @@ export interface WholesaleBillBand {
  */
 const amountSide = (amount: number): string => (amount > 0 ? 'Dr' : amount < 0 ? 'Cr' : 'Dr');
 const fineSide = (fine: number): string => (fine > 0 ? 'Cr' : 'Dr');
+/** Each caption is a one-line text box of the report (WhSalesBill.xml:2106-2215, CanGrow False): it never wraps (G398c). */
 const balanceRow = (
   label: string,
   value: number,
   field: 'bal' | 'gold' | 'opSilver' | 'clSilver',
   side: (x: number) => string,
 ): string =>
-  `<tr><td>${esc(label)}</td><td class="r">${figure(field, value)}</td><td>${side(value)}</td></tr>`;
+  `<tr><td style="white-space:nowrap">${esc(label)}</td><td class="r">${figure(field, value)}</td><td>${side(value)}</td></tr>`;
 
 /**
  * Issue rows then receive rows. RATE_CUT_ISU_REC is grouped by ENTRY_TYPE: a group header (`@Issue_Rec_Type`, "Issue
@@ -203,9 +204,10 @@ export function wholesaleSaleBillHtml(
       voucher.receivedLines ?? [],
       String(context.file ?? '').toLowerCase() !== 'ratecutitmbill',
     ) +
-    `<div class="lower"><div>${balances}${
-      voucher.vchDesc ? `<p>Vch Desc : ${esc(voucher.vchDesc)}</p>` : ''
-    }</div><div>${bandTable}</div></div>`;
+    // The file's order: the summary band (to Bill Oustanding, Section29), the full-width Vch Desc row (Section30,
+    // WhSalesBill.xml:1986, never suppressed: the caption prints with an empty description too), then the balances
+    // (Section11, Section31) (G398c).
+    `${bandTable}<p class="vch-desc">Vch Desc : ${esc(voucher.vchDesc ?? '')}</p>${balances}`;
   // @AcMobile: the mobile, else the phone, else the second mobile.
   const mobile = String(party.AC_MOBILE ?? voucher.mobile ?? '').trim();
   const phone = String(party.AC_PHONE ?? '').trim();

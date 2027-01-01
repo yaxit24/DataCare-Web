@@ -12,6 +12,7 @@ import { restoreCompanyTx, type TenantConfigLoad } from './backupRestoreEngine.j
 import { goldAccountsOfTx, keepGoldAccountsTx } from './goldAccounts.js';
 import { keepReturnKasarSlotsTx, returnKasarSlotsOfTx } from './returnKasarSlots.js';
 import { withRestoreTransaction } from './backup.js';
+import { refreshStatistics } from './refreshStatistics.js';
 import { BackupRestoreError } from './backupRestoreError.js';
 import { assertLiveSchema } from './backupSchemaStamp.js';
 import { scanArchive, type ArchiveSummary, type RestoreSource } from './backupSource.js';
@@ -255,7 +256,7 @@ export async function applyBackupRestore(
     );
   const source = await openArchive();
   const { envelope } = source;
-  return withRestoreTransaction(prisma, scope.tenantId, async (tx: any) => {
+  const done = await withRestoreTransaction(prisma, scope.tenantId, async (tx: any) => {
     // Authority before the lock, as the company reset does: an unauthorised caller must not hold it.
     try {
       await requireReauthentication(
@@ -339,4 +340,6 @@ export async function applyBackupRestore(
       tenantConfig: result.tenantConfig,
     };
   });
+  await refreshStatistics(prisma, scope.tenantId); // B437: reports know the new sizes at once
+  return done;
 }

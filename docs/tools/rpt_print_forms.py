@@ -202,6 +202,13 @@ HEAD_SECTION = {'Gstr_3': 'Section1'}
 # A tag number or a HUID prints whole in its own box, smaller until it fits, else on a second line (`~`; WEB-CHANGE,
 # decided by the Mac, 1 Jan 2027, G397): a cut one is the number of another tag (Z20-aprp-print-web.png: ORG100009VD1).
 WHOLE = {'tagNo', 'huId', 'huId2', 'huId3', 'huId4'}
+# The text fields the desktop cuts at their box, where the web would print a long value in smaller letters (U399).
+# G398b (decided by the Mac, 1 Jan 2027): the party of a bill shrank to a tiny font; W1-sr-print-desk.png cuts it.
+CUT = {
+    ('SaleReport', 'acName,partyName'),
+    ('SaleRtnReport', 'acName,partyName'),
+    ('PurcReport', 'acName,partyName'),
+}
 # The fill of a box, which the extracted files leave out (AprBill: C4-ai-view-desk.png).
 FILL = {('AprBill', 'Section1'): 'c0c0c0'}
 LIST_FIELDS = {
@@ -343,6 +350,8 @@ def section(name, band, s, top=0, left=0):
             align += '!'  # cut at its box: GLUR for GLURD (V-G111-silver-hz-desk.png)
         if e.tag == 'FieldObject' and content in WHOLE:
             align += '~'
+        if (name, content) in CUT:
+            align += '!'
         rows.append((y, x, '|'.join(map(str, (
             'F' if e.tag == 'FieldObject' else 'T', x, y, w, f"{float(font.get('SizeinPoints')):g}",
             'b' if font.get('Bold') == 'True' else '', align, colour(e), content)))))
