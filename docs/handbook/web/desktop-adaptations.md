@@ -1545,7 +1545,7 @@ entry on a T book while the bill has a tax. The deliberate differences:
   Section9, Section7). A NULL tag groups with a blank tag and prints a blank Tag No (verify: K04). Weights print 3
   places, pieces 0 and money 2 (D19): the templates carry no number format the extraction can read, so the printed
   decimals stay open as G61 until a desktop run (K04).
-- **Approval Panding: a long tag is cut at its box (G396).** `AprPan.xml:1070` Field12 TAG_NO stands at L2055, W945, Arial 9,
+- **Approval Panding: a long tag is cut at its box (G397).** `AprPan.xml:1070` Field12 TAG_NO stands at L2055, W945, Arial 9,
   CanGrow False, and Field11 DESIGN_NO starts at L2985. The web printed a tag wider than its box whole, in smaller letters
   (U399), and it still ran into the Design (`ORG100009VD1`, `Z20-aprp-print-web.png`). It is now cut at the box with whole
   letters, `ORG10000` for ORG100009, as Crystal draws a field that does not grow and as the ledger halves cut a book name

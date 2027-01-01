@@ -219,7 +219,7 @@ describe('RP_ALL prints in the desktop layout', () => {
       .match(new RegExp(`<div class="${band}">.*?</div>`, 'g'))!
       .flatMap((div) => div.match(new RegExp(`<b [^>]*>${start}[^<]*</b>`, 'g')) ?? [])[0]!;
 
-  it('G396: a long tag of Approval Panding is cut at its box, and does not run into the Design (AprPan.xml:1070)', () => {
+  it('G397: a long tag of Approval Panding is cut at its box, and does not run into the Design (AprPan.xml:1070)', () => {
     // Field12 TAG_NO L2055 W945, Arial 9, CanGrow False; Field11 DESIGN_NO starts at L2985 (Z20-aprp-print-web.png: ORG100009VD1).
     const tag = (tagNo: string, designNo: string, srNo: number) => ({
       ...{ acCode: 'P1', acName: 'P1 RAMESH', lcCode: '01', coYear: '2026', coBook: 'APR' },

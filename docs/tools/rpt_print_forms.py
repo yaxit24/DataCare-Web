@@ -201,7 +201,7 @@ IN_OUT_FORMATS = (('Total', {'gross': '3b', 'net': '3b', 'amount': '2b'}),
 HEAD_SECTION = {'Gstr_3': 'Section1'}
 # The text fields the desktop cuts at their box, where the web would print a long value in smaller letters (U399).
 CUT = {
-    ('AprPan', 'tagNo'),  # G396: it ran into the Design column (Z20-aprp-print-web.png)
+    ('AprPan', 'tagNo'),  # G397: it ran into the Design column (Z20-aprp-print-web.png)
 }
 # The fill of a box, which the extracted files leave out (AprBill: C4-ai-view-desk.png).
 FILL = {('AprBill', 'Section1'): 'c0c0c0'}
