@@ -3,10 +3,10 @@ import { PRECISION, round } from '@datacare/core';
 /**
  * The figures of the statutory GST prints, from TAX_DATA rows (RP_GST.cs:1758-2207): Gstr 1 (Gstr_1.RPT), Gstr 2
  * (Gstr_2.RPT) and Gstr 3 (GSTR_3.RPT). The layouts and their formulas are in web/apps/api/report-specs/Gstr_*.spec.json;
- * grouping and sort order are in extraction_output/rpt_xml/Gstr_*.xml (the spec JSON drops them). Where the Win(2) Lite
- * print differs from the Jun 2026 layouts, the desktop print wins and the difference is recorded on the plan rows
- * (B224: Gstr 2 Value Of Goods is NET_AMT, not the layout's TOT_AMT; B225: Gstr 3 prints the outward group first with
- * every figure positive and Balance Tax = inward - outward, not the layout's sign and order). Pure, so they are
+ * grouping and sort order are in extraction_output/rpt_xml/Gstr_*.xml (the spec JSON drops them), the number formats in
+ * extraction_output/rpt_formats.json. One own change (B224: Gstr 2 Value Of Goods is NET_AMT, not the layout's TOT_AMT,
+ * a WEB-CHANGE decided by the Mac on 1 Jan 2027). Gstr 3 (B225) prints what its file prints: outward first, every
+ * figure positive, Balance Tax = inward - outward come from the file's sort and number formats. Pure, so they are
  * tested with hand-worked desktop figures.
  *
  * Amounts are summed as integer thousandths: TAX_DATA.TAX_AMT has three decimals, and the sums are shown at two.
@@ -109,9 +109,11 @@ const vchGroup = (r: GstTaxRecord): string =>
  * the first and the tax of both). They stand in the order of their locations.
  *
  *   @CGST/@SGST/@IGST  the row's TAX_AMT when TAX_TYPE matches, negated unless TAX_SIGN is the positive sign
- *   @GrossVal          Gstr 1: NET_AMT - DISC_AMT on '+' rows, negated otherwise. Gstr 2: NET_AMT (B224: the taxable
- *                      value the Lite desktop prints; the Jun 2026 Gstr_2.xml's TOT_AMT repeats the bill total and is
- *                      not followed), negated on '+' rows
+ *   @GrossVal          Gstr 1: NET_AMT - DISC_AMT on '+' rows, negated otherwise. Gstr 2: NET_AMT, negated on '+'
+ *                      rows. B224 is our own WEB-CHANGE, decided by the Mac on 1 Jan 2027, not a copy of the lab's
+ *                      picture: in the March Gstr_2.xml (:262-266) @GrossVal is the same formula as @TotAmt (signed
+ *                      TOT_AMT), so the two columns would print one figure and Value Of Goods would carry the GST,
+ *                      while Gstr 1 of the same month prints the value without tax
  *   @TotAmt            TOT_AMT with the same sign rule as @GrossVal's
  *   @IgstRate          TAX_PRC when TAX_TYPE is IGST;  @CgstRate and @SgstRate: TAX_PRC when @CGST + @SGST <> 0
  *   Group line         the first record's rates, goods value, total, party and state; Sum({@IGST},{@VchGroup}) etc.
@@ -236,9 +238,11 @@ export function partyType(record: Pick<GstTaxRecord, 'acGstType' | 'acGstNo'>): 
 }
 
 /**
- * GSTR_3.RPT as the Lite desktop prints it (B225, WIN2-BATCH-10 #c7-13): the outward supplies of GSTR - 1 first, then
- * the inward supplies of GSTR - 2, every figure positive on both sides — the Jun 2026 Gstr_3.xml negates the inward
- * rows and sorts them first, and is deliberately not followed. TAX_SIGN is the direction: '+' rows are outward, every
+ * GSTR_3.RPT as it prints (B225, WIN2-BATCH-10 #c7-13; the lab's installed file is the March file): the outward
+ * supplies of GSTR - 1 first, then the inward supplies of GSTR - 2, every figure positive on both sides. The file's
+ * formulas negate the inward rows, but every printed sum is NotNegative (or suppressed below / above zero in the
+ * footer), and its descending TAX_SIGN group sort puts '+' first in the Windows word sort, where '-' ranks below '+'
+ * (Gstr_3.xml:203, :225-254; rpt_formats.json:1268-1288). TAX_SIGN is the direction: '+' rows are outward, every
  * other sign inward, so a sales return (S, '-') counts with the inward supplies and a purchase return (P, '+') with
  * the outward ones, as the layouts' TAX_SIGN grouping puts them. @GrossVal counts NET_AMT once per bill, on its SGST
  * or IGST row. `net` is outward minus inward per column; Balance Tax on the print is its negation (inward - outward).

@@ -1998,42 +1998,55 @@ Where a report only saves a PDF, a line on the screen gives the file's name, sin
 Ledger, Sales, Purchase and Order Report.
 
 The content follows the layouts (`web/apps/api/report-specs/Gstr_*.spec.json`, grouping and sort order in
-`extraction_output/rpt_xml/Gstr_*.xml`) except in four places where the Lite desktop on Win(2) prints something else
-(Win(2) 2 Dec, rows B224, B225, B226 and U244, below): the form heading with `YEAR : <year of From> / MONTH : <month of
-To>`, one line per bill group (CO_YEAR + CO_BOOK + VCH_NO + TAX_CODE + NET_AMT + ISR_NO, in VCH_DATE order) with the
+`extraction_output/rpt_xml/Gstr_*.xml`; number formats in `extraction_output/rpt_formats.json`): the form heading with
+`YEAR : <year of From> / MONTH : <month of To>`, one line per bill group (CO_YEAR + CO_BOOK + VCH_NO + TAX_CODE + NET_AMT + ISR_NO, in VCH_DATE order) with the
 first record's figures and the group's tax sums, the grand totals, the verification text and the signature block; Gstr 3
 groups by party type, the outward supplies first, with the Payable and Balance Tax lines. Gstr 1 follows the Section
 Type box (`RP_GST.cs:2025-2130`): B2B, B2CL, B2CS, CDNR, CDNUR, EXP and AT narrow the records and name the heading,
-every other choice prints "Gstr 1 Total Entry". The deliberate differences:
+every other choice prints "Gstr 1 Total Entry". The web changes and the readings of the files (rows B224, B225,
+B226 and U244):
 
-- **Win(2) Lite prints over the Jun 2026 layouts (B224, B225, U244).** The Lite desktop on Win(2) prints from its own
-  older report files (`Report\Gstr_1.rpt` 25 Nov 2019, `Gstr_2.rpt` 13 Apr 2024, `Gstr_3.rpt` 25 Nov 2019), which
-  differ from the Jun 2026 `Gstr_2.xml` and `Gstr_3.xml` the extraction holds. Where the two disagree the web follows
-  the screens the desktop printed (`orchestration/compare/evidence/C7/C7-gst-gstr{1,2,3}-*desk.png`), because the
-  Lite desktop is what the shop runs (D13: judged against the desktop; the formulas stay in the code as comments).
-  The `.rpt` binaries are not available to read, so each point below is what the screens show, nothing more.
-  - _Gstr 2 Value Of Goods is the taxable value (B224)._ `NET_AMT`, signed as before; Total stays `TOT_AMT`. The Jun
-    2026 layout's `@GrossVal` takes `TOT_AMT` (`Gstr_2.xml:262-266`), which repeats the bill total with its tax. The
-    Gstr 2 print is the Crystal report `Gstr_2.RPT` (`RP_GST.cs:1773`, selection `:1775-1777`), not a query: `:2687` and
-    `:3217` are the Credit / Debit Note section queries and do not decide it. `:1791` and `:2187` / `:2133` have a
-    `MsCrystalRptType = 'N'` branch that renders another layout than the Jun 2026 `.rpt`; that branch is the likely
-    reason the lab screen differs from the extracted layout (not confirmed: the `.rpt` binaries are not readable). A
-    discount on the row is not read by the web's Gstr 2 goods value, unlike Gstr 1 (`NET_AMT - DISC_AMT`). The Value grand total is the sum of
-    the bills' `NET_AMT`, so it no longer equals the Total column's.
-  - _Gstr 3 prints Outward first, Inward second, every figure positive, and Balance Tax = inward - outward (B225)._ The
-    Jun 2026 layout groups and sorts by `@TaxInOutGroup` = `TAX_SIGN` descending, negates every inward figure and
-    prints Balance Tax from zero down as a negative (`Gstr_3.xml:199-205, :225-254, :299-303`). The web keeps the
-    layout's direction (`TAX_SIGN` `'+'` is outward, any other sign inward) and its footer rule (Payable Tax is
-    suppressed below zero, Balance Tax above zero) on the net `outward - inward`, and prints the Balance Tax cell as
-    `-net`, so the desktop's 1,372,075.00 / 7,320.00 / 16,913.63 / 16,913.63 line comes out as the screen shows it.
-    Returns follow the sign the desktop writes for them (`Ac_Tax.cs:183-201`: a sales return is `S` / `-`, `:233-246`:
-    a purchase return is `P` / `+`): a sales return counts with the inward supplies and a purchase return with the
-    outward ones, as the layout's `TAX_SIGN` grouping puts them. The desktop Gstr 3 selection (`BtnSave_Click`, `RP_GST.cs:2171-2175`) has `BOOK_TYPE = 'T'` and no `TRAN_TYPE` filter, so returns are in the print; OPEN ASSUMPTION: their grouping by sign (and the Payable-positive case) is not lab-verified and needs one lab print with a sales return. The Win(2) company has no returns, so this placement
-    is the layout's, not something a screen showed.
+- **The Gstr report files on the Win(2) Lite desktop (B224, B225, U244; RPT26, 1 Jan 2027).** The installed files can be
+  read: the Crystal .NET engine and CRPE32 (Crystal 8.5), both 32-bit and read-only, dump their formulas, sections and
+  field formats (`datacare-lab\lanes\G392\crformulas.ps1`, `datacare-lab\lanes\RPT26\crpe_dump.ps1`,
+  `docs/tools/rpt_formats.ps1`; findings `datacare-lab\findings\RPT26.md`). `Report\Gstr_1.rpt` (25 Nov 2019) and
+  `Report\Gstr_2.rpt` (13 Apr 2024) are older than the March 2026 files in `unified/reports`; `Report\Gstr_3.rpt` and
+  `GSTR_3.rpt` have the same md5 as `unified/reports/Gstr_3.rpt`. The Lite company opens with `CRYSTAL_RPT` = `O`
+  (`MS_OPNCOMP.cs:1272-1275`), so the three buttons print through the old Crystal control (`Cr.ReportFileName`,
+  `RP_GST.cs:1773, :2012, :2171`); the `MsCrystalRptType = 'N'` branch is not the cause of any difference below.
+  - _Gstr 2 Value Of Goods is the taxable value (B224): our own WEB-CHANGE, decided by the Mac on 1 Jan 2027._ The web
+    prints `NET_AMT`, signed by `TAX_SIGN` as the March file signs its amounts; Total stays `TOT_AMT`; the Value grand
+    total is the sum of the bills' `NET_AMT`, so it no longer equals the Total column's. The March file's `@GrossVal`
+    (`Gstr_2.xml:262-266`) is the same formula as its `@TotAmt`, signed `TOT_AMT`, so two columns side by side would
+    print one figure and "Value Of Goods" would carry the GST, while Gstr 1 of the same month prints the value without
+    tax. That is the reason, not the lab's picture: the lab's older `Gstr_2.rpt` has `@GrossVal = NET_AMT` unsigned (and
+    its tax and Total unsigned too), so the screen `C7-gst-gstr2-nosection-desk.png` shows an older file, not the March
+    layout. A discount on the row is not read by the web's Gstr 2 goods value, unlike Gstr 1 (`NET_AMT - DISC_AMT`).
+  - _Gstr 3 prints Outward first, Inward second, every figure positive, and Balance Tax = inward - outward (B225): this
+    is the March file itself, and the web prints what the file prints._ The installed file is the March file, so the
+    screen `C7-gst-gstr3-desk.png` is a print of `Gstr_3.rpt`. The formulas negate every row whose `TAX_SIGN` is not
+    `'+'` (`Gstr_3.xml:225-254`), and the detail section is suppressed (Section10, `:1024-1025`), but every figure the
+    print shows carries a format that drops the minus: the party-type lines (GH2 Field13-16) and the set totals (GF1
+    Field17, 18, 19, 21) are `NotNegative`, Payable Tax (RFa Field22, 23, 24, 26) is suppressed when the sum is below zero, and Balance Tax
+    (RFb Field11, 12, 20, 29) is suppressed when the sum is above zero and is `NotNegative`
+    (`extraction_output/rpt_formats.json:1268-1288`). With the Win(2) rows the sum is 96,500.00 - 1,468,575.00 =
+    -1,372,075.00, so Payable Tax is blank and Balance Tax prints 1,372,075.00, as the screen shows. The order comes from
+    the sort: `@TaxInOutGroup` = `TAX_SIGN`, descending (`Gstr_3.xml:203, :297`). In the Windows word sort the hyphen
+    ranks below the plus (`CompareString` `'-'` against `'+'` gives -1 for en-US and en-IN; only the ordinal order puts
+    `'-'` above `'+'`), so descending puts `'+'`, the outward supplies, first. The lab's own print proves it: Win(2) D10
+    (`orchestration/compare/findings/win2-d10-g391/D10-gstr3-desk.png`, March 2024, one sale 60,000 + 1,800 and one Credit
+    Note 346 of 24,000 + 720) shows the outward supplies first, the credit note second as inward, positive, 24,000.00 / 720,
+    and Payable Tax 36,000.00 with 540 + 540. The web (`assembleReturn`, `gstr3Html`) prints the same: outward first, the sets positive, Payable Tax
+    from zero up and Balance Tax as the negated net from zero down. The desktop Gstr 3 selection (`BtnSave_Click`,
+    `RP_GST.cs:2172-2176`) has `BOOK_TYPE = 'T'` and no `TRAN_TYPE` filter, so returns are in the print; a return follows
+    the sign the desktop writes for it (`Ac_Tax.cs:183-201`: a sales return is `S` / `-`, `:233-246`: a purchase return is
+    `P` / `+`), so a sales return counts with the inward supplies and a purchase return with the outward ones, as the
+    file's `TAX_SIGN` grouping puts them. D10's print (above) shows exactly that placement for a sales return (Credit Note
+    346): second, with the inward supplies, positive.
   - _A zero rate or amount prints `-` (U244)._ In the bill rows of Gstr 1 and Gstr 2 and in the summary lines of Gstr 3
-    (the desktop's Crystal number format; the extracted layouts do not record it). The Grand Total row, the set totals
-    and the Payable and Balance Tax cells keep their numbers: every cell the screens show there is non-zero, so what the
-    desktop prints for a zero total of Gstr 1 and Gstr 2 is not known. Those two group digits the Indian way, the web-wide
+    (the files' own number format: `zeroValueText` `-` in `extraction_output/rpt_formats.json`, not in `rpt_xml`).
+    The Grand Total row, the set totals and the Payable and Balance Tax cells keep their numbers: every cell the screens
+    show there is non-zero, so what the desktop prints for a zero total of Gstr 1 and Gstr 2 is not known. Those two group digits the Indian way, the web-wide
     adaptation; Gstr 3 prints the formats of its file: `1,372,075.00`, a tax of a line without a comma, and `-` for every zero.
 - **State Code (B226).** The joins to `STATE_MAST` compare the party's state with `STATE_NAME` as SQL Server does,
   without case and with trailing blanks ignored (`RP_GST.cs:2665, :3195, :3217`: `LEFT JOIN STATE_MAST ... ON
@@ -2051,7 +2064,8 @@ B.AC_STATE = C.STATE_NAME`). The desktop's installer ships `STATE_MAST` filled (
 B2CS(7)` (`:2025`), runs only with `CRYSTAL_RPT` = N, which a Lite company does not have (`MS_OPNCOMP.cs:1283-1286`; RGS-022).
 - **GST numbers.** Gstr_1.RPT and Gstr_2.RPT print "GST No :" with no field beside it, and Gstr_1.RPT has the "Gst No"
   caption with no field below it. The web prints the company's `CO_GST_NO` beside the label, as GSTR_3.RPT does, and the
-  party's `AC_GSTNO` under the caption, as Gstr_2.RPT does. These values are a web addition beyond the layouts.
+  party's `AC_GSTNO` under the caption, as Gstr_2.RPT does. These values are a web addition beyond the layouts (WP-R3),
+  kept by the Mac on 1 Jan 2027; the lab's older `Gstr_1.rpt` prints both numbers, the March file neither (RPT26).
 - **Scope.** Lite prints are company-wide, as in the desktop: RP_GST shows the Location box only in the edition E and
   hides it otherwise (`:1698-1702`), and each print handler adds `{TAX_DATA.LC_CODE} = ..` only when that box is not
   blank (`:1779-1781`, `:2018-2020`, `:2175-2177`). The three prints therefore read every location of the session's
