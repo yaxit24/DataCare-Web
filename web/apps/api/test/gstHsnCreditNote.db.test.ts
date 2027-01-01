@@ -118,6 +118,25 @@ const line = (itCode: string, wt: number, rate = 6000) => ({
     ]);
   });
 
+  it('three equal lines of a note whose tax does not divide still add up to it', async () => {
+    const third = line('999', 1, 1000);
+    await takeBack(OUTSIDE, '2026-10-05', [third, line('FSL', 1, 1000), third]);
+    const rows = await hsn('2026-10');
+    expect(rows.map((r) => [r[0], r[3]])).toEqual([
+      ['7106', '-30.00'],
+      ['7113', '-60.00'],
+    ]);
+    await exec(
+      `UPDATE "SL_DATA" SET "TAX_AMT"=10,"IGST_TAX"=10 WHERE tenant_id=$1 AND "VCH_DATE"='2026-10-05'`,
+      TENANT,
+    );
+    // 10.00 over three lines: 3.33, 3.34 (the FSL line) and 3.33.
+    expect((await hsn('2026-10')).map((r) => [r[0], r[3]])).toEqual([
+      ['7106', '-3.34'],
+      ['7113', '-6.66'],
+    ]);
+  });
+
   it('a note without tax takes no GST off', async () => {
     await takeBack(LOCAL, '2026-09-05', [line('999', 4)], 0);
     expect(await hsn('2026-09')).toEqual([

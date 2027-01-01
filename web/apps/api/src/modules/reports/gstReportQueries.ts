@@ -205,7 +205,7 @@ function noteLinesSql(scope: string): string {
   const upTo = (last: string) =>
     `COALESCE(round(h.tax*${value(
       ` ORDER BY l."SR_NO",l.ctid ROWS BETWEEN UNBOUNDED PRECEDING AND ${last}`,
-    )}/NULLIF(${value('')},0),4),0)`;
+    )}/NULLIF(${value('')},0),2),0)`;
   return `SELECT l.*,h.igst,
                 CASE WHEN COALESCE(l."RTN_IT_TAX_AMT",0)<>0 THEN l."RTN_IT_TAX_AMT"::numeric
                      ELSE ${upTo('CURRENT ROW')}-${upTo('1 PRECEDING')} END AS note_tax
