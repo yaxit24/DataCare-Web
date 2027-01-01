@@ -15,6 +15,7 @@ import {
   type CompanyBackup,
 } from '../src/modules/ops/backup.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
+import { createSaleReturn } from '../src/modules/sales/salesReturn.js';
 import {
   archiveText,
   documentBytes,
@@ -407,6 +408,114 @@ const clone = <T>(value: T): T => structuredClone(value);
     expect(response.statusCode, response.body).toBe(200);
     expect(await gold()).toEqual(before);
   }, 240_000);
+
+  describe('G374: a backup from before the Sales Return kasar slot does not take it away', () => {
+    // SR_NO is a float column, which the archive keeps as { $dcType: 'float', value }.
+    const cell = (value: unknown) =>
+      value && typeof value === 'object' ? (value as { value: unknown }).value : value;
+    const isSlot4 = (row: Record<string, unknown>) =>
+      ['SRT', '346'].includes(String(cell(row.CO_BOOK)).trim()) && Number(cell(row.SR_NO)) === 4;
+    const slot4 = () =>
+      owner.$queryRawUnsafe<Array<{ book: string; ac: string }>>(
+        `SELECT btrim("CO_BOOK") book,btrim("AC_CODE") ac FROM "BOOK_DETL"
+          WHERE tenant_id=$1 AND "CO_CODE"=$2 AND btrim("CO_BOOK") IN ('SRT','346') AND "SR_NO"=4 ORDER BY 1`,
+        TENANT,
+        CO,
+      );
+    const restore = async (rows: ReadArchive['rows']) => {
+      const response = await post(
+        '/backup/restore',
+        adminCookie,
+        await restoreBody(await madeHere(rows), { password: ADMIN_PW }),
+      );
+      expect(response.statusCode, response.body).toBe(200);
+    };
+
+    it('the company had slot 4 just before: the restore adds it back and the exchange with kasar saves; every other row is the backup', async () => {
+      const books = archive.rows.BOOK_DETL!;
+      expect(books.filter(isSlot4)).toHaveLength(2);
+      // As the Backup button made it before migration 20270101063060_return_books_kasar_slot: SRT and 346 with slots 1-3.
+      const old = { ...archive.rows, BOOK_DETL: books.filter((row) => !isSlot4(row)) };
+      expect(await slot4()).toEqual([
+        { book: '346', ac: 'KASAR' },
+        { book: 'SRT', ac: 'KASAR' },
+      ]);
+      await restore(old);
+      expect(await slot4()).toEqual([
+        { book: '346', ac: 'KASAR' },
+        { book: 'SRT', ac: 'KASAR' },
+      ]);
+      // The added rows are the migration's: the book's slot-1 row with KASAR and its name.
+      const [added] = await owner.$queryRawUnsafe<Array<Record<string, unknown>>>(
+        `SELECT count(*)::int n FROM "BOOK_DETL" f JOIN "BOOK_DETL" s
+            ON s.tenant_id=f.tenant_id AND s."CO_CODE"=f."CO_CODE" AND s."LC_CODE"=f."LC_CODE" AND s."CO_BOOK"=f."CO_BOOK"
+           AND s."SR_NO"=1
+         JOIN "AC_MAST" a ON a.tenant_id=f.tenant_id AND a."CO_CODE"=f."CO_CODE" AND btrim(a."AC_CODE")='KASAR'
+         WHERE f.tenant_id=$1 AND f."CO_CODE"=$2 AND btrim(f."CO_BOOK") IN ('SRT','346') AND f."SR_NO"=4
+           AND f."AC_NAME" IS NOT DISTINCT FROM a."AC_NAME"
+           AND (f."BOOK_NAME",f."BOOK_SNAME",f."BOOK_TYPE",f."ITM_TYPE",f."MAIN_BOOK",f."BOOK_INOUT",f."RESET_BOOK",f."DATA_TYPE")
+               IS NOT DISTINCT FROM
+               (s."BOOK_NAME",s."BOOK_SNAME",s."BOOK_TYPE",s."ITM_TYPE",s."MAIN_BOOK",s."BOOK_INOUT",s."RESET_BOOK",s."DATA_TYPE")`,
+        TENANT,
+        CO,
+      );
+      expect(added).toEqual({ n: 2 });
+      // Every other restored row equals the backup.
+      const live = await backupCompany(runtime, TENANT, CO);
+      const liveRows = Object.fromEntries(
+        Object.entries(live.tables).map(([name, table]) => [
+          name,
+          name === 'BOOK_DETL' ? table.rows.filter((row) => !isSlot4(row)) : table.rows,
+        ]),
+      );
+      expect(rowChecksums(liveRows)).toEqual(rowChecksums(old));
+
+      // SLOT45 section 4 A: 60,000 taken back, 60,100 given, 50 cash, 50 kasar (saleReturnKasarSlot.db.test.ts).
+      await owner.$executeRawUnsafe(
+        `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_GST_TYPE")
+         VALUES ($1,$2,'01','G374C','G374 CUSTOMER','10','L')`,
+        TENANT,
+        CO,
+      );
+      const back = { itCode: '999', tagNo: 'N', pcs: 1, grossWt: 10, netWt: 10, rate: 6000 };
+      for (const coBook of ['SRT', '346']) {
+        const saved = await createSaleReturn(
+          runtime,
+          {
+            scope: { tenantId: TENANT, coCode: CO, lcCode: '01', coYear: fiscalYear, coBook },
+            mainUser: 'counter',
+            acCode: 'G374C',
+            acName: 'G374 CUSTOMER',
+            vchDate: `${yearStart}-12-20`,
+            taxRatePct: 0,
+            interState: false,
+            issuedLines: [{ ...back, rate: 6010 }],
+            cashAmt: 50,
+            kasar: 50,
+          },
+          [back],
+        );
+        expect(saved.totals).toMatchObject({ side: 'received', net: 100 });
+      }
+    }, 240_000);
+
+    it('a backup with its own slot 4 keeps that one, and the company is exactly the backup', async () => {
+      const own = {
+        ...archive.rows,
+        BOOK_DETL: archive.rows.BOOK_DETL!.map((row) =>
+          isSlot4(row) && String(row.CO_BOOK).trim() === 'SRT'
+            ? { ...row, AC_CODE: 'OWNKSR' }
+            : row,
+        ),
+      };
+      await restore(own);
+      expect(await slot4()).toEqual([
+        { book: '346', ac: 'KASAR' },
+        { book: 'SRT', ac: 'OWNKSR' },
+      ]);
+      expect(await liveChecksums()).toEqual(rowChecksums(own));
+    }, 240_000);
+  });
 
   it('keeps a pending forced password change, so a temporary password is still changed at the next sign-in', async () => {
     // The clerk's password was reset after the backup: the live row says it must be changed before it is used again.

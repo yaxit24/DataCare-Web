@@ -249,6 +249,21 @@ export function salesRefreshSuite(tenant: string) {
       expect(await snapshot()).toEqual(sources);
       expect((await check()).summary).toMatchObject({ match: 1, differs: 0, total: 1 });
     });
+    it('takes the two empty register rows off a tax-free bill of an older version (B432)', async () => {
+      await save({ taxRatePct: 0, taxCode: '' });
+      expect((await first()).status).toBe('match');
+      await exec(
+        `INSERT INTO "TAX_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","TAX_TYPE","TAX_AMT")
+         SELECT tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO",n,'',0
+           FROM "SL_DATA", generate_series(1,2) n WHERE tenant_id=$1`,
+      );
+      expect((await first()).status).toBe('differs');
+      const p = await previewRepair(runtime, 'data-refresh-account-sales', scope, OPERATOR);
+      expect(p.diffs).toEqual([{ table: 'TAX_DATA', insert: 0, update: 0, delete: 2 }]);
+      await apply('data-refresh-account-sales', p.previewHash);
+      expect(await query(`SELECT 1 FROM "TAX_DATA" WHERE tenant_id=$1`)).toEqual([]);
+      expect((await first()).status).toBe('match');
+    });
     const OP = 'data-refresh-account-sales';
     const allPostings = () =>
       query(

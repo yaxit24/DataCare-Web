@@ -241,13 +241,22 @@ export function salePostingRows(f: SalePostingFacts): {
   // the other families). Confirmed by data: all 184 real TAX_DATA rows are two per voucher, SGST at SR_NO 1
   // then CGST at SR_NO 2. Inter-state has no rows in that dataset, so its SR_NO 3 and full amount rest on the
   // source alone.
-  const taxRows: Row[] = gstTaxRows(taxBase, f.tax.policy, {
-    interState: f.tax.interState,
-    ratePct: f.tax.ratePct,
-    igst: f.totals.igst,
-    sgst: f.totals.sgst,
-    cgst: f.totals.cgst,
-  });
+  // B432: the insert has no test on the tax, it joins the component rows of a bill with NET_AMT <> 0. A 0% code that has
+  // them is in the register; TAX FREE 00 has none, so a tax-free sale is not. A code without them that does carry tax
+  // keeps the web's rows (gstTaxRows).
+  const components = f.tax.policy.components;
+  const joined = f.tax.interState ? components.has(3) : components.has(1) && components.has(2);
+  const carriesTax = f.totals.igst + f.totals.sgst + f.totals.cgst !== 0;
+  const taxRows: Row[] =
+    carriesTax || (joined && f.totals.net !== 0)
+      ? gstTaxRows(taxBase, f.tax.policy, {
+          interState: f.tax.interState,
+          ratePct: f.tax.ratePct,
+          igst: f.totals.igst,
+          sgst: f.totals.sgst,
+          cgst: f.totals.cgst,
+        })
+      : [];
   const hm = f.hm;
   const hmComponents = hm.byCode?.code ? hm.byCode.components : null;
   if (hm.amount > 0 && hm.tax > 0 && hmComponents) {
