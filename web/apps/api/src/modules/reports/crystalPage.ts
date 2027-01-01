@@ -28,6 +28,8 @@ export interface Item {
   content: string;
   /** The end of a longer text is cut at the box, as the desktop does; `!` after the align. */
   cut?: boolean;
+  /** A tag number or a HUID, always printed whole in its own box (G397); `~` after the align. */
+  whole?: boolean;
 }
 
 function parseItem(text: string): Item {
@@ -45,7 +47,8 @@ function parseItem(text: string): Item {
   if (kind === 'L') return { ...at, ...drawn, colour: rest[0]! };
   const [size, bold, align, colour, ...content] = rest;
   const cut = align!.endsWith('!');
-  const [side, format] = align!.replace('!', '').split(':');
+  const whole = align!.endsWith('~');
+  const [side, format] = align!.replace(/[!~]$/, '').split(':');
   return {
     ...at,
     size: Number(size),
@@ -55,8 +58,14 @@ function parseItem(text: string): Item {
     colour: colour!,
     content: content.join('|'),
     ...(cut ? { cut } : {}),
+    ...(whole ? { whole } : {}),
   };
 }
+
+/** The smallest size a whole number prints at before it takes a second line of its box (G397). */
+const WHOLE_MIN_PT = 6;
+/** The room a whole number keeps before the next text of its line: 90 twips, 6 px (G397). */
+const WHOLE_GAP_TWIPS = 90;
 
 /** The width of a text in twips, near enough: Arial's capitals are about 0.7 of the font size wide, the rest 0.56. */
 const textWidth = (text: string, item: Item): number =>
@@ -224,6 +233,29 @@ export function crystalPage(
    * desktop cuts the end of a mobile or a Gst number.
    */
   const wide = (band: { items: Item[] }, item: Item, text: string): string => {
+    // A tag number or a HUID prints whole in its own box (WEB-CHANGE, decided by the Mac, 1 Jan 2027, G397): a cut one
+    // would be the number of another tag, one that runs on covers the next column. Smaller letters, measured with
+    // Arial's own widths, until it fits; below 6 pt, at 6 pt on a second line of the box.
+    if (item.whole) {
+      // Its own box, and 90 twips (6 px) short of the next text of its line, so the eye sees two values: AprPan's Tag No
+      // box ends at L3000 and its Design starts at L2985 (decided by the Mac, 1 Jan 2027). A next text 90 twips or more
+      // behind the box changes nothing; the other fields keep U399's 30.
+      const next = Math.min(
+        ...band.items
+          .filter(
+            (o) =>
+              (o.kind === 'T' || o.kind === 'F') && o.x > item.x && Math.abs(o.y - item.y) < 120,
+          )
+          .map((o) => o.x - item.x - WHOLE_GAP_TWIPS),
+      );
+      const room = Math.min(item.width, next);
+      const exact = arialWidth(text, { sizePt: item.size, bold: item.bold }) * 15;
+      if (exact <= room) return '';
+      const size = Math.floor(((item.size * room) / exact) * 10) / 10;
+      return size >= WHOLE_MIN_PT
+        ? ` style="font-size:${(size * scale).toFixed(1)}pt"`
+        : ` style="font-size:${(WHOLE_MIN_PT * scale).toFixed(1)}pt;white-space:normal;overflow-wrap:anywhere;line-height:1"`;
+    }
     const needs = textWidth(text, item);
     // Only a text that may be wider than its box is clipped: see the note at `html`.
     const clipped =

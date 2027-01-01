@@ -213,6 +213,32 @@ describe('RP_ALL prints in the desktop layout', () => {
     expect(rule('PurcSumm')).toBe('');
   });
 
+  /** The `<b>` of a band that prints `text` at its start, with its attributes. */
+  const itemOf = (html: string, band: string, start: string): string =>
+    html
+      .split('<tbody>')[1]!
+      .match(new RegExp(`<div class="${band}">.*?</div>`, 'g'))!
+      .flatMap((div) => div.match(new RegExp(`<b [^>]*>${start}[^<]*</b>`, 'g')) ?? [])[0]!;
+
+  it('G397: a tag of Approval Panding prints whole in its own box, smaller until it fits (WEB-CHANGE, decided by the Mac, 1 Jan 2027)', () => {
+    // Field12 TAG_NO L2055 W945, Arial 9, CanGrow False; Field11 DESIGN_NO starts at L2985 (Z20-aprp-print-web.png: ORG100009VD1).
+    const tag = (tagNo: string, designNo: string, srNo: number) => ({
+      ...{ acCode: 'P1', acName: 'P1 RAMESH', lcCode: '01', coYear: '2026', coBook: 'APR' },
+      ...{ vchGroup: 'APR00005', vchNo: '00005', vchDate: '2026-12-20', prCode: 'ORN' },
+      ...{ productName: 'ORNAMENTS', itemCode: 'ORG', itemName: 'GOLD ORNAMETNS', srNo },
+      ...{ tagNo, designNo, pcs: 1, grossWt: 5.25, netWt: 5, otherAmount: 100, pendingPcs: 1 },
+    });
+    const html = print(layouts.get('AprPan')!, [tag('ORG100009', 'VD1', 1), tag('ORG12', 'D3', 2)]);
+    const tags = bands(html).filter(([name]) => name === 'f3');
+    // The whole number: a cut one would be the number of another tag.
+    expect(tags.map((t) => t[3])).toEqual(['ORG100009', 'ORG12']);
+    expect(tags.map((t) => t[4])).toEqual(['VD1', 'D3']);
+    // ORG100009 in Arial 9 is 1011 twips (Arial's own widths). Its box (945) overlaps the Design's (L2985), so it fits
+    // 840 twips, 90 (6 px) short of the Design: 9 x 840 / 1011 = 7.48, so 7.4 pt (decided by the Mac, 1 Jan 2027).
+    expect(itemOf(html, 'f3', 'ORG100009')).toContain('font-size:7.4pt');
+    expect(itemOf(html, 'f3', 'ORG12')).not.toContain('font-size');
+  });
+
   it('no digit of a wide amount is cut: numbers stand by their right edge', () => {
     const html = print(layouts.get('PurcReport')!, []);
     // The box starts 200 pt left of the paper, so a wide figure has room there, and nothing clips it.

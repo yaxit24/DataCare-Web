@@ -1769,6 +1769,83 @@ export const approvalReportRp = {
       },
     ),
 
+    // G397 (WEB-CHANGE, decided by the Mac, 1 Jan 2027): a tag number prints whole in its own box, in smaller letters
+    // measured with Arial's own widths until it fits; before, ORG100009 ran into the Design (Z20-aprp-print-web.png).
+    ...[
+      [
+        'pending',
+        'AprPan.xml:1070 Field12 TAG_NO L2055 W945, Field11 DESIGN_NO at L2985 (90 twips kept before it)',
+        '7.4',
+        'DSN1',
+      ],
+      [
+        'inout',
+        'AprInOut.xml Section9 TAG_NO L2070 W930, IT_NAME at L3120',
+        '8.2',
+        'APR GOLD ITEM',
+      ],
+    ].map(([mode, source, size, beside]) =>
+      desiredCase(
+        `output.${mode}-tag-number-whole`,
+        'T16',
+        'output',
+        `${source}; G397: a tag number always prints whole in its own box (ORG100009 is 1011 twips in Arial 9)`,
+        { tag: 'ORG100009', fontSizePt: size, beside },
+        async ({ ctx, page }) => {
+          let pdf;
+          await withFixture(ctx, async () => {
+            await insertLine(
+              ctx,
+              line(OVERFLOW[0], 1, D(11), 'AP3', 'AI1', 'ORG100009', {
+                ...{ pcs: 1, gwt: 5.25, nwt: 5, itm: 0, lbr: 0, oth: 100, net: 100 },
+              }),
+            );
+            const run = await runMode(page, mode, { Book: BOOK, 'Party Code': 'AP3' });
+            const query = run.query.toString();
+            const paper = await (
+              await page.request.get(`${API_PATH}/export.pdf?${query}&format=html`)
+            ).text();
+            const tag = paper.match(/<b class="i\d+"(?: style="([^"]*)")?>ORG100009<\/b>/);
+            assert(tag, `${mode}: the whole tag ORG100009 is on the print`);
+            assert.equal(
+              tag[1],
+              `font-size:${size}pt`,
+              `${mode}: smaller letters that fit the 9 pt box`,
+            );
+            assert.equal(paper.includes('>ORG10000<'), false, `${mode}: no cut tag`);
+            assert(paper.includes(`>${beside}<`), `${mode}: ${beside} stands beside it`);
+            // The eye sees two values: at least 6 px (90 twips) between the tag's last letter and the next text.
+            const sheet = await page.context().newPage();
+            await sheet.setContent(paper);
+            const gap = await sheet.evaluate(
+              ([tagText, next]) => {
+                const edge = (text, side) => {
+                  const b = [...document.querySelectorAll('tbody b')].find(
+                    (e) => e.textContent === text,
+                  );
+                  const range = document.createRange();
+                  range.selectNodeContents(b);
+                  return range.getBoundingClientRect()[side];
+                };
+                return edge(next, 'left') - edge(tagText, 'right');
+              },
+              ['ORG100009', beside],
+            );
+            await sheet.close();
+            assert(gap >= 6, `${mode}: a visible gap before ${beside} (${gap.toFixed(1)} px)`);
+            const response = await page.request.get(`${API_PATH}/export.pdf?${query}`);
+            assert.equal(response.status(), 200);
+            pdf = await response.body();
+            assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
+          });
+          return {
+            observation: `${mode}: ORG100009 prints whole at ${size} pt in its own box, ${beside} beside it`,
+            output: pdf,
+          };
+        },
+      ),
+    ),
+
     desiredCase(
       'output.grid-csv-xlsx-pdf-match',
       'T16',

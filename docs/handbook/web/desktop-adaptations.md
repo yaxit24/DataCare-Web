@@ -1564,6 +1564,31 @@ entry on a T book while the bill has a tax. The deliberate differences:
   Cancel line (book 081) has no SL_DATA row, the field is NULL and the desktop leaves it blank
   (`Q-order-bill-wise-adjust-viewer-desk.png`). The web turned the NULL into 0 and printed `0.00`; `web/apps/api/src/modules/reports/rpAll/orderQuery.ts` now
   keeps it NULL, as it does for ORD_AMT.
+- **A tag number or a HUID prints whole (G397; WEB-CHANGE, decided by the Mac, 1 Jan 2027).** On the desktop a field that
+  cannot grow is cut at its box, and the web printed a text too wide for its box in smaller letters up to the next column
+  (U399), reckoned from an estimate that left it a little too wide: on Approval Panding the tag ran into the Design
+  (`AprPan.xml:1070` Field12 TAG_NO L2055 W945, Arial 9; Field11 DESIGN_NO at L2985; `ORG100009VD1`,
+  `Z20-aprp-print-web.png`). A cut tag would be the number of another tag, and the clerk looks for pieces with these lists, so
+  every tag number and HUID of the Crystal prints stands whole in its own box, in smaller letters measured with Arial's own
+  widths (`desktopPaper.ts` `textWidth`) until it fits, and at 6 pt on a second line of the box when it does not fit even there
+  (`ORG100009` prints at 8.2 pt on AprInOut). Where the file lets the box overlap the next column (AprPan's Tag No ends at
+  L3000, its Design starts at L2985), the number also stops 90 twips (6 px) short of it, so the eye sees two values
+  (decided by the Mac, 1 Jan 2027; the other fields keep U399's 30): 7.4 pt on AprPan
+  (`orchestration/compare/evidence/G397/`, A4 before and after). A next text 90 twips or more behind the box changes nothing.
+  On SaleReport, SaleRtnReport and PurcReport the Item column starts where the Tag No box ends (L1320), so the room is 1110
+  twips: `ORG100009` (1011) prints at its own size, `ORG1000099` (1111) at 8.9 pt. SalesWithOrder, CounterSale (the next text
+  45 twips past the box) and AprPartyWise (the next text inside the box) print a ten-letter tag smaller too, about 7.8 pt.
+  `docs/tools/rpt_print_forms.py` marks these fields (`~`):
+  the Tag No of SaleReport, SaleRtnReport, PurcReport, SalesWithOrder, CounterSale, AprPartyWise, AprInOut, AprPan, TagStkRpt,
+  CntrTagStkRpt and TagHuIdRpt, and the four HUIDs of TagHuIdRpt. A long tag ran on over the next column on SalesWithOrder,
+  CounterSale, AprInOut, AprPan and TagHuIdRpt; the HUIDs fit. The voucher bills put the tag in a table cell, which wraps and
+  cuts nothing; the order prints print no tag.
+- **Party Purchase beside Party Summ (1 Jan 2027, not a fault).** The eye list set `W13-ps-print-web.png` beside
+  `Q-purch2-party-purc-viewer-desk.png`. The web picture is Party Summ (AcPurcSummRpt, whose lines are hidden, U442) taken
+  before U477 / U478, when the voucher line still printed the party after the book; the desktop picture is Party Purc
+  (AcPurcRpt). On today's main the Party Summ line prints the book alone with its Pcs visible (`W14-ps-print-web.png`), and
+  AcPurcRpt prints the voucher band, then its item line `OG OLD GOLD` with its rule, as the desktop (Ledger → Ac Purc,
+  `W14-lpR-print-web.png`; Purchase Report → Party Purc draws the same file's `vhead` and `line` bands, `web/apps/api/src/modules/reports/rpAll/printForms.ts`).
 
 ## Tag Opening and Only Tag Entry (WP-M2)
 
@@ -3755,9 +3780,9 @@ Win(2) G391 looked at every Lite print at 1366 x 768 and on A4 and found no page
     Silver head row, the band and the coloured pieces print as they show. The browser cases print a real PDF with
     `printBackground: false` and check with PDFium that the head row's pixels are Silver (TagCanBill and OrderBill).
   - The web bills (`docShell`, `paper: 'web'`) are left as they are. Their blue head row (`table.items th`, background
-    `#0b5cab`, white text) printed without "Background graphics" comes out white, and its white captions (SNo, Item,
-    HSN ...) vanish with it: the clerk sees the column rules of an empty head row. Checked with a real PDF: every pixel of
-    the head cell is white or the light grey of its rules. Ticking "Background graphics" prints it blue.
+    `#0b5cab`, white text) printed without "Background graphics" loses its blue, and its white captions (SNo, Item,
+    HSN ...) print pale grey (the browser darkens light text when it drops the background): hard to read, not missing.
+    Ticking "Background graphics" prints it blue.
   - A long text wraps instead of being cut. TagCanBill's `{@ItemName}` (Field17) and Vch Desc (Field39), and
     OrderCancelVch's Vch Desc (Field8), are `EnableCanGrow="True"`: on the desktop they wrap and their section grows. On
     the paper they wrap (a cell of class `w`; Vch Desc in Field39's 418 px or Field8's 622 px) and the split follows the
@@ -3771,7 +3796,8 @@ Win(2) G391 looked at every Lite print at 1366 x 768 and on A4 and found no page
     had set it back to normal (`web/apps/api/test/support/paperCss.ts` finds the same order in any rule).
 - **Every print keeps its colours without "Background graphics" (G396, decided by the Mac, 1 Jan 2027).** G394b printed a
   web bill to a real PDF as the browser prints by default (`printBackground: false`): the blue head row of the items
-  table (`docChrome.ts` DOC_CSS, `#0b5cab` with white captions) printed white, so the columns had no names. Every print
+  table (`docChrome.ts` DOC_CSS, `#0b5cab` with white captions) lost its blue, and the white captions printed pale grey
+  (the browser darkens light text when it drops the background): hard to read, not missing. Every print
   page of the web with a fill now carries `-webkit-print-color-adjust:exact;print-color-adjust:exact` on its `body` (the
   property is inherited, so fills set inline in the body are kept too): docShell's page (every web bill and voucher),
   the master lists (`masterPrint.ts`), the form layout page, the Crystal report page (`crystalPage.ts`), the Gstr prints
