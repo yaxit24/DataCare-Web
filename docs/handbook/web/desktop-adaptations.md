@@ -3519,9 +3519,9 @@ Win(2) Z20 set the prints the practical test had no desktop picture of beside fr
   SalesBillA4Gst, PurcBillA4Gst, PrRtnBillGst). Where the book has no series the desktop prints nothing (a NULL series makes the
   whole string NULL: Estimate 032, Purchase Return 048) or `-00004` (an empty one). WEB-CHANGE, decided by the Mac, 1 Jan 2027:
   a bill without its number helps nobody, so the web prints the number alone, `00004` and `00013 / Ref No : F1/RTN/001`, on
-  SalesBillA4, SalesBillA4Gst, SalesRtnA4Gst, PurcBillA4Gst, PrRtnBillGst and the Purchase Report's bill view (`seriesVchNo` in
-  `billFormats.ts`). A book with a series prints `T1-00004` as before. The GST registers (Gstr 1 / 2) keep their file's
-  `@VchNo` and are not part of this.
+  SalesBillA4, SalesBillA4Gst, SalesRtnA4Gst, PurcBillA4Gst and PrRtnBillGst (`seriesVchNo` in `billFormats.ts`). A book with
+  a series prints `T1-00004` as before. The GST registers (Gstr 1 / 2) and the Invoice No column of the Purchase Report's bill
+  view keep their file's join and are not part of this.
 - **Stock Report Group rows keep the group's name (G389).** The desktop's Group print (ItmStkWithGrid) labels the item-group
   rows with a product's code and name (`FN FINE` over FINE GOLD's figures), while its own grid says `FINE GOLD`. WEB-CHANGE,
   decided by the Mac, 1 Jan 2027: the web prints each group's own code and name, as the desktop's grid does.

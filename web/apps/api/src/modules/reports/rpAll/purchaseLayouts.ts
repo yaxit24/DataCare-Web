@@ -1,5 +1,4 @@
 import { round } from '@datacare/core';
-import { seriesVchNo } from '../../documents/billFormats.js';
 import type { RpAllFilters } from './filters.js';
 import type { RpAllColumn, RpAllLayout, RpAllRecord } from './types.js';
 
@@ -438,7 +437,7 @@ export const PURCHASE_SPECS: Readonly<Record<PurchaseMode, PurchaseModeSpec>> = 
     query: { lines: true, subs: false, guardNetAmt: false },
     // PurcBillA4Gst: @RefNo = BOOK_SR_NAME-VCH_NO [/ Ref No : BILL_NO]; @OtherCharg = LBR_AMT + OTH_AMT.
     derive: (r) => ({
-      refNo: `${seriesVchNo(t(r, 'bookSrName'), t(r, 'vchNo'))}${t(r, 'billNo') ? ` / Ref No : ${t(r, 'billNo')}` : ''}`,
+      refNo: `${t(r, 'bookSrName')}-${t(r, 'vchNo')}${t(r, 'billNo') ? ` / Ref No : ${t(r, 'billNo')}` : ''}`,
       otherChg: round(n(r, 'lbrAmt') + n(r, 'othAmt'), 6),
     }),
     cite: 'RP_ALL.cs:9615-9683; PurcBillA4Gst.xml',
