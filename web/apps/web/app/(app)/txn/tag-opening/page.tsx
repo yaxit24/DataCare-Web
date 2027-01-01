@@ -14,6 +14,7 @@ import { get, ApiError } from '../../../../lib/api';
 import { useScreenApi } from '../../../../lib/screenApi';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
+import { TagOpeningBox, TagOpeningTotals } from './TagOpeningBox';
 import { TagRowCells } from './TagRowCells';
 import { useStoneRowRemoval } from '../../../../components/StoneRowRemoval';
 import { useStoneHandOff } from './useStoneHandOff';
@@ -51,7 +52,6 @@ import {
   type Line,
 } from './tagOpeningLine';
 import {
-  columnTotal,
   editCell,
   ITEM_GROUP_CHANGE,
   leaveCell,
@@ -1248,16 +1248,7 @@ function TagOpeningPage() {
               </button>
             )}
           </div>
-          {/* B448: the tags scroll in a box as high as the desktop's grid (MSG 1158x220, TR_TAG_OPBL.cs:3320), so the
-              tags entered before stay in sight; its captions and its total line (MSG_TOT) stay too. */}
-          <div
-            data-testid="tag-opening-box"
-            style={{
-              overflow: 'auto',
-              maxHeight: 'max(220px, calc(100vh - 548px))',
-              ...{ scrollPaddingTop: 28, scrollPaddingBottom: 28 },
-            }}
-          >
+          <TagOpeningBox>
             <table className="grid tight">
               <thead>
                 <tr>
@@ -1307,22 +1298,9 @@ function TagOpeningPage() {
                   </tr>
                 ))}
               </tbody>
-              {/* TOP-052: MSG_TOT, the total line under the grid (:5406-5448). */}
-              <tfoot
-                data-testid="tag-opening-totals"
-                style={{ position: 'sticky', bottom: 0, background: '#fff' }}
-              >
-                <tr>
-                  <td />
-                  {columns.map((column) => (
-                    <td key={column.key} className={column.numeric ? 'num' : undefined}>
-                      {column.key === 'itCode' ? 'Total :' : columnTotal(lines, column.key)}
-                    </td>
-                  ))}
-                </tr>
-              </tfoot>
+              <TagOpeningTotals columns={columns} lines={lines} />
             </table>
-          </div>
+          </TagOpeningBox>
           {/* TOP-012: lblItem, the item name of the current row (:8155). */}
           <div className="muted" data-testid="tag-opening-item-name">
             {itemNames[currentItem] ? `${itemNames[currentItem]} : It Name` : ''}
