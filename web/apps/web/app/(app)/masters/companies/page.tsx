@@ -404,7 +404,7 @@ export default function CompanyPage() {
             // session context start again. Another company: just refresh this page's list.
             if (ownCompany) {
               abandonEntries();
-              window.location.assign('/');
+              window.location.assign('/dashboard');
             } else {
               setMode('view');
               void load().then(() => open(coCode));
