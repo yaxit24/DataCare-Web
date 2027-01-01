@@ -51,6 +51,16 @@ async function centredOverForm(page) {
   assert.deepEqual(seen, { across: true, down: true, covers: true });
 }
 
+/** B446: what a print opened is seen at once: its top edge and its bottom edge (or a point `down` px lower) lie on top. */
+export async function assertInSight(locator, down) {
+  const seen = await locator.evaluate((element, height) => {
+    const box = element.getBoundingClientRect();
+    const at = (y) => element.contains(document.elementFromPoint(box.left + box.width / 2, y));
+    return { top: at(box.top + 4), bottom: at(height ? box.top + height : box.bottom - 4) };
+  }, down);
+  assert.deepEqual(seen, { top: true, bottom: true }, 'the print is out of sight');
+}
+
 /** The menu starts on Exit (MS_PRINT.cs:398-411 with the installed PRINT_FORM_BTN = E): Enter closes it without a print. */
 export async function leavePrintMenuByEnter(page) {
   const menu = printMenu(page);

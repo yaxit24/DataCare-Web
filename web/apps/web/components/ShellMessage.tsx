@@ -31,6 +31,7 @@ export function useShellMessage(): void {
     if (!content) return;
     let waitUntil = 0;
     let waitPath = '';
+    let pressing = false;
     let before = new Map<HTMLElement, string>();
     let pinned: HTMLElement | null = null;
     let addedRole = false;
@@ -70,7 +71,8 @@ export function useShellMessage(): void {
     };
     const check = () => {
       if (pinned && !showing(pinned)) release();
-      if (!waitUntil) return;
+      // Never between press and release: a message of the box just left would move the button away, and the click with it.
+      if (!waitUntil || pressing) return;
       if (Date.now() > waitUntil || window.location.pathname !== waitPath) {
         waitUntil = 0;
         return;
@@ -95,6 +97,11 @@ export function useShellMessage(): void {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') release();
     };
+    const onPointer = (event: Event) => {
+      pressing = event.type === 'pointerdown';
+    };
+    const pointerEvents = ['pointerdown', 'pointerup', 'pointercancel'];
+    for (const type of pointerEvents) document.addEventListener(type, onPointer, true);
     // Attributes too: a status box that turns from error to success, or is hidden, changes only its class or hidden.
     const observer = new MutationObserver(check);
     observer.observe(content, {
@@ -109,6 +116,7 @@ export function useShellMessage(): void {
     document.addEventListener('keydown', onKey, true);
     return () => {
       observer.disconnect();
+      for (const type of pointerEvents) document.removeEventListener(type, onPointer, true);
       document.removeEventListener('click', onAction, true);
       document.removeEventListener('submit', onAction, true);
       document.removeEventListener('keydown', onKey, true);

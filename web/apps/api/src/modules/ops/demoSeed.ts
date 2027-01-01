@@ -31,7 +31,7 @@ export async function seedDemo(
   await withTxBudget(prisma, config.demoTenant, 'heavy', async (tx) => {
     await tx.$executeRawUnsafe(
       `INSERT INTO "LOGIN_MAST"(tenant_id,"CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG")
-       SELECT $1,'01','admin',$2,'ADMIN' WHERE NOT EXISTS (SELECT 1 FROM "LOGIN_MAST" WHERE "CO_CODE"='01' AND "LOGIN_NAME"='admin')`,
+       SELECT $1::text,'01','admin',$2,'ADMIN' WHERE NOT EXISTS (SELECT 1 FROM "LOGIN_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "LOGIN_NAME"='admin')`,
       config.demoTenant,
       pwd,
     );
@@ -39,8 +39,8 @@ export async function seedDemo(
     // against that year stays reachable from the year selector.
     await tx.$executeRawUnsafe(
       `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE")
-       SELECT $1,'01','2024-2025','2024-04-01','2025-03-31'
-        WHERE NOT EXISTS (SELECT 1 FROM "YEAR_MAST" WHERE "CO_CODE"='01' AND "CO_YEAR"='2024-2025')`,
+       SELECT $1::text,'01','2024-2025','2024-04-01','2025-03-31'
+        WHERE NOT EXISTS (SELECT 1 FROM "YEAR_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "CO_YEAR"='2024-2025')`,
       config.demoTenant,
     );
 
@@ -53,20 +53,20 @@ export async function seedDemo(
     // purchase failed with "missing GROUP_MAST.PURC_AC for item GOLD" (PARITY-EVALUATION-2026-09-28 §5b).
     await tx.$executeRawUnsafe(
       `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","GR_NAME","SALE_AC","PURC_AC")
-       SELECT $1,'01','01','GOLD JEWELLERY','SALES','PURCHASE'
-        WHERE NOT EXISTS (SELECT 1 FROM "GROUP_MAST" WHERE "CO_CODE"='01' AND "GR_CODE"='01')`,
+       SELECT $1::text,'01','01','GOLD JEWELLERY','SALES','PURCHASE'
+        WHERE NOT EXISTS (SELECT 1 FROM "GROUP_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "GR_CODE"='01')`,
       config.demoTenant,
     );
     await tx.$executeRawUnsafe(
       `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","UNIT_NAME")
-       SELECT $1,'01','GOLD','GOLD ORNAMENT','G','01','GMS'
-        WHERE NOT EXISTS (SELECT 1 FROM "ITEM_MAST" WHERE "CO_CODE"='01' AND "IT_CODE"='GOLD')`,
+       SELECT $1::text,'01','GOLD','GOLD ORNAMENT','G','01','GMS'
+        WHERE NOT EXISTS (SELECT 1 FROM "ITEM_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "IT_CODE"='GOLD')`,
       config.demoTenant,
     );
     await tx.$executeRawUnsafe(
       `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","UNIT_NAME")
-       SELECT $1,'01','SILVR','SILVER ORNAMENT','S','01','GMS'
-        WHERE NOT EXISTS (SELECT 1 FROM "ITEM_MAST" WHERE "CO_CODE"='01' AND "IT_CODE"='SILVR')`,
+       SELECT $1::text,'01','SILVR','SILVER ORNAMENT','S','01','GMS'
+        WHERE NOT EXISTS (SELECT 1 FROM "ITEM_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "IT_CODE"='SILVR')`,
       config.demoTenant,
     );
     // B236: every item of the desktop's template company has a unit (ITEM_MAST.json: GMS, one PCS), so Item master's
@@ -82,8 +82,8 @@ export async function seedDemo(
     // 30 PURCHASE the customer is no party, and Balance TrFr leaves the balance behind (BtmSchm.cs:2709; B431).
     await tx.$executeRawUnsafe(
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR")
-       SELECT $1,'01','01','CUST01','DEMO CUSTOMER','L','20'
-        WHERE NOT EXISTS (SELECT 1 FROM "AC_MAST" WHERE "CO_CODE"='01' AND "AC_CODE"='CUST01')`,
+       SELECT $1::text,'01','01','CUST01','DEMO CUSTOMER','L','20'
+        WHERE NOT EXISTS (SELECT 1 FROM "AC_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "AC_CODE"='CUST01')`,
       config.demoTenant,
     );
   });

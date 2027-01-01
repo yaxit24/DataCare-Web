@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { MASTER_PRINTS, masterPrintCell, masterPrintIsFigure } from '@datacare/core';
 import { openDocument } from '../lib/openDocument';
 
@@ -14,8 +15,17 @@ export function MasterPrintPanel({
   onClose: () => void;
 }) {
   const { title, columns } = MASTER_PRINTS[master];
+  // The desktop opens the list in a window of its own. Here it stands under the form, so the page goes to it (B446).
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => panel.current?.scrollIntoView({ block: 'start' }), [rows]);
   return (
-    <section className="panel" data-testid={`${master}-print`} aria-label={`${title} print`}>
+    <section
+      ref={panel}
+      style={{ scrollMarginTop: 52 }}
+      className="panel"
+      data-testid={`${master}-print`}
+      aria-label={`${title} print`}
+    >
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h2 style={{ margin: 0 }}>{title}</h2>
         <div className="row" style={{ gap: 8 }}>

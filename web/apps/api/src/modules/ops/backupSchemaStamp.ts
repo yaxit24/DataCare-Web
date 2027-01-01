@@ -1,5 +1,5 @@
 import { APP_NAME } from '@datacare/core';
-import { businessToday } from '../shared/businessClock.js';
+import { businessToday, businessWallClock } from '../shared/businessClock.js';
 import {
   loadBackupSchemaManifest,
   stableStringify,
@@ -52,6 +52,10 @@ const shopDate = (instant: string): string => {
   const [year, month, day] = businessToday(new Date(instant)).split('-');
   return `${day}/${month}/${year}`;
 };
+
+/** When a backup was taken by the shop's clock, "01/01/2027 22:05", as the restore shows it (B454). */
+export const shopMoment = (instant: string): string =>
+  `${shopDate(instant)} ${businessWallClock(new Date(instant)).seconds.slice(0, 5)}`;
 
 /**
  * The refusal of a file made on another schema (`409 backup-schema-mismatch`). "Before" only when it is certain: the

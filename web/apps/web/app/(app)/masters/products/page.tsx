@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { MasterButton } from '../MasterButton';
 import { MasterBanner } from '../MasterBanner';
 
 /**
@@ -335,37 +336,24 @@ export default function ProductMasterPage() {
           </div>
         </div>
         <div className="row" style={{ gridArea: 'buttons', gap: 8, justifyContent: 'flex-end' }}>
-          <button
-            ref={saveRef}
-            type="button"
-            className="primary"
-            data-save-mnemonic
+          <MasterButton
+            action="save"
+            buttonRef={saveRef}
             disabled={busy}
             onClick={() => void save()}
-          >
-            Save
-          </button>
+          />
           {/* BtnPrint_Click is empty on the desktop (MS_PRODUCT.cs:1914-1917). */}
-          <button type="button" className="ghost" disabled={busy} style={{ order: -1 }}>
-            Print
-          </button>
-          <button
-            type="button"
-            className="ghost"
+          <MasterButton action="print" disabled={busy} style={{ order: -1 }} />
+          <MasterButton
+            action="cancel"
             disabled={busy}
             onClick={() => {
               setMsg(null);
               void clear();
             }}
-          >
-            Cancel
-          </button>
-          <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
-            Delete
-          </button>
-          <button type="button" className="ghost" onClick={() => router.back()}>
-            Exit
-          </button>
+          />
+          <MasterButton action="delete" disabled={busy} onClick={() => void remove()} />
+          <MasterButton action="exit" onClick={() => router.back()} />
         </div>
         <div className="panel" style={{ gridArea: 'list', width: 450 }}>
           <input

@@ -19,7 +19,8 @@ interface Preview {
   archive: {
     company: string;
     companyName: string;
-    generatedAt: string;
+    /** By the shop's clock, dd/MM/yyyy HH:mm. */
+    takenAt: string;
     checksum: string;
     tables: number;
     rows: number;
@@ -37,7 +38,6 @@ const NO_FILE = 'Please Select Path and Try'; // UT_BKP.cs:1265
 const MAX_CHANGES = 6;
 const count = (n: number) => n.toLocaleString('en-IN');
 const percent = (share: number) => `${Math.floor(share * 100)}%`;
-const when = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 const errorText = (e: unknown): string =>
   e instanceof ApiError
     ? String(e.body?.message || e.body?.error || e.message)
@@ -111,8 +111,8 @@ function ConfirmDialog(props: {
       <p>
         This replaces all {count(preview.current.rows)} rows now in company{' '}
         {preview.archive.company} — {preview.archive.companyName} (every year and location) with the{' '}
-        {count(preview.archive.rows)} rows of the backup taken {when(preview.archive.generatedAt)}.
-        Type the company code to confirm.
+        {count(preview.archive.rows)} rows of the backup taken {preview.archive.takenAt}. Type the
+        company code to confirm.
       </p>
       <div className="field">
         <label htmlFor="backup-restore-code">Company code ({preview.archive.company})</label>
@@ -308,9 +308,8 @@ export function BackupRestorePanel() {
         <div data-testid="backup-restore-preview">
           <p>
             Backup of company <strong>{preview.archive.company}</strong> —{' '}
-            <strong>{preview.archive.companyName}</strong>, taken{' '}
-            {when(preview.archive.generatedAt)}: {count(preview.archive.rows)} rows. Now:{' '}
-            {count(preview.current.rows)} rows.
+            <strong>{preview.archive.companyName}</strong>, taken {preview.archive.takenAt}:{' '}
+            {count(preview.archive.rows)} rows. Now: {count(preview.current.rows)} rows.
           </p>
           {preview.notice && <p data-testid="backup-restore-notice">{preview.notice}</p>}
           {preview.changes.length > 0 ? (

@@ -136,7 +136,12 @@ export default function ShopSettingsPage() {
             <h2 style={{ marginTop: 0 }}>Columns of the voucher screens</h2>
             <div>
               <label htmlFor="setting-screen">Screen</label>{' '}
-              <select id="setting-screen" value={book} onChange={(e) => setBook(e.target.value)}>
+              <select
+                id="setting-screen"
+                data-initial-focus // the cursor starts here, not on the menu line (lib/initialFocus, B442)
+                value={book}
+                onChange={(e) => setBook(e.target.value)}
+              >
                 {data.grids.map((option) => (
                   <option key={option.book} value={option.book}>
                     {option.title}

@@ -67,6 +67,7 @@ import { renumberNotice } from '../../../../lib/voucherRenumber';
 import { todayLocal } from '../../../../lib/localDate';
 import { billTotals, purchaseReturnRoundingPolicy } from '@datacare/core';
 import { closeZoomed, openedByZoom } from '../../../../lib/voucherZoom';
+import { SavedOverForm } from '../../../../components/SavedOverForm';
 import { ActionBar } from '../../../../components/ActionBar';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { useRouter } from 'next/navigation';
@@ -907,14 +908,15 @@ function PurchaseReturnPage() {
         </div>
       )}
       {printDoc && (
-        <div className="panel">
+        // Over the form, as the desktop's report window; under it the print was out of sight (B446).
+        <SavedOverForm testId="purchase-return-print" wide onClose={() => setPrintDoc('')}>
           <iframe
             title="Purchase Return print"
             data-testid="purchase-return-saved-print"
             srcDoc={printDoc}
-            style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
+            style={{ width: '100%', height: 420, border: '1px solid #ccc' }}
           />
-        </div>
+        </SavedOverForm>
       )}
       <VoucherHelp
         layout="purchase-return"
