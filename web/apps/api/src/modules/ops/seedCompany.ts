@@ -214,8 +214,10 @@ const SYSTEM_ACCOUNTS: {
  */
 /**
  * WP-D6 (G48): TCS 20 and TDS 25 carry the desktop's header group, 'G' and 'D', and TDS 25 is provisioned at all, as the
- * desktop's Old Field adds them (MS_UPDATE.cs:22219 TCS 0.1%, :26709 TDS 0.1%) and the installer TAX_MAST holds code 25
- * (desktop-template/TAX_MAST.json). The desktop's TDS help lists exactly codes 25 and 00 (TR_SALE.cs:18563) and the
+ * desktop's Old Field adds them (MS_UPDATE.cs:26709 TDS 0.1%) and the installer TAX_MAST holds code 25
+ * (desktop-template/TAX_MAST.json). TCS 20 at 0.1 % is a WEB-CHANGE (G380, decided by the Mac, 1 Jan 2027): the
+ * installer ships `TCS 0.075%` (TAX_MAST.json), which a new desktop company copies; the Old Field adds `TCS 0.1%` only
+ * where code 20 is missing (NextDm MS_UPDATE.cs:21652-21667, unified :22203-22219), so a desktop company keeps 0.075 %. The desktop's TDS help lists exactly codes 25 and 00 (TR_SALE.cs:18563) and the
  * purchase reads code 25 (TR_PURC.cs:14302). TDS 25 shares TCS 20's rate; that matters only to a by-rate lookup without a
  * code (taxPolicy.ts), which the desktop never makes, since its bills store the code.
  */
