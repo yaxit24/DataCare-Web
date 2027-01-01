@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { APP_NAME, OFFER } from '@datacare/core';
+import { APP_NAME } from '@datacare/core';
 import { manyShops, signUpOpen } from '../../lib/publicSite';
 import { EXAMPLE } from './exampleBill';
 import styles from './public.module.css';
@@ -55,10 +55,6 @@ const QUESTIONS: ReadonlyArray<readonly [question: string, answer: string]> = [
     'Can I take my data with me?',
     'Yes. You can download a backup of the whole shop, and reports go to PDF and Excel.',
   ],
-  [
-    'What happens when the free time ends?',
-    'You can still sign in, look everything up, print it and back it up. New entries wait until you choose a plan.',
-  ],
 ];
 
 const rupees = (amount: number) => `₹${amount.toLocaleString('en-IN')}`;
@@ -85,7 +81,7 @@ export default function Home() {
               browser, so the counter and the back office work on the same books.
             </p>
             {start}
-            {open && <p className={styles.small}>{OFFER.trialDays} days free.</p>}
+            {open && <p className={styles.small}>Free for now. No card needed.</p>}
           </div>
           <figure className={styles.bill}>
             <figcaption>An example bill</figcaption>
@@ -161,20 +157,10 @@ export default function Home() {
       <section id="price" className={styles.price}>
         <div className={styles.inner}>
           <h2>Price</h2>
-          {OFFER.plans.map((plan) => (
-            <div key={plan.name} className={styles.plan}>
-              <h3>{plan.name}</h3>
-              <p>
-                {plan.perMonth === null || plan.perYear === null
-                  ? 'The price is not announced yet.'
-                  : `${rupees(plan.perMonth)} a month or ${rupees(plan.perYear)} a year, plus GST.`}
-              </p>
-              <p>
-                Everything above, for one shop and its staff. The first {OFFER.trialDays} days are
-                free.
-              </p>
-            </div>
-          ))}
+          <p>
+            Free for now: everything above, for your shop and its staff, without a time limit. If it
+            is to cost something later, we tell you first.
+          </p>
         </div>
       </section>
 
