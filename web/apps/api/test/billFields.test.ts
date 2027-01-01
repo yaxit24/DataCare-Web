@@ -3,6 +3,7 @@ import { invoiceHtml } from '../src/modules/sales/invoice.js';
 import { salesBillHtml } from '../src/modules/sales/salesBill.js';
 import { rateCutBillHtml } from '../src/modules/sales/wholesaleBillLayouts.js';
 import { purchaseGstBillHtml } from '../src/modules/purchase/purchasePrint.js';
+import { saleInvoiceNo } from '../src/modules/documents/saleSettlement.js';
 
 /** U415-U419: the figures, captions and address lines of the voucher bills, as their .rpt files have them. */
 const text = (html: string) =>
@@ -118,4 +119,33 @@ it('U450: a debit balance keeps its minus only where the field of the file does 
   expect(t).toContain('|Oppning Bal :|500.00|Dr|Closing Bal :|500.00|Dr|');
   expect(t).toContain('|OppningGold :|1.500|Dr|Closing Gold :|1.500|Dr|');
   expect(t).toContain('|Oppning Silver :|20.000|Dr|Closing Silver :|-20.000|Dr|');
+});
+
+describe('G388: a book without a series prints the number alone (WEB-CHANGE, decided by the Mac, 1 Jan 2027)', () => {
+  it('SalesBillA4 / SalesBillA4Gst Invoice No', () => {
+    expect(saleInvoiceNo({ VCH_NO: '00004' }, '')).toBe('00004');
+    expect(saleInvoiceNo({ VCH_NO: '00004' }, '  ')).toBe('00004');
+    expect(saleInvoiceNo({ VCH_NO: '00004', BILL_NO: 'R1' }, '')).toBe('00004 / Ref No : R1');
+    expect(saleInvoiceNo({ VCH_NO: '00004' }, 'T1')).toBe('T1-00004');
+    const t = text(
+      salesBillHtml({ ...header, VCH_NO: '00004' }, [line], { company, party, bookSrName: '' }),
+    );
+    expect(t).toContain('|Invoice No|00004|');
+    expect(t).not.toContain('-00004');
+  });
+
+  it('PurcBillA4Gst / PrRtnBillGst Invoice No', () => {
+    const bill = (bookSrName: string, BILL_NO: string) =>
+      text(
+        purchaseGstBillHtml({
+          ...{ file: 'PrRtnBillGst', lines: [line], company, party, bookName: 'Purchase Return' },
+          ...{ header: { ...header, VCH_NO: '00013', BILL_NO }, bookSrName, bookType: 'T' },
+          ...{ mainBook: 'PURC RETURN', balances: {} as any },
+        } as any),
+      );
+    expect(bill('', 'F1/RTN/001')).toContain('|Invoice No :|00013 / Ref No : F1/RTN/001|');
+    expect(bill('', '')).toContain('|Invoice No :|00013|');
+    expect(bill('', '')).not.toContain('-00013');
+    expect(bill('P1', '')).toContain('|Invoice No :|P1-00013|');
+  });
 });

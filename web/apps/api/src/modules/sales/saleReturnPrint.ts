@@ -18,6 +18,7 @@ import {
   headLines,
   joinedParts,
   partyGstLine,
+  seriesVchNo,
 } from '../documents/billFormats.js';
 
 /**
@@ -182,7 +183,7 @@ export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string }
       extra: [partyGstLine(p)],
     },
     meta: [
-      { k: 'Invoice No :', v: `${d.bookSrName}-${h.VCH_NO ?? ''}` },
+      { k: 'Invoice No :', v: seriesVchNo(d.bookSrName, h.VCH_NO) },
       { k: 'Against Invoice No :', v: String(h.BILL_NO ?? '') },
       { k: 'Invoice Date :', v: formatDesktopDate(h.VCH_DATE) },
       // Text24: the layout has the caption and no field beside it.
