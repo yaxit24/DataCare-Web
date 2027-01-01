@@ -1,5 +1,5 @@
-import { gstTypeOfVoucherSql } from './gstReportQueries.js';
-import { SNAPSHOT_READ, withTxBudget, type Tx, type TxBudgetPrisma } from '../shared/txBudget.js';
+import { gstSnapshot, gstYearClosedTx } from './gstReportQueries.js';
+import type { Tx, TxBudgetPrisma } from '../shared/txBudget.js';
 import {
   assembleBills,
   assembleReturn,
@@ -131,6 +131,36 @@ interface RawRecord {
 const sameOrCompanyWide = (alias: string): string =>
   `(${alias}."LC_CODE"=a."LC_CODE" OR ${alias}."LC_CODE" IS NULL OR btrim(${alias}."LC_CODE")='' OR ${alias}."LC_CODE"='00')`;
 
+const voucherOf = (row: Pick<RawRecord, 'lcCode' | 'coBook' | 'vchNo'>): string =>
+  `${row.lcCode ?? ''}|${row.coBook ?? ''}|${row.vchNo ?? ''}`;
+
+/**
+ * B334, B436: the Gst Type a closed year's voucher was saved with, the sale's before the purchase's. The heads of the books
+ * on the print are read once; they have no index on the voucher, so a search for every row grew with the square of the year.
+ */
+async function savedGstTypesTx(
+  tx: Tx,
+  input: GstReportInput,
+  rows: readonly RawRecord[],
+): Promise<(row: RawRecord) => string | undefined> {
+  const saved = new Map<string, string>();
+  if (rows.length > 0 && (await gstYearClosedTx(tx, input))) {
+    const books = [...new Set(rows.map((row) => row.coBook ?? ''))];
+    for (const table of ['SL_DATA', 'PR_DATA'])
+      for (const head of await tx.$queryRawUnsafe<
+        Array<Pick<RawRecord, 'lcCode' | 'coBook' | 'vchNo'> & { gstType: string }>
+      >(
+        `SELECT btrim(h."LC_CODE") AS "lcCode",h."CO_BOOK" AS "coBook",h."VCH_NO" AS "vchNo",h."AC_GST_TYPE" AS "gstType"
+           FROM "${table}" h
+          WHERE h.tenant_id=$1 AND h."CO_CODE"=$2 AND h."CO_YEAR"=$3 AND h."CO_BOOK"=ANY($4::text[])
+            AND h."AC_GST_TYPE" IS NOT NULL`,
+        ...[input.tenantId, input.coCode, input.coYear, books],
+      ))
+        if (!saved.has(voucherOf(head))) saved.set(voucherOf(head), head.gstType);
+  }
+  return (row) => saved.get(voucherOf(row));
+}
+
 export async function loadGstTaxRecords(
   tx: Tx,
   input: GstReportInput,
@@ -165,7 +195,7 @@ export async function loadGstTaxRecords(
             a."TAX_AMT"::text AS "taxAmt", a."DISC_AMT"::text AS "discAmt", a."TOT_AMT"::text AS "totAmt",
             a."ISR_NO"::text AS "isrNo", a."PARTY_NAME" AS "partyName", a."BILL_NO" AS "billNo",
             bk.sr_name AS "bookSrName", m."AC_NAME" AS "acName", m."AC_GSTNO" AS "acGstNo",
-            ${gstTypeOfVoucherSql('a', 'm."AC_GST_TYPE"', ['SL_DATA', 'PR_DATA'])} AS "acGstType", st."STATE_SHORT" AS "stateShort", st."STATE_CODE" AS "stateCode"
+            m."AC_GST_TYPE" AS "acGstType", st."STATE_SHORT" AS "stateShort", st."STATE_CODE" AS "stateCode"
        FROM "TAX_DATA" a
        JOIN LATERAL (
          SELECT d."BOOK_SR_NAME" AS sr_name FROM "BOOK_DATA" d
@@ -188,6 +218,7 @@ export async function loadGstTaxRecords(
     ...params,
   );
   const text = (value: string | null): string => value ?? '';
+  const savedType = await savedGstTypesTx(tx, input, rows);
   return rows.map((row): GstTaxRecord => ({
     order: Number(row.order),
     lcCode: text(row.lcCode),
@@ -209,7 +240,7 @@ export async function loadGstTaxRecords(
     bookSrName: text(row.bookSrName),
     acName: text(row.acName),
     acGstNo: text(row.acGstNo),
-    acGstType: text(row.acGstType),
+    acGstType: text(savedType(row) ?? row.acGstType),
     stateShort: text(row.stateShort),
     stateCode: text(row.stateCode),
   }));
@@ -234,7 +265,7 @@ export async function gstStatutoryPrint(
   doc: GstPrintDoc,
   section?: string,
 ): Promise<string> {
-  return withTxBudget(prisma, input.tenantId, SNAPSHOT_READ, async (tx: Tx) => {
+  return gstSnapshot(prisma, input.tenantId, async (tx: Tx) => {
     const records = await loadGstTaxRecords(tx, input, doc, section);
     const context: GstPrintContext = {
       company: await company(tx, input),
