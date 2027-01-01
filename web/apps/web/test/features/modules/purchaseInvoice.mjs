@@ -3422,6 +3422,13 @@ export const purchaseInvoice = {
           for (let i = 0; i < 50 && (await tagCell('TagNo', 2).inputValue()) === ''; i++)
             await page.waitForTimeout(100);
           assert.equal(await tagCell('TagNo', 2).inputValue(), tagNo(last + 2));
+          // U490: 20 g bought, 10 and 5.5 g tagged, WthStk N.
+          assert.equal(
+            await page.getByTestId('purchase-not-in-stock').innerText(),
+            '4.500 g of this purchase is not in stock',
+          );
+          await page.getByTestId('purchase-not-in-stock').scrollIntoViewIfNeeded();
+          await ctx.shot(page, 'not-in-stock');
           const response = await save(page);
           assert.equal(response.status(), 201, await response.text());
           const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -3510,7 +3517,13 @@ export const purchaseInvoice = {
           await fillLine(page, 0, LINE_G);
           const wthStk = page.getByLabel('WthStk row 1', { exact: true });
           assert.equal(await wthStk.inputValue(), 'N', 'a new row starts N');
-          if (typed) await wthStk.fill(typed);
+          // U490 (decided by the Mac, 1 Jan 2027): the weight that enters no stock is said, and no longer once Y is typed.
+          const said = page.getByTestId('purchase-not-in-stock');
+          assert.equal(await said.innerText(), '20.000 g of this purchase is not in stock');
+          if (typed) {
+            await wthStk.fill(typed);
+            await said.waitFor({ state: 'detached' });
+          }
           const response = await save(page);
           assert.equal(response.status(), 201, await response.text());
           const vchNo = String((await response.json()).vchNo).padStart(5, '0');

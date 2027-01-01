@@ -239,6 +239,30 @@ export function tagPhotoKey(row: PurchaseTagRow | undefined): {
     : { entityKey: '', instance: 0 };
 }
 
+/**
+ * U490 (decided by the Mac, 1 Jan 2027; not on the desktop): the net weight of the purchase that enters no stock. A line
+ * with WthStk N puts nothing into stock (Purc_Stk moves only 'Y', Ac_Stock.cs:140), its tags do (:142), so what the tags
+ * leave over is in no stock. A blank cell is saved as Y (TR_PURC.cs:13149-13155) unless the line has tags.
+ */
+export function weightNotInStock(
+  lines: ReadonlyArray<{
+    itCode: string;
+    tagNo: string;
+    withStock: string;
+    grid: { netWt: number };
+  }>,
+  rows: readonly PurchaseTagRow[],
+): number {
+  const left = lines.reduce((sum, line, i) => {
+    if (!line.itCode.trim() || line.tagNo.trim()) return sum;
+    const tags = rows.filter((r) => r.line === i && tagRowCounts(r));
+    const stock = line.withStock.trim().toUpperCase() || (tags.length ? 'N' : 'Y');
+    if (stock === 'Y') return sum;
+    return sum + Math.max(0, line.grid.netWt - tags.reduce((t, r) => t + tagNet(r), 0));
+  }, 0);
+  return round(left, 3);
+}
+
 /** The request `tags` of item line `line`: its rows with an ItCode (an empty row is the grid's open last row). */
 export function tagsBodyFor(rows: PurchaseTagRow[], line: number) {
   const mine = rows.filter((r) => r.line === line && r.itCode.trim());

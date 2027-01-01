@@ -35,6 +35,13 @@ const BOOKS = [
       'Cash Amount : 0.00',
       'Kasar Amount : 0.00',
       'Bill Outstanding : 0.00',
+      // G395: the seller's head of SalesRtnA4Gst (CO_ADD1 :634, @CoAdd2 :646, @CoCity :658, @GstNo :710, CO_STATE :1200).
+      'MOCK JEWELLERS',
+      '12 MOCK ARCADE',
+      'MAIN ROAD , NEAR TOWER',
+      'MOCKPUR Mo : 9000000001 Ph : 0790000001',
+      'GSTIN : 24AAAAA0000A1Z5',
+      'State : Gujarat',
     ],
   ],
 ];
@@ -61,6 +68,42 @@ const NOTE_TAX = {
   'shop-pays': { head: [24000, 60000, 1080, 37080], register: [60000, 540, 37080] },
 };
 
+/**
+ * G395: a company master with the seller's head filled in (the test shop's has only its name), mock values, put back after
+ * the case. SalesRtnA4Gst prints it from CO_MAST (SalesRtnA4Gst.xml:622-710, 1200).
+ */
+const COMPANY_HEAD = {
+  CO_NAME: 'MOCK JEWELLERS',
+  CO_ADD1: '12 MOCK ARCADE',
+  CO_ADD2: 'MAIN ROAD',
+  CO_ADD3: 'NEAR TOWER',
+  CO_CITY: 'MOCKPUR',
+  CO_MOBILE: '9000000001',
+  CO_PHONE: '0790000001',
+  CO_GST_NO: '24AAAAA0000A1Z5',
+  CO_STATE: 'Gujarat',
+};
+const withCompanyHead = (run) => async (ctx) => {
+  const columns = Object.keys(COMPANY_HEAD);
+  const where = `tenant_id=$1 AND "CO_CODE"='01'`;
+  const [before] = await ctx.owner.$queryRawUnsafe(
+    `SELECT ${columns.map((c) => `"${c}"`).join(',')} FROM "CO_MAST" WHERE ${where}`,
+    ctx.tenantId,
+  );
+  const put = (values) =>
+    ctx.owner.$executeRawUnsafe(
+      `UPDATE "CO_MAST" SET ${columns.map((c, i) => `"${c}"=$${i + 2}`).join(',')} WHERE ${where}`,
+      ctx.tenantId,
+      ...columns.map((c) => values[c] ?? null),
+    );
+  await put(COMPANY_HEAD);
+  try {
+    return await run(ctx);
+  } finally {
+    await put(before);
+  }
+};
+
 const withBook = (book, run) => async (ctx) => {
   if (book !== '346') return run(ctx);
   await useCreditNote(ctx, true);
@@ -70,6 +113,9 @@ const withBook = (book, run) => async (ctx) => {
     await useCreditNote(ctx, false);
   }
 };
+
+/** G395: the kasar case of the Credit Note prints with the company head filled in. */
+const kasarBook = (book, run) => withBook(book, book === '346' ? withCompanyHead(run) : run);
 
 const noteTaxCase = ({ C, ...s }) =>
   C(
@@ -153,7 +199,7 @@ export const salesReturnKasarCases = ({ C, ...s }) => [
       'T07',
       'mutation',
       `G370, G371: Ac_Ledr.cs:1377-1379 the kasar of an exchange is the pair 26 party Cr / 27 slot 4 Dr. Book ${book}: 60,000 back, 60,100 given, cash 50, kasar 50; changed to 60 and 40; deleted. At 1366x768`,
-      withBook(book, async (ctx) => {
+      kasarBook(book, async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
         const openBook = async () => {
@@ -218,6 +264,9 @@ export const salesReturnKasarCases = ({ C, ...s }) => [
           .replace(/\s+/g, ' ');
         await popup.setViewportSize({ width: 1366, height: 768 });
         await ctx.shot(popup, `exchange-kasar-print-${book}-1366`);
+        // The page as an A4 sheet prints it: 794 px is 210 mm at 96 dpi.
+        await popup.setViewportSize({ width: 794, height: 1123 });
+        await ctx.shot(popup, `exchange-kasar-print-${book}-a4-794`);
         await popup.close();
         await closePrintMenu(page);
         for (const line of printLines) assert.ok(print.includes(line), `${line} in ${print}`);

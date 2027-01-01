@@ -40,6 +40,8 @@ interface RunResult {
   toYear: string;
   rows: number;
   message: string;
+  /** U494 (decided by the Mac, 1 Jan 2027; not on the desktop): parties whose balance stays in the closing year. */
+  leftBehind?: string[];
 }
 
 /**
@@ -76,6 +78,7 @@ export default function BalanceTransferPage() {
   const [ctx, setCtx] = useState<Context | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [left, setLeft] = useState<string[]>([]);
   const firstButton = useRef<HTMLButtonElement | null>(null);
 
   const load = useCallback(async () => {
@@ -108,9 +111,11 @@ export default function BalanceTransferPage() {
     }
     setBusy(key);
     setMsg(null);
+    setLeft([]);
     try {
       const result = await post<RunResult>(`/balance-transfer/${key}`, { toYear: ctx.toYear });
       setMsg({ kind: 'ok', text: result.message });
+      setLeft(result.leftBehind ?? []);
     } catch (e) {
       setMsg({ kind: 'err', text: errText(e) });
     } finally {
@@ -135,6 +140,11 @@ export default function BalanceTransferPage() {
         <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
           {msg.text}
         </div>
+      )}
+      {left.length > 0 && (
+        <p data-testid="balance-transfer-left-behind">
+          Not carried, because the group is not a party group: {left.join(', ')}
+        </p>
       )}
       {running && (
         <div className="panel" role="status">
@@ -183,6 +193,7 @@ export default function BalanceTransferPage() {
             // CLEAR_DATA empties the Transfer Year (BtmSchm.cs:2564-2583; BTR-010); opening the screen reads it again.
             setCtx((c) => c && { ...c, toYear: '' });
             setMsg(null);
+            setLeft([]);
           }}
           disabled={busy !== null}
         >

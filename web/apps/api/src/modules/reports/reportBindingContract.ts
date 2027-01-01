@@ -68,7 +68,7 @@ export const REPORT_BINDING_CONTRACTS: Readonly<Record<string, ReportBindingCont
     orderDocument: {
       family: 'either',
       orderedItems: false,
-      specSha256: 'ae98795a6e5797bbf38b6bbc9100517a6bfc7cfd3a47174b604177aadc63a136',
+      specSha256: '1fcbffd80d6c8e42b8179edb0546332487a9e86d1128c56f35bd7d5f472b8e80',
     },
   },
   OrderBill: {
@@ -82,7 +82,7 @@ export const REPORT_BINDING_CONTRACTS: Readonly<Record<string, ReportBindingCont
     orderDocument: {
       family: 'SALES ORDER',
       orderedItems: true,
-      specSha256: '0273b928b4c08082b2df511184b2c7df057f00cf8876d751ba61f9557f19ed82',
+      specSha256: 'aa61c2a253f9eff6f8c59c81627fb43cecbc063720e43176e487cb31f6e90085',
     },
   },
   TourOrdVch: {
@@ -96,7 +96,7 @@ export const REPORT_BINDING_CONTRACTS: Readonly<Record<string, ReportBindingCont
     orderDocument: {
       family: 'TOUR ORDER',
       orderedItems: true,
-      specSha256: '92d5d2eda3826f907b87c98f25be872cc0de3c14d2964c509e5fc72716fc9477',
+      specSha256: '67be2fab73dd127bb943e01a10b5c7b4e7979a0d58eb430183e003f21afec098',
     },
   },
   OrdVchImg: {
@@ -111,7 +111,7 @@ export const REPORT_BINDING_CONTRACTS: Readonly<Record<string, ReportBindingCont
       family: 'SALES ORDER',
       orderedItems: true,
       images: true,
-      specSha256: 'b81fce190197f67009a19630132ee3455e539bbcadcd5c9bc7008e1de700a16f',
+      specSha256: '33e4d850ab931767f20efc538310451011f0196d81aec37786a3f7b4e0304316',
     },
   },
   TourOrdImg: {
@@ -126,7 +126,7 @@ export const REPORT_BINDING_CONTRACTS: Readonly<Record<string, ReportBindingCont
       family: 'TOUR ORDER',
       orderedItems: true,
       images: true,
-      specSha256: '25ac43d932d98c27d687a0ac3a4a75296d2fe91370a30ba7bd711bdf17dcd2f6',
+      specSha256: '13946934d343f82b56494fde35c8b44e5cb03ccd19bd43f79adcf4495afda615',
     },
   },
   SalesBillHz: childBill('SL'),
