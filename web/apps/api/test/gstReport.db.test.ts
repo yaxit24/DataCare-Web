@@ -603,6 +603,35 @@ class CapturingRenderer implements PdfRenderer {
     expect(legacy.statusCode).not.toBe(404);
   });
 
+  it('B430: HSN shows the tax of a party without a Gst Type as CGST and SGST, on the line of the local parties', async () => {
+    // A company the web creates has CASH ON HAND with a blank AC_GST_TYPE; its bills are posted as local (Ac_Tax.cs:229-250,
+    // 'I' alone is interstate), so the return must not call their tax IGST.
+    const hsn = async () => (await get('viewer', url('gstr1', 'HSN'))).json();
+    const local = await hsn();
+    const parties: Array<{ row_id: bigint }> = await owner.$queryRawUnsafe(
+      `SELECT row_id FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_GST_TYPE"='L' ORDER BY row_id`,
+      TENANT,
+    );
+    const set = (type: string | null, ids: bigint[]) =>
+      exec(
+        `UPDATE "AC_MAST" SET "AC_GST_TYPE"=$2 WHERE tenant_id=$1 AND row_id=ANY($3::bigint[])`,
+        TENANT,
+        type,
+        ids,
+      );
+    const all = parties.map((p) => p.row_id);
+    try {
+      for (const ids of [...all.map((id) => [id]), all])
+        for (const type of ['', null]) {
+          await set(type, ids);
+          expect(await hsn(), `${ids.length} parties, type ${type}`).toEqual(local);
+          await set('L', ids);
+        }
+    } finally {
+      await set('L', all);
+    }
+  });
+
   it('returns HSN sale, return, item-labour and labour-service rows with exact splits', async () => {
     const response = await get('viewer', url('gstr1', 'HSN'));
     expect(response.statusCode, response.body).toBe(200);

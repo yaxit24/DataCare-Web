@@ -2076,6 +2076,10 @@ B2CS(7)` (`:2025`), runs only with `CRYSTAL_RPT` = N, which a Lite company does 
   before the bill discount with `DISC_AMT` beside it (`Ac_Tax.cs:92-96`), which is WP-T3's half of B128 (pull request
   #372). `gstDiscountedSale.db.test.ts` runs the whole chain, a saved discounted sale to the Gstr 1 print, and reports
   itself skipped until the writer on `main` stores those rows.
+- **HSN, a party without a Gst Type (B430).** The HSN section calls every type but `L` interstate (`RP_GST.cs:2887`). No
+  account of the installer has a blank type, and the web's own CASH ON HAND had one, so the tax of a cash bill stood under
+  IGST while the bill and Gstr 3 said CGST and SGST. The web calls only `I` interstate here, as the tax rows are posted
+  (`Ac_Tax.cs:229-250`), and a blank type joins the line of the local parties.
 - **Rights.** RP_GST reads `FRM_PRINT` (`:1501`) and never tests it, so these prints need only the View right. The
   exports the screen already had keep the Print right.
 - **Request keys.** The print takes `doc`, `section`, `fromDate`, `toDate`, `bookCode`, `partyCode` and `format`; a key it

@@ -2195,6 +2195,46 @@ export const gstReport = {
       ),
     ),
     C(
+      'output.hsn-cash-bill-tax-is-cgst-and-sgst',
+      'T16',
+      'output',
+      "B430: the tax of a bill to CASH ON HAND stands under CGST and SGST in the HSN section, as the bill and Gstr 3 have it. RP_GST.cs:2887 calls every type but 'L' interstate; every account of the installer is 'L', the cash account the web makes has no type.",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const [cash] = await ctx.rows(
+          `SELECT COALESCE("AC_GST_TYPE",'') type FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE"='CASH'`,
+        );
+        assert.notEqual(cash?.type, 'I', 'CASH ON HAND is not an interstate party');
+        const totals = async () => {
+          await openOn(page);
+          return (await (await runSection(page, SECTION_OPTIONS[10])).json()).totals;
+        };
+        const before = await totals();
+        const header = await saleThroughScreen(ctx, page, 'CASH');
+        const [tax] = await ctx.rows(
+          `SELECT "TAX_AMT"::text total,"IGST_TAX"::text igst FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "AC_CODE"='CASH' ORDER BY row_id DESC LIMIT 1`,
+          header.CO_BOOK,
+          header.VCH_NO,
+        );
+        assert.equal(cents(tax.igst), 0n, 'the bill itself carries no IGST');
+        assert(cents(tax.total) > 0n, 'the bill carries tax');
+        const after = await totals();
+        const added = (key) => cents(after[key]) - cents(before[key]);
+        assert.equal(added('igstAmount'), 0n, 'the cash bill adds nothing to IGST');
+        for (const key of ['cgstAmount', 'sgstAmount']) {
+          const off = added(key) * 2n - cents(tax.total);
+          assert(off >= -2n && off <= 2n, `${key} grows by half the bill's tax, a paisa apart`);
+        }
+        await ctx.shot(page, 'hsn-cash-bill');
+        return {
+          observation: `cash bill ${header.VCH_NO} with tax ${tax.total}: HSN IGST +${fmt2(added('igstAmount'))}, CGST +${fmt2(added('cgstAmount'))}, SGST +${fmt2(added('sgstAmount'))}`,
+          expected: { igstAdded: '0.00', cgstAndSgst: 'half the tax each' },
+          output: Buffer.from(JSON.stringify({ before, after })),
+        };
+      },
+    ),
+    C(
       'output.gstr-state-codes-from-seeded-state-mast',
       'T16',
       'output',
