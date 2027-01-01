@@ -2211,6 +2211,65 @@ export const salesInvoice = {
     ),
 
     C(
+      'b444.balances-beside-the-title',
+      'T17',
+      'read-only',
+      'B444: the live rate and both balances of the party stand between the shortcuts and the header boxes, so they cover neither, however wide they are; at 1366x768',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openSales(page);
+        await pickParty(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_A);
+        await page.locator('.desk-strip [data-testid]').nth(1).waitFor();
+        const refNo = await field(page, 'Ref No').boundingBox();
+        const gaps = await page.evaluate((refNoTop) => {
+          const strips = [...document.querySelectorAll('.desk-strip > div')].map((element) =>
+            element.getBoundingClientRect(),
+          );
+          return {
+            strips: strips.length,
+            belowShortcuts:
+              Math.min(...strips.map((at) => at.top)) >=
+              document.querySelector('.form-key-hints').getBoundingClientRect().bottom,
+            aboveRefNo: Math.max(...strips.map((at) => at.bottom)) <= refNoTop,
+          };
+        }, refNo.y);
+        await ctx.shot(page, 'b444-balances');
+        const expected = { strips: 2, belowShortcuts: true, aboveRefNo: true };
+        assert.deepEqual(gaps, expected);
+        return { observation: JSON.stringify(gaps), expected };
+      },
+    ),
+
+    C(
+      'b443.saved-note-leaves-for-the-next-bill',
+      'T17',
+      'mutation',
+      'B443, TR_SALE.cs:16263-16264: after the save and its print the form is free for the next bill; the "Saved" note goes with the first thing typed in the form, and nothing covers the item row',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const before = await counts(ctx);
+        const vchNo = await createOneLine(ctx, page);
+        await closePrintMenu(page);
+        const panel = page.getByTestId('sales-saved');
+        await panel.waitFor();
+        await ctx.shot(page, 'b443-saved-note');
+        await field(page, 'Ref No').pressSequentially('7');
+        await panel.waitFor({ state: 'detached' });
+        await ctx.shot(page, 'b443-next-bill');
+        const after = await counts(ctx);
+        return {
+          observation: `note shown after the save of ${vchNo}, gone after one key in Ref No`,
+          expected: 'the note goes with the first key of the next bill',
+          database: { before, after },
+          downstream: { vchNo, oneSaleMore: after.sl === before.sl + 1 },
+        };
+      },
+    ),
+
+    C(
       'u02.saved-panel-over-the-form',
       'T17',
       'mutation',

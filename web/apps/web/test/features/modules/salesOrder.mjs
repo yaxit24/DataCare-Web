@@ -675,6 +675,40 @@ export const salesOrder = {
     ),
 
     C(
+      'cancel.cursor-home',
+      'T17',
+      'read-only',
+      'B445. BtnCancel_Click is CLEAR_DATA, which ends in Voucher No (TR_SALE_ORD.cs:8521); while the UPI amount differs from the saved one it refuses (SOR-164) and the cursor stays',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openOrder(page);
+        const customer = page.getByLabel('Customer account', { exact: true });
+        const cursor = async () => {
+          await customer.focus();
+          await page.keyboard.press('Alt+c');
+          await page.waitForTimeout(300);
+          return page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+        };
+        const cleared = await cursor();
+        await openDetails(page);
+        await fillUpi(page, 1, {
+          ac: PARTIES.bank.code,
+          type: 'GPAY',
+          id: upiId('H'),
+          amount: '2000',
+        });
+        const refused = await cursor();
+        const upi = await page.locator('#sales-header-upiAmount').inputValue();
+        const expected = { cleared: 'Order number', refused: 'Customer account', upi: '2000' };
+        assert.deepEqual({ cleared, refused, upi }, expected);
+        return {
+          observation: `Alt+C: the cursor in ${cleared}; refused over a changed UPI amount: still in ${refused}`,
+          expected,
+        };
+      },
+    ),
+
+    C(
       'lookup.blank-customer-opens-help',
       'T04',
       'read-only',

@@ -350,12 +350,13 @@
     {
       "match": [
         "web/DEPLOY.md",
-        "web/apps/api/SECURITY.md"
+        "web/apps/api/SECURITY.md",
+        "web/deploy/saas/RUNBOOK.md"
       ],
       "area": "Web workspace documents",
       "kind": "reference",
       "status": "reference",
-      "purpose": "Single-host deployment guide and API security posture."
+      "purpose": "Single-host deployment guide, API security posture and the runbook of the SaaS hosting package."
     },
     {
       "match": "web/apps/api/integration/*.md",

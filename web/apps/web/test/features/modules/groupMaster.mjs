@@ -1,5 +1,6 @@
 import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
+import { masterLettersCase } from './masterLetters.mjs';
 import { menuRefused } from './menuRefused.mjs';
 import { groupC3Cases } from './mastersC3.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
@@ -349,6 +350,11 @@ export const groupMaster = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    masterLettersCase(C, {
+      source: "the form's resx and MS_GROUP.cs",
+      open: openScreen,
+      box: (page) => page.locator('#group-name'),
+    }),
     masterPrintDocumentCase({
       C,
       openScreen,

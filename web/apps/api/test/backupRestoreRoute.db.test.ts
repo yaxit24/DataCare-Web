@@ -7,6 +7,7 @@ import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { shopMoment } from '../src/modules/ops/backupSchemaStamp.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import {
   backupCompany,
@@ -301,6 +302,7 @@ const clone = <T>(value: T): T => structuredClone(value);
       companyName: 'Restore Company',
       checksum: archive.footer.checksum,
       generatedAt: archive.header.generatedAt,
+      takenAt: shopMoment(archive.header.generatedAt),
       rows: archive.footer.totals.rows,
     });
     expect(preview.current.rows).toBeGreaterThan(0);
