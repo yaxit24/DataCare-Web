@@ -3548,6 +3548,41 @@ Win(2) Z20 set the prints the practical test had no desktop picture of beside fr
   `OTHER CHARGES` line (U476), as on the desktop. Answered for the Mac by Win(2), 1 Jan 2027
   (`web/apps/api/src/modules/reports/ledgerInOutPrint.ts`).
 
+## Gstr 1 credit note sign (G392, decided by the Mac, 1 Jan 2027)
+
+Win(2) D10 put one month on the Lite desktop with one sale and one credit note: Gold Tax Invoice 026/00053 of 60,000 + GST
+1,800 and Credit Note 346/00016 of 24,000 + GST 720 (TAX_DATA `TAX_SIGN` `-`). The desktop's Gstr 1 prints the note as a plus
+row, CR-00016 24,000.00 / CGST 360.00 / SGST 360.00 / 24,720.00, and a Grand Total of 84,000.00 / 1,260.00 / 1,260.00 /
+86,520.00 (GST 2,520). The web prints the note as a minus line, -24,000.00 / -360.00 / -360.00 / -24,720.00, and a Grand Total
+of 36,000.00 / 540.00 / 540.00 / 37,080.00 (GST 1,080), which is what the ledger, the note and the Gstr 3 Payable Tax of both
+apps say (D10: Payable Tax 36,000.00 / 540.00 / 540.00).
+
+Why the desktop prints plus: the lab's report file is older than the source, not its query.
+
+- The source's layout has the sign rule. `unified/reports/Gstr_1.rpt` (md5 `1f28afa3…`, 115,389 bytes) and its extraction
+  `extraction_output/rpt_xml/Gstr_1.xml`: `@CGST` (:248-252), `@IGST` (:267-271) and `@SGST` (:283-287) are
+  `if {TAX_DATA.TAX_SIGN} = "+" then {TAX_DATA.TAX_AMT} else -{TAX_DATA.TAX_AMT}`, `@GrossVal` (:261-265) negates
+  `NET_AMT - DISC_AMT` and `@TotAmt` (:302-305) negates `TOT_AMT` the same way. The bill line prints `@GrossVal`, `@TotAmt`
+  and `Sum(@CGST / @SGST / @IGST, @VchGroup)`; the Grand Total is `#RTotal1` (sum of `@GrossVal`), `Sum(@CGST)`, `Sum(@SGST)`,
+  `Sum(@IGST)` and `#RTotal0` (sum of `@TotAmt`) (:321, Section15). A row with `TAX_SIGN` `-` is a minus line.
+- The source's query passes the rows as written. `BtnGstr1_Click` (`unified/src/csharp_nextdm/DataCareNext/RP_GST.cs:1942-2098`)
+  loads `Report\Gstr_1.RPT` (:1957) with a selection formula on company, year, dates, `TRAN_TYPE = 'S'` and `BOOK_TYPE = 'T'`
+  (:1960-1962) and the optional location, book, party and section filters; it neither negates nor drops returns, so the
+  sign is the layout's alone.
+- The lab desktop prints from `C:\DataCareNextS\Report\Gstr_1.rpt` (25 Nov 2019, md5 `8fb2c28b…`, 116,380 bytes; the same file
+  as `C:\DataCareNextS-2020\Report`). Its formulas, read with the Crystal .NET runtime (read-only,
+  `datacare-lab\lanes\G392\crformulas.ps1`, dumps `lab-Gstr_1.formulas.txt` and `march-Gstr_1.formulas.txt`), have no sign
+  rule: `@CGST`, `@SGST`, `@IGST` are `IF TAX_TYPE = '…' THEN {TAX_DATA.TAX_AMT}`, `@GrossVal` is `NET_AMT - DISC_AMT` and
+  `@TotAmt` is `TOT_AMT`. Every other formula and the totals are the same, except `@VchGroup` without `NET_AMT` and `ISR_NO`
+  (B425) and the GSTIN fields the old file still carries. That is exactly D10's plus row and 84,000 / 2,520.
+- What cannot be shown: the lab binary is the July 2025 `NextDm.exe`, whose source is not in the repository. Its query
+  cannot be read, but the plus print is fully explained by the 2019 file's formulas on the rows D10 found in TAX_DATA.
+
+Verdict: **SAME-AS-SOURCE.** The March 2026 source and its layout print the note as a minus line; only the lab's report file
+(2019) is older. The web keeps its minus line (`gstPrintFigures.ts` `signed`). Case:
+`web/apps/api/test/gstr1CreditNoteSign.routes.db.test.ts` saves the sale and the Credit Note 346 through `POST /sales` and
+`POST /sales-returns` and holds the minus line and the Grand Total 36,000.00 / 540.00 / 540.00 / 37,080.00.
+
 ## Three lines for the clerk (U490, U493, U494)
 
 Decided by the Mac, 1 Jan 2027. None is on the desktop; each only says something, and nothing that is stored changes.
