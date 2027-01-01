@@ -3,6 +3,7 @@
  * passwords for one account within `windowMs`, a sign-in for that account from an address it has not signed in from
  * waits until the oldest of them leaves the window (429 with Retry-After). It slows; it never locks: the account's own
  * addresses (a right password within `knownForMs`) still sign in, and every address may again once the window moves on.
+ * With many shops the route lets a browser known for the name pass instead (platform.known_browser, app.ts).
  * Held in memory, like the brake per address (a shared store is deferred to the operations phase, WP-52).
  */
 export interface LoginNameBrakeOptions {
@@ -38,11 +39,12 @@ export class LoginNameBrake {
     this.now = options.now ?? Date.now;
   }
 
-  check(account: string, address: string): LoginNameBrakeDecision {
+  /** `address` undefined: no address passes by having signed in (many shops pass known browsers instead, app.ts). */
+  check(account: string, address?: string): LoginNameBrakeDecision {
     const now = this.now();
     const times = this.recentFailures(account, now);
     if (times.length < this.max) return { allowed: true };
-    const signedIn = this.known.get(account)?.get(address);
+    const signedIn = address === undefined ? undefined : this.known.get(account)?.get(address);
     if (signedIn !== undefined && now - signedIn <= this.knownForMs) return { allowed: true };
     return {
       allowed: false,

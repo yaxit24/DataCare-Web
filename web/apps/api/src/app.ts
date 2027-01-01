@@ -132,7 +132,7 @@ import { callerAddress } from './modules/auth/callerAddress.js';
 import type { ShopConfig } from './modules/platform/shopConfig.js';
 import { shopStateRefusal } from './modules/platform/shopState.js';
 import { TOO_MANY, tooMany } from './modules/platform/tooMany.js';
-import { signInByName } from './modules/platform/signIn.js';
+import { isKnownBrowser, signInByName } from './modules/platform/signIn.js';
 import { runWithCompanyWriteScope } from './modules/shared/companyWriteScope.js';
 import { NO_VOUCHER_DATE, validationWords, voucherDateEmptied } from './validationWords.js';
 
@@ -217,7 +217,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
   const signInsOfAddress = app.createRateLimit({
     max: 60,
     timeWindow: '1 minute',
-    keyGenerator: (req: FastifyRequest) => `sign-in|${req.ip}`,
+    keyGenerator: (req: FastifyRequest) => `sign-in|${callerAddress(req)}`,
   });
   app.decorate('manyShops', saas);
 
@@ -816,7 +816,8 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         rateLimit: {
           max: 10,
           timeWindow: '1 minute',
-          keyGenerator: (req: FastifyRequest) => loginRateLimitKey(req, saas ? '' : tenantOf(req)),
+          keyGenerator: (req: FastifyRequest) =>
+            loginRateLimitKey(req, { saas, tenantId: tenantOf(req) }),
         },
       },
     },
@@ -829,9 +830,12 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
       }
       if (saas && (await tooMany(signInsOfAddress, req)))
         return reply.code(429).send({ error: 'too-many', message: TOO_MANY });
-      const account = loginAccountKey(req, saas ? '' : tenantOf(req));
-      const brake = loginNameBrake.check(account, callerAddress(req));
-      if (!brake.allowed) {
+      const account = loginAccountKey(req, { saas, tenantId: tenantOf(req) });
+      // One shop: an address the account signed in from passes. Many shops: a browser known for the name passes, and
+      // its own count applies (platform/signIn.ts); an address changes too often on a mobile network.
+      const brake = loginNameBrake.check(account, saas ? undefined : callerAddress(req));
+      const browserNumber = (req as any).cookies?.browser as string | undefined;
+      if (!brake.allowed && !(saas && (await isKnownBrowser(prisma, loginName, browserNumber)))) {
         const minutes = Math.ceil(brake.retryAfterSeconds / 60);
         return reply
           .code(429)
@@ -861,7 +865,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
               },
               { issueTokens: issueContextTokens },
             );
-        loginNameBrake.succeeded(account, callerAddress(req));
+        if (!saas) loginNameBrake.succeeded(account, callerAddress(req));
         reply
           .setCookie('access', created.accessToken, accessCookie)
           .setCookie('refresh', created.refreshToken, refreshCookie);

@@ -111,7 +111,10 @@ Fastify is used directly rather than NestJS (`project-memory/decisions/ADR-0003-
   its company, as on the desktop.
 - **The wait after wrong passwords (saas)** falls on who typed them. A browser that signed in with a name before keeps a
   cookie with a random number, of which `platform.browser` holds the SHA-256, and has its own count; all other browsers
-  share the count on `LOGIN_MAST`. A pause keeps both out. One address may try 60 sign-ins a minute.
+  share the count on `LOGIN_MAST`. A pause keeps both out. One address may try 60 sign-ins a minute. In memory, the API
+  also counts per address and user name (10 a minute) and per user name (30 wrong passwords in 15 minutes, then a wait);
+  a browser known for the name passes the second (`web/apps/api/src/modules/auth/loginNameBrake.ts`). With one shop
+  the account is shop, company and name, and an address that signed in to it passes instead.
 - **What a shop has** is said in one place, `web/apps/api/src/modules/platform/shopConfig.ts`, read with the session on
   every request. Never write `if this shop`: a difference between shops is a row that one place reads. A feature
   without a row is what `TENANT_FEATURE_DEFAULTS` says (`web/apps/api/src/modules/rbac/tenantFeatures.ts`).

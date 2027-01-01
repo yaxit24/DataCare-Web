@@ -10,6 +10,31 @@ import { withTxBudget, type TxBudgetPrisma } from '../shared/txBudget.js';
 /** No shop can be called this (platform.shop, shop_tenant_form), so nothing is ever found in it. */
 const NO_SHOP = { tenant_id: '-', login_co_code: '-', login_name: '-' };
 
+/** The form of the random number in a browser cookie that this server gave out. */
+const isBrowserNumber = (browser: string | undefined): browser is string =>
+  /^[\w-]{43}$/.test(browser ?? '');
+const browserHash = (browser: string) => createHash('sha256').update(browser).digest('hex');
+
+/**
+ * True when this browser signed in with this name before (platform.known_browser has its row), whatever its own count
+ * says: signInByName applies that count. A cookie that is not one of ours by its form is not looked up.
+ */
+export async function isKnownBrowser(
+  prisma: TxBudgetPrisma,
+  loginName: string,
+  browser: string | undefined,
+): Promise<boolean> {
+  if (!isBrowserNumber(browser)) return false;
+  const rows = await withTxBudget(prisma, NO_SHOP.tenant_id, 'read', (tx) =>
+    tx.$queryRawUnsafe<Array<{ blocked: boolean }>>(
+      `SELECT blocked FROM platform.known_browser($1,$2)`,
+      String(loginName),
+      browserHash(browser),
+    ),
+  );
+  return rows.length > 0;
+}
+
 /**
  * Sign-in by username and password alone (APP_MODE=saas). The name, which is unique over all shops, finds the shop and the
  * company whose LOGIN_MAST row holds the password; from there it is the sign-in of a single shop, with its back-off and its
@@ -26,10 +51,10 @@ export async function signInByName(
   dependencies: Parameters<typeof loginSessionContext>[2],
 ): Promise<Awaited<ReturnType<typeof loginSessionContext>> & { browser: string }> {
   const login = String(input.loginName);
-  const browser = /^[\w-]{43}$/.test(input.browser ?? '')
-    ? input.browser!
+  const browser = isBrowserNumber(input.browser)
+    ? input.browser
     : randomBytes(32).toString('base64url');
-  const hash = createHash('sha256').update(browser).digest('hex');
+  const hash = browserHash(browser);
   const ofBrowser = (sql: string, ...more: unknown[]) =>
     withTxBudget(prisma, NO_SHOP.tenant_id, 'voucher', (tx) =>
       tx.$executeRawUnsafe(sql, login, hash, ...more),
