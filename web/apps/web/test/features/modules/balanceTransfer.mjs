@@ -396,6 +396,61 @@ export const balanceTransfer = {
       },
     ),
     C(
+      'ac.parties-left-behind-are-named',
+      'T07',
+      'mutation',
+      "U494, decided by the Mac, 1 Jan 2027: a customer whose group is no party group (AC_MAIN_GR '3' and above, BtmSchm.cs:2709) keeps its balance in the closing year as on the desktop, and the screen names it with the amount",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        return withNextYears(ctx, page, 1, async ({ current, clDate, next }) => {
+          await seedParty(ctx, current, clDate);
+          try {
+            await exec(
+              ctx,
+              `UPDATE "AC_MAST" SET "AC_GR"='45',"AC_MAIN_GR"='5' WHERE tenant_id=$1 AND "AC_CODE"=$2`,
+              PARTY.code,
+            );
+            await openScreen(page);
+            const line = page.getByTestId('balance-transfer-left-behind');
+            const named = `${PARTY.name} (3,499.25 Cr)`;
+            await runDataset(page, 'Ac Balence');
+            await page.getByText(COMPLETE, { exact: true }).waitFor();
+            const unbilled = (await line.count()) ? await line.innerText() : '';
+            assert(!unbilled.includes(PARTY.name), 'an account with no bill is no party');
+            await exec(
+              ctx,
+              `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE")
+               VALUES($1,'01','01',$2,'B94','00001',$3::date,$4)`,
+              current,
+              clDate,
+              PARTY.code,
+            );
+            await runDataset(page, 'Ac Balence');
+            await line.getByText(named).waitFor();
+            const said = await line.innerText();
+            assert(said.startsWith('Not carried, because the group is not a party group: '), said);
+            await ctx.shot(page, 'left-behind');
+            const opened = await ctx.rows(
+              `SELECT 1 FROM "OP_DATA" WHERE tenant_id=$1 AND "AC_CODE"=$2 AND "CO_YEAR"=$3`,
+              PARTY.code,
+              next[0].year,
+            );
+            assert.deepEqual(opened, [], 'what is carried stays as it is');
+            return {
+              observation: said,
+              expected: named,
+              database: { opened },
+              downstream: { nextYear: 'no opening, as before' },
+            };
+          } finally {
+            await exec(ctx, `DELETE FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='B94'`);
+            await dropParty(ctx);
+          }
+        });
+      },
+    ),
+    C(
       'ac.metal-signs',
       'T07',
       'mutation',
