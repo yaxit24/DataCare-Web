@@ -3337,10 +3337,10 @@ export const salesOrder = {
       },
     ),
     C(
-      'linked-old.reopened-adds-a-new-purchase',
-      'T11',
+      'linked-old.typed-again-edits-the-purchase',
+      'T06',
       'mutation',
-      "B394 (TR_SALE_ORD.cs:11127-11175 opens TR_PURC for a changed Old Gold amount; TR_PURC.cs:12439-12441 asks Edit only in edit mode): a clerk with the Sales Order right and no Purchase View reopens the administrator's T order; the Old Gold window opens a NEW purchase (the stored one is not shown); the update says action 'add' and writes a second purchase, the stored one untouched; Old Gold and the advance follow billOldMetalCell (the open point on the lab desktop)",
+      'B394 (Win(2) D8; TR_SALE_ORD.cs:11127-11175, TR_PURC.cs:13724-13741): on a reopened T order another Old Gold amount reopens the purchase already linked to the order, changed and saved under its number; no second purchase; OLD_GL_AMT and the advance follow (:10010-10030, :11368)',
       async (ctx) => {
         const exec = (sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
         for (const [from, to, set] of [
@@ -3379,11 +3379,6 @@ export const salesOrder = {
         await exec(
           `UPDATE "BOOK_DATA" SET "CUR_USE"='Y' WHERE tenant_id=$1 AND "CO_BOOK" IN ('320','043')`,
         );
-        const granted = await ctx.rows(
-          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
-           VALUES ($1,'01','01',$2,'Transaction','Sales Order','Y','Y','N','Y') RETURNING row_id::text id`,
-          USERS.clerk.user,
-        );
         const openOn320 = async (page) => {
           await page.setViewportSize({ width: 1366, height: 768 });
           await page.goto('/txn/sales-order');
@@ -3397,12 +3392,12 @@ export const salesOrder = {
             return input && !input.matches(':disabled');
           });
         };
+        const dialogOf = (page) => page.getByRole('dialog', { name: 'Old Gold purchase' });
         const oldGold = async (page, rate) => {
           await page.getByRole('button', { name: 'Old Gold purchase…', exact: true }).click();
-          const dialog = page.getByRole('dialog', { name: 'Old Gold purchase' });
+          const dialog = dialogOf(page);
           await dialog.waitFor();
           const cell = (field) => linkedPurchaseCell(dialog, field);
-          const blank = (await cell('itCode').inputValue()) === '';
           await cell('itCode').fill(ITEMS.gold.code);
           for (const [field, value] of [
             ['pcs', '1'],
@@ -3414,7 +3409,6 @@ export const salesOrder = {
             await cell(field).fill(value);
           await dialog.getByRole('button', { name: 'Done', exact: true }).click();
           await dialog.waitFor({ state: 'detached' });
-          return blank;
         };
         const purchases = (vchNo) =>
           ctx.rows(
@@ -3442,14 +3436,23 @@ export const salesOrder = {
             );
           const before = await stamp();
 
-          const clerk = (await ctx.session(as(USERS.clerk.user))).page;
-          await openOn320(clerk);
-          await loadOrder(clerk, vchNo);
-          const blank = await oldGold(clerk, '5500');
-          await ctx.shot(clerk, 'b394-order-new-purchase');
-          const updated = await save(clerk, 'Update');
+          await loadOrder(admin, vchNo);
+          const goldBox = admin.getByLabel('Old Gold Amt', { exact: true });
+          await goldBox.fill('7200');
+          await goldBox.press('Enter');
+          const dialog = dialogOf(admin);
+          await dialog.waitFor();
+          const reopened = {
+            item: await linkedPurchaseCell(dialog, 'itCode').inputValue(),
+            rate: Number(await linkedPurchaseCell(dialog, 'rate').inputValue()),
+          };
+          await linkedPurchaseCell(dialog, 'rate').fill('4000');
+          await ctx.shot(admin, 'b394-order-purchase-reopened');
+          await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+          await dialog.waitFor({ state: 'detached' });
+          const updated = await save(admin, 'Update');
           assert.equal(updated.status(), 200, await updated.text());
-          await answerOldPurchasePrint(clerk);
+          await answerOldPurchasePrint(admin);
           const sent = updated.request().postDataJSON().linkedOldPurchase;
           const after = await purchases(vchNo);
           const [h] = await ctx.rows(
@@ -3457,29 +3460,27 @@ export const salesOrder = {
               WHERE tenant_id=$1 AND "CO_BOOK"='320' AND "VCH_NO"=$2`,
             vchNo,
           );
-          const newLegs = await ctx.rows(
-            `SELECT count(*)::int n FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='043' AND "VCH_NO"=$2`,
-            after[1]?.v,
+          const legs = await ctx.rows(
+            `SELECT btrim("AC_CODE") ac,coalesce("DR_AMT",0)::float dr,coalesce("CR_AMT",0)::float cr
+               FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='043' AND "VCH_NO"=$2 ORDER BY 1,2,3`,
+            stored.v,
           );
-          // PR_AMT_TYPE F: 1.8 x 5,000 = 9,000 stored; 1.8 x 5,500 = 9,900 added. billOldMetalCell: the last one taken.
+          // PR_AMT_TYPE F: 1.8 x 5,000 = 9,000 saved; changed to 1.8 x 4,000 = 7,200 under the same number.
           const observation = {
-            windowOpenedBlank: blank,
-            sent: { action: sent?.action, numbers: sent?.gold?.map((g) => g.vchNo ?? null) },
+            reopened: reopened.item === ITEMS.gold.code && reopened.rate === 5000,
+            sentAsOne: !Array.isArray(sent?.gold),
             purchases: after.map((p) => [p.v === stored.v, p.os]),
-            storedUntouched: JSON.stringify(await stamp()) === JSON.stringify(before),
+            rewritten: JSON.stringify(await stamp()) !== JSON.stringify(before),
             order: h,
-            newLegs: newLegs[0].n > 0,
+            partyCredit: legs.find((l) => l.ac === PARTIES.local.code)?.cr,
           };
           const expected = {
-            windowOpenedBlank: true,
-            sent: { action: 'add', numbers: [null] },
-            purchases: [
-              [true, 9000],
-              [false, 9900],
-            ],
-            storedUntouched: true,
-            order: { amt: 9900, adv: 9900 },
-            newLegs: true,
+            reopened: true,
+            sentAsOne: true,
+            purchases: [[true, 7200]],
+            rewritten: true,
+            order: { amt: 7200, adv: 7200 },
+            partyCredit: 7200,
           };
           assert.deepEqual(observation, expected);
           // The order goes with its purchases (:9708-9716), so the modules that follow see the stock as before.
@@ -3490,15 +3491,9 @@ export const salesOrder = {
             observation: JSON.stringify(observation),
             expected,
             database: { purchases: after, order: h, before },
-            downstream: { newPurchase: after[1]?.v, legs: newLegs[0].n },
+            downstream: { partyCredit: observation.partyCredit, legs },
           };
         } finally {
-          for (const { id } of granted)
-            await ctx.owner.$executeRawUnsafe(
-              `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND row_id::text=$2`,
-              ctx.tenantId,
-              id,
-            );
           await exec(
             `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_BOOK" IN ('320','043')`,
           );

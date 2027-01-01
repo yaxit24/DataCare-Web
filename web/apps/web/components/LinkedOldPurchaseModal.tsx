@@ -90,10 +90,7 @@ interface Draft {
   /** Entered or changed since it was loaded or saved: only then does the sale save send it (absent = keep). */
   dirty: boolean;
 }
-/**
- * A linked purchase the operator may not view (no Purchase view right): amounts only, kept unchanged on save. B394: the
- * window then opens a NEW purchase (TR_SALE.cs:18762 opens one for a changed amount), sent with `action: 'add'`.
- */
+/** A linked purchase the operator may not view (no Purchase view right): amounts only, kept unchanged on save. */
 interface Summary {
   metal: Metal;
   coBook: string;
@@ -233,13 +230,12 @@ type LinkedSummary = {
 const metalOf = (x: LinkedSummary): Metal => (x.metal === 'S' ? 'S' : 'G');
 
 /**
- * B394: the bill's Old Gold / Old Silver cell from one metal's purchases in the order taken: the last one's figure, as
- * the server's `billOldMetalCell` (linkedOldPurchaseSale.ts, TR_SALE.cs:16491-16496). The amount rule after an add on a
- * reopened bill is still checked on the lab desktop; both sides change together.
+ * B394: the bill's Old Gold / Old Silver cell from ALL its linked purchases of one metal, as the server's
+ * `billOldMetalCell` (linkedOldPurchaseSale.ts): the bill never asks for more than its total less all its old gold
+ * (decided by the Mac, 1 Jan 2027; the desktop's forced second purchase asks too much, Win(2) D8).
  */
 export function billOldMetalCell<T>(mine: readonly T[], pick: (p: T) => number): number {
-  const last = mine[mine.length - 1];
-  return last ? pick(last) : 0;
+  return mine.reduce((total, p) => total + pick(p), 0);
 }
 
 /** State, request body and screen node of the sale's linked old-gold / old-silver purchases. */
@@ -247,8 +243,9 @@ export function useLinkedOldPurchase(
   sale: SaleContext,
   afterDone: RefObject<HTMLInputElement | null>,
 ) {
-  // Several purchases per metal: the desktop opens a new TR_PURC on 043 / 044 each time the Old Gold / Silver amount
-  // changes (TR_SALE.cs:18995-19032), in the order taken; the row's amount is the last one's (TR_PURC.cs:13283-13312).
+  // One purchase per metal: the Old Gold / Silver cell opens TR_PURC on 043 / 044, which reopens the purchase already
+  // linked to the bill (TR_PURC.cs:13724-13741, B394). A bill brought from the desktop may hold several (its forced
+  // path); the row then counts them all (`billOldMetalCell`).
   const [drafts, setDrafts] = useState<Partial<Record<Metal, Draft[]>>>({});
   const [locked, setLocked] = useState<Summary[] | null>(null);
   // B394: the stored purchases the operator removed (×): the save names each in `remove`; one left out is kept.
@@ -270,14 +267,13 @@ export function useLinkedOldPurchase(
   ).map((metal) => {
     const lockedRows = (locked ?? []).filter((s) => s.metal === metal);
     const list = drafts[metal] ?? [];
-    // B394: without Purchase View the drafts are the new purchases, taken after the stored ones.
+    const mine: Array<{ amount: number; netWt: number }> = locked ? lockedRows : list;
     const taken = !off.includes(metal);
-    const amount = taken ? billOldMetalCell([...lockedRows, ...list], (p) => p.amount) : 0;
-    const netWt = taken ? billOldMetalCell([...lockedRows, ...list], (p) => p.netWt) : 0;
-    const label = [
-      ...lockedRows.map((x) => `${x.coBook}/${x.vchNo}`),
-      ...list.map((d) => d.stored ?? 'not saved yet'),
-    ].join(', ');
+    const amount = taken ? billOldMetalCell(mine, (p) => p.amount) : 0;
+    const netWt = taken ? billOldMetalCell(mine, (p) => p.netWt) : 0;
+    const label = locked
+      ? lockedRows.map((x) => `${x.coBook}/${x.vchNo}`).join(', ')
+      : list.map((d) => d.stored ?? 'not saved yet').join(', ');
     return { metal, amount: r2(amount), netWt: r3(netWt), label };
   });
   const amount = sale.enabled ? r2(rows.reduce((s, r) => s + r.amount, 0)) : 0;
@@ -343,25 +339,13 @@ export function useLinkedOldPurchase(
   };
 
   /**
-   * The request's `linkedOldPurchase`. Omitted on a non-T book and when nothing changed: the server then keeps the
-   * stored purchases (checking they still match the sale's party and date), so an edit of the sale alone needs no
-   * Purchase right. A stored purchase the request leaves out is kept too (B394): only `remove` deletes one. Without
-   * Purchase View it carries only the new purchases, with `action: 'add'`.
+   * The request's `linkedOldPurchase`. Omitted on a non-T book, when the operator may not view the stored purchases,
+   * and when nothing changed: the server then keeps the stored purchases (checking they still match the sale's party
+   * and date), so an edit of the sale alone needs no Purchase right. A stored purchase it leaves out is kept too (B394):
+   * only `remove` deletes one. When one metal changed, the other stored one is still sent as it is (left unchanged).
    */
   const body = () => {
-    if (!sale.enabled) return undefined;
-    if (locked) {
-      const added = (m: Metal) =>
-        (drafts[m] ?? []).map((d) => purchaseBody(d, purchaseParty(sale).interState));
-      const gold = added('G');
-      const silver = added('S');
-      if (!gold.length && !silver.length) return undefined;
-      return {
-        action: 'add' as const,
-        ...(gold.length ? { gold } : {}),
-        ...(silver.length ? { silver } : {}),
-      };
-    }
+    if (!sale.enabled || locked) return undefined;
     const stored = base?.metals ?? [];
     const storedCount = (m: Metal) => stored.filter((x) => x === m).length;
     const has = (m: Metal) => (drafts[m]?.length ?? 0) > 0;
@@ -377,9 +361,10 @@ export function useLinkedOldPurchase(
     if (!changed) return undefined;
     const { interState } = purchaseParty(sale);
     // One purchase goes as one object (it edits the book's single stored purchase); several as a list, each stored one
-    // with its number (linkedOldPurchaseSale.ts). A new one beside a removed stored one goes as a list, so it is new.
+    // with its number (linkedOldPurchaseSale.ts).
     const of = (m: Metal) => {
       const list = drafts[m] ?? [];
+      // A new one beside a removed stored one goes as a list, so it is new and the removed one goes.
       return list.length === 1 && storedCount(m) <= 1 && (storedCount(m) === 0 || !!list[0]!.vchNo)
         ? purchaseBody(list[0]!, interState)
         : list.map((d) => purchaseBody(d, interState, true));
@@ -397,27 +382,9 @@ export function useLinkedOldPurchase(
    */
   const print = useOldPurchasePrint();
   const saved = async (response: { linkedOldPurchases?: LinkedSummary[] }, sent: boolean) => {
-    if (!sent || !sale.enabled) return;
+    if (!sent || !sale.enabled || locked) return;
     const found = Array.isArray(response.linkedOldPurchases) ? response.linkedOldPurchases : [];
     setRemoved([]);
-    if (locked) {
-      // B394: the new purchases join the stored ones, shown as amounts only; each new one asks for its print.
-      const summaries: Summary[] = found.map((x) => ({
-        metal: metalOf(x),
-        coBook: String(x.coBook ?? ''),
-        vchNo: String(x.vchNo ?? ''),
-        amount: Number(x.amount ?? 0),
-        netWt: Number(x.netWt ?? 0),
-      }));
-      const fresh = summaries.filter(
-        (x) => !locked.some((l) => l.coBook === x.coBook && l.vchNo === x.vchNo),
-      );
-      setLocked(summaries);
-      setDrafts({});
-      setBase({ metals: found.map(metalOf), party: sale.acCode, date: sale.vchDate });
-      await print.ask(fresh.map(({ metal, coBook, vchNo }) => ({ metal, coBook, vchNo })));
-      return;
-    }
     setBase({ metals: found.map(metalOf), party: sale.acCode, date: sale.vchDate });
     setDrafts((all) => {
       const next: Partial<Record<Metal, Draft[]>> = {};
@@ -508,12 +475,8 @@ export function useLinkedOldPurchase(
     });
     return true;
   };
-  // B394: without Purchase View the stored purchase is not shown: the window opens a new one.
   const openLatest = (metal: Metal) =>
-    setOpen({
-      metal,
-      index: locked ? (drafts[metal]?.length ?? 0) : Math.max(0, (drafts[metal]?.length ?? 0) - 1),
-    });
+    setOpen({ metal, index: Math.max(0, (drafts[metal]?.length ?? 0) - 1) });
 
   const node = sale.enabled ? (
     <div className="row" style={{ marginTop: 10 }} data-testid="sales-linked-old" ref={rowsRef}>
@@ -526,9 +489,10 @@ export function useLinkedOldPurchase(
               type="button"
               className="ghost"
               ref={row.metal === 'G' ? goldRef : silverRef}
+              disabled={!!locked}
               title={
                 locked
-                  ? 'You may not view Purchase: the stored purchase stays as it is; this opens a new one'
+                  ? 'You may not view Purchase: the linked purchase is shown and kept as stored'
                   : undefined
               }
               onClick={() => openLatest(row.metal)}
@@ -539,37 +503,28 @@ export function useLinkedOldPurchase(
             <span className="muted" data-testid={`sales-old-${KEY[row.metal]}-wt`}>
               {row.netWt.toFixed(3)} g{row.label ? ` · ${row.label}` : ''}
             </span>
-            {(drafts[row.metal] ?? []).map((d, index, list) => (
-              <span key={index} className="toolbar">
-                {list.length > 1 && (
+            {!locked &&
+              (drafts[row.metal] ?? []).map((d, index, list) => (
+                <span key={index} className="toolbar">
+                  {list.length > 1 && (
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() => setOpen({ metal: row.metal, index })}
+                    >
+                      {d.stored ?? 'new'} {money(d.amount)}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="ghost"
-                    onClick={() => setOpen({ metal: row.metal, index })}
+                    className="danger"
+                    aria-label={`Remove Old ${WORD[row.metal]} purchase${list.length > 1 ? ` ${index + 1}` : ''}`}
+                    onClick={() => removeAt(row.metal, index)}
                   >
-                    {d.stored ?? 'new'} {money(d.amount)}
+                    ×
                   </button>
-                )}
-                <button
-                  type="button"
-                  className="danger"
-                  aria-label={`Remove Old ${WORD[row.metal]} purchase${list.length > 1 ? ` ${index + 1}` : ''}`}
-                  onClick={() => removeAt(row.metal, index)}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-            {/* TR_SALE.cs:18995-19032: a changed Old Gold amount opens a NEW purchase on 043 beside the stored one. */}
-            {!locked && (drafts[row.metal]?.length ?? 0) > 0 && (
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => setOpen({ metal: row.metal, index: drafts[row.metal]?.length ?? 0 })}
-              >
-                + Another Old {WORD[row.metal]} purchase
-              </button>
-            )}
+                </span>
+              ))}
           </div>
         </div>
       ))}
@@ -602,19 +557,20 @@ export function useLinkedOldPurchase(
 
   /**
    * An amount typed in the totals' Old Gold / Old Silver row (TR_SALE.cs:18756-18834): another figure than the row's own
-   * opens a purchase; false when nothing opens. A 0 takes the amount off the bill and leaves the purchase as it is; the
+   * opens the purchase, the one linked to the bill when there is one (TR_PURC.cs:13724-13741 reopens it for editing,
+   * B394), else a new one; false when nothing opens. A 0 takes the amount off the bill and leaves the purchase as it is; the
    * purchase's own amount typed again brings it back (OldGoldPurcAmt, :18762).
    */
   const openTyped = (metal: Metal, typed: number): boolean => {
     const now = rows.find((row) => row.metal === metal)?.amount ?? 0;
     if (!sale.enabled || typed === now) return false;
-    const list = [...(locked ?? []).filter((s) => s.metal === metal), ...(drafts[metal] ?? [])];
+    const list = locked ? locked.filter((s) => s.metal === metal) : (drafts[metal] ?? []);
     if (typed === 0 || (now === 0 && typed === list[list.length - 1]?.amount)) {
       setOff((all) => [...all.filter((m) => m !== metal), ...(typed === 0 ? [metal] : [])]);
       return false;
     }
-    // B394: without Purchase View too, a new purchase beside the stored one.
-    setOpen({ metal, index: drafts[metal]?.length ?? 0 });
+    if (locked) return false;
+    openLatest(metal);
     return true;
   };
   const amounts = {

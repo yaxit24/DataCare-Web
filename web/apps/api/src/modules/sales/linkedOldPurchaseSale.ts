@@ -38,13 +38,14 @@ import type { LinkedOldMetal, LinkedOldPurchaseSummary, LinkedSaleHook } from '.
  * amounts back from the stored purchase — the client's figures are never used.
  *
  * On edit, a stored purchase the request does not carry stays as it is (B394): only `remove` names one to delete, with
- * the Purchase Delete right. `action: 'add'` (B394) writes new purchases beside the stored ones and touches none of them.
+ * the Purchase Delete right.
  * Absent (an older page), the stored linked purchases stay as they are and still fill the sale's Old Gold / Silver.
  */
 /**
- * One linked purchase of the request; `vchNo` names the stored one it edits (absent: a new purchase). A metal may carry
- * several (TR_SALE.cs:18995-19032: each change of the Old Gold amount cell opened a new purchase on 043), in the order
- * they were taken; the LAST is the one the sale's Old Gold cell holds.
+ * One linked purchase of the request; `vchNo` names the stored one it edits (absent: a new purchase). The desktop's Old
+ * Gold cell reopens the bill's linked purchase (TR_PURC.cs:13724-13741), so a bill has one per metal; a bill brought
+ * from the desktop with several (its forced path) sends each with its number, and the bill's cell counts them all
+ * (`billOldMetalCell`).
  */
 export type LinkedOldPurchaseEntry = LinkedPurchaseInput & { vchNo?: string };
 export interface LinkedOldPurchaseRequest {
@@ -53,12 +54,6 @@ export interface LinkedOldPurchaseRequest {
   silver?: LinkedOldPurchaseEntry[] | LinkedOldPurchaseEntry;
   /** A metal sent as one object (the one-purchase form): it edits the single stored purchase of that book. */
   single?: { gold?: boolean; silver?: boolean };
-  /**
-   * B394: 'add' — the purchases sent are NEW ones, written beside the stored ones, which stay untouched (a counter user
-   * without Purchase View who reopens the bill and types another Old Gold amount, TR_SALE.cs:18762). Absent: the
-   * request edits (`vchNo`, or the one-purchase form) and adds.
-   */
-  action?: 'add';
   /** B394: the stored purchases to delete, each by name (Purchase Delete right); a purchase merely left out is kept. */
   remove?: Array<{ coBook: string; vchNo: string }>;
 }
@@ -80,7 +75,11 @@ export class LinkedPurchaseForbiddenError extends FormForbiddenError {
     super(PURCHASE_FORM, action);
     const right = { read: 'View', create: 'Add', update: 'Edit', delete: 'Delete' }[action];
     const what = { read: 'see', create: 'save', update: 'change', delete: 'remove' }[action];
-    this.message = `You need the Purchase ${right} right to ${what} the Old ${metal === 'G' ? 'Gold' : 'Silver'} purchase of this bill`;
+    // B394: a change or a removal is refused in TR_PURC's own words (TR_PURC.cs:12439-12441, :13429-13431).
+    this.message =
+      action === 'update' || action === 'delete'
+        ? 'You Have No Rights.....'
+        : `You need the Purchase ${right} right to ${what} the Old ${metal === 'G' ? 'Gold' : 'Silver'} purchase of this bill`;
     this.name = 'LinkedPurchaseForbiddenError';
   }
 }
@@ -119,7 +118,7 @@ export function linkedOldPurchaseRequest(
     throw new SaleValidationError('linkedOldPurchase must be an object with gold and/or silver');
   const out: LinkedOldPurchaseRequest = {
     single: {},
-    ...addAndRemove(raw as Record<string, unknown>),
+    ...removeOf(raw as Record<string, unknown>),
   };
   for (const key of ['gold', 'silver'] as const) {
     const value = (raw as Record<string, unknown>)[key];
@@ -137,10 +136,6 @@ export function linkedOldPurchaseRequest(
       if (!Array.isArray(lines) || !lines.length)
         throw new SaleValidationError(`linkedOldPurchase.${key} needs at least one line`);
       const vchNo = String((body as Record<string, unknown>).vchNo ?? '').trim();
-      if (vchNo && out.action === 'add')
-        throw new SaleValidationError(
-          `linkedOldPurchase.${key}: an 'add' request carries new purchases only; purchase ${vchNo} is a stored one`,
-        );
       entries.push({ ...parsed, lines, ...(vchNo ? { vchNo } : {}) } as LinkedOldPurchaseEntry);
     }
     if (!entries.length) continue;
@@ -150,22 +145,18 @@ export function linkedOldPurchaseRequest(
   return out;
 }
 
-/** B394: `action` ('add' or absent) and `remove` (a list of { coBook, vchNo }) in words of their own. */
-function addAndRemove(
-  raw: Record<string, unknown>,
-): Pick<LinkedOldPurchaseRequest, 'action' | 'remove'> {
-  const action = raw.action == null ? '' : String(raw.action);
-  if (action && action !== 'add')
+/**
+ * B394: `remove`, a list of { coBook, vchNo }: the only words that delete a stored linked purchase. An `action` is not
+ * taken (the desktop's Old Gold cell edits the linked purchase, TR_PURC.cs:13724-13741; it never adds one beside it).
+ */
+function removeOf(raw: Record<string, unknown>): Pick<LinkedOldPurchaseRequest, 'remove'> {
+  if (raw.action != null)
     throw new SaleValidationError(
-      `linkedOldPurchase.action must be 'add' (a stored purchase is removed only through linkedOldPurchase.remove)`,
+      'linkedOldPurchase.action is not taken: send the purchase to change it, or name it in linkedOldPurchase.remove',
     );
-  if (raw.remove == null) return action ? { action: 'add' } : {};
+  if (raw.remove == null) return {};
   if (!Array.isArray(raw.remove))
     throw new SaleValidationError('linkedOldPurchase.remove must be a list of { coBook, vchNo }');
-  if (action)
-    throw new SaleValidationError(
-      "an 'add' request removes nothing: send linkedOldPurchase.remove on its own",
-    );
   const remove = raw.remove.map((r) => {
     const ref = (r ?? {}) as Record<string, unknown>;
     const coBook = text(ref.coBook);
@@ -276,10 +267,9 @@ function totalsOf(
   off: readonly UrdMetal[] = [],
 ): LinkedOldMetal {
   const purchases: LinkedOldPurchaseSummary[] = all.map(({ acCode: _a, vchDate: _d, ...p }) => p);
-  // The sale's Old Gold / Silver cell holds the amount and weight of the purchase taken LAST: each TR_PURC save writes
-  // its own into MSG2_TOTAL[9|10] (TR_PURC.cs:13283-13312), and the sale stores that cell as OLD_GL_AMT / OLD_GL and
-  // reduces BILL_OS by it (TR_SALE.cs:15064-15065, :19150). Earlier purchases settle the party through their own
-  // Purc_Ledr only. With one purchase per metal this is that purchase.
+  // The sale's Old Gold / Silver cell holds the amount and weight of its linked purchases (`billOldMetalCell`, B394): TR_PURC's
+  // save writes its own into MSG2_TOTAL[9|10] (TR_PURC.cs:13283-13312), and the sale stores that cell as OLD_GL_AMT /
+  // OLD_GL and reduces BILL_OS by it (TR_SALE.cs:15064-15065, :19150). With one purchase per metal this is that purchase.
   // B366: an amount typed as 0 saves 0; the purchase stays posted and linked (:18756-18842 opens it only for an amount).
   // B371: the weight cell beside it is not touched, so OLD_GL keeps the purchase's weight (TR_SALE_ORD.cs:11120-11143 alike).
   const amount = (metal: UrdMetal) => (off.includes(metal) ? 0 : sum(metal, (p) => p.amount));
@@ -305,18 +295,18 @@ function totalsOf(
 }
 
 /**
- * B394: the bill's Old Gold / Old Silver cell from the linked purchases of one metal, in the order taken: the LAST
- * one's figure. TR_PURC's save assigns its own amount to the cell (`MSG2_TOTAL[9, 3] = MsOldPurcAmt`,
- * TR_SALE.cs:16491-16496, set from TR_PURC.cs:13291/:13309), so a purchase added on a reopened bill replaces the cell; it
- * is not added to it. Open point: Win(2) checks on the lab desktop whether the cell then shows the new purchase alone
- * or the sum; for the sum, return the total of `pick` over `mine` here (the only place this rule lives).
+ * B394: the bill's Old Gold / Old Silver cell from ALL the linked purchases of one metal: their sum. On the desktop a
+ * bill has one linked purchase, which its Old Gold cell reopens and edits (TR_PURC.cs:13724-13741); TR_PURC's save puts
+ * that purchase's amount in the cell (`MSG2_TOTAL[9, 3] = MsOldPurcAmt`, TR_SALE.cs:16491-16496). A second one exists
+ * only when forced (Cancel in the purchase, a new voucher, the bill picked in Sl Bil No), and then the desktop's cell
+ * shows the new one alone and the bill asks 20,000 too much (Win(2) D8, bill C). Decided by the Mac, 1 Jan 2027: the bill
+ * never asks for more than its total less all its linked old gold, so every linked purchase counts.
  */
 export function billOldMetalCell(
   mine: readonly LinkedOldPurchaseSummary[],
   pick: (p: LinkedOldPurchaseSummary) => number,
 ): number {
-  const last = mine[mine.length - 1];
-  return last ? pick(last) : 0;
+  return mine.reduce((total, p) => total + pick(p), 0);
 }
 
 async function saleBookTypeTx(tx: any, scope: VoucherScope): Promise<string> {
@@ -412,7 +402,6 @@ export function linkedOldPurchaseHook(
       for (const ref of existing) kept.push(await keptTx(ref));
       return totalsOf(kept, cashDigits, off);
     }
-    const adding = request.action === 'add';
     const removing = request.remove ?? [];
     for (const r of removing)
       if (!existing.some((ref) => ref.coBook === r.coBook && ref.vchNo === r.vchNo))
@@ -438,8 +427,7 @@ export function linkedOldPurchaseHook(
       );
       const sent = request[METAL_KEY[metal]]!;
       const entries = Array.isArray(sent) ? sent : [sent];
-      // B394: an 'add' request never edits a stored purchase, whatever its form.
-      const single = !adding && (!Array.isArray(sent) || !!request.single?.[METAL_KEY[metal]]);
+      const single = !Array.isArray(sent) || !!request.single?.[METAL_KEY[metal]];
       if (single && inBook.length > 1 && !entries[0]?.vchNo)
         throw new SaleValidationError(
           `sale ${scope.coBook}/${saleVoucherNo} has ${inBook.length} linked purchases in book ${book.coBook} (${inBook.map(refName).join(', ')}): send each one with its voucher number`,
@@ -503,8 +491,7 @@ export function linkedOldPurchaseHook(
       }
     }
     // B394: only a purchase named in `remove` is deleted (Purchase delete right); one the request leaves out is kept as
-    // stored, so a request without it never reads as a removal. The bill's cells take the purchases in the order taken:
-    // the stored ones (edited in place where sent), then the new ones.
+    // stored, so a request without it never reads as a removal. The bill's cells count every linked purchase.
     const all = [];
     for (const ref of existing) {
       const same = (w: { coBook: string; vchNo: string }) =>
