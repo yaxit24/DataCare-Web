@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { SignUpInput, SignUpMode } from '@datacare/core';
+import { callerAddress } from '../modules/auth/callerAddress.js';
 import { PasswordPolicyError } from '../modules/auth/password.js';
 import { signUpOptions, SignUpError, signUpShop } from '../modules/platform/signUp.js';
 import type { SignUpLimits } from '../modules/ops/runtimeConfig.js';
@@ -38,7 +39,7 @@ export function registerSignUpRoutes(
   const ofAddress = app.createRateLimit({
     max: 20,
     timeWindow: '10 minutes',
-    keyGenerator: (req: FastifyRequest) => `sign-up|${req.ip}`,
+    keyGenerator: (req: FastifyRequest) => `sign-up|${callerAddress(req)}`,
   });
   app.get('/signup', async (_req, reply) =>
     mode ? signUpOptions(mode) : reply.code(404).send({ error: 'not-found' }),
@@ -66,7 +67,7 @@ export function registerSignUpRoutes(
       if (await tooMany(ofAddress, req))
         return reply.code(429).send({ error: 'too-many', message: TOO_MANY });
       try {
-        const address = createHmac('sha256', secret).update(`sign-up|${req.ip}`).digest('hex');
+        const address = createHmac('sha256', secret).update(`sign-up|${callerAddress(req)}`).digest('hex');
         return reply
           .code(201)
           .send(await signUpShop(prisma, mode, req.body as SignUpInput, address, limits));
