@@ -243,6 +243,61 @@ export const restoreRefusalCases = [
       }
     },
   ),
+  C(
+    'preview.earlier-version-says-what-is-empty',
+    'T14',
+    'refusal',
+    'UT_BKP.cs:1271 restores the chosen database with no question; web S7b: a backup from an earlier version is bridged, and the check says in one plain line what will be empty after the restore before the password is asked for',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize(DESKTOP_SCREEN);
+      await open(page);
+      await select(page);
+      const artifact = await download(page);
+      const before = { runs: (await restoreRuns(ctx)).length, archived: await archivedRows(ctx) };
+      // This version's bridge list has no table change yet, so no real file is from an earlier version: the server's
+      // answer to the check is given the line and the count the server writes for such a file (backupRestoreOps.ts
+      // previewBackupRestore, proved with a real older file by backupSchemaBridge.db.test.ts).
+      const notice =
+        'This backup is from an earlier version of HemaCloud. After the restore these will be empty: DESIGN_MAST (2 rows).';
+      const widen = async (route) => {
+        const response = await route.fetch();
+        const body = await response.json().catch(() => null);
+        if (!body?.archive) return route.fulfill({ response });
+        body.notice = notice;
+        body.changes = [...body.changes, { table: 'DESIGN_MAST', now: 2, backup: 0 }];
+        return route.fulfill({ response, json: body });
+      };
+      const previewStep = (url) =>
+        url.pathname === STEPS[0] ||
+        (url.pathname.startsWith(`${UPLOADS}/`) && url.searchParams.get('step') === 'preview');
+      await page.route(previewStep, widen);
+      try {
+        await checkFile(page, backupFile('backup.json.gz', artifact.bytes));
+        const preview = page.getByTestId('backup-restore-preview');
+        await preview.waitFor();
+        const line = preview.getByTestId('backup-restore-notice');
+        const text = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ').trim();
+        assert.equal(await text(line), notice);
+        const row = preview.getByRole('row', { name: /DESIGN_MAST/ });
+        assert.equal(await text(row), 'DESIGN_MAST 2 0');
+        assert.equal(await overflowsAcross(page), false);
+        await ctx.shot(page, 'earlier-version');
+      } finally {
+        await page.unroute(previewStep);
+      }
+      return {
+        observation:
+          'a backup from an earlier version: the check shows the one plain line naming the table that will be empty and its rows, and that table in the list of differences (Now 2, Backup 0)',
+        expected: { notice, row: 'DESIGN_MAST 2 0' },
+        // Only the check ran: no restore, nothing archived.
+        database: {
+          before,
+          after: { runs: (await restoreRuns(ctx)).length, archived: await archivedRows(ctx) },
+        },
+      };
+    },
+  ),
 ];
 
 export const restoreJourneyCases = [
