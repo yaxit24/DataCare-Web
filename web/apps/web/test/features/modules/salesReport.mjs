@@ -1303,6 +1303,12 @@ Object.assign(exercises, {
       );
       const counter = await runMore(page, 'Counter Sales');
       assert.equal(counter.result.rows.length, stock[0].n);
+      // A sale line with no counter is listed under counter 001, as after the desktop's Data Refresh (MS_UPDATE.cs:3047);
+      // the web has no Data Refresh (owner decision, 2 Jan 2027), so the report reads a blank counter as 001.
+      assert.deepEqual(
+        (counter.result.groups ?? []).filter((g) => String(g.label ?? '').trim() === ''),
+        [],
+      );
       seen['Counter Sales'] = counter.result.template;
       // U126: at 1366x768 every printed row keeps its cells under their column headers.
       const item0 = await runReport(page, 'Sales Report');
