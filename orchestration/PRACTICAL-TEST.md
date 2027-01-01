@@ -286,6 +286,18 @@ The mock shop on e05a5fd17, a day of entries made on it, then the newest `main`,
 | Backup of the old version, restored on the new one | 6,534 of 6,534 rows, every shop table equal | not repeated |
 | One bill of each kind through the screens | all saved | not repeated |
 
+The exchange with kasar (G370, G371) was then walked through the screen on the updated shop, on SRT and on 346: 60,000 back, 60,100
+given, cash 50, kasar 50. The party is nil and the kasar stands in the ledger; changed to 60 and 40 it is still nil; deleted, no
+row is left. Kept as browser cases (`salesReturnKasar.mjs`).
+
+### Z22: the reports among themselves, 1 January 2027
+
+A test that stays: the weekly run reads the reports of the full-year shop (20,000 bills, 30,000 tags) and compares them with each
+other, to the paisa and the milligram (`web/apps/web/test/full-year-agreement.mjs`, [`speed.md`](../docs/handbook/web/speed.md)).
+48 comparisons over 11 periods, 598 reports read: sales, returns, purchases, GST, orders, cash and bank, stock, the year-end carry and the whole
+ledger. All agree. What two reports do not share is named with its amount, 1B among them: 230.46 for that year. Found on the way and mended: **B432**,
+a sale without tax stood in the GST registers of an invoice book.
+
 ### Results of the Mac lanes
 
 | Lane | Result |
