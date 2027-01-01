@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { backupC3Cases } from './mastersC3.mjs';
+import { businessTimeZone, businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
 import {
@@ -530,9 +531,14 @@ export const dataBackup = {
         const named = /^attachment; filename="([^"]+)"$/.exec(headers['content-disposition'] ?? '');
         assert(named, `offered as an attachment download: ${headers['content-disposition']}`);
         // The desktop name pattern (UT_BKP.cs:1218, 1236) with the web archive extension, for the hour of the run.
-        const two = (n) => String(n).padStart(2, '0');
-        const stamp = (d) =>
-          `${two(d.getDate())}${two(d.getMonth() + 1)}${two(d.getFullYear() % 100)}_${two(d.getHours())}`;
+        // The hour is the shop's, as on the shop's PC; the server itself runs in UTC (B454).
+        const hour = new Intl.DateTimeFormat('en-GB', {
+          timeZone: businessTimeZone(),
+          hour: '2-digit',
+          hourCycle: 'h23',
+        });
+        const stamp = (at) =>
+          `${dmy(businessToday(at)).replace(/\/20|\//g, '')}_${hour.format(at)}`;
         const hours = new Set([stamp(started), stamp(new Date())]);
         const match = /^HemaCloud\d{2}_R_(\d{6}_\d{2})\.json\.gz$/.exec(named[1]);
         assert(
