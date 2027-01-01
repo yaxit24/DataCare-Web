@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { tenantFingerprint, changedTables } from '../faults.mjs';
 import { menuRowsInView, newUserPermissionCases } from './newUserPermissions.mjs';
+import { userConditionCases } from './webConditionsNew.mjs';
 
 /**
  * Feature: Company → User Create (desktop MS_USER, 5,312 lines; web /admin/users).
@@ -1030,6 +1031,7 @@ export const usersRights = {
       },
     ),
     ...newUserPermissionCases(C),
+    ...userConditionCases(C),
     C(
       'history.moved-over-login-reset',
       'T15',

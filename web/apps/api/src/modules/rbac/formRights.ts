@@ -1,4 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
+import { lockCompanyLogins } from './companyLoginsLock.js';
 import {
   FORM_CATALOG,
   canonicalFormsForRight,
@@ -86,6 +87,7 @@ export async function setUserFormRights(
   if (invalid.length) throw new FormRightsValidationError(invalid);
 
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
+    await lockCompanyLogins(tx, scope);
     const users: unknown[] = await tx.$queryRawUnsafe(
       `SELECT 1 FROM "LOGIN_MAST" WHERE "CO_CODE"=$1 AND "LOGIN_NAME"=$2 LIMIT 1`,
       scope.coCode,
