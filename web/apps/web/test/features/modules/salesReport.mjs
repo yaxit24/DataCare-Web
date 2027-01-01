@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { salesScreen } from './salesInvoice.mjs';
 import { assertGridAligned } from './gridAlignment.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { billHeadRows } from './printColour.mjs';
 
 /** Frozen WP-11 browser contracts. No application report implementation is imported.
  * Template expectations: docs/parity/rpall-sales-inventory.md §4 and §6.2.
@@ -301,6 +302,8 @@ async function footprint(ctx) {
     (SELECT count(*) FROM "MAIN_STOCK" WHERE tenant_id=$1)::int stock`);
 }
 const exercises = {
+  // G396: the bills the report prints keep their head row without background graphics (printColour.mjs).
+  'print.bill-head-rows-without-background-graphics': billHeadRows,
   async 'entry.defaults-and-thirteen-buttons'(ctx) {
     const { page } = await ctx.session();
     await openReport(page);
@@ -1573,6 +1576,13 @@ export const salesReport = {
       'read-only',
       '00b-REPORT-ADDENDUM.md T18; 01-sales-report.md case emphasis',
       'Two item groups on one bill, local and inter-state GST, old-gold exchange, hallmark, order advance, then a Sales Return, all through their screens; the report reconciles to the hand totals and to the ledger, then follows an edit, a delete and the return',
+    ),
+    C(
+      'print.bill-head-rows-without-background-graphics',
+      'T16',
+      'output',
+      'G396 (Mac, 1 Jan 2027); G394b: the blue head row of docChrome.ts DOC_CSS (#0b5cab, white captions) printed white without background graphics',
+      'The sale on SalesBillA4Gst, the Credit Note (346), a purchase (PR) and a cash receipt (RCT) printed to a real PDF without background graphics: each head row keeps its fill and its captions (print-color-adjust:exact on the page)',
     ),
   ],
 };

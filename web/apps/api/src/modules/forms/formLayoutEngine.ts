@@ -112,7 +112,7 @@ export function renderFormLayout(spec: any): string {
     .map(([k, v]) => `${k}:${v}`)
     .join(' · ');
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(spec.form)}</title><style>
-    *{box-sizing:border-box} body{margin:0;background:#e9edf2;font-family:'Segoe UI',Tahoma,Arial,sans-serif;font-size:12px}
+    *{box-sizing:border-box} body{margin:0;background:#e9edf2;font-family:'Segoe UI',Tahoma,Arial,sans-serif;font-size:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .wrap{margin:12px auto;width:max-content}
     .titlebar{background:#0b5cab;color:#fff;font-weight:600;padding:5px 10px;border-radius:6px 6px 0 0}
     .form{position:relative;background:#f0f0f0;border:1px solid #b9c2cc;}

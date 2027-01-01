@@ -9,8 +9,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 24,
-      "htmlBytes": 5767,
-      "sha256": "69eb0fd836157b16b8dcf5d28f249a7f3ba566c63f34024f70c4dd743aecf711"
+      "htmlBytes": 5825,
+      "sha256": "5e5408f344d55bf58064fa64b490c7115ab71ccd02766a534855c3b1802b76f7"
     },
     {
       "report": "AcDrList",
@@ -18,8 +18,8 @@
       "areas": 11,
       "sections": 14,
       "objects": 27,
-      "htmlBytes": 6382,
-      "sha256": "afff3a0276ab1199d576349ed2f79693e67b2443d299b87941f0cf14322ed909"
+      "htmlBytes": 6440,
+      "sha256": "bf429bd14132c164bb2c2c914a57a52b637b9de5d62b397663fc8dac652cf68a"
     },
     {
       "report": "AcFineGold",
@@ -27,8 +27,8 @@
       "areas": 11,
       "sections": 13,
       "objects": 31,
-      "htmlBytes": 6815,
-      "sha256": "7b4f0a7af965a2b19a1f7b1fb86da1e75bb8f81b04861665705de41ada7f8086"
+      "htmlBytes": 6873,
+      "sha256": "662e4c0e3ed692359d0086f8805f3a06cca8a0c9b197010afc83448f7a68b4cd"
     },
     {
       "report": "AcFineSilver",
@@ -36,8 +36,8 @@
       "areas": 11,
       "sections": 13,
       "objects": 31,
-      "htmlBytes": 6823,
-      "sha256": "525928445117a46d37019bbce14fc3b0f9bdaddfd560727c53f70624db5fe3c6"
+      "htmlBytes": 6881,
+      "sha256": "9ee1591e83df16275b796715fb63f8c9d661b0bbb298d2709f5a89e0ce72940c"
     },
     {
       "report": "AcGroupRpt",
@@ -45,8 +45,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 44,
-      "htmlBytes": 9043,
-      "sha256": "3a1d800606577878598cdfb0083fea01107d72757f98ddbb07dcacbf6501e9aa"
+      "htmlBytes": 9101,
+      "sha256": "dd73209bc889ac7578d76eb4b6157953ffd4bb4bf48f172c3d8234b21d7e7ef8"
     },
     {
       "report": "AcLastVisit",
@@ -54,8 +54,8 @@
       "areas": 7,
       "sections": 7,
       "objects": 15,
-      "htmlBytes": 4717,
-      "sha256": "6ebf5908a45d760040508ee0f8e10fd0170c84c61a19286fa6a96e667584ff03"
+      "htmlBytes": 4775,
+      "sha256": "ec9a4bb04ecf0d38ac96180ff77c59b3bbc66c2da7d8f624e28733c560cc7528"
     },
     {
       "report": "AcLedger",
@@ -63,8 +63,8 @@
       "areas": 7,
       "sections": 11,
       "objects": 41,
-      "htmlBytes": 9184,
-      "sha256": "ad47877680fb10b0c76c1e2cf8afeddafe6b16ded53727f978ac26fdaec5d562"
+      "htmlBytes": 9242,
+      "sha256": "a520077d1cba91d9b804f559833ff21f21c05f48bd423ce1100029b8713d3992"
     },
     {
       "report": "AcLedgerSelected",
@@ -72,8 +72,8 @@
       "areas": 11,
       "sections": 16,
       "objects": 47,
-      "htmlBytes": 10475,
-      "sha256": "580b852fe565661d71a65c2374d64bddde5a4478b3497796995f4b9559dd5e80"
+      "htmlBytes": 10533,
+      "sha256": "a83a3ba7fae774b02b98a4ee3730fd31125ab8e5c9d2a3d4a6a59ac976e34932"
     },
     {
       "report": "AcOsArea",
@@ -81,8 +81,8 @@
       "areas": 11,
       "sections": 14,
       "objects": 46,
-      "htmlBytes": 9372,
-      "sha256": "79b8b9289175dd42a16250989a269267be7df697eb4b92e410c7bd76ebed7c5e"
+      "htmlBytes": 9430,
+      "sha256": "c7c8a19de3e1453b3383a9469c1e58d952a8c6f2cb1a0dec61d9a8a17ea4e222"
     },
     {
       "report": "AcOsWithAdd",
@@ -90,8 +90,8 @@
       "areas": 13,
       "sections": 14,
       "objects": 43,
-      "htmlBytes": 8247,
-      "sha256": "75e9520f9dbe2483bc1c9c9249f0010537c6f11e3ffdcc2f3956e187bc33f7f3"
+      "htmlBytes": 8305,
+      "sha256": "f049baca02575bbae6947771e0a8e2d06d5732a29e414d6ea34a89a9bae32384"
     },
     {
       "report": "AcPurcRpt",
@@ -99,8 +99,8 @@
       "areas": 11,
       "sections": 13,
       "objects": 76,
-      "htmlBytes": 14741,
-      "sha256": "f48954261ef7ed71f92a5b1de67e7f8bfa4a51c0cb39e6ad16ef2ee23e0a6203"
+      "htmlBytes": 14799,
+      "sha256": "84f5b3ddfdad4e99af05000c9e727e7ecdb928acc953e69e644b0fae864d9e0c"
     },
     {
       "report": "AcPurcSummRpt",
@@ -108,8 +108,8 @@
       "areas": 11,
       "sections": 13,
       "objects": 76,
-      "htmlBytes": 14749,
-      "sha256": "f78a2579c92065623f55cfba2ce2c7c28e341470f0d764eef9ea2b54e0952d5f"
+      "htmlBytes": 14807,
+      "sha256": "68300e9105f8f284b31a574547a7551326109e5201463cbaf9e5fcce9ec4ea7c"
     },
     {
       "report": "AcPurcWhRpt",
@@ -117,8 +117,8 @@
       "areas": 9,
       "sections": 11,
       "objects": 65,
-      "htmlBytes": 13482,
-      "sha256": "88eece29f6bf0359b5613bc28849a952a73a654bf489dc63700d8da7179e8f2f"
+      "htmlBytes": 13540,
+      "sha256": "d1ba6bc32c1a9fae4047adc4fe9c04859313edac4f87c159f10ba8d7ade591ed"
     },
     {
       "report": "AcSaleWhRpt",
@@ -126,8 +126,8 @@
       "areas": 9,
       "sections": 11,
       "objects": 65,
-      "htmlBytes": 13482,
-      "sha256": "4cf988323a4026b58656b8878177adff42a64a36892b218c78e13cde60d40c92"
+      "htmlBytes": 13540,
+      "sha256": "115bb6e418e2a6fbadd830bbe4d014f2a862e9d227b71aa4fe139e8cd7f22449"
     },
     {
       "report": "AcSumm",
@@ -135,8 +135,8 @@
       "areas": 11,
       "sections": 13,
       "objects": 52,
-      "htmlBytes": 10047,
-      "sha256": "eb1a7059c15a6b8368fcdba1063f5dc55d42569d6052de5f47287cfffb93c90a"
+      "htmlBytes": 10105,
+      "sha256": "0b736fa15122753e00dfe9deb5a2e1f57d88d3f269a15eb40083ed5deaf735fb"
     },
     {
       "report": "AcSummLdr",
@@ -144,8 +144,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 40,
-      "htmlBytes": 8474,
-      "sha256": "091e70149d5d77a8e233eb977c1335ef51348785a82acbbcb1425f68967f0fe1"
+      "htmlBytes": 8532,
+      "sha256": "3d5ff9af49d2fdb3239b25f92d80fe5713f0ddaf5fb62623afa22c820c7bda69"
     },
     {
       "report": "AcWithWt",
@@ -153,8 +153,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 44,
-      "htmlBytes": 9246,
-      "sha256": "a207d2c69dbdf7018162c93d0fd5b1bcb991885a0facafd4c41ca10fc8ccccc6"
+      "htmlBytes": 9304,
+      "sha256": "e29edd72953ee6f8641c2e24d405a61adcb71a5fa7acd985325acfd55e914d05"
     },
     {
       "report": "AcWithWtGold",
@@ -162,8 +162,8 @@
       "areas": 13,
       "sections": 18,
       "objects": 81,
-      "htmlBytes": 17083,
-      "sha256": "44429965f031d56db288d1808993598033e90e71dd053d99149ec17f5295640f"
+      "htmlBytes": 17141,
+      "sha256": "6a8d9bef56e29c9be33db10d825c1c06d20881bd98614deb375ee7b70260ad17"
     },
     {
       "report": "AcWithWtSumm",
@@ -171,8 +171,8 @@
       "areas": 13,
       "sections": 18,
       "objects": 81,
-      "htmlBytes": 15740,
-      "sha256": "82f30d37da9a3551aedbf4602aa161b4ffeb5e3b8d57ed63e6b5b03605961569"
+      "htmlBytes": 15798,
+      "sha256": "feb0602c83fbc4a3d9190cc740d4a471fae90f879bc041d34835495eba4da6d8"
     },
     {
       "report": "AngdiyaIsuRpt",
@@ -180,8 +180,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 29,
-      "htmlBytes": 6911,
-      "sha256": "c219e383a3325b29bcc89a14afe000e2b18ebaa0d02f33a2637357443e5472b3"
+      "htmlBytes": 6969,
+      "sha256": "8dfee3eb9e94b838f57283fe2656ebca8582e5325392b269506de8c9b9d1e894"
     },
     {
       "report": "AprBill",
@@ -189,8 +189,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 72,
-      "htmlBytes": 11852,
-      "sha256": "b70f004dd7a68ea7a91c24546b5b04aec832ed557d52fb04a734533b43d2b110"
+      "htmlBytes": 11910,
+      "sha256": "7df470c54e791bcc749419074fc78b7a6377f882ecd369b3665e5b2d736dbccf"
     },
     {
       "report": "AprInOut",
@@ -198,8 +198,8 @@
       "areas": 13,
       "sections": 14,
       "objects": 65,
-      "htmlBytes": 11912,
-      "sha256": "e93b468c0f4365b0b2d722f8e8473f8d3005b595728577e47433a6d9c80271dd"
+      "htmlBytes": 11970,
+      "sha256": "48656a38c7e2bdc720864b52473455ce4afabe3b6bc83e9bf85862230b4ea792"
     },
     {
       "report": "AprPan",
@@ -207,8 +207,8 @@
       "areas": 13,
       "sections": 14,
       "objects": 60,
-      "htmlBytes": 10900,
-      "sha256": "5af4fc1474c822076ae9e1ec116d8ef08e9823cabd0daf848d90719610664bc7"
+      "htmlBytes": 10958,
+      "sha256": "7db2a6868c7bf04d1eb1e276b590c37a65dd0d5d360c7148d28f19d692ac1f8c"
     },
     {
       "report": "AprPartyWise",
@@ -216,8 +216,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 49,
-      "htmlBytes": 10115,
-      "sha256": "dfebfc535805584d195e2e7108646750c79faa0cf18deb15476536344f60ca35"
+      "htmlBytes": 10173,
+      "sha256": "dab472163163ae660c36a8df479b56dc3363c42f4045732e25b42c64e6611a47"
     },
     {
       "report": "B2BPurcBillA4Tax",
@@ -225,8 +225,8 @@
       "areas": 9,
       "sections": 21,
       "objects": 148,
-      "htmlBytes": 22106,
-      "sha256": "df692f4038fc993cb4b537e5388e6c1626a96700aa8525e6aaae116c8f3af654"
+      "htmlBytes": 22164,
+      "sha256": "c4d94bf2fd532aa6fb0f6a2824dd25863f9fb6da3a911e2eef4ab71e6a203c1b"
     },
     {
       "report": "B2BPurcImgVch",
@@ -234,8 +234,8 @@
       "areas": 3,
       "sections": 3,
       "objects": 17,
-      "htmlBytes": 4629,
-      "sha256": "285397bec48420b139c7ef12d08d329e3a4ce310d2eb8477bd763ba618258fa0"
+      "htmlBytes": 4687,
+      "sha256": "03b66d2488e609a6c6c8c355842fba5b89da49af1fd73fe47af3f974f33d660c"
     },
     {
       "report": "B2BSaleBillA4Tax",
@@ -243,8 +243,8 @@
       "areas": 9,
       "sections": 21,
       "objects": 148,
-      "htmlBytes": 22106,
-      "sha256": "8b60b0ed7d2d63d7c8cd706658cf13bedde7bcd39a8ca9fd2d47089861899d1f"
+      "htmlBytes": 22164,
+      "sha256": "431f43285f77c47a00965c2c871e5342f99a26b1a0281e6d07dad8ecf065187d"
     },
     {
       "report": "B2BSaleImgVch",
@@ -252,8 +252,8 @@
       "areas": 3,
       "sections": 3,
       "objects": 17,
-      "htmlBytes": 4629,
-      "sha256": "9d0d1dd491755679176051ffd68dd797d507001b86eb232ece376ef343951334"
+      "htmlBytes": 4687,
+      "sha256": "e688e79cad0631ea3ef2ac6bc0d638ed52e7610ecc1bbcb1c40772681902e26c"
     },
     {
       "report": "BalanceHz",
@@ -261,8 +261,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 12,
-      "htmlBytes": 3945,
-      "sha256": "c2f585c1426d2f6792d808b87e0a382ef6f1f7ef5e1dfc5fb3eb984c98bf0c50"
+      "htmlBytes": 4003,
+      "sha256": "15532c4db8194e175c8e36fd3019ee89e0cd0c1efa55bb2e06121248c8dec529"
     },
     {
       "report": "BarPrint10",
@@ -270,8 +270,8 @@
       "areas": 3,
       "sections": 5,
       "objects": 1,
-      "htmlBytes": 2275,
-      "sha256": "bc34dc1205494315f8f24dbc4c0cb07686ed2b5b7cd7d9b03be01583a2d0932a"
+      "htmlBytes": 2333,
+      "sha256": "6d24909fbf3b94c794e5564679c877bb86d9cd1405af24e9032c1b31a2c3b07e"
     },
     {
       "report": "BarPrint13",
@@ -279,8 +279,8 @@
       "areas": 5,
       "sections": 5,
       "objects": 11,
-      "htmlBytes": 4526,
-      "sha256": "6bcc1dbab6acd9f9dc2575d657c2555471abf98d848947b1fba48b2601743c0c"
+      "htmlBytes": 4584,
+      "sha256": "f731887c9ec56e05da7857a0c6d53db6d44e5186057649d232040a646f77424a"
     },
     {
       "report": "BillRecVch",
@@ -288,8 +288,8 @@
       "areas": 3,
       "sections": 5,
       "objects": 17,
-      "htmlBytes": 5009,
-      "sha256": "b84aeca7f395638eecfbb0eff5c552c50477f84d15691b74ea32daa5012d3a30"
+      "htmlBytes": 5067,
+      "sha256": "9688fc7c7b383a4e220a4df0de91b8961b37a8857c5d172151c17cacd4bd59b3"
     },
     {
       "report": "BillWiseOrderAdjust",
@@ -297,8 +297,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 25,
-      "htmlBytes": 6254,
-      "sha256": "e5ca24ec61cf78cb55a1a7dcd32a12fc9c1e5bda1a66caac4f28b892c32e270a"
+      "htmlBytes": 6312,
+      "sha256": "c19f3eb385a52cfa971073c6ae2fd2c66e9b883156f7a1c47f40e1b9e80926a8"
     },
     {
       "report": "BulCustAdjust",
@@ -306,8 +306,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 41,
-      "htmlBytes": 8897,
-      "sha256": "33f1e090002e4bdd9975024c3a7e48bc97d01e40f9dcfd33e90ad324b53fa3b1"
+      "htmlBytes": 8955,
+      "sha256": "3548d672d88a2e21acd8fb91d0195cd1d66a8993d2604da15f35a1e79a1efbd7"
     },
     {
       "report": "BulCustBooking",
@@ -315,8 +315,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 49,
-      "htmlBytes": 10487,
-      "sha256": "7e1cd5f7150dd9477905a9ecfa89de3a4e5d6371d4b2f517127c3df897430854"
+      "htmlBytes": 10545,
+      "sha256": "0afe77b8258af62d8b5bc7230cf52c7860897f7b3db1084d0e71e19fb935fdfd"
     },
     {
       "report": "BullBookBill",
@@ -324,8 +324,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 38,
-      "htmlBytes": 7617,
-      "sha256": "278b7fb2de46ea27ab9c11042cfe06b0b3a3b1542b4dce93f09a845185868c46"
+      "htmlBytes": 7675,
+      "sha256": "9dedd9f19a306dd0ef706a2942e605b2cf48caaa5b5fcbdb4cba2bf00f6c2604"
     },
     {
       "report": "CashBankBill",
@@ -333,8 +333,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 40,
-      "htmlBytes": 7876,
-      "sha256": "b6b707796ba929fd5b6916d6d15fb87f6299a0eae880ec6ab6fc16c1e13cb776"
+      "htmlBytes": 7934,
+      "sha256": "39402357f415a20b082aad3299b90dd222618245396d40288534a804e06be2ec"
     },
     {
       "report": "CashBankBillAc",
@@ -342,8 +342,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 40,
-      "htmlBytes": 7880,
-      "sha256": "21b647e3db4e2101a6257d2ec6d291469998fd3078da45690d45c7203859066f"
+      "htmlBytes": 7938,
+      "sha256": "e41a5ae0cd45d4f2c47155f1d1f0ba4cd8a9b292361a53760c7bbf03e0c906e1"
     },
     {
       "report": "ChqPrint010",
@@ -351,8 +351,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 6,
-      "htmlBytes": 3104,
-      "sha256": "5acc4890de10747bb2cdd0c09fb0ed8b616dfcbd12b760ee01eaef06fc89fa4d"
+      "htmlBytes": 3162,
+      "sha256": "e103e1e28e1c47888ccc617f73e5832714dff6dea00aad7bffbbdc907a640fd2"
     },
     {
       "report": "ChqPrint011",
@@ -360,8 +360,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 6,
-      "htmlBytes": 3106,
-      "sha256": "14054e545db50e12144bdd6f31bf56647a9edda8a185d0c2b1d4735d8e8293da"
+      "htmlBytes": 3164,
+      "sha256": "9828b9fd7b1b1b4095e223c867b24e5e7d13f059e4d1922bd4b1803679e5625e"
     },
     {
       "report": "ChqPrint012",
@@ -369,8 +369,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 6,
-      "htmlBytes": 3107,
-      "sha256": "4dfcadf5ff47c8ada8e97940119696c9697fa25d926248727adcb90eebde78a6"
+      "htmlBytes": 3165,
+      "sha256": "36f181030ec6dec0c3a70a79b135c44ffbc2a92710439fe5c70ecfd90f27bfff"
     },
     {
       "report": "ChqPrint013",
@@ -378,8 +378,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 6,
-      "htmlBytes": 3108,
-      "sha256": "0b39394d4258674e0d064f668e5a4c06432e28477f5ea9f26b8dde2d6625092c"
+      "htmlBytes": 3166,
+      "sha256": "952740db24dd99ff63b90433ff9a80fa2d840632d9aaa6df870d84f8b017c2ff"
     },
     {
       "report": "ChqPrint014",
@@ -387,8 +387,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 6,
-      "htmlBytes": 3103,
-      "sha256": "c49fc8037fd9dfac9ee23d60c31c42defb3146758bcbf670890d741bc791ddf2"
+      "htmlBytes": 3161,
+      "sha256": "abd92563488b12e59f095bd4d0abbcdd5fdd71c3aff12aadd9b30b6ec99ad27a"
     },
     {
       "report": "ChqPrint135",
@@ -396,8 +396,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 6,
-      "htmlBytes": 3095,
-      "sha256": "4eb12ebbc034ad9a7c8d9dbffa3359f2fff978515be324a62a9d2ff2a9af074d"
+      "htmlBytes": 3153,
+      "sha256": "591c7756c0f161ac2bd2b68b2273eabf8d33f2f963ae6aab72d09b84f62cb7fa"
     },
     {
       "report": "CntrTagStkRpt",
@@ -405,8 +405,8 @@
       "areas": 13,
       "sections": 14,
       "objects": 48,
-      "htmlBytes": 10176,
-      "sha256": "d3879ddfd05f053d4b68b597394071be6147613861ca60b5914db491b1fda689"
+      "htmlBytes": 10234,
+      "sha256": "121290821629e63ab44a5a15161d03a00139f7601f29cd1ab65b15395592327f"
     },
     {
       "report": "CntrTagSumRpt",
@@ -414,8 +414,8 @@
       "areas": 13,
       "sections": 14,
       "objects": 46,
-      "htmlBytes": 9934,
-      "sha256": "b0ae0b12f43c31483d609af520e49396a4c1a4c02fdd59d9ba2b8288546284f9"
+      "htmlBytes": 9992,
+      "sha256": "034a04efd132814523d38d2599212e7b3e428e1e28bb0e46c4a47e19695bda94"
     },
     {
       "report": "Company",
@@ -423,8 +423,8 @@
       "areas": 5,
       "sections": 5,
       "objects": 14,
-      "htmlBytes": 4376,
-      "sha256": "7f3a936e13f34a76756746e7bcc1d9748d55c2e6569fb8ce93e801b02b49c1f2"
+      "htmlBytes": 4434,
+      "sha256": "4a7690d62312f55109c53b8f287fa68cb56dd6f4927486fada95a01bcfac0844"
     },
     {
       "report": "ConsiBill",
@@ -432,8 +432,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 75,
-      "htmlBytes": 12204,
-      "sha256": "60a011aa1afe953644d8ac7757e5204f51369e951ad24c65c285175f362e7ffa"
+      "htmlBytes": 12262,
+      "sha256": "f66303eaf380ae46c881d02e00b92a34979609169ea6e421813c0eab6ff98965"
     },
     {
       "report": "ContraBill",
@@ -441,8 +441,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 32,
-      "htmlBytes": 6974,
-      "sha256": "a3a1a2d757356b58283eaae575d7212cb80aa698537807d6ff03845cdb3e8b00"
+      "htmlBytes": 7032,
+      "sha256": "21e8e6dda703b1abdcb147767d64a60664b74f83437c874c78f4a6081491dd76"
     },
     {
       "report": "CounterSale",
@@ -450,8 +450,8 @@
       "areas": 13,
       "sections": 14,
       "objects": 65,
-      "htmlBytes": 12981,
-      "sha256": "c90499fe718bed98b09bc8be86cb8ab4f6880167e11709de78645ea818af0338"
+      "htmlBytes": 13039,
+      "sha256": "c627245be7eec8117bf8476ca9354b5a4e48f359cba8abe660d8140bbf2fc856"
     },
     {
       "report": "CounterTrfr",
@@ -459,8 +459,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 32,
-      "htmlBytes": 7690,
-      "sha256": "3dbd39f53c827fcff744b33d763d78a418648ad284ee4398847a33d806e0d189"
+      "htmlBytes": 7748,
+      "sha256": "f37ec116bdaf0d86670b1599bad392d832dbe09a8cf689fea07bfa7c87ff16d5"
     },
     {
       "report": "CustRepIsu",
@@ -468,8 +468,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 48,
-      "htmlBytes": 10099,
-      "sha256": "ed44ee4d0396a2fde689de2b5f005ec0f9ffa9b5a8cde14dfe6720328e2c8c94"
+      "htmlBytes": 10157,
+      "sha256": "74856c5612ae8c3c34ffb40a5ca1de37539ba4b105956e184ef86f9d1c06d3f4"
     },
     {
       "report": "CustRepRec",
@@ -477,8 +477,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 36,
-      "htmlBytes": 7952,
-      "sha256": "c426f3a03a55cf42208aef69a4792f2e00ac57e2467f57f795212c9eb27c45ae"
+      "htmlBytes": 8010,
+      "sha256": "deb567395e775efeb4d8fbee8e4efa0c883e4c3fe85b663fb702dfc5dc52625a"
     },
     {
       "report": "CustRepRecBill",
@@ -486,8 +486,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 77,
-      "htmlBytes": 12652,
-      "sha256": "f17921670669f093a058b80733103f2e7af360ee063606b52a56344c935e8e06"
+      "htmlBytes": 12710,
+      "sha256": "00859ef91ff73ae7cc1be175d4fe628c29490e4f6010ef20505294110f84e4cf"
     },
     {
       "report": "DharnDue",
@@ -495,8 +495,8 @@
       "areas": 5,
       "sections": 6,
       "objects": 36,
-      "htmlBytes": 10514,
-      "sha256": "08f5b9ce5ce2524b04dda6f18af6fea9c885d7df2e5e1512143f1465f0fc306f"
+      "htmlBytes": 10572,
+      "sha256": "14d7f7a50a97a6b6bf290986b71fb955f990700cb4e10b94d29cdace9d798005"
     },
     {
       "report": "DhiranIssuRec",
@@ -504,8 +504,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 30,
-      "htmlBytes": 7207,
-      "sha256": "47cf6e5789e57f808c6fca4819cb826e697b30d81a0ac6669d72ef2f9fe9aab8"
+      "htmlBytes": 7265,
+      "sha256": "34de5e078951b812b75aa0ad46b0b967ba89554d692a7b1d5e26f060e0b28468"
     },
     {
       "report": "DhiranReg",
@@ -513,8 +513,8 @@
       "areas": 5,
       "sections": 7,
       "objects": 28,
-      "htmlBytes": 6844,
-      "sha256": "6cfc0bf079589f5c9b390376da35794e28caad2ae6beead518dc9967d8ebae3d"
+      "htmlBytes": 6902,
+      "sha256": "66cf9a282e6e59cbead2b177a9b857c994fa4bc40f3df16987d409ae09f31120"
     },
     {
       "report": "DhiranStock",
@@ -522,8 +522,8 @@
       "areas": 5,
       "sections": 7,
       "objects": 26,
-      "htmlBytes": 6496,
-      "sha256": "89ac77bd46e3d3e56924801d7f87e554421a2aef77b99a0ff3dca3e795c58b27"
+      "htmlBytes": 6554,
+      "sha256": "08406954570e38e00accc8bdf341fe33c7d9aa1986761599e232fe014e63379e"
     },
     {
       "report": "DhiranitemRpt",
@@ -531,8 +531,8 @@
       "areas": 11,
       "sections": 13,
       "objects": 43,
-      "htmlBytes": 9532,
-      "sha256": "0d5096374bbfc601c7ad693dec6dbc36e06803734ff82d1c2f34ed11be6df3ce"
+      "htmlBytes": 9590,
+      "sha256": "9bba0d5f47a4a41b1936523b2a46d7fc6fb706c28c5a19529ac96b4a1b45dcf6"
     },
     {
       "report": "DhrnIntRec",
@@ -540,8 +540,8 @@
       "areas": 5,
       "sections": 6,
       "objects": 68,
-      "htmlBytes": 10624,
-      "sha256": "775ae2f386064139c6dcb1687dd57bade2ac0dd67cc86b080e32d0222fc9d01e"
+      "htmlBytes": 10682,
+      "sha256": "d848f2ece82f2b7b83008a375e8fa9a8469a958e0c914eb910d6d4a88f820a98"
     },
     {
       "report": "DhrnIssue",
@@ -549,8 +549,8 @@
       "areas": 5,
       "sections": 6,
       "objects": 47,
-      "htmlBytes": 8368,
-      "sha256": "34e295c9c3fdcc09e94b76ab4466f2dcaa0ff8741ae3056e36ad7dc93f7f7f81"
+      "htmlBytes": 8426,
+      "sha256": "0e22c9bca8afc584c5fa597ff202081c2136823d7533b77f03962b2565171476"
     },
     {
       "report": "DhrnIssueImg",
@@ -558,8 +558,8 @@
       "areas": 5,
       "sections": 7,
       "objects": 55,
-      "htmlBytes": 10860,
-      "sha256": "fe6265e9f3e54cd40fb3333ddf27326c91b3c04bf34b2afbb38aff09613f04d0"
+      "htmlBytes": 10918,
+      "sha256": "123ad6100f0bb7bd2c99d81961742aefe29f8cdcc632aa909cc73bf0430d42ef"
     },
     {
       "report": "DhrnKhataVahi",
@@ -567,8 +567,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 66,
-      "htmlBytes": 12793,
-      "sha256": "03d9165da8adc9851313512f88b6379bbfa898cad730a08328f31abfd5e71941"
+      "htmlBytes": 12851,
+      "sha256": "4aa6fbdd60ee977da2dea949859b457db7234dbeec1f10c94ea5b703d5aedd0a"
     },
     {
       "report": "DhrnKhataVahiSumm",
@@ -576,8 +576,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 60,
-      "htmlBytes": 11351,
-      "sha256": "b2018a239748e6a0b90204c2f253ad03e77fb90c61b774e0f856a2e3e5690787"
+      "htmlBytes": 11409,
+      "sha256": "6a24e5d016a88422bf3a41643e2c52706502c96ada6860819837fa732f753df5"
     },
     {
       "report": "DhrnOsLetter",
@@ -585,8 +585,8 @@
       "areas": 5,
       "sections": 10,
       "objects": 30,
-      "htmlBytes": 7167,
-      "sha256": "26225ff63f2a9da760b2db69999e8324d09d3c3e9599269ceae8ce246405c681"
+      "htmlBytes": 7225,
+      "sha256": "59acf4a1b1516df76c12f426b4279f98f9449e14235f526fa192cb5c1cc8350a"
     },
     {
       "report": "DhrnReceivedSumm",
@@ -594,8 +594,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 34,
-      "htmlBytes": 8052,
-      "sha256": "7448da7be1cdf4bae95f4188e8101d07f18ebb2e49f3ec69078dc40447bade11"
+      "htmlBytes": 8110,
+      "sha256": "5121d938773e65cb85a8cf28ebec5fb774e2181d1acfd6a300a924f03c3a8797"
     },
     {
       "report": "DiamondSf",
@@ -603,8 +603,8 @@
       "areas": 5,
       "sections": 5,
       "objects": 9,
-      "htmlBytes": 4375,
-      "sha256": "e6980081afdd57b83f6d8183657219430e7e1c20c93aa17b581880e2eb425c9a"
+      "htmlBytes": 4433,
+      "sha256": "2e6ca02351d5a7954673ea1c5e4336171e21531211ef08dcd8b5d0beae831603"
     },
     {
       "report": "EInvOthIncom",
@@ -612,8 +612,8 @@
       "areas": 5,
       "sections": 7,
       "objects": 11,
-      "htmlBytes": 4042,
-      "sha256": "21a9292765a838ecfe68cb5a7eac044e115cb838977c77376c2fcdc86ef6e9a5"
+      "htmlBytes": 4100,
+      "sha256": "a43999f2edf1718822e38e9d9ac644c7bef07490100a9df8a78929b6f699df3f"
     },
     {
       "report": "EInvoice",
@@ -621,8 +621,8 @@
       "areas": 5,
       "sections": 7,
       "objects": 11,
-      "htmlBytes": 4034,
-      "sha256": "3978cade9279793060f5e824698fb040ba649cdfb14604fdb4d70127ba6075fe"
+      "htmlBytes": 4092,
+      "sha256": "90c8f4f16cb895fc82551530a93adaa28cdbf8a466d591915136441dc2b166df"
     },
     {
       "report": "EmpIsuRecVch",
@@ -630,8 +630,8 @@
       "areas": 9,
       "sections": 11,
       "objects": 69,
-      "htmlBytes": 11480,
-      "sha256": "5a4382ffc32cefcec3060bbe110f39fdde30198278ab430b60815434a522bdf0"
+      "htmlBytes": 11538,
+      "sha256": "e3379796571b2714a17954d9cd9a1fa6020bdb784f4dc0b935865f45f8523aa8"
     },
     {
       "report": "EmpSaleReport",
@@ -639,8 +639,8 @@
       "areas": 13,
       "sections": 15,
       "objects": 44,
-      "htmlBytes": 9018,
-      "sha256": "550e0e9348e3a3563dd9cf4ae63b09cecf82f595c1acdfff0d08cecd5d672436"
+      "htmlBytes": 9076,
+      "sha256": "e7039e5f9985c3b47c0a2e84d762f6e71eeea1e9089b97d0051b8b6b0d7d5c84"
     },
     {
       "report": "FineJvBill",
@@ -648,8 +648,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 32,
-      "htmlBytes": 6968,
-      "sha256": "f50e4cee02d9174c97a0e8db51a48076256ce42829c5f18b011c0256178d2f88"
+      "htmlBytes": 7026,
+      "sha256": "617c53989df9ce2cbf0befafaae532f6e232eeae0708fe71ff5de672b8331399"
     },
     {
       "report": "FineSalesGstBill",
@@ -657,8 +657,8 @@
       "areas": 9,
       "sections": 27,
       "objects": 137,
-      "htmlBytes": 21667,
-      "sha256": "dd8ef877eb3af9a41b79c566c42001cb5616cd4865dfbb42da1db10875765447"
+      "htmlBytes": 21725,
+      "sha256": "823abcc6c163200ee07821897660a653cd4fbbf8c22bf6d6cd17d150345aeb0d"
     },
     {
       "report": "Form12",
@@ -666,8 +666,8 @@
       "areas": 9,
       "sections": 12,
       "objects": 63,
-      "htmlBytes": 11898,
-      "sha256": "df0a756b02a3c6ab12dd50d3024dd43de653c45a9fdbae76e6a82195b7e7ab68"
+      "htmlBytes": 11956,
+      "sha256": "a223ba6e765f75cef20fd23186af519d84ea543aefbd5700ba01069b2f711fa4"
     },
     {
       "report": "Form8",
@@ -675,8 +675,8 @@
       "areas": 7,
       "sections": 10,
       "objects": 45,
-      "htmlBytes": 8488,
-      "sha256": "e2300fabc63f764788e88cb277f7a9d76819dde97cf2673dbb67f6fe618796e0"
+      "htmlBytes": 8546,
+      "sha256": "c386f2464c216242646d1bae708ab5ad5201de225c6b7e78778cec8a032cfe60"
     },
     {
       "report": "GhatDesignIsu",
@@ -684,8 +684,8 @@
       "areas": 3,
       "sections": 3,
       "objects": 17,
-      "htmlBytes": 4629,
-      "sha256": "28eac8d5d5cb1ceac82962b43d790614745ab1713b32815d8601efb24341c5f8"
+      "htmlBytes": 4687,
+      "sha256": "b66fac1541e1e086fe7963e7b389b139b4f187bd47f3a283149de4989de7432e"
     },
     {
       "report": "GhatTagPrnt",
@@ -693,8 +693,8 @@
       "areas": 3,
       "sections": 5,
       "objects": 1,
-      "htmlBytes": 2277,
-      "sha256": "6ddce0170f86fdedbc4f75954d0610768e0da75100828afd7c93187eae7dc48c"
+      "htmlBytes": 2335,
+      "sha256": "40f0a66da196e6ebd1c9b1fc2f391fc800e8f33f6bdd2d68acb37110a0d36e72"
     },
     {
       "report": "GoldInterest",
@@ -702,8 +702,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 48,
-      "htmlBytes": 11542,
-      "sha256": "7bcc212ea759b4f9286b57528ef57c866153eff358c6cf7e0a7a4b7e2ae6bddc"
+      "htmlBytes": 11600,
+      "sha256": "be8c742a689dae38ad7b9038e4eb90a4b0d9b19bfa4f5828494c177dbfe02b27"
     },
     {
       "report": "GroupStkRpt",
@@ -711,8 +711,8 @@
       "areas": 11,
       "sections": 15,
       "objects": 78,
-      "htmlBytes": 14474,
-      "sha256": "7e2f35f93e7244b5c2363f27a536c761e80815cda46819bbdd4edfd916c8755a"
+      "htmlBytes": 14532,
+      "sha256": "63f59790d78f63fc2cd5a4f4b2d2105d0c495b5a23711a11b0e156da838bf24c"
     },
     {
       "report": "Gstr_1",
@@ -720,8 +720,8 @@
       "areas": 9,
       "sections": 13,
       "objects": 104,
-      "htmlBytes": 14925,
-      "sha256": "7c9fdd3cd5e86f9d39c123a725e3ef356d6579d6e3fde0594a5a579bfa1c43e3"
+      "htmlBytes": 14983,
+      "sha256": "40a0e12dd0db7cb56b4f5ba222d882be2b96bc9559c03652f77783518b1932fe"
     },
     {
       "report": "Gstr_2",
@@ -729,8 +729,8 @@
       "areas": 9,
       "sections": 13,
       "objects": 97,
-      "htmlBytes": 14293,
-      "sha256": "8f6c8595b7504c981219fecd46d1f19c3bba15904a5feb0303d2865ad41ec319"
+      "htmlBytes": 14351,
+      "sha256": "d6bcee71ecf7d7f62fa79dc74468e80779a8776fcf193fc025e55b75a26485c7"
     },
     {
       "report": "Gstr_3",
@@ -738,8 +738,8 @@
       "areas": 9,
       "sections": 13,
       "objects": 87,
-      "htmlBytes": 13322,
-      "sha256": "6ad7e70618d553e4d60ddc3dcf2fefffaa48ef2c0954d6e8f84a682332f055a6"
+      "htmlBytes": 13380,
+      "sha256": "33f729fabca490a6d8095dffa66f3deaba874d63e1e86bedc96861cfecb56639"
     },
     {
       "report": "HedgingFixVch",
@@ -747,8 +747,8 @@
       "areas": 7,
       "sections": 15,
       "objects": 78,
-      "htmlBytes": 13272,
-      "sha256": "1668a619ce20cf4c5fed08ce7a3d8caeaba0e44e1c98b8b0eaf1515a4a2acd28"
+      "htmlBytes": 13330,
+      "sha256": "5b28662dc3d796903352060e77c3b1a3ab12eb38c16ba6e4b8b927e02599b5c4"
     },
     {
       "report": "InTax_PurcRpt",
@@ -756,8 +756,8 @@
       "areas": 9,
       "sections": 14,
       "objects": 75,
-      "htmlBytes": 12385,
-      "sha256": "369d6ab6331f599bc09c1732e6afd1e11f133a8cb096b91888061a62e5591512"
+      "htmlBytes": 12443,
+      "sha256": "304427774a9345cf2eef9730dd5fa968abad5ae5df43456bfb2027ef78028584"
     },
     {
       "report": "ItemInOut",
@@ -765,8 +765,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 53,
-      "htmlBytes": 11183,
-      "sha256": "e13436cf16d3e5e511bbaeaaeb1fb01d7c7798070529da52b0376b4a9a95c1f2"
+      "htmlBytes": 11241,
+      "sha256": "a053701993b2d37d2584b6cc3fc72785b64af437f7b1fa0c9f15bd98fa77024d"
     },
     {
       "report": "ItemInOutSumm",
@@ -774,8 +774,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 52,
-      "htmlBytes": 11058,
-      "sha256": "b497cff0171286f0a4a446ed174fdb700ddfd188b1f3fac5338c4782d167bd4d"
+      "htmlBytes": 11116,
+      "sha256": "8ff27c6f32a008d695df48a41f5ac5ef70b49ca89c2edb5fcf0e9916859d6a89"
     },
     {
       "report": "ItemInword",
@@ -783,8 +783,8 @@
       "areas": 13,
       "sections": 14,
       "objects": 65,
-      "htmlBytes": 12829,
-      "sha256": "cc973508de4a99346a83845f766524debdc8a0bd590366ae84279713db9742eb"
+      "htmlBytes": 12887,
+      "sha256": "8630801dfeb4eaa099cb4fadd86dd227bdabb2f48be1ab507a7863eba927cb64"
     },
     {
       "report": "ItemLedger",
@@ -792,8 +792,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 43,
-      "htmlBytes": 9570,
-      "sha256": "2ca063f12e706f55775787471f22c9a796f224aa159514946fec438d62589e9c"
+      "htmlBytes": 9628,
+      "sha256": "b5b1b0d4a0528c44a5440736054247ec6b12b20b70ddcfcb444a80a168213f06"
     },
     {
       "report": "ItemOutword",
@@ -801,8 +801,8 @@
       "areas": 13,
       "sections": 14,
       "objects": 66,
-      "htmlBytes": 13036,
-      "sha256": "928479fa587d9d9a5c580e7a785d53fe33121fd486076d922666190256fdaa70"
+      "htmlBytes": 13094,
+      "sha256": "b340e408d25fa2025b218e703820a03fb7d0b8b992bb553c4be5f051a2ff1e59"
     },
     {
       "report": "ItemPurcVch",
@@ -810,8 +810,8 @@
       "areas": 5,
       "sections": 7,
       "objects": 11,
-      "htmlBytes": 4040,
-      "sha256": "da804a586be9652a4e166d03ac1a233d6db72b9ad49934b572ba601e916136ec"
+      "htmlBytes": 4098,
+      "sha256": "47d81fd3ba393c8954d43b0a72ced1a8c0454b293abaa308c45d6e13d5dba644"
     },
     {
       "report": "ItemSalesVch",
@@ -819,8 +819,8 @@
       "areas": 5,
       "sections": 7,
       "objects": 11,
-      "htmlBytes": 4042,
-      "sha256": "1a65674a6bfa53fdd71902eae46b0a40bbc42d8d57c04f24aa8493e63432b619"
+      "htmlBytes": 4100,
+      "sha256": "e829eeb0d1508ae27426b0cbd0f5f119086832b0b9e4433f5a1c8c782b2d45b5"
     },
     {
       "report": "ItemSalesVchWithQr",
@@ -828,8 +828,8 @@
       "areas": 5,
       "sections": 7,
       "objects": 11,
-      "htmlBytes": 4054,
-      "sha256": "534361acbe351d05f63136dd01f6d57ae9a7b7c44415bcb468e8162e57131a43"
+      "htmlBytes": 4112,
+      "sha256": "23b6f8c884c33e7d7b78e6372bc2cea5491d1556cd50d6be363abf71bf3945af"
     },
     {
       "report": "ItemStkRpt",
@@ -837,8 +837,8 @@
       "areas": 11,
       "sections": 15,
       "objects": 89,
-      "htmlBytes": 16024,
-      "sha256": "0ebb65f6736eab414e9d6a6041bc94369f321f0921e734e5a9e6458bf24ce31e"
+      "htmlBytes": 16082,
+      "sha256": "1046e5a06a87d86284399ff3981d10fea4b2f045779df6872072f8b361ef1281"
     },
     {
       "report": "ItmLotPrint",
@@ -846,8 +846,8 @@
       "areas": 5,
       "sections": 5,
       "objects": 10,
-      "htmlBytes": 4475,
-      "sha256": "dc37de7616e858fa8462ff39dd933c458020ef902369e1a602d6a2c2602840ca"
+      "htmlBytes": 4533,
+      "sha256": "9344c1f60b05049140ce3177d6b1c0ef503154a02bd3ba55c316b89f3350dbea"
     },
     {
       "report": "ItmStkBalance",
@@ -855,8 +855,8 @@
       "areas": 5,
       "sections": 6,
       "objects": 45,
-      "htmlBytes": 10199,
-      "sha256": "4bf952e8e8409b8428066b9daab8d8d29cc3d4461cb699ca11b81e4f71d72a15"
+      "htmlBytes": 10257,
+      "sha256": "edd9cee3b250fcc5c57cf42384535cd4b56f713487ff6f49476e095b882cab91"
     },
     {
       "report": "ItmStkWithGrid",
@@ -864,8 +864,8 @@
       "areas": 5,
       "sections": 6,
       "objects": 45,
-      "htmlBytes": 9920,
-      "sha256": "aa05befc3b8dd47b6fde4c05ee8eafd51fde68c912d6f10089416d0ce2eaf450"
+      "htmlBytes": 9978,
+      "sha256": "8514886fc75666fad6af97ec7c6115ab5b0396c7bbd2ff7a24bdfd4c1f8735d2"
     },
     {
       "report": "ItmStkWithOthWt",
@@ -873,8 +873,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 70,
-      "htmlBytes": 13477,
-      "sha256": "8be38da97eee27210abfd8651091c526c90f092049a4081ab90ea8227036c11d"
+      "htmlBytes": 13535,
+      "sha256": "eaf4330dd875a1de9d61b48d5c9697dd6c52e9b0eaa6df3301199780d355022b"
     },
     {
       "report": "JadtarInOut",
@@ -882,8 +882,8 @@
       "areas": 15,
       "sections": 17,
       "objects": 71,
-      "htmlBytes": 13000,
-      "sha256": "1bada1b865e2761bf66d19e7e5827bc8b3c650577eb8b62a518d54c751a64429"
+      "htmlBytes": 13058,
+      "sha256": "39118cfb464b55145df54e74f0acc7f365b389789f486dd6bf39f02911d555f9"
     },
     {
       "report": "JadtarIssue",
@@ -891,8 +891,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 47,
-      "htmlBytes": 9760,
-      "sha256": "1ee3c317648461b1402f091825cd44f348e03464b712bf457b697a3c25e94826"
+      "htmlBytes": 9818,
+      "sha256": "ea62976aa21d246117d6c127bb6d85b1c2f76af858f5c279b1f3a1e0021d18c8"
     },
     {
       "report": "JadtarRec",
@@ -900,8 +900,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 54,
-      "htmlBytes": 11101,
-      "sha256": "99009f9f3b311b08e4e7cc4eaea4bec9c1c0649489b969d6796c05fc5d1c5960"
+      "htmlBytes": 11159,
+      "sha256": "ae8c907008b7b965081801cae5ee26f581a933846429a5dc0b74670112f5a97a"
     },
     {
       "report": "JdtProcessRec",
@@ -909,8 +909,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 60,
-      "htmlBytes": 12480,
-      "sha256": "78e1ab9a6d667766ae83ff9229517e9e1e7fa8dcad808c1e7eb3dadb74646b46"
+      "htmlBytes": 12538,
+      "sha256": "8c7f5c7e057f69388510a81c6b27b1dd6f238d7c4bab92deff48da3becae6ede"
     },
     {
       "report": "JmUdAmt",
@@ -918,8 +918,8 @@
       "areas": 3,
       "sections": 5,
       "objects": 11,
-      "htmlBytes": 3902,
-      "sha256": "0b211a61232f30998eaa0c3c0e3eded5fdf0c6f0446e2b437be504c7d3a75d7c"
+      "htmlBytes": 3960,
+      "sha256": "241ecb35ace49bfc37ac3f32b745dc58688ca999d1e1ded080af93f1e8f179d3"
     },
     {
       "report": "JmUdFine",
@@ -927,8 +927,8 @@
       "areas": 11,
       "sections": 13,
       "objects": 97,
-      "htmlBytes": 15025,
-      "sha256": "8d8d2688a90acea01c936f3fc798d101455bc2b673f54e9699fc8e1937a3965a"
+      "htmlBytes": 15083,
+      "sha256": "0f07c4a1a3735ac2b888f9d51183393be910bf98814f71f365245aa52e2d8815"
     },
     {
       "report": "JmUdFineHz",
@@ -936,8 +936,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 30,
-      "htmlBytes": 7956,
-      "sha256": "9f7b1fe06bd26e74e178f32cbf2ca00c6c2fb0283cf871bb6e7d2b54b9f70fec"
+      "htmlBytes": 8014,
+      "sha256": "4bde52496f9eecdcdc3f22b4a33b2e25bf965c0118a5911b68603de66af63aae"
     },
     {
       "report": "JmUdFineHzSumm",
@@ -945,8 +945,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 30,
-      "htmlBytes": 7873,
-      "sha256": "99eabd0af5e32e13938f0692dc481643ead14da7f9417fe56ac644c7813d71ae"
+      "htmlBytes": 7931,
+      "sha256": "dc1d2a74db89a94ddc549c604352735be37d764aa34dd1d8bdcf4ea6a4c85de8"
     },
     {
       "report": "JmUdFineHzSummVch",
@@ -954,8 +954,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 27,
-      "htmlBytes": 7422,
-      "sha256": "b5a18bd3abd2425d9d94b733115ee6b0d0a946b67590e0492f05385ee385d005"
+      "htmlBytes": 7480,
+      "sha256": "10deed459e24366c920b18ce3f899352ece4fc68287a4493e4ed07d2de973b0a"
     },
     {
       "report": "JmUdFineSl",
@@ -963,8 +963,8 @@
       "areas": 11,
       "sections": 13,
       "objects": 97,
-      "htmlBytes": 15032,
-      "sha256": "34d94c80d8b6c4ec7646d6526a6d3c2ce8a0e2d6daed464d29138e9691ba59c5"
+      "htmlBytes": 15090,
+      "sha256": "9c20b92b4db960e01b8c3492df021c80770be1ccc28f2407eb1cde92ac38e66c"
     },
     {
       "report": "JmUdFineSlHz",
@@ -972,8 +972,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 29,
-      "htmlBytes": 7667,
-      "sha256": "d5c573ced783051f4c2569b4b638bab81c95beca684b5ef7fb4fef92f4781334"
+      "htmlBytes": 7725,
+      "sha256": "e826edcea5e345a4ba8c720729a28b301171e7372def9fe4b2a0800b5155fbc0"
     },
     {
       "report": "JmUdFineSlSum",
@@ -981,8 +981,8 @@
       "areas": 9,
       "sections": 11,
       "objects": 80,
-      "htmlBytes": 13658,
-      "sha256": "73e8fea878cc343285a71a5a8475cfaaa8d99cc5fb727577d2a0776014bdecaa"
+      "htmlBytes": 13716,
+      "sha256": "1e846decbc22f60efcdf62b6d08b6060199a8b9984ed6875f538b6511f70d6cf"
     },
     {
       "report": "KrDesignIsuImg",
@@ -990,8 +990,8 @@
       "areas": 3,
       "sections": 3,
       "objects": 17,
-      "htmlBytes": 4631,
-      "sha256": "aff032c1efc37c60603035cc0bc900ef000434b27b0bbeb48514454dd43af5ba"
+      "htmlBytes": 4689,
+      "sha256": "870a480a3ae2aa0fc029911f0fed4eeffc413057db64732f73e247cc63d8635e"
     },
     {
       "report": "KrDesignIsuVch",
@@ -999,8 +999,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 71,
-      "htmlBytes": 11728,
-      "sha256": "23341c264fae90af7a2820ea1a01c5fb2e03ac75583aca6eb4bfb30e45253d9a"
+      "htmlBytes": 11786,
+      "sha256": "ce973d64747942f4153a1e0cbe1625f694d55975a0ca5d7e6a249143d66f0fcf"
     },
     {
       "report": "KrDmIsuRec",
@@ -1008,8 +1008,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 31,
-      "htmlBytes": 7582,
-      "sha256": "c890ba19400fdf617231ede6268c4ebcddac328cdc39a7b5d7e37787a37c5982"
+      "htmlBytes": 7640,
+      "sha256": "9ee77dc029fc3faa00e0d19cefb949af10222631b9b3f47c7134c5258d4bccb2"
     },
     {
       "report": "KrDmWtInOut",
@@ -1017,8 +1017,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 43,
-      "htmlBytes": 8640,
-      "sha256": "414f0f35561dd62b59001843e4e35ab17abad6c9e13a891de8d43d7962284fc6"
+      "htmlBytes": 8698,
+      "sha256": "75e34fbd8fe0ce2c59a545581f9474aaa6277ffbc41b1a2b700533e076550530"
     },
     {
       "report": "KrIsuBill",
@@ -1026,8 +1026,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 97,
-      "htmlBytes": 15285,
-      "sha256": "121b647b5ee504b8a13451f0fab80e6f5e10be5256722dd26a7aa50a70c09c2b"
+      "htmlBytes": 15343,
+      "sha256": "254b4cea62831d3dd71e94b3ec9a341c5b0fa15fa9b321e2b82307063972295e"
     },
     {
       "report": "KrIsuBillGst",
@@ -1035,8 +1035,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 97,
-      "htmlBytes": 15291,
-      "sha256": "2513d9f8c0e29b3c8495fa10a6b9edae353f8c0e6013df2fe0bcf5cf0cc56ee5"
+      "htmlBytes": 15349,
+      "sha256": "53e300423a17daa7e114aea8f61ab5a5f3fdc21375ea2f0b4f9e9db814d0f2db"
     },
     {
       "report": "KrRecVch",
@@ -1044,8 +1044,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 97,
-      "htmlBytes": 15269,
-      "sha256": "e462d6414cef49fa449110b0c8966e7e83575b223e7ecce9ecdeb449d00dbfc9"
+      "htmlBytes": 15327,
+      "sha256": "7c73efaee0dc2b415224ac9423a0766b36d5a6f76a718fe300a9572d56b75976"
     },
     {
       "report": "KrRecVchGst",
@@ -1053,8 +1053,8 @@
       "areas": 9,
       "sections": 21,
       "objects": 148,
-      "htmlBytes": 22096,
-      "sha256": "7ba9422fcbcbe590f5745446457a6576ced76efb8c41310eff85a9900d5cbc7a"
+      "htmlBytes": 22154,
+      "sha256": "e00af9a069b27f3a97e22a89492361a78777cb2e2dd4500adea61a0f158bc696"
     },
     {
       "report": "KrRepRec",
@@ -1062,8 +1062,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 48,
-      "htmlBytes": 10065,
-      "sha256": "9dea7b2983a43440602fd5fc0b46c7699ca7fc26235156a16ed137ab8823274e"
+      "htmlBytes": 10123,
+      "sha256": "fa97f8d84eb860de245526805383a0dc444f07252a494d965dd3b99c6c19acbb"
     },
     {
       "report": "LabourBill",
@@ -1071,8 +1071,8 @@
       "areas": 11,
       "sections": 18,
       "objects": 117,
-      "htmlBytes": 17890,
-      "sha256": "7659c431086d5abccc347eb12f9e01c8e346987a578e09aa6ec543d1db401c68"
+      "htmlBytes": 17948,
+      "sha256": "1e4523abc0071da3d55e2d97ae8c1be7efa91786ae3600f1c18b6f1f4fe2e351"
     },
     {
       "report": "LabourBillGst",
@@ -1080,8 +1080,8 @@
       "areas": 11,
       "sections": 29,
       "objects": 169,
-      "htmlBytes": 25316,
-      "sha256": "efffb6bbe93f05959b46e60505b6c7bd2389368e3606c13019ccd39eeb5eb9d9"
+      "htmlBytes": 25374,
+      "sha256": "56717bb0b29fcc4b01cec79d34ce7a09a5b8edfdb7be155fc1b13d261ba88066"
     },
     {
       "report": "LabourWorkVch",
@@ -1089,8 +1089,8 @@
       "areas": 11,
       "sections": 18,
       "objects": 118,
-      "htmlBytes": 18186,
-      "sha256": "bbc43f7e030520d7713029bdca1995e350c33ab62a0e7dc1e57ab0b88875a9dc"
+      "htmlBytes": 18244,
+      "sha256": "8b5c4d1a8077425381f5aee76ce514b6ea22c11490a9e3bcd7f60ae2ff091791"
     },
     {
       "report": "LbrWorkRpt",
@@ -1098,8 +1098,8 @@
       "areas": 15,
       "sections": 15,
       "objects": 54,
-      "htmlBytes": 11726,
-      "sha256": "2de93574378d566b0a88fa48714b94fd060282dafc6a80b6d5b9d6c724b0f00f"
+      "htmlBytes": 11784,
+      "sha256": "27f342965ce50950000ecd259a1dd6492eedd8133ec18cb8eb097c91d0e92550"
     },
     {
       "report": "LedrAdjVch",
@@ -1107,8 +1107,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 45,
-      "htmlBytes": 8659,
-      "sha256": "fa9372b71ca3d41eb60ab57b330ac47fd7b298472b6747c103f0d1027ae9e436"
+      "htmlBytes": 8717,
+      "sha256": "a1d8b4e5d50b35d245151a771b77e2db054f0b770d41511d581124e189b01cf3"
     },
     {
       "report": "LedrInOut",
@@ -1116,8 +1116,8 @@
       "areas": 11,
       "sections": 11,
       "objects": 30,
-      "htmlBytes": 7835,
-      "sha256": "d2186624db36b58c40c9904435e84267a7c2fb82fdafcd9aa2ad2d6277cb4dc1"
+      "htmlBytes": 7893,
+      "sha256": "f92d644da97dc5171c6fbab7e39c7f165ffde83aca02c1b131763ace8ba48ad4"
     },
     {
       "report": "LedrInOutWh",
@@ -1125,8 +1125,8 @@
       "areas": 11,
       "sections": 11,
       "objects": 30,
-      "htmlBytes": 7839,
-      "sha256": "2183f40fd7b6d4098dfb23889894722a622ffaae0f12b392b77ccb55721c24a5"
+      "htmlBytes": 7897,
+      "sha256": "23c529ca86e0d44df852f420aef435a6a4780bcc69ce95aecd1e4c988ddcac58"
     },
     {
       "report": "LoanStock",
@@ -1134,8 +1134,8 @@
       "areas": 5,
       "sections": 7,
       "objects": 28,
-      "htmlBytes": 6884,
-      "sha256": "320e213e3d3399024e5663104cdd4e5e5efa9e0463015924f8fc2d05053cccff"
+      "htmlBytes": 6942,
+      "sha256": "945a5c4444bd9d7b1c580fb50cefcd52d093b70c16a9fd046fa5e29dcbe4c989"
     },
     {
       "report": "LoanWisePacket",
@@ -1143,8 +1143,8 @@
       "areas": 3,
       "sections": 5,
       "objects": 5,
-      "htmlBytes": 3321,
-      "sha256": "ac0ff3993d6f3219c75db330904ef7105456d30bab68923423f62320c027c060"
+      "htmlBytes": 3379,
+      "sha256": "0c1a49be44a54a02036ec3613e4b823865603c3ea57b853ae2737618dd87ff28"
     },
     {
       "report": "MembBonus",
@@ -1152,8 +1152,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 39,
-      "htmlBytes": 7883,
-      "sha256": "2f080dbc15f02d8d3d672d0596267d7b992c53b4288e4a189a9a251097e20a69"
+      "htmlBytes": 7941,
+      "sha256": "4ad7e45c308c6ce896eb8bc15074c590b6b0370fabcbe7b7de75a8a69eb67d43"
     },
     {
       "report": "MembCommRpt",
@@ -1161,8 +1161,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 33,
-      "htmlBytes": 7551,
-      "sha256": "612d8c9bb468ad2ef3d02a3b3f5e9b916c8ccdc1f19cf6e5cfb0bfb79c4928f2"
+      "htmlBytes": 7609,
+      "sha256": "c633cba573274a47b3f703a2c28c8473d6df92c6aecf876c6bff19f9f8fa17a1"
     },
     {
       "report": "MembDailyRecRpt",
@@ -1170,8 +1170,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 31,
-      "htmlBytes": 7076,
-      "sha256": "ba40e8c4ae7501622383d422dc6979105e0962bc482c319f35a5db4a7fea0205"
+      "htmlBytes": 7134,
+      "sha256": "881601e1a405460170bbcbf22c1dcfe55da779b4fdab67b633d3b2605261a0e9"
     },
     {
       "report": "MembGoldRpt",
@@ -1179,8 +1179,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 41,
-      "htmlBytes": 8454,
-      "sha256": "0887d45fabe02d0eba06a2c61908e4fabf43723162acba4b9ce0e66b252f8edb"
+      "htmlBytes": 8512,
+      "sha256": "90cd1966954d1059aac5e373c4f38cab1da7700e31b77cb1375d13d2fc4c618e"
     },
     {
       "report": "MembOpenNew",
@@ -1188,8 +1188,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 24,
-      "htmlBytes": 6210,
-      "sha256": "bb2500fcc49d9e36e6d3bd2fcf3040b831d4920b1754bab96f469d0516f6cda3"
+      "htmlBytes": 6268,
+      "sha256": "e6dcdae78fea10af8ae0915dae7690f72f5e044901994876110713259cd4babd"
     },
     {
       "report": "MembQr",
@@ -1197,8 +1197,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 7,
-      "htmlBytes": 3282,
-      "sha256": "60eaf4b55ca3a122404bf324de18aa59fb87cba91fc1e3baf03bed058598f11a"
+      "htmlBytes": 3340,
+      "sha256": "36a0c8f327ee980047522cf266a494fae21e67dae41035610a65f098ed8e0816"
     },
     {
       "report": "MembRpt",
@@ -1206,8 +1206,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 38,
-      "htmlBytes": 7852,
-      "sha256": "3fbab5780454d83a6f6dba69b5ccf1d105d617b7ce81e14bcc75dc91d471bacd"
+      "htmlBytes": 7910,
+      "sha256": "5fbec90d9c93f1a7d4936add5098fea892f9c527369731c50c5c8b93d22a1fbe"
     },
     {
       "report": "MembRptAdd",
@@ -1215,8 +1215,8 @@
       "areas": 11,
       "sections": 13,
       "objects": 41,
-      "htmlBytes": 8491,
-      "sha256": "d324ce7e43f3ff2a725a6440ee23dc6083fecce92e4c213611159763cc57ba3e"
+      "htmlBytes": 8549,
+      "sha256": "6db34d8288e6c5e28f7464f0d1f054864f94103697b9996ea01f8c4b4bb1b6a1"
     },
     {
       "report": "MembSumm",
@@ -1224,8 +1224,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 39,
-      "htmlBytes": 7855,
-      "sha256": "62cca45801e6566c6cb630fac759c913403ea9d27f3d44cdcba3415ec766af19"
+      "htmlBytes": 7913,
+      "sha256": "9247e2c47b6aa08f9ecdd4b23833e8b2d8937cc6be0685e970f5a532f2e53a35"
     },
     {
       "report": "MembVch",
@@ -1233,8 +1233,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 21,
-      "htmlBytes": 4917,
-      "sha256": "061959d94364ae28a9dac132ba158d43848e519fc96abb0ab627da0ae1f15ec7"
+      "htmlBytes": 4975,
+      "sha256": "89c5e10c4c1476ff44e50ccae7e3307804ff7304ed861535187df607c81e02fb"
     },
     {
       "report": "MfgGhatIsu",
@@ -1242,8 +1242,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 90,
-      "htmlBytes": 14401,
-      "sha256": "8a27eff8cf303f9ea59c46ba4f4a47a6cef5ced209f3508ebf3e6bc925349a28"
+      "htmlBytes": 14459,
+      "sha256": "f1fec74a31fa7720d1fb3a3d3e60e0c4904ac84aa5225c666a7ef29c5655e669"
     },
     {
       "report": "MfgGhatRec",
@@ -1251,8 +1251,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 97,
-      "htmlBytes": 15406,
-      "sha256": "5955729f1ddc192c32e1a0c46fa74204099f4cea17960d40992bf3c116b5e0d3"
+      "htmlBytes": 15464,
+      "sha256": "d30e68ab010d1ea238ddd96be529b9e0c79e304b83ee96cf424d0aa3dcacc1ee"
     },
     {
       "report": "MfgLedger",
@@ -1260,8 +1260,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 98,
-      "htmlBytes": 16993,
-      "sha256": "2bf395eba177f3b81eebfa0bc7ff44787daccd13f6e8eb2716d10c635a8a6beb"
+      "htmlBytes": 17051,
+      "sha256": "c6bdad4b87f75c36ab315e3d540261816badfb4a96bec45d1972d0278a0eb259"
     },
     {
       "report": "MfgMinoIsuRec",
@@ -1269,8 +1269,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 97,
-      "htmlBytes": 15412,
-      "sha256": "ce8b5f01e565d8944ba9d0ceae5d26828e2fe76bdc9b32861867970751f141cf"
+      "htmlBytes": 15470,
+      "sha256": "7dee9a14f415df1fc0e02e51d18dade7064a0396587dc48dbbd52d7336445aed"
     },
     {
       "report": "MfgVch",
@@ -1278,8 +1278,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 97,
-      "htmlBytes": 15316,
-      "sha256": "34d960251744c345ec9bf8e99b246a3a2c3a4056e5a1449a259d0e444693e9d7"
+      "htmlBytes": 15374,
+      "sha256": "d535dbf80a24f4ffea908dfddc9bf0a9945782c28cfae7ac6bce23c82569ed70"
     },
     {
       "report": "MtlIsu",
@@ -1287,8 +1287,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 97,
-      "htmlBytes": 15279,
-      "sha256": "59196859b7beae6d8cd3aae84ddfa995ce9d66c9be243aff0c0a5a0eb2289bb1"
+      "htmlBytes": 15337,
+      "sha256": "a24dd80c869cd0a4cc69bc0f06c23eb3ddd5ca6b46033683b66efc7ded615580"
     },
     {
       "report": "OldItmSaleVch",
@@ -1296,8 +1296,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 97,
-      "htmlBytes": 15279,
-      "sha256": "e627d2175b6c45c9d4dc26c3399f8d3aabae2daec37ec86dd1d17239f1bf13f1"
+      "htmlBytes": 15337,
+      "sha256": "e446473e62690622c968ca14336f93275aaa93dbbe73d835f5a4c0cc7e071e85"
     },
     {
       "report": "OrdAdjBillWise",
@@ -1305,8 +1305,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 26,
-      "htmlBytes": 6831,
-      "sha256": "05de7eca60c27e952fb0ab40adff4bbe20f5f6bfee0d33b06b93e18d0a8fec82"
+      "htmlBytes": 6889,
+      "sha256": "b368a04daf095777ce4a76db47df9ff146c171836b5189e7c175ee5dd8dd5921"
     },
     {
       "report": "OrdAdvAdj",
@@ -1314,8 +1314,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 26,
-      "htmlBytes": 5890,
-      "sha256": "f59e636ff7ba2a0f8f1bd23173d3423ad06d3258a7ea3544bfa37e75246b38ac"
+      "htmlBytes": 5948,
+      "sha256": "8546ab896d0cc909a41c6d04f8daad930d6c42d7b000de020f27e5202c5c38b5"
     },
     {
       "report": "OrdAdvRpt",
@@ -1323,8 +1323,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 26,
-      "htmlBytes": 6672,
-      "sha256": "ebe5823749e761e1777413880ba4ce5c9767410377d1b53c08b17952df1ef001"
+      "htmlBytes": 6730,
+      "sha256": "a8f6921c58fa0ec0dde0ccb9608d38c6b821a7c054937fd7bcf127544f1b1a27"
     },
     {
       "report": "OrdDesignSumm",
@@ -1332,8 +1332,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 32,
-      "htmlBytes": 7711,
-      "sha256": "71b0217e4360670306946a6f8b9f879250c1e437402b0fd1432f2d46fa858c08"
+      "htmlBytes": 7769,
+      "sha256": "befafef96f213f2ab2583b4f6140adc16d25a53a5b5ff0957b316da647d71953"
     },
     {
       "report": "OrdDetlPanding",
@@ -1341,8 +1341,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 32,
-      "htmlBytes": 7246,
-      "sha256": "e459ad53c3ed66e1579a74bb01aba1d098953a5df50530836e442e9b0c9a0f60"
+      "htmlBytes": 7304,
+      "sha256": "66a050d66deb930ea59f89edcfed4e2bc8e0c256a50013c788e7eb096c57cfeb"
     },
     {
       "report": "OrdDetlRpt",
@@ -1350,8 +1350,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 47,
-      "htmlBytes": 9727,
-      "sha256": "4642081a6b498fb886e3d5fee56197a81cf36fd3b4a782d3516b76b9b057a723"
+      "htmlBytes": 9785,
+      "sha256": "75c062fd15ff465957d55a64751c7013ab1522cb3ffa49227d8f4472cfc09033"
     },
     {
       "report": "OrdVchImg",
@@ -1377,8 +1377,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 39,
-      "htmlBytes": 7763,
-      "sha256": "1e3aec5cf4e6d755fb944913a78355236ebce697b792ade966603dbc3d91b038"
+      "htmlBytes": 7821,
+      "sha256": "ae0aa0463be3d574441d4c9e4d6d35859ce54f6e8288a20c53df81bc0d8c62a7"
     },
     {
       "report": "OrderVch",
@@ -1395,8 +1395,8 @@
       "areas": 9,
       "sections": 22,
       "objects": 115,
-      "htmlBytes": 18891,
-      "sha256": "3edf73c84bf2f18c0e55c17e63c944591093cdef300bd94a52ef2b4d5ef9c01f"
+      "htmlBytes": 18949,
+      "sha256": "5ce45e82f37308e3ea3265bbcc5f11fe3065d8c4faf7ba74aad028fcff53d1ee"
     },
     {
       "report": "OthExpUae",
@@ -1404,8 +1404,8 @@
       "areas": 9,
       "sections": 18,
       "objects": 94,
-      "htmlBytes": 15246,
-      "sha256": "694dc4ac06079bb9de6982d4a1d0dc5ad19bf08e28289c6fa26c7e143c40048b"
+      "htmlBytes": 15304,
+      "sha256": "591245e76690acc3bd808c07b92f41614653e3f892d47fd087442d16bd24019b"
     },
     {
       "report": "OthItmLoose",
@@ -1413,8 +1413,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 40,
-      "htmlBytes": 8696,
-      "sha256": "124e9d80f6290589924a3a5d88199c1142cd3f19d5d3852ef039896f61f5d6c9"
+      "htmlBytes": 8754,
+      "sha256": "cead57824cfbdd204571bbccb8b4b55ee02fb704d3e3e68db749c80bc1ecf6da"
     },
     {
       "report": "OthItmStud",
@@ -1422,8 +1422,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 40,
-      "htmlBytes": 8694,
-      "sha256": "e2af62f5df95d639600d316d2d2cab33f08a09f556cbf02556bb5c0c5280ae38"
+      "htmlBytes": 8752,
+      "sha256": "4b94976306534f319f211e6d5d393bc286c317bf2a0a7175e7b906bf1ecbc27c"
     },
     {
       "report": "OutTax_SaleRpt",
@@ -1431,8 +1431,8 @@
       "areas": 9,
       "sections": 14,
       "objects": 75,
-      "htmlBytes": 12385,
-      "sha256": "5e26d4c6716ee2ca12c2e28aa002ad78bf8b92ef91bd43b2eb640987c39cb240"
+      "htmlBytes": 12443,
+      "sha256": "82c13e68c8b0032130fe5dab260f037dae471cc0195a5d836e31b7b3b350149f"
     },
     {
       "report": "PartyIntSumm",
@@ -1440,8 +1440,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 45,
-      "htmlBytes": 11009,
-      "sha256": "67e8a3769ce30ff3d853ba6a755930bdbdcfdef65ca212dfe419085ad993ebe4"
+      "htmlBytes": 11067,
+      "sha256": "c88e0db8ef917eca93936329505a1f123a59eb8b5858131b940b3b7b3c53db6f"
     },
     {
       "report": "PartyInterest",
@@ -1449,8 +1449,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 48,
-      "htmlBytes": 11526,
-      "sha256": "23c383912df4b044d8bff9089bedd94f17619a71e63479540bf30a8a97a9b7d0"
+      "htmlBytes": 11584,
+      "sha256": "caa80c796b8881a512e191c1bd04c4293e32e64ef85880e0d2c6b3f87e2f535f"
     },
     {
       "report": "PaymentVch",
@@ -1458,8 +1458,8 @@
       "areas": 9,
       "sections": 20,
       "objects": 109,
-      "htmlBytes": 17597,
-      "sha256": "594c2b07e71e5a7e6c9eba5f60ff214c907a74fe7ebb47843a4aae03e56052d9"
+      "htmlBytes": 17655,
+      "sha256": "75a7f040e393fdeded778fa732423cb5303a8fabf259de0b4edbc9975621c515"
     },
     {
       "report": "PrRtnBill",
@@ -1467,8 +1467,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 97,
-      "htmlBytes": 15271,
-      "sha256": "fdb1e34a3f8909cf1714f353fe0152d76f13bf705c2345664b93f2918f4ce5ed"
+      "htmlBytes": 15329,
+      "sha256": "046c56966334299c331cc9e0d9200f1c8ba13e7e5e9e16d0c5745c807b6e17a1"
     },
     {
       "report": "PrRtnBillGst",
@@ -1476,8 +1476,8 @@
       "areas": 9,
       "sections": 21,
       "objects": 156,
-      "htmlBytes": 23064,
-      "sha256": "3f1a6af88b3129e6330a446f225b5f7c1188991e1577ced8dc2ed299fe019d69"
+      "htmlBytes": 23122,
+      "sha256": "128497681ceb2756f581602e07e1fc0d55345cd6b9ab412f932f1037e3db5f95"
     },
     {
       "report": "PrTaxRpt",
@@ -1485,8 +1485,8 @@
       "areas": 11,
       "sections": 16,
       "objects": 61,
-      "htmlBytes": 10659,
-      "sha256": "563645bed5e5933482efa48284cc95378fbe9b1b40561206bf48345684cd72a5"
+      "htmlBytes": 10717,
+      "sha256": "45d87a8353f308f37b552d5e9ec0dcb321309a859e4c7ba65798b0f1776f3ad3"
     },
     {
       "report": "ProdStkRpt",
@@ -1494,8 +1494,8 @@
       "areas": 11,
       "sections": 15,
       "objects": 78,
-      "htmlBytes": 14492,
-      "sha256": "6a3dadeb1afc3ce58a1a43ddef08bc0d1a2a5f7652c8464c1e256c522a216c09"
+      "htmlBytes": 14550,
+      "sha256": "6861406a09b5e85ffe0881977baa3f7bb40e7b3b798a5b6854a1b33a4202f393"
     },
     {
       "report": "ProfitLossHz",
@@ -1503,8 +1503,8 @@
       "areas": 7,
       "sections": 10,
       "objects": 11,
-      "htmlBytes": 3920,
-      "sha256": "ce1cbe92efc5eeb64621228f0ae11c1a5884b3b71e9c28c75f3434f3774f76b1"
+      "htmlBytes": 3978,
+      "sha256": "4e4a0f06c1a3eb5eec698347c52ee8cfd4c50794d70fa0d20c63a548e69f7f79"
     },
     {
       "report": "PurcBillA4",
@@ -1512,8 +1512,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 97,
-      "htmlBytes": 15273,
-      "sha256": "4c51331bae4088e6d6325db74f93e56f94b5f0db84b90c7978cbeaaa9f4373bf"
+      "htmlBytes": 15331,
+      "sha256": "dec9736549553298f55637d90d1470e9afe6c5869a2495e9187dd7c96e6a0f77"
     },
     {
       "report": "PurcBillA4Gst",
@@ -1521,8 +1521,8 @@
       "areas": 9,
       "sections": 21,
       "objects": 148,
-      "htmlBytes": 22100,
-      "sha256": "f4877c5743cfe83c059a4eedb1850c76e6710e14b535fdd7046a88b8a689a8ca"
+      "htmlBytes": 22158,
+      "sha256": "2920b2fd094b18994d4ea4a17451082687e5a34c7e0eed4f9d548fe190384f31"
     },
     {
       "report": "PurcBillHalfGst",
@@ -1530,8 +1530,8 @@
       "areas": 9,
       "sections": 21,
       "objects": 148,
-      "htmlBytes": 22104,
-      "sha256": "99ff5f1b18e2e42add65b7d90346dc238b189fef7d48eb01b98fef2fd73ebe52"
+      "htmlBytes": 22162,
+      "sha256": "360da2b94cc30b7d152b8ce8a3c9c425e0171574a99551d9e8ae06e36143df08"
     },
     {
       "report": "PurcGroupWise",
@@ -1539,8 +1539,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 59,
-      "htmlBytes": 11939,
-      "sha256": "e2eb3a3f11cdc186644a0a9140d6b18455fb8a6900498ed27a1508d825410993"
+      "htmlBytes": 11997,
+      "sha256": "7fa26ad0dbe6668ab7726fdfd41ebc2b863a4734b14a0ad08696ccd3bac0744f"
     },
     {
       "report": "PurcItem",
@@ -1548,8 +1548,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 48,
-      "htmlBytes": 10203,
-      "sha256": "cceabbfc731cf9140e65ea8a1df7354fe4b2e7d2131afe9c111c949e65e1b7bf"
+      "htmlBytes": 10261,
+      "sha256": "3647cf14a08a3d9b63dc2cc6684286bcfd27ae2713ebca95805939b7cea8441a"
     },
     {
       "report": "PurcReport",
@@ -1557,8 +1557,8 @@
       "areas": 11,
       "sections": 14,
       "objects": 55,
-      "htmlBytes": 10309,
-      "sha256": "9c5e4c5f8292992c65bb48e9a9edd34b79b0536b6fcace0bcfc4b0191a6ff8cf"
+      "htmlBytes": 10367,
+      "sha256": "7689ee7471f4da04e138133f4f0310d2e5271b090269a16c600877bc29704a8a"
     },
     {
       "report": "PurcSumm",
@@ -1566,8 +1566,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 39,
-      "htmlBytes": 8462,
-      "sha256": "c1d415bfa6ff4dd25ebaa195b224a243d53eca8b65a0959777c2c69fde841b41"
+      "htmlBytes": 8520,
+      "sha256": "dd28e1b219cfaf65d67a56de8ba72fba69ddd3d14bd0d0d6378a83ae0d88663d"
     },
     {
       "report": "PurcToSalesFixingVch",
@@ -1575,8 +1575,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 122,
-      "htmlBytes": 18546,
-      "sha256": "42e19e579965af0a68a91bb1dffa6468e0bda1ad814696ba83f790c241e606d0"
+      "htmlBytes": 18604,
+      "sha256": "fc6783ef30eeb80f698d03f7254a8d56a4b48aea75bf9f187ce2cf2b87820b8d"
     },
     {
       "report": "QrPrint10",
@@ -1584,8 +1584,8 @@
       "areas": 3,
       "sections": 5,
       "objects": 1,
-      "htmlBytes": 2281,
-      "sha256": "dc8e01dd38d1e2bf861caf35f3f397a9cd4d4967272d9c6123568c1481f2c7fd"
+      "htmlBytes": 2339,
+      "sha256": "b371b91aa38cc5cc0f9074144d0394870c0c71e57d5d8e4ad0f353b10ece94eb"
     },
     {
       "report": "RateCutBill",
@@ -1593,8 +1593,8 @@
       "areas": 7,
       "sections": 22,
       "objects": 93,
-      "htmlBytes": 15003,
-      "sha256": "0a2457f826a1f94954cc582fc6b164a85af7cc8ea14aef6bf66031cff5f34cbc"
+      "htmlBytes": 15061,
+      "sha256": "9bee2170eaab82f7ad905b6698b35e9f9a5ac02ca6f812124b261636c0550c6f"
     },
     {
       "report": "RateCutItmBill",
@@ -1602,8 +1602,8 @@
       "areas": 11,
       "sections": 24,
       "objects": 127,
-      "htmlBytes": 20186,
-      "sha256": "f140cc29aaf4f219b1e1da7172855bdb4679913eda0f49d963aad5fcf70a164d"
+      "htmlBytes": 20244,
+      "sha256": "7ae3431bcb6cfd74c6fbf85a53a8a31e58ec41d50732d45520f4d8f7f46d1e93"
     },
     {
       "report": "RateRpt",
@@ -1611,8 +1611,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 12,
-      "htmlBytes": 3874,
-      "sha256": "821ef78218b67a9ce88bb2c6ec427bc3c345643a8e4ecca62002da0bc652bba9"
+      "htmlBytes": 3932,
+      "sha256": "2161c98cf6737cfca48c4e3e90efe28fb8394b324ddefddf0f50ca81b7a5151a"
     },
     {
       "report": "ReminderAll",
@@ -1620,8 +1620,8 @@
       "areas": 5,
       "sections": 6,
       "objects": 30,
-      "htmlBytes": 8761,
-      "sha256": "12cfbe8c8c7a8663d5ea05a200baf46b9591f82afd1506b0f49a49bab171263c"
+      "htmlBytes": 8819,
+      "sha256": "7b764b386c5e8d1ac19db684560f0789d4b0c800acd5dd4e7e4733c5df88ac48"
     },
     {
       "report": "ReparingCustIsu",
@@ -1629,8 +1629,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 87,
-      "htmlBytes": 14220,
-      "sha256": "8b03766048c1ceea656f8a0a74c2a3e74a41a83739e9d02756d344cd1f6e42d9"
+      "htmlBytes": 14278,
+      "sha256": "f7f3493e54e1921c26ba79e260dbaed2e4200d299ce05f42c9827a408d6c47cc"
     },
     {
       "report": "ReparingKrRec",
@@ -1638,8 +1638,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 99,
-      "htmlBytes": 15655,
-      "sha256": "409ff1ad04c5819eec880f77430ba121f98fd1f4d108bcdab8348ac19b79e3ca"
+      "htmlBytes": 15713,
+      "sha256": "a3f58b7bb8c4893b917bc23861e9c8a06ee6f05e1bc59d56332f4d75d92494d8"
     },
     {
       "report": "ReparingRec",
@@ -1647,8 +1647,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 96,
-      "htmlBytes": 15154,
-      "sha256": "627881f5322d82971d8d5219a394f79bcbeda689ccc6066b0a9b2386e91060db"
+      "htmlBytes": 15212,
+      "sha256": "9d437708da2842c1104469e9f7c85865df0e93aa7cc008c53c52a2142938b425"
     },
     {
       "report": "RojMel",
@@ -1656,8 +1656,8 @@
       "areas": 11,
       "sections": 14,
       "objects": 16,
-      "htmlBytes": 5518,
-      "sha256": "8ddbc4c1234fbac6d230c4d436ca67444e3aa30c825c6fd669b32559ab44ccf7"
+      "htmlBytes": 5576,
+      "sha256": "10a7f848fd6d3e3be004e77644348ec82919d147b43e28a5580550c51eee2ed1"
     },
     {
       "report": "RojMelCash",
@@ -1665,8 +1665,8 @@
       "areas": 5,
       "sections": 6,
       "objects": 10,
-      "htmlBytes": 3897,
-      "sha256": "9aa91950753b683a7faabd02c7a6b86c1cc43ca8bc430edbe2a865e93cc7f746"
+      "htmlBytes": 3955,
+      "sha256": "f645339adc64a143c4f7dec8a92478d38f90c69ac9c91543e83f604e7b53522c"
     },
     {
       "report": "RojMelCrDr",
@@ -1674,8 +1674,8 @@
       "areas": 5,
       "sections": 7,
       "objects": 21,
-      "htmlBytes": 5694,
-      "sha256": "0acc85e2418dec0e34f8d246a597541f51fc16af79c0d3ad71d7cb369b2b3537"
+      "htmlBytes": 5752,
+      "sha256": "b4d57db88aacc49a778f4137984cdc75b5682353e9724d9169bec88896bc97e7"
     },
     {
       "report": "RojMelEstmat",
@@ -1683,8 +1683,8 @@
       "areas": 9,
       "sections": 12,
       "objects": 15,
-      "htmlBytes": 5140,
-      "sha256": "511707070884301a6979acd1de2de32b4e7402d8c13a4eff908ac7684ce0ddd1"
+      "htmlBytes": 5198,
+      "sha256": "c28ec2981aad14b788f2f0b6cf688e9421adc68a7c4212a3f7095638f72290d6"
     },
     {
       "report": "RojMelGr",
@@ -1692,8 +1692,8 @@
       "areas": 11,
       "sections": 14,
       "objects": 15,
-      "htmlBytes": 5366,
-      "sha256": "b19a4e8cf5e104fb848e61bfa00afe534310bd4a0445e5f86545b39ab15badf0"
+      "htmlBytes": 5424,
+      "sha256": "7747d7e19a03573879e20679a099b8aacf9df0dc1990221bfc14f2b041664da6"
     },
     {
       "report": "RojMelItem",
@@ -1701,8 +1701,8 @@
       "areas": 5,
       "sections": 7,
       "objects": 23,
-      "htmlBytes": 6080,
-      "sha256": "d5294714610f41b154250d4e290d1a8a8bdd3478edf0092c33df94895d68872f"
+      "htmlBytes": 6138,
+      "sha256": "518137bfad6d2c5cce30050d81c4453f5146c756ff4b171217662171fa7e1e47"
     },
     {
       "report": "RojMelJmaUdhar",
@@ -1710,8 +1710,8 @@
       "areas": 7,
       "sections": 12,
       "objects": 65,
-      "htmlBytes": 14478,
-      "sha256": "0e97bb0014235f5afe4d487bfd32ef9ba469d359d8a9f1cd4d60786dad318f99"
+      "htmlBytes": 14536,
+      "sha256": "01ad63817683abbfe931e575044a8eb2495d452318c1e08ec6b716fd6af9b427"
     },
     {
       "report": "RtlHuidPrint",
@@ -1719,8 +1719,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 62,
-      "htmlBytes": 9663,
-      "sha256": "1e9d2985496a27df0f0916dad4ce0defdefd2d28f7b8f89144ff1417dd2507ef"
+      "htmlBytes": 9721,
+      "sha256": "caed2a71accc7ac151a9e4d32af8f182d73e971f1eae1891c5a25e24edc17cca"
     },
     {
       "report": "SafeStkSumm",
@@ -1728,8 +1728,8 @@
       "areas": 11,
       "sections": 13,
       "objects": 57,
-      "htmlBytes": 11112,
-      "sha256": "9cf5adfcaa52909040be48b4228a3e2ee142a1892b6479bbbc1ba7636c5a4cd7"
+      "htmlBytes": 11170,
+      "sha256": "41b1360cfd502e3a803756baac731e46839cdcdd917c57815f661e9dc8010b6a"
     },
     {
       "report": "SalarySlip",
@@ -1737,8 +1737,8 @@
       "areas": 7,
       "sections": 10,
       "objects": 43,
-      "htmlBytes": 9714,
-      "sha256": "a90bc2aa059ba7bd0d5cbe22880fdc18f1ed4831032deeb79c65172007faee5e"
+      "htmlBytes": 9772,
+      "sha256": "a3732b6d890b1a885e357b693ad59cffbc0654ca9c9a3bdc4b208282ef1413c5"
     },
     {
       "report": "SaleOrnaIsu",
@@ -1746,8 +1746,8 @@
       "areas": 3,
       "sections": 5,
       "objects": 6,
-      "htmlBytes": 3147,
-      "sha256": "b02c0a6cececae569ee52ad259ef00f339f77c9c0c6ada06f45e264267249a67"
+      "htmlBytes": 3205,
+      "sha256": "24433e6f1e2282e54150a3346cb753f8ccc16e35f2991ad3dd4e56b775c8a068"
     },
     {
       "report": "SaleReport",
@@ -1755,8 +1755,8 @@
       "areas": 11,
       "sections": 14,
       "objects": 55,
-      "htmlBytes": 10309,
-      "sha256": "5324a902804535d2a6aafd75eab68654f68857b3d7b463c362472fe3e4f3930c"
+      "htmlBytes": 10367,
+      "sha256": "d06959a185735037c26b0a59cdcb1e22c9bf49c21acf7f5e6e03472b87e02ee7"
     },
     {
       "report": "SaleRtnReport",
@@ -1764,8 +1764,8 @@
       "areas": 11,
       "sections": 13,
       "objects": 52,
-      "htmlBytes": 9877,
-      "sha256": "2ad910408a20f3625b670f5ab4cf3be9815f2a8a117b74317d492f2966596802"
+      "htmlBytes": 9935,
+      "sha256": "592b249d90cd4c733d9b2724b5f8e27cc54c927c331deccdb04b00b30c661619"
     },
     {
       "report": "SalesBillA4",
@@ -1773,8 +1773,8 @@
       "areas": 9,
       "sections": 26,
       "objects": 163,
-      "htmlBytes": 24379,
-      "sha256": "4933b629f3ad602fb01b9f49554b3e4b8aed1d90bff735939b0511f63eafac56"
+      "htmlBytes": 24437,
+      "sha256": "f127542f081608384ee0f5a8236d24e16174269dc1353a8ee66823217e0972fe"
     },
     {
       "report": "SalesBillA4Gst",
@@ -1782,8 +1782,8 @@
       "areas": 9,
       "sections": 26,
       "objects": 163,
-      "htmlBytes": 24394,
-      "sha256": "764e947d475061b22cdf192af99e69e59a4d78b36292d69537332a17e3f8bb80"
+      "htmlBytes": 24452,
+      "sha256": "29102a39f577f8600363bd2c8c856964d033d26786bfc646814a3d8f2baf5188"
     },
     {
       "report": "SalesBillA4_WithImage",
@@ -1791,8 +1791,8 @@
       "areas": 9,
       "sections": 27,
       "objects": 164,
-      "htmlBytes": 24619,
-      "sha256": "5fff9db57e91f2d2350bd13c4a8b92132c4e62b1ba9aa983c412113562dd1050"
+      "htmlBytes": 24677,
+      "sha256": "07eb6ef9e8e3e612ae47efd3cb2bea1aabb9cdf4d2cfcbfdc682b32fb9feec79"
     },
     {
       "report": "SalesBillHz",
@@ -1800,8 +1800,8 @@
       "areas": 9,
       "sections": 22,
       "objects": 113,
-      "htmlBytes": 17845,
-      "sha256": "a3537edc5090b636a598e2393e4facd1e6663c9711aeed84f2bda905c4035900"
+      "htmlBytes": 17903,
+      "sha256": "bdcbcd6e2c95e83ecf5a4f8f4a061690246bc58bb9541c31002ef2fbaa8e990c"
     },
     {
       "report": "SalesBillHzGst",
@@ -1809,8 +1809,8 @@
       "areas": 9,
       "sections": 26,
       "objects": 163,
-      "htmlBytes": 24386,
-      "sha256": "7b1dd11ba744ad6a0004e3a4b0916a63f229e56de504177cb0926c6ad55ea9b2"
+      "htmlBytes": 24444,
+      "sha256": "9c473d1c160a7b70fd6c9b7a640c095c2ed3bebf1d858187b0ff24c95c66fb41"
     },
     {
       "report": "SalesBillOrgDup",
@@ -1818,8 +1818,8 @@
       "areas": 7,
       "sections": 16,
       "objects": 106,
-      "htmlBytes": 16069,
-      "sha256": "4e0b902bbdae62b97e3911d82841ff434c937a668d75aacb54a0f371db614ac7"
+      "htmlBytes": 16127,
+      "sha256": "c7889ac8a6a8d99413fe3732ceb276a228a7ab5c5c749261a47fdb216995cd4b"
     },
     {
       "report": "SalesBillOs",
@@ -1827,8 +1827,8 @@
       "areas": 3,
       "sections": 3,
       "objects": 3,
-      "htmlBytes": 2507,
-      "sha256": "ecccd5d1bcbf584c638156a06ef40875b37f19bc539e0788eb44fdd0d1e9ad5d"
+      "htmlBytes": 2565,
+      "sha256": "cb38f573c5664948a17ddb350d53c3eeb70866d8f2543ff70b6b768d124b3f67"
     },
     {
       "report": "SalesBillVr",
@@ -1836,8 +1836,8 @@
       "areas": 3,
       "sections": 5,
       "objects": 10,
-      "htmlBytes": 3775,
-      "sha256": "3f97af7bb9b243950ea2e3f9a954fabd11cf6c3470ca0b8ce7c9c66864c6aef2"
+      "htmlBytes": 3833,
+      "sha256": "1142bfc26894274d9bac9902d02c20cd6df426a0a9affd4168539588757257d7"
     },
     {
       "report": "SalesGroupWise",
@@ -1845,8 +1845,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 59,
-      "htmlBytes": 11983,
-      "sha256": "f62938b13152cc41996bf0f4351c9651ab80d02e785ccb834b30d5fbd4989852"
+      "htmlBytes": 12041,
+      "sha256": "8b1994e8394d825dc4d23c88fb9a90f5ba65db71bb78effa36c343c1e1fae130"
     },
     {
       "report": "SalesItem",
@@ -1854,8 +1854,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 59,
-      "htmlBytes": 11873,
-      "sha256": "a0ed56a0e6bc94e857c785d95f044fea54b63b839d550196bfe9a44e4b6835ba"
+      "htmlBytes": 11931,
+      "sha256": "8f1366a453b5514337264f813bc999887954d27be5bc00b94079965c280ace9f"
     },
     {
       "report": "SalesQuotation",
@@ -1863,8 +1863,8 @@
       "areas": 9,
       "sections": 30,
       "objects": 155,
-      "htmlBytes": 23840,
-      "sha256": "deb68ecc86f9a5184d1c3a665da8d9df3991ea7551d773075e265ec087b107e5"
+      "htmlBytes": 23898,
+      "sha256": "ff415c5e9b54b3ed2cda6560d5cdeceb36d28cb1fdc5517c7d687118c53e7ed5"
     },
     {
       "report": "SalesRtnA4",
@@ -1872,8 +1872,8 @@
       "areas": 11,
       "sections": 17,
       "objects": 105,
-      "htmlBytes": 16262,
-      "sha256": "35c6145a2158befda951db4e60c9ff2b2a1109c0b78aff704f85caadb441b848"
+      "htmlBytes": 16320,
+      "sha256": "a24351c210bd284c04fad031188ebd7a7b96c158afbb711c6a5944c4e9a4e3c7"
     },
     {
       "report": "SalesRtnA4Gst",
@@ -1881,8 +1881,8 @@
       "areas": 9,
       "sections": 21,
       "objects": 152,
-      "htmlBytes": 22715,
-      "sha256": "542ec6223eb36abc9dafcd2dce75e6a4676f9d947a250d5b81b85128ddc26177"
+      "htmlBytes": 22773,
+      "sha256": "9544504ef5faac47b91c194a87923ba7e2b944c6ff6862891d681bd9f133a3da"
     },
     {
       "report": "SalesRtnBillUae",
@@ -1890,8 +1890,8 @@
       "areas": 9,
       "sections": 19,
       "objects": 142,
-      "htmlBytes": 21219,
-      "sha256": "e43ed8fa5f0367ec383008fd9af94cf9218fdb62908221f2d2c4c89f8814ff5d"
+      "htmlBytes": 21277,
+      "sha256": "e4edcc28dc055ad8037868fc4133b29c4a7ae5ffbab01e083bc2d77efcba54b5"
     },
     {
       "report": "SalesRtnItem",
@@ -1899,8 +1899,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 59,
-      "htmlBytes": 12041,
-      "sha256": "d938d4c81ce18aecf12d91ca5378f1b1a822f544ffc9537bd05281aea0826d7e"
+      "htmlBytes": 12099,
+      "sha256": "c6619106c85bade7588c8b45fca32f68a306b09959f3cb8d7bc562dd6f691138"
     },
     {
       "report": "SalesRtnSumm",
@@ -1908,8 +1908,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 43,
-      "htmlBytes": 9185,
-      "sha256": "180d640d128fe4bc36acd2b5677c6eb24fcfaeee699105229f0bd4ee02acb622"
+      "htmlBytes": 9243,
+      "sha256": "ec9d3a186ffac92ac03bff77e3e0dbf55d202ff617d27c1fc91451f8b70cf6af"
     },
     {
       "report": "SalesSumm",
@@ -1917,8 +1917,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 75,
-      "htmlBytes": 12460,
-      "sha256": "6601e4ff1670cb168188214a557ea237dc90dbfc56f29adb51d286b9b004b339"
+      "htmlBytes": 12518,
+      "sha256": "38c64d3ef191d1604955f8b510e4e064d88d6f9fee26b81e7afeb06d75350db6"
     },
     {
       "report": "SalesToPurcFixingVch",
@@ -1926,8 +1926,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 122,
-      "htmlBytes": 18546,
-      "sha256": "b665135a37f453dc86d7adbb2ad39d71b43ec5f710c139d354034be006abedd9"
+      "htmlBytes": 18604,
+      "sha256": "ecc87fc344c49a9ecf4d9e54f66ffbb996db4a09a549946a550250d93109b3fa"
     },
     {
       "report": "SalesWithOrder",
@@ -1935,8 +1935,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 39,
-      "htmlBytes": 8690,
-      "sha256": "2e1140e7e7b40a86596b72330027dde046642b6ae0d734aafd755aa562a3a935"
+      "htmlBytes": 8748,
+      "sha256": "f13d61df03ee0153fd271f8438db7190667dbe76e8deef2696d3b4478281facd"
     },
     {
       "report": "SchmAdj",
@@ -1944,8 +1944,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 38,
-      "htmlBytes": 7619,
-      "sha256": "1619d26e03c1ec1c3eeba4b41b45367669030061e706615de8e7cb86fb8d2ff1"
+      "htmlBytes": 7677,
+      "sha256": "35b9b3e5e7bb8ff8c5cbf390fa47c7e269f56957f357e29849f82f41cf9deebd"
     },
     {
       "report": "SchmMonthRpt",
@@ -1953,8 +1953,8 @@
       "areas": 5,
       "sections": 5,
       "objects": 5,
-      "htmlBytes": 2646,
-      "sha256": "1b8b88efcdb2c0fa9fdf91264ca73add1395bfecb4274fdbfb32bf497c44a6e5"
+      "htmlBytes": 2704,
+      "sha256": "e51973dd9aa8707384103b6b63ef3c29acd409ae2a18718e6ba567f89502ae92"
     },
     {
       "report": "SchmPassBook",
@@ -1962,8 +1962,8 @@
       "areas": 5,
       "sections": 5,
       "objects": 11,
-      "htmlBytes": 4783,
-      "sha256": "16fa9ec15c907c2a148a9e0163d3b30005636923823d1d84ab2314e17e4dc232"
+      "htmlBytes": 4841,
+      "sha256": "5d01bd503b27c35643d79d83494367dfed93cc5ab65007edd07ba66855aff226"
     },
     {
       "report": "SchmRecVch",
@@ -1971,8 +1971,8 @@
       "areas": 7,
       "sections": 7,
       "objects": 38,
-      "htmlBytes": 7152,
-      "sha256": "9be365c4661225279abe906cd3336155b8ec05c1c472b5c07efff34fb232e56b"
+      "htmlBytes": 7210,
+      "sha256": "fcfed45190272468b324038e03bb08d806e611c1630f13ddd9f85e78da12fbb1"
     },
     {
       "report": "SlBillWapp",
@@ -1980,8 +1980,8 @@
       "areas": 9,
       "sections": 26,
       "objects": 163,
-      "htmlBytes": 24389,
-      "sha256": "df578ac53d53b89498ee480747a5df960ed8d86868f27c0c96842e8fa52b1151"
+      "htmlBytes": 24447,
+      "sha256": "a4d70ffee1f5d39d96ea642742f9b7d7569734413d8150ea16279745a37dcf14"
     },
     {
       "report": "SlTaxRpt",
@@ -1989,8 +1989,8 @@
       "areas": 13,
       "sections": 18,
       "objects": 62,
-      "htmlBytes": 11009,
-      "sha256": "75e8936f894de15ec5493bd8e78fb99082a7e1eeeb71b415b4bd5c4017e3cbb1"
+      "htmlBytes": 11067,
+      "sha256": "05ba7abc88a4fa0b37a5d89283bad47b97107e4cd31f40ef66d9a454a5282775"
     },
     {
       "report": "StkInOutVch",
@@ -1998,8 +1998,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 70,
-      "htmlBytes": 11641,
-      "sha256": "e2f197cce8e410e89e1f2b89a12fadc288480b55719a88684f463fdbde79abf4"
+      "htmlBytes": 11699,
+      "sha256": "4bb51ba348b09e3d77d525ea7bdfa3c5ad93975d04f4c30e6ada87423ee000af"
     },
     {
       "report": "StngIsuRec",
@@ -2007,8 +2007,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 103,
-      "htmlBytes": 15746,
-      "sha256": "9186dd800fff8cfb3d874a2c2193a16cb3345e359b441c7ae046436813d80fd6"
+      "htmlBytes": 15804,
+      "sha256": "d453fb5f99dbbd62765a756d4509896901b5d07b43ed3834906af1d410c4d452"
     },
     {
       "report": "TRialBalHz",
@@ -2016,8 +2016,8 @@
       "areas": 9,
       "sections": 11,
       "objects": 10,
-      "htmlBytes": 3932,
-      "sha256": "cee756463fdce90d162e0b9aa070dcaba9b2ae4ce31b5990224ca419474e6f92"
+      "htmlBytes": 3990,
+      "sha256": "ca6bfe21d696b8c94db14a529acc10c0e871134e1ded95fc1a24cd9cf391c84f"
     },
     {
       "report": "TableStkGwtRpt",
@@ -2025,8 +2025,8 @@
       "areas": 11,
       "sections": 14,
       "objects": 98,
-      "htmlBytes": 17516,
-      "sha256": "42921b83dca57506af8032f8d830d768385cc54d7f2f35c5f321af788ad99ca0"
+      "htmlBytes": 17574,
+      "sha256": "141d72c27f80eb64a9644e20b19ec5eb448ac5909986206b7760b22f89090681"
     },
     {
       "report": "TagCanBill",
@@ -2034,8 +2034,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 70,
-      "htmlBytes": 11683,
-      "sha256": "745ac29199b7e1a37c64614ec0565ee17317db14cbe0bb39664f702b694a7dea"
+      "htmlBytes": 11741,
+      "sha256": "7488c0091861a78393416c0feaab33244ffa9042652fa242d164b94864e35441"
     },
     {
       "report": "TagHuIdRpt",
@@ -2043,8 +2043,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 61,
-      "htmlBytes": 12026,
-      "sha256": "36c7338c4b2b590560edea5db3b812068764429eca99d740cc25fb2a2bc6334a"
+      "htmlBytes": 12084,
+      "sha256": "11e89856cf2b9464ac7d6e9f721d241eebf7e83194a94ae2869d608fb5c83db6"
     },
     {
       "report": "TagItmSumm",
@@ -2052,8 +2052,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 33,
-      "htmlBytes": 7557,
-      "sha256": "fa93b3377dfee714258b1ace5c1cdb79681632bc193161dca00cb61ca0f9fdb5"
+      "htmlBytes": 7615,
+      "sha256": "a7e50a2d6f9093a7d90c99e67389903d2c6e89744cf2c33cf2f53ae582de1bd2"
     },
     {
       "report": "TagReNumberVch",
@@ -2061,8 +2061,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 36,
-      "htmlBytes": 8011,
-      "sha256": "30aff87f02ac86f453606bd44d17c5dbfb6761dbabd48e8e9fe3d97308a7a0b8"
+      "htmlBytes": 8069,
+      "sha256": "08a947d03a7751a8574e918b5dd5bced111b7c15c6fd88cd393e7feae2638957"
     },
     {
       "report": "TagSplitVch",
@@ -2070,8 +2070,8 @@
       "areas": 11,
       "sections": 19,
       "objects": 109,
-      "htmlBytes": 16973,
-      "sha256": "b43feceff2a69e59ed881d92936396decf56e30ef1d684b7d6e8e58409b5d676"
+      "htmlBytes": 17031,
+      "sha256": "7648619dc658b686117431d49fd23d0f45bda948f8573384403bd9476f252e1a"
     },
     {
       "report": "TagStkItemSumRpt",
@@ -2079,8 +2079,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 44,
-      "htmlBytes": 9283,
-      "sha256": "ec2ea2d034b7cc48daabdfa7e7055ca90d46a5ee78ced6c40d218cf9cf1fe37c"
+      "htmlBytes": 9341,
+      "sha256": "55c2df36ea7dff498cd341923781c1c03c0f22a8728e9f773131790f1523673f"
     },
     {
       "report": "TagStkRpt",
@@ -2088,8 +2088,8 @@
       "areas": 13,
       "sections": 14,
       "objects": 42,
-      "htmlBytes": 9230,
-      "sha256": "a88f0157512c9cb289e6e5df8cbb041f4d533bc8d3a31d0d164fa6f37a615819"
+      "htmlBytes": 9288,
+      "sha256": "78f7fe643e36c8df39a990cc2cd5ab18e5ebcf1c2e21817a8e6711d2585baa91"
     },
     {
       "report": "TagStkRptDmSum",
@@ -2097,8 +2097,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 71,
-      "htmlBytes": 11581,
-      "sha256": "29184347d3503cfa1e42a6d32567c6cc818f027ac8e8f3e1955be614b0a1c626"
+      "htmlBytes": 11639,
+      "sha256": "0d7fdaebb76728ce9b874ace1020f1fc2f78186ada0a2708dc022a718fdc31cb"
     },
     {
       "report": "TagStkSummRpt",
@@ -2106,8 +2106,8 @@
       "areas": 13,
       "sections": 14,
       "objects": 50,
-      "htmlBytes": 10352,
-      "sha256": "cfda4206eaf18bdb642fe0df37a9d5d301c6fce90fc1efde3425f4390119dd82"
+      "htmlBytes": 10410,
+      "sha256": "5fa26eb5660bebf3f222d07b233435ae05bb4a6492b1bb251ace016a028c7f9c"
     },
     {
       "report": "TagWtChangSplit",
@@ -2115,8 +2115,8 @@
       "areas": 11,
       "sections": 12,
       "objects": 56,
-      "htmlBytes": 11387,
-      "sha256": "4cff7995e4fb269cbd09ae541f727583f1797f6e0dbab14bde7e9e64f30a83a0"
+      "htmlBytes": 11445,
+      "sha256": "e939a50c1ab7099a8d6ad8649bd81e8dfaf473de4f5d410c0c5d68c4e5e44e30"
     },
     {
       "report": "TagWtChangeVch",
@@ -2124,8 +2124,8 @@
       "areas": 11,
       "sections": 23,
       "objects": 121,
-      "htmlBytes": 19023,
-      "sha256": "529119513714938928dc94dac99a235bc69b9b970461cdd2d6e4623bd2405caa"
+      "htmlBytes": 19081,
+      "sha256": "e3fcb7913b70c7583798164f7633d66b5634a0ded9b5060a2d67505d930f6636"
     },
     {
       "report": "TaxInOutRpt",
@@ -2133,8 +2133,8 @@
       "areas": 11,
       "sections": 16,
       "objects": 77,
-      "htmlBytes": 13376,
-      "sha256": "146cc8928ca297cf3c37d0bfd42fd3e875d4e83e693c6be9c50a896ce064cf2d"
+      "htmlBytes": 13434,
+      "sha256": "1a6fea9545d021cc05b383eb34b807538c91efb8bfe4b884708a11f5a3c8a7eb"
     },
     {
       "report": "TaxSummUae",
@@ -2142,8 +2142,8 @@
       "areas": 11,
       "sections": 16,
       "objects": 77,
-      "htmlBytes": 13374,
-      "sha256": "e675972bd8b7aeeb01e8aae4fdb5d422a0ef272ea329cedddd8ebd63b187b3f4"
+      "htmlBytes": 13432,
+      "sha256": "6f8d19daa723e153961e6ba5e888502208fe5bfefbefcb57a3c73cadd5f12898"
     },
     {
       "report": "TempAdd2",
@@ -2151,8 +2151,8 @@
       "areas": 5,
       "sections": 12,
       "objects": 8,
-      "htmlBytes": 5474,
-      "sha256": "af3389484c25e06eb8eaad26178e8369a3ce4dd490791871fb01bc730e28b368"
+      "htmlBytes": 5532,
+      "sha256": "0a561177b37567b235a7f0bf406a0f46cc9807df38f1c77bb04498b0c904acb9"
     },
     {
       "report": "TempAdd3",
@@ -2160,8 +2160,8 @@
       "areas": 5,
       "sections": 12,
       "objects": 8,
-      "htmlBytes": 5476,
-      "sha256": "90c26fa7376c1aa3bc3997bb9b2427bb99dec0a219b8f6b27d9d07c76eb025cb"
+      "htmlBytes": 5534,
+      "sha256": "5af0ed8c01069ae6a0d8ee8ea299d226ff5a0fdd641cc4040c56fecf259f635c"
     },
     {
       "report": "TempPhone",
@@ -2169,8 +2169,8 @@
       "areas": 11,
       "sections": 11,
       "objects": 17,
-      "htmlBytes": 4688,
-      "sha256": "46dde524636cf7466ab71cb6962a97bc232da7a79d4884130b3e267814a0e23e"
+      "htmlBytes": 4746,
+      "sha256": "0ce2b05a31635733338db315b5b9bcb5aabc622ac3188ea88e14c28a22864ba3"
     },
     {
       "report": "TourOrdImg",
@@ -2196,8 +2196,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 47,
-      "htmlBytes": 13059,
-      "sha256": "a7704d1171e20c05ac3d4f6c0d35f10a9e60e4dffba096debf105195f66de0db"
+      "htmlBytes": 13117,
+      "sha256": "84575308b543656b475bd903fe34cc9c636db9b2514f9ae04a7b3c6ea552d88b"
     },
     {
       "report": "VpAdjustBill",
@@ -2205,8 +2205,8 @@
       "areas": 7,
       "sections": 9,
       "objects": 40,
-      "htmlBytes": 7909,
-      "sha256": "55955d778f30b2249e658efedef9e6943ae362b11417f09dac3b3f3b6544a167"
+      "htmlBytes": 7967,
+      "sha256": "163d56f9f17adfce4670ae07ff471f22d38908698d617d930698bc853f52e168"
     },
     {
       "report": "VpIsuRpt",
@@ -2214,8 +2214,8 @@
       "areas": 7,
       "sections": 8,
       "objects": 28,
-      "htmlBytes": 6756,
-      "sha256": "f589d1ee9e896362c56986b0c01b0f8903dfe46d1a8e2d9f956dd28c81f5d4ab"
+      "htmlBytes": 6814,
+      "sha256": "28b34cd14562b2578c81c04a63e33ae58dee61fe542b98d8622c1c2a5e222b65"
     },
     {
       "report": "WhHuidPrint",
@@ -2223,8 +2223,8 @@
       "areas": 9,
       "sections": 10,
       "objects": 62,
-      "htmlBytes": 9735,
-      "sha256": "c4edcd1a411249c26f70a32ad185d74b76d672bb007b45953764a1350c845caa"
+      "htmlBytes": 9793,
+      "sha256": "56c20e49cf598ffb352e55edd73fc5711aea89cbd5eb5144144646270700d04c"
     },
     {
       "report": "WhSalesBill",
@@ -2232,8 +2232,8 @@
       "areas": 11,
       "sections": 24,
       "objects": 128,
-      "htmlBytes": 20359,
-      "sha256": "2d1c0bb21577e4684e89900d43b5e090dbb4f5a488f6ca992446d527516e0cad"
+      "htmlBytes": 20417,
+      "sha256": "76060fac92f075a197c012c9830ee3ff4114443c83b73fd412fadcfe15c11645"
     },
     {
       "report": "WhSalesBillSumm",
@@ -2241,8 +2241,8 @@
       "areas": 15,
       "sections": 15,
       "objects": 54,
-      "htmlBytes": 11736,
-      "sha256": "5d5e077c53d75dff0b9aa1c2733943fcfb4943ef3a95b012df90b57beacd888d"
+      "htmlBytes": 11794,
+      "sha256": "8e76420974eaa85c9271cecd67c1b6c471ff87b3799e8b9119eb83c17b6552a1"
     },
     {
       "report": "WhSalesEmp",
@@ -2250,8 +2250,8 @@
       "areas": 11,
       "sections": 11,
       "objects": 46,
-      "htmlBytes": 9777,
-      "sha256": "d26ac0661351b5892aee7678587db0bf66fa6368f1d45f814bdda9c543778978"
+      "htmlBytes": 9835,
+      "sha256": "bd2098ef78afd770c8a4019bafa24dfb5e91905fa274e0d484eb4a4eff1f1a13"
     },
     {
       "report": "WhSalesImage",
@@ -2259,8 +2259,8 @@
       "areas": 3,
       "sections": 3,
       "objects": 1,
-      "htmlBytes": 1903,
-      "sha256": "16a63de705d48707bab73b7be1f79d89b21889a51396306f63852b9e4a6ecb60"
+      "htmlBytes": 1961,
+      "sha256": "2b0335a25710deb7f16fdac2980f3881d67e9e7f8234bfe502ea2fb7642df050"
     },
     {
       "report": "WhSalesIsuRec",
@@ -2268,8 +2268,8 @@
       "areas": 15,
       "sections": 15,
       "objects": 54,
-      "htmlBytes": 11732,
-      "sha256": "db0569444130ae66cc76d40be35c038c31d1ff6384f20a7c04a83d485e70c654"
+      "htmlBytes": 11790,
+      "sha256": "811202daac2d285a138b92e78b3e40bf6b34a18e5250d5ed706cd700fdef6911"
     },
     {
       "report": "WhSalesRtnBill",
@@ -2277,8 +2277,8 @@
       "areas": 11,
       "sections": 24,
       "objects": 125,
-      "htmlBytes": 19967,
-      "sha256": "8b7ef9babd7c661851391e81385bc23873129d823fda7eb0351231f34626f1a7"
+      "htmlBytes": 20025,
+      "sha256": "a949d2ea813e72cd4b4d07b9abf7b80111a44cfb7d8f93fd1c6c5180ab3ac866"
     },
     {
       "report": "WhSalesSumm",
@@ -2286,8 +2286,8 @@
       "areas": 15,
       "sections": 15,
       "objects": 54,
-      "htmlBytes": 11728,
-      "sha256": "681b145ad592a4a138a15b1e165fbf53b42bf0a7de7ae6b91d405e05cfb14560"
+      "htmlBytes": 11786,
+      "sha256": "ffab26139dca51b7a43736a0c09dd4364ad72b16a2e1922ea59dd26225ab3971"
     }
   ]
 }

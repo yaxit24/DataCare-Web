@@ -56,8 +56,11 @@ describe('the desktop paper (G394)', () => {
 
   it('leaves every bill of docShell as it was: no switch, or paper "web", is byte-identical to main', () => {
     const digest = (html: string) => createHash('sha256').update(html).digest('hex');
-    // Taken from docShell on origin/main 966332789 before G394.
-    expect(digest(bill(1))).toBe(
+    // Taken from docShell on origin/main 966332789 before G394. G396 adds only print-color-adjust:exact to its body (the
+    // blue head row on paper without 'Background graphics'); without those 58 bytes the bill is the same as then.
+    const g396 = ';-webkit-print-color-adjust:exact;print-color-adjust:exact';
+    expect(bill(1).split(g396).length).toBe(2);
+    expect(digest(bill(1).replace(g396, ''))).toBe(
       '618099b2d6874ba40bcd47d3632091cb08a9ec45ee588052e43e0d0ce353f3ec',
     );
     expect(bill(1, 'web')).toBe(bill(1));
