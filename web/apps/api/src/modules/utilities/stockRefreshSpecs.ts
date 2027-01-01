@@ -119,7 +119,7 @@ export interface StockStatement {
   table: string;
   /**
    * BOOK_DATA (alias B) MAIN_BOOK values and BOOK_INOUT of the desktop WHERE; absent when the desktop joins no book. The
-   * reader adds the web's 'TAG OPENING' to 'OPSTK' and drops the BOOK_INOUT test of ORDER CANCEL (stockRefreshWebBooks.ts).
+   * reader adds the web's 'TAG OPENING' to 'OPSTK' (stockRefreshWebBooks.ts, G384).
    */
   books?: readonly string[];
   inout?: 'I' | 'O';

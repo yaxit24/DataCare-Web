@@ -19,9 +19,9 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  * - G384: the web seeds two Tag Opening books, IOP (MAIN_BOOK 'OPSTK', the desktop's family) and TOP (MAIN_BOOK
  *   'TAG OPENING', a name the desktop does not have). Tag_Opbl_Stk reads `MAIN_BOOK IN ('OPSTK','JDTR TAG','MFG TAG')`
  *   (Ac_Stock.cs:24-35). Before the mend the check left every TOP voucher out: a damaged TOP stock row was not seen.
- * - G383: Ord_Adj_Stk reads the BAR_CAN_DETL lines of an ORDER CANCEL book only when its BOOK_INOUT is 'I'
- *   (Ac_Stock.cs:616); the web's ORC is 'O'. ORDER CANCEL has one direction only, so the check reads the book whatever its
- *   direction. The returned tag itself (BAR_DETL, Ac_Stock.cs:618) was never gated.
+ * - G383 (closed, no fault): the web's ORC is 'O' where the desktop's 081 is 'I'. The returned tag comes back through
+ *   BAR_DETL (Ac_Stock.cs:618), which has no direction gate, so the ORC voucher is checked and mended as before; the
+ *   desktop's gate on BAR_CAN_DETL (:616) stays, and no Order Cancel screen writes BAR_CAN_DETL.
  *
  * The shop is built through the web's own writers: two Tag Opening vouchers (TOP and IOP), a sale of one TOP tag, a
  * sales order that holds an IOP tag and its Order Cancel (ORC, 'O' as seeded) that gives the tag back.
@@ -260,7 +260,7 @@ const stockOf = (book: string) =>
   );
 
 describe.runIf(RUN)(
-  'Stock check reads the web book families (G384 TAG OPENING, G383 ORDER CANCEL)',
+  'Stock check reads the web book families (G384 TAG OPENING; ORC checked as before, G383 closed)',
   () => {
     beforeAll(() => assertIsolatedTestDatabase());
     beforeEach(async () => {
@@ -332,27 +332,6 @@ describe.runIf(RUN)(
       expect((await previewRepair(runtime, 'data-refresh-stock', scope, 'ADMIN')).diffs).toEqual(
         [],
       );
-    });
-
-    it('a BAR_CAN_DETL line of the ORC book is read whatever the book direction (Ac_Stock.cs:616)', async () => {
-      // A desktop-shaped returned-tag line of Ord_Adj_Stk SR_NO 1; neither the desktop's nor the web's Order Cancel screen
-      // writes one, so it is seeded here.
-      await exec(
-        `INSERT INTO "BAR_CAN_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","AC_CODE","IT_CODE",
-                                  "TAG_NO","VCH_SRNO","TBL_CODE","ITM_PCS","ITM_GWT","ITM_NWT","ITM_TOUCH","ITM_FINE","DATA_TYPE")
-       VALUES ($1,'01','01',$2,'ORC','00001',7,'2024-07-20','CUST','GOLD','IOP-1',$3,'001',1,8,8,91.6,7.328,'A')`,
-        YEAR,
-        await serialOf('IOP-1'),
-      );
-      expect(await vouchersOf('order-cancel')).toEqual([
-        {
-          voucher: 'ORC/00001',
-          status: 'differs',
-          onlyStored: [],
-          onlyExpected: ['1/7'],
-          changed: [],
-        },
-      ]);
     });
 
     it("Data Import posts the imported tags of a book '000' of the web's TAG OPENING family, as of OPSTK", async () => {

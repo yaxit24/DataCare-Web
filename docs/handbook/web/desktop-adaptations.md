@@ -3447,20 +3447,20 @@ edited sale work the same on both apps (the purchase is in the closing, or out o
 ## Company template: book families, the TCS rate and what waits for the larger editions (Z21)
 
 Findings Z21 compared a company the web seeds (`web/apps/api/src/modules/ops/seedCompany.ts`) with a new desktop company.
-Owner decisions of 1 Jan 2027 (the Mac):
+Decided by the Mac, 1 Jan 2027:
 
 - **Tag Opening book TOP (G384).** The web seeds two Tag Opening books: IOP, MAIN_BOOK `OPSTK` (the desktop's family, book
   000), and TOP, MAIN_BOOK `TAG OPENING`, a name the desktop does not have. Where a reader asks for `OPSTK` as tag opening,
   `TAG OPENING` counts too: the Stock check of Data Refresh (Tag_Opbl_Stk and Dm_Tag_Detl, `Ac_Stock.cs:24-35`, `:743`) and
   Data Import's book 000 test (`dataImportWrite.ts` `TAG_OPENING_BOOKS`). The readers change, not the books, so companies made
   before are helped too (`web/apps/api/src/modules/utilities/stockRefreshWebBooks.ts`). Before this, the Stock check left every
-  TOP voucher out: it raised no false alarm, and a damaged TOP stock row was not seen.
-- **Order Cancel direction (G383).** The desktop's 081 Order Cancel is `I`, the web's ORC `O`. Ord_Adj_Stk reads the
-  BAR_CAN_DETL lines of an ORDER CANCEL book only when its BOOK_INOUT is `I` (`Ac_Stock.cs:616`). ORDER CANCEL has one direction
-  only, so the Stock check takes the book whatever its BOOK_INOUT. The seed and existing books stay. No other reader gates ORDER
-  CANCEL on its direction (Ac_Ledr, Ac_Rojmel and the reports test the family only). The returned tag itself (BAR_DETL,
-  `Ac_Stock.cs:618`) was never gated, and neither Order Cancel screen writes BAR_CAN_DETL, so a web Order Cancel was checked
-  right before too.
+  TOP voucher out: it raised no false alarm, and a damaged TOP stock row was not seen. Now a damaged row is **seen** in the
+  check; it is not mended from the screen, because Apply stays off for the tag-opening area (decision D11: it needs the
+  area's fixtures and a check on a shop's own data, and nobody needs it now).
+- **Order Cancel direction (G383): closed, no fault.** The web's ORC is `O`, the desktop's 081 `I`. It has no effect: the
+  returned tag comes back through BAR_DETL (`Ac_Stock.cs:618`), which Ord_Adj_Stk reads without a direction gate; the gated
+  line (`:616`) reads BAR_CAN_DETL, which neither Order Cancel screen writes. A run on a mock shop confirmed that a web
+  Order Cancel is checked and mended right, so the desktop's gate stays as it is.
 - **TCS 0.1 % (G380).** WEB-CHANGE, decided by the Mac, 1 Jan 2027. The installer ships `TCS 0.075%` (code 20), which a new
   desktop company copies; the desktop's Old Field adds `TCS 0.1%` only where code 20 is missing (NextDm `MS_UPDATE.cs:21652-21667`),
   so a desktop company keeps 0.075 %. The web seeds 0.1 % on purpose.

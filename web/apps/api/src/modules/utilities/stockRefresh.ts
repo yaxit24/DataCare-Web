@@ -19,7 +19,7 @@ import {
   type StockStatement,
   type StockTarget,
 } from './stockRefreshSpecs.js';
-import { readerBooks, readerInout } from './stockRefreshWebBooks.js';
+import { readerBooks } from './stockRefreshWebBooks.js';
 
 /**
  * Data Refresh > Stock as a CHECK (WP-D3, G47; finished for the Lite voucher types by WP-D3F, G109). The desktop's
@@ -333,12 +333,12 @@ export async function statementSqlTx(
   };
   const where = [`A.tenant_id=$1`, `A."CO_CODE"=$2`, `A."LC_CODE"=$3`, `A."CO_YEAR"=$4`];
   if (statement.books) {
-    // The web's own family names and one-direction books count as the desktop's (stockRefreshWebBooks.ts, G384/G383).
+    // The web's own family names count as the desktop's (stockRefreshWebBooks.ts, G384).
     where.push(
       `upper(btrim(coalesce(B."MAIN_BOOK",''))) = ANY(${bind(readerBooks(statement.books), 'text[]')})`,
     );
-    const inout = readerInout(statement.books, statement.inout);
-    if (inout) where.push(`upper(btrim(coalesce(B."BOOK_INOUT",'')))=${bind(inout, 'text')}`);
+    if (statement.inout)
+      where.push(`upper(btrim(coalesce(B."BOOK_INOUT",'')))=${bind(statement.inout, 'text')}`);
   }
   if (statement.table === 'ITM_OPBL') where.push(NOT_CARRIED);
   for (const condition of statement.where ?? []) where.push(`(${quoteColumns(condition)})`);
