@@ -81,6 +81,8 @@ services:
       APP_VERSION: ${APP_VERSION:-local}
       APP_MODE: saas
       SIGNUP_MODE: ${SIGNUP_MODE:-closed}
+      SIGNUP_MAX_PER_ADDRESS: ${SIGNUP_MAX_PER_ADDRESS:-10}
+      SIGNUP_MAX_PER_DAY: ${SIGNUP_MAX_PER_DAY:-200}
       BUSINESS_TIME_ZONE: ${BUSINESS_TIME_ZONE:-Asia/Kolkata}
       # Integrations stay empty: the API refuses to send or to issue an IRN instead of faking it.
       GSP_ASPID: ''
