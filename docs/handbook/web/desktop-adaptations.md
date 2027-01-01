@@ -3111,6 +3111,7 @@ Where the web differs on purpose:
   the discount and the round off, as on Purchase (PUR-272). Cancel is the desktop's Exit: it closes the window as it is.
 - **The "Saved" note leaves by itself (B443).** The web's note over the form (U02) goes with the first thing typed in the
   form, so it never covers the next bill; Close still takes it away. Cash and Bank vouchers use the same note.
+- **The Pan No box (SAL-451, B450)** stands over the form, above the action bar; the desktop draws it in the form (`:5452`).
 
 ## Data Refresh and Balance TrFr (WP-FX11)
 

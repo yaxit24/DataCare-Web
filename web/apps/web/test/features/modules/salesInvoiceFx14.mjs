@@ -1,5 +1,5 @@
 import { openSettlement } from './salesFold.mjs';
-import { printMenu } from './printMenu.mjs';
+import { assertInSight, printMenu } from './printMenu.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -438,6 +438,7 @@ export function salesInvoiceFx14Cases(h) {
           const refused = await h.save(page);
           assert.equal(refused.status(), 400);
           await becomes(page, () => focused(page), 'Pan No');
+          await assertInSight(page.locator('#sales-party-pan')); // B450: not behind the action bar
           await ctx.shot(page, 'sales-pan-box');
           await page.keyboard.type('abcde1234f');
           await page.keyboard.press('Enter');
