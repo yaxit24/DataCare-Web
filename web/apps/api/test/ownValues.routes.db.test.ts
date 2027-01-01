@@ -157,6 +157,26 @@ const GRID: Form = {
   }),
   lines: (view) => view.lines,
 };
+/** A document with two lists of lines: the lines count through, the first list before the second. */
+const TWO_LISTS: Form = {
+  fill: (body, head, line) => {
+    let at = 0;
+    const filled = (list: Json[]) => list.map((l) => ({ ...l, ...own(line(at++)) }));
+    const [first, second] = body.issuedLines ? RETURN_LISTS : WHOLESALE_LISTS;
+    return {
+      ...body,
+      ...own(head),
+      [first]: filled(body[first] ?? []),
+      ...(body[second] && { [second]: filled(body[second]) }),
+    };
+  },
+  lines: (view) => [
+    ...view.lines,
+    ...(view[view.issuedLines ? RETURN_LISTS[1] : WHOLESALE_LISTS[1]] ?? []),
+  ],
+};
+const RETURN_LISTS = ['lines', 'issuedLines'] as const;
+const WHOLESALE_LISTS = ['lines', 'receivedLines'] as const;
 /** The single form of cash and bank has one line and no list. */
 const SINGLE: Form = {
   fill: (body, head, line) => ({ ...body, ...own(head), ...(line(0) && { lineOwn: line(0) }) }),
@@ -209,19 +229,10 @@ const FORMS: Record<string, { at: string; edit?: string; form: Form }> = {
       }),
     },
   },
-  '/sales-returns': {
-    at: '/sales-returns',
-    form: {
-      fill: (body, head, line) => ({
-        ...body,
-        ...own(head),
-        ...(body.issuedLines && {
-          issuedLines: body.issuedLines.map((l: Json, i: number) => ({ ...l, ...own(line(i)) })),
-        }),
-      }),
-      lines: (view) => view.issuedLines ?? [],
-    },
-  },
+  '/sales-returns': { at: '/sales-returns', form: TWO_LISTS },
+  '/wholesale-sales': { at: '/wholesale-sales', form: TWO_LISTS },
+  '/wholesale-quotations': { at: '/wholesale-quotations', form: TWO_LISTS },
+  '/sales/wholesale-sale-return': { at: '/sales/wholesale-sale-return', form: GRID },
 };
 
 (enabled ? describe : describe.skip)('S9a: one walk over every document of the day', () => {
@@ -289,6 +300,48 @@ const FORMS: Record<string, { at: string; edit?: string; form: Form }> = {
     shop.rows<Json>(
       `SELECT "custom" FROM "${table}" WHERE tenant_id=$1 AND ${where} ORDER BY "SR_NO"`,
     );
+  const DATE = '2026-03-30';
+  /** Tags of 5 g, each with a value of its own: `tray` is its number. */
+  const openTags = (...tags: string[]) =>
+    shop.ok('POST', '/stock/tag-opening', {
+      ...{ coBook: 'TOP', vchDate: DATE },
+      lines: tags.map((tagNo) => ({
+        ...{ tagNo, itCode: 'ORG', pcs: 1, grossWt: 5, netWt: 5, touch: 92, own: { tray: tagNo } },
+      })),
+    });
+  const wholesale = (lines: Json[], extra: Json = {}) => ({
+    ...{ coBook: 'WHS', vchDate: DATE, acCode: 'WHOL1', itType: 'G', lines, ...extra },
+  });
+  const LOOSE = { itCode: 'ORG', pcs: 1, grossWt: 1, netWt: 1, touch: 92 };
+  const FINE = [3, 2].map((w) => ({ itCode: '999', grossWt: w, netWt: w, touch: 100 }));
+  const TABLES = `SELECT table_name AS name FROM information_schema.columns
+    WHERE table_schema='public' AND column_name='custom' AND $1<>'' ORDER BY 1`;
+  /** A backup, the values wiped, the backup restored over it. */
+  const backupAndBack = async (filled: string[]) => {
+    const names = (await shop.rows<{ name: string }>(TABLES)).map(({ name }) => name);
+    const before = await snapshotTenant(shop.owner as never, shop.tenantId, names);
+    // Each of them has values by now, so none is equal only because it is empty.
+    for (const name of filled.length ? filled : names)
+      expect(
+        before.get(name)!.some((row) => !row.includes('"custom":{}')),
+        name,
+      ).toBe(true);
+    const runtime = new PrismaClient();
+    try {
+      const document = await backupCompany(runtime, shop.tenantId, '01');
+      for (const name of names)
+        await shop.exec(`UPDATE "${name}" SET "custom"='{}' WHERE tenant_id=$1`);
+      await restoreCompany(runtime, { tenantId: shop.tenantId, companyCode: '01' }, document, {
+        mode: 'replace',
+      });
+    } finally {
+      await runtime.$disconnect();
+    }
+    const after = await snapshotTenant(shop.owner as never, shop.tenantId, names);
+    expect(diffTenant(before, after)).toEqual({ added: {}, removed: {} });
+    await shop.openYear(YEAR);
+    await allStand();
+  };
   const allStand = async () => {
     for (const [url, end] of last) {
       const { form } = Object.values(FORMS)
@@ -298,8 +351,8 @@ const FORMS: Record<string, { at: string; edit?: string; form: Form }> = {
     }
   };
 
-  beforeAll(async () => {
-    shop = await openShop('own-values-walk', '2026-03-30T06:00:00Z');
+  const open = async (tenant: string, edition: 'L' | 'E') => {
+    shop = await openShop(tenant, '2026-03-30T06:00:00Z', edition);
     await shop.openYear(YEAR);
     await addParties(shop);
     const field = (label: string, type: string) => ({ label, type, order: 1, show: ['screen'] });
@@ -313,6 +366,10 @@ const FORMS: Record<string, { at: string; edit?: string; form: Form }> = {
       ['item/drawer', 'text'],
     ] as const)
       await configure(shop, 'own-field', key, field(key, type));
+  };
+
+  beforeAll(async () => {
+    await open('own-values-walk', 'L');
     const walker: Shop = {
       ...shop,
       ok: (method, url, body) =>
@@ -407,12 +464,13 @@ const FORMS: Record<string, { at: string; edit?: string; form: Form }> = {
       `/sales-returns/import?coBook=SL&vchNo=00001&billYear=${YEAR}`,
     );
     expect(offer.lines.map((line: Json) => line.own)).toEqual([lineOwn('B')(0)]);
+    next = { line: (i) => offer.lines[i].own, expected: [lineOwn('B')(0)] };
     await upTo('Sales Return of bill 1 as a Credit Note');
     expect(await stored('BAR_DETL', `"CO_BOOK"='346' AND "TAG_NO"='DAY1'`)).toEqual([
       { custom: tagOwn('B')(0) },
     ]);
-    // Goods given on a return are lines of its own.
-    await walk('/sales-returns', {
+    // The goods taken back and the goods given: two lists, each with values of its own.
+    const body = {
       ...{ coBook: '346', acCode: 'CUST1', vchDate: '2026-03-30' },
       ...{ taxRatePct: 3, taxCode: '10', interState: false },
       lines: [
@@ -425,7 +483,16 @@ const FORMS: Record<string, { at: string; edit?: string; form: Form }> = {
         { itCode: 'ORG', pcs: 1, grossWt: 1, netWt: 1, rate: 6600 },
         { itCode: 'ORG', pcs: 1, grossWt: 0.5, netWt: 0.5, rate: 6600 },
       ],
-    });
+    };
+    const both = await walk('/sales-returns', body);
+    // An edit that tells one list leaves the other one as it is.
+    const url = `/sales-returns/${no5(both.vchNo)}?coBook=346`;
+    const { version } = await shop.ok('GET', url);
+    const lines = [{ ...body.lines[0], own: { stamp: 'back' } }];
+    await shop.ok('PUT', url, { ...body, lines, expectedVersion: version });
+    const end = { ...last.get(url)!, lines: [{ stamp: 'back' }, ...last.get(url)!.lines.slice(1)] };
+    expect(seen(TWO_LISTS, await shop.ok('GET', url))).toEqual(end);
+    last.set(url, end);
     await allStand();
   }, 120_000);
 
@@ -601,6 +668,97 @@ const FORMS: Record<string, { at: string; edit?: string; form: Form }> = {
     }
   }, 60_000);
 
+  it('wholesale sale: the goods given and the fine taken; a line taken away', async () => {
+    await openTags('WT1');
+    const body = wholesale([{ tagNo: 'WT1' }, LOOSE], { receivedLines: FINE });
+    const saved = await walk('/wholesale-sales', body);
+    const url = `/wholesale-sales/${no5(saved.vchNo)}?coBook=WHS`;
+    const view = await shop.ok('GET', url);
+    const bare = ({ own: _own, ...line }: Json) => line;
+    // The first of each list goes; the others keep their number and, without a word, their values.
+    await shop.ok('PUT', url, {
+      ...body,
+      lines: [bare(view.lines[1])],
+      receivedLines: [bare(view.receivedLines[1])],
+      expectedVersion: view.version,
+    });
+    const kept = await shop.ok('GET', url);
+    expect(kept.lines.map((line: Json) => line.srNo)).toEqual([2]);
+    const end = { ...last.get(url)!, lines: [lineOwn('B')(1), lineOwn('B')(3)] };
+    expect(seen(TWO_LISTS, kept)).toEqual(end);
+    // Values for the received lines only: those of the goods given stay.
+    await shop.ok('PUT', url, {
+      ...body,
+      lines: [bare(kept.lines[0])],
+      receivedLines: [{ ...kept.receivedLines[0], own: { stamp: 'fine' } }],
+      expectedVersion: kept.version,
+    });
+    end.lines = [lineOwn('B')(1), { stamp: 'fine' }];
+    expect(seen(TWO_LISTS, await shop.ok('GET', url))).toEqual(end);
+    last.set(url, end);
+    const where = `"CO_BOOK"='WHS' AND "VCH_NO"='${no5(saved.vchNo)}'`;
+    expect(await stored('RATE_CUT_ISU', where)).toEqual([{ custom: lineOwn('B')(1) }]);
+    expect(await stored('RATE_CUT_REC', where)).toEqual([{ custom: { stamp: 'fine' } }]);
+
+    const wrong = wholesale([LOOSE], { receivedLines: [{ ...FINE[0], own: { colour: 'x' } }] });
+    expect((await shop.call('POST', '/wholesale-sales', wrong)).status).toBe(400);
+    await allStand();
+  }, 120_000);
+
+  it('approval and order to the wholesale sale', async () => {
+    await openTags('WA1', 'WA2', 'WO1');
+    const serials = await shop.rows<{ tagNo: string; vchSrno: number }>(
+      `SELECT "TAG_NO" AS "tagNo","VCH_SRNO"::int AS "vchSrno" FROM "BAR_DETL" WHERE tenant_id=$1 AND "TAG_NO" LIKE 'W%'`,
+    );
+    const tag = (tagNo: string) => serials.find((row) => row.tagNo === tagNo)!;
+    const issued = await walk('/tour/issue', {
+      ...{ coBook: 'TUR', vchDate: DATE, partyAc: 'WHOL1', empCode: '001' },
+      lines: ['WA1', 'WA2'].map((no) => ({
+        ...{ itCode: 'ORG', ...tag(no), pcs: 1, grossWt: 5, netWt: 5, touch: 92 },
+      })),
+    });
+    const aprNo = no5(issued.vchNo ?? issued.voucherNo);
+    const offer = await shop.ok(
+      'GET',
+      `/wholesale-sales/approval-import?aprYear=${YEAR}&aprBook=TUR&aprNo=${aprNo}&coBook=WHS`,
+    );
+    expect(offer.lines.map((line: Json) => line.own)).toEqual([lineOwn('B')(0), lineOwn('B')(1)]);
+    next = {
+      line: (i) => offer.lines[i].own,
+      expected: [lineOwn('B')(0), lineOwn('B')(1)],
+    };
+    await walk(
+      '/wholesale-sales',
+      wholesale(
+        offer.lines.map((line: Json) => ({
+          ...{ tagNo: line.TAG_NO, vchSrno: line.VCH_SRNO },
+          isuRef: { yrcd: line.isuYear, dbcd: line.isuBook, no: line.isuNo, srno: line.isuSrNo },
+        })),
+      ),
+    );
+
+    const ordered = await walk('/sales-orders?coBook=SOR', orderBody('WHOL1', 'Wholesaler', 5, 0));
+    const ordNo = no5(ordered.vchNo ?? ordered.voucherNo);
+    await shop.exec(
+      `UPDATE "BAR_DETL" SET "ORD_NO"=$2,"ORD_YRCD"=$3,"ORD_DBCD"='SOR',"ORD_SRNO"=1,"ORD_AC"='WHOL1'
+        WHERE tenant_id=$1 AND "TAG_NO"='WO1'`,
+      ordNo,
+      YEAR,
+    );
+    const tags = await shop.ok('GET', '/wholesale-sales/help/order-tags?acCode=WHOL1&coBook=WHS');
+    expect(tags.map((line: Json) => [line.tagNo, line.own])).toEqual([['WO1', lineOwn('B')(0)]]);
+    next = { line: (i) => tags[i].own, expected: [lineOwn('B')(0)] };
+    await walk(
+      '/wholesale-sales',
+      wholesale(
+        tags.map(({ tagNo, vchSrno, ordYear, ordBook, ordNo: no, ordSrNo }: Json) => ({
+          ...{ tagNo, vchSrno, isuRef: { yrcd: ordYear, dbcd: ordBook, no, srno: ordSrNo } },
+        })),
+      ),
+    );
+    await allStand();
+  }, 120_000);
+
   it('a field the shop took away does not stop the next document; a name it never had does', async () => {
     const saved = await shop.ok('POST', '/sales-orders?coBook=SOR', {
       ...orderBody('CUST2', 'Retail Two', 2, 0),
@@ -680,33 +838,70 @@ const FORMS: Record<string, { at: string; edit?: string; form: Form }> = {
     await allStand();
   }, 120_000);
 
-  it('a backup brings every value back', async () => {
-    const tables = await shop.rows<{ name: string }>(
-      `SELECT table_name AS name FROM information_schema.columns
-        WHERE table_schema='public' AND column_name='custom' AND $1<>'' ORDER BY 1`,
-    );
-    const names = tables.map(({ name }) => name);
-    const before = await snapshotTenant(shop.owner as never, shop.tenantId, names);
-    // Each of them has values by now, so none is equal only because it is empty.
-    for (const name of names)
-      expect(
-        before.get(name)!.some((row) => !row.includes('"custom":{}')),
-        name,
-      ).toBe(true);
-    const runtime = new PrismaClient();
-    try {
-      const document = await backupCompany(runtime, shop.tenantId, '01');
-      for (const name of names)
-        await shop.exec(`UPDATE "${name}" SET "custom"='{}' WHERE tenant_id=$1`);
-      await restoreCompany(runtime, { tenantId: shop.tenantId, companyCode: '01' }, document, {
-        mode: 'replace',
+  it('a backup brings every value back', () => backupAndBack([]), 120_000);
+
+  /** Wh Quotation and Wh Return are menus of the higher editions. */
+  describe('the wholesale menus of the higher editions', () => {
+    beforeAll(async () => {
+      await shop.close();
+      last.clear();
+      await open('own-values-wholesale', 'E');
+      await shop.exec(
+        `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT",
+           "CUR_USE","BOOK_TBL_NAME","DATA_TYPE") VALUES ($1,'01','01','WRT','Wh Return','WRT','WH RTN','I','Y','RATE_CUT_DATA','A')`,
+      );
+      await shop.exec(
+        `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE","MAIN_BOOK","BOOK_INOUT","DATA_TYPE")
+         SELECT $1,'01','01','WRT',s,ac,'WH RTN','I','A' FROM (VALUES (1,'SALES'),(2,'CASH'),(3,'ROUNDOFF')) v(s,ac)`,
+      );
+    }, 120_000);
+
+    it('quotation to sale to return: the tag comes back with its own values', async () => {
+      await openTags('WR1', 'WR2');
+      const quote = await walk(
+        '/wholesale-quotations',
+        wholesale([{ tagNo: 'WR1' }, { tagNo: 'WR2' }], { coBook: 'WHQ', receivedLines: FINE }),
+      );
+      const qtNo = no5(quote.vchNo);
+      const offer = await shop.ok(
+        'GET',
+        `/wholesale-sales/quotation-import?qtBook=WHQ&qtNo=${qtNo}&coBook=WHS`,
+      );
+      const offered = TWO_LISTS.lines(offer).map((line) => line.own);
+      expect(offered).toEqual([0, 1, 2, 3].map(lineOwn('B')));
+      next = { head: offer.own, line: (i) => offered[i], expected: offered };
+      const sale = await walk(
+        '/wholesale-sales',
+        wholesale([{ tagNo: 'WR1' }, { tagNo: 'WR2' }], { receivedLines: FINE }),
+      );
+
+      // No screen offers the sold lines, so the return takes the values of each tag's sold line by itself.
+      const back = (tagNo: string) => ({
+        ...{ tagNo, sourceYear: YEAR, sourceBook: 'WHS', sourceVoucherNo: no5(sale.vchNo) },
       });
-    } finally {
-      await runtime.$disconnect();
-    }
-    const after = await snapshotTenant(shop.owner as never, shop.tenantId, names);
-    expect(diffTenant(before, after)).toEqual({ added: {}, removed: {} });
-    await shop.openYear(YEAR);
-    await allStand();
-  }, 120_000);
+      next = { line: () => undefined, expected: [lineOwn('B')(0), undefined as never] };
+      await walk('/sales/wholesale-sale-return', {
+        ...{ coBook: 'WRT', vchDate: DATE, partyCode: 'WHOL1' },
+        lines: [back('WR1'), { ...LOOSE, itemCode: 'ORG' }],
+      });
+      expect(await stored('BAR_DETL', `"CO_BOOK"='WRT'`)).toEqual([{ custom: { tray: 'WR1' } }]);
+      // What the screen tells of a line goes before the sold line's; of the other one it has not spoken.
+      const two = await shop.ok('POST', '/sales/wholesale-sale-return', {
+        ...{ coBook: 'WRT', vchDate: DATE, partyCode: 'WHOL1' },
+        lines: [back('WR2'), { ...LOOSE, itemCode: 'ORG', own: { stamp: 'new' } }],
+      });
+      const view = await shop.ok('GET', `/sales/wholesale-sale-return/${two.voucherNo}?coBook=WRT`);
+      expect(seen(GRID, view)).toEqual({
+        own: undefined,
+        lines: [lineOwn('B')(1), { stamp: 'new' }],
+      });
+      await allStand();
+    }, 120_000);
+
+    it(
+      'a backup brings them back',
+      () => backupAndBack(['RATE_CUT_DATA', 'RATE_CUT_ISU', 'RATE_CUT_REC', 'BAR_DETL']),
+      120_000,
+    );
+  });
 });

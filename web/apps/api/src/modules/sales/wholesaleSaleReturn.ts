@@ -3,7 +3,14 @@ import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { voucherDate } from '../shared/businessClock.js';
 import { assertCompanyTypeAndYearTx } from '../shared/saveGuards.js';
 import { withTxBudget } from '../shared/txBudget.js';
-import { carryTagOwnValuesTx } from '../shop/ownValues.js';
+import {
+  carryTagOwnValuesTx,
+  ownOfRow,
+  storedOwnValuesTx,
+  withOwnValuesTx,
+  writeOwnValuesTx,
+  type StoredOwnValues,
+} from '../shop/ownValues.js';
 import { assertBalanced, assertPeriodOpen, insertRowTx } from '../posting/posting.js';
 import {
   resolveBookAccountTx,
@@ -57,6 +64,7 @@ export interface WholesaleSaleReturnComponentInput {
 }
 
 export interface WholesaleSaleReturnLineInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   tagNo?: string;
   tagVoucherSrNo?: number;
   sourceYear?: string;
@@ -86,6 +94,7 @@ export interface WholesaleSaleReturnLineInput {
 }
 
 export interface WholesaleSaleReturnInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   vchDate: string | Date;
   partyCode: string;
@@ -119,6 +128,8 @@ type Component = {
   netAmount: number;
 };
 type Line = {
+  /** What was sent of the shop's own values; a new return has of a sold tag otherwise those of its sold line (S9a). */
+  own?: unknown;
   // ---- Rate-cut basis (RATE_CUT_REC) -------------------------------------------------------------
   lessWt?: number; // LESS_WT
   tagCost?: number; // TAG_COST
@@ -542,6 +553,7 @@ async function resolveLinesTx(
       ? money(Math.round((totalAmount / (taxPct + 100)) * 100))
       : totalAmount;
     out.push({
+      own: value.own ?? (currentVoucherNo ? undefined : ownOfRow(source).own),
       srNo: index + 1,
       oldSrNo: n(source?.OLD_SRNO ?? source?.SR_NO) || index + 1,
       tagNo,
@@ -709,6 +721,7 @@ async function writeTx(
   policy: ReturnPolicy,
   identity: VoucherIdentity,
   lines: Line[],
+  savedOwn?: StoredOwnValues,
 ) {
   const scope = completeFinanceScope(input.scope);
   // RATE_PAR mirrors the company's configured metal-rate basis. The desktop sets CurRatePar from MsRatePar
@@ -1101,6 +1114,8 @@ async function writeTx(
     });
     await carryTagOwnValuesTx(tx, scope, identity.voucherNo);
   }
+  const sent = lines.map(({ own }, i) => ({ ...input.lines[i], own }));
+  await writeOwnValuesTx(tx, 'wholesaleReturn', scope, identity.voucherNo, input, sent, savedOwn);
 
   // The desktop's save runs Wh_Sales_Rtn_Ledr and Wh_Sales_Rtn_Rojmel over the header and lines it just stored
   // (TR_WH_SALE_RTN.cs:7754, :7757; Ac_Ledr.cs:780-839, Ac_Rojmel.cs:312-335). The same derivation serves the
@@ -1166,6 +1181,7 @@ async function saveTx(tx: any, input: WholesaleSaleReturnInput, requestedVoucher
     await assertReplacementSafeTx(tx, scope, edited.identity.voucherNo, lines);
     // Existing load preserves HD_VCH_NO (:6713), VCH_TIME (:6711) and MAIN_USER (:6771).
     // Edit rewrites the same write set (:7213-7762) and contains no DELETE_DATA insert.
+    const own = await storedOwnValuesTx(tx, 'wholesaleReturn', scope, edited.identity.voucherNo);
     await replaceWriteSetTx(
       tx,
       scope,
@@ -1173,7 +1189,7 @@ async function saveTx(tx: any, input: WholesaleSaleReturnInput, requestedVoucher
       edited.identity.hiddenVoucherNo,
       writeTables,
     );
-    await writeTx(tx, input, policy, edited.identity, lines);
+    await writeTx(tx, input, policy, edited.identity, lines, own);
     return {
       voucherNo: edited.identity.voucherNo,
       hiddenVoucherNo: edited.identity.hiddenVoucherNo,
@@ -1242,7 +1258,7 @@ export async function getWholesaleSaleReturn(
       voucherNo,
     );
     const h = headers[0]!;
-    return {
+    return withOwnValuesTx(tx, 'wholesaleReturn', scope, voucherNo, {
       voucherNo,
       vchDate: toIsoDate(h.VCH_DAY),
       voucherTime: text(h.VCH_CLOCK),
@@ -1288,7 +1304,7 @@ export async function getWholesaleSaleReturn(
         taxPct: n(row.TAX_PRC),
         netAmount: n(row.NET_AMT),
       })),
-    };
+    });
   });
 }
 

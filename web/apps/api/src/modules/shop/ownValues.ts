@@ -21,11 +21,23 @@ interface Layout {
   place?: 'line' | 'tag';
   /** The list of the result that shows the rows; `lines` when not said. */
   list?: string;
+  /** The second list of a voucher that has two: the goods given beside the goods taken. */
+  also?: { lines: string; list: string };
 }
 export const OWN_VALUE_DOCUMENTS = {
   sale: { head: 'SL_DATA', lines: 'SL_DETL' },
-  /** The goods issued on a return. SL_DETL_RTN, the goods taken back, has no column for own values. */
-  salesReturn: { head: 'SL_DATA', lines: 'SL_DETL', list: 'issuedLines' },
+  salesReturn: {
+    head: 'SL_DATA',
+    lines: 'SL_DETL_RTN',
+    also: { lines: 'SL_DETL', list: 'issuedLines' },
+  },
+  /** Wh Sales, Rate Cut, Wh Quotation and every other form that is saved by writeRateCut. */
+  wholesale: {
+    head: 'RATE_CUT_DATA',
+    lines: 'RATE_CUT_ISU',
+    also: { lines: 'RATE_CUT_REC', list: 'receivedLines' },
+  },
+  wholesaleReturn: { head: 'RATE_CUT_DATA', lines: 'RATE_CUT_REC' },
   salesOrder: { head: 'SL_ORD_DATA', lines: 'SL_ORD_DETL' },
   purchase: { head: 'PR_DATA', lines: 'PR_DETL' },
   purchaseTags: { lines: 'BAR_DETL', place: 'tag', list: 'tags' },
@@ -80,6 +92,8 @@ export interface StoredOwnValues {
   head: OwnValues;
   /** Every line when one of them has values, and otherwise none. */
   lines: Stored[];
+  /** The same of the second list. */
+  also?: Stored[];
 }
 
 const KEY = `tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`;
@@ -114,7 +128,7 @@ export async function storedOwnValuesTx(
 ): Promise<StoredOwnValues> {
   const tables = layoutOf(document);
   const rows = await linesTx(tx, tables.lines, scope, voucherNo);
-  const some = rows.some((row) => !empty(row.custom));
+  const some = rows.some(hasValues);
   if (!tables.head)
     return {
       head: rows.map((row) => ownOfFirstRow({ ...row }).own).find(Boolean) ?? {},
@@ -124,8 +138,14 @@ export async function storedOwnValuesTx(
     `SELECT "custom" FROM "${tables.head}" WHERE ${KEY} AND "custom"<>'{}'::jsonb LIMIT 1`,
     ...keyOf(scope, voucherNo),
   );
-  return { head: head?.custom ?? {}, lines: some ? rows : [] };
+  const also = tables.also ? await linesTx(tx, tables.also.lines, scope, voucherNo) : [];
+  return {
+    head: head?.custom ?? {},
+    lines: some ? rows : [],
+    ...(also.some(hasValues) && { also }),
+  };
 }
+const hasValues = (row: Stored) => !empty(row.custom);
 
 /**
  * What a screen gets: the document with `own` where there are values, and otherwise as it is. A line that does not name its
@@ -139,21 +159,25 @@ export async function withOwnValuesTx<T extends object>(
   result: T,
 ): Promise<T> {
   const stored = await storedOwnValuesTx(tx, document, scope, voucherNo);
-  if (empty(stored.head) && !stored.lines.length) return result;
-  const list = layoutOf(document).list ?? 'lines';
-  const lines = (result as Record<string, unknown>)[list] as Array<{ srNo?: number }> | undefined;
+  const { list = 'lines', also } = layoutOf(document);
+  const shown = (name: string, rows: readonly Stored[]) => {
+    const lines = (result as Record<string, unknown>)[name] as Array<{ srNo?: number }> | undefined;
+    if (!lines || !rows.length) return {};
+    return {
+      [name]: lines.map((line, i) => {
+        const row =
+          line.srNo === undefined
+            ? rows[i]
+            : rows.find((candidate) => candidate.srNo === line.srNo);
+        return row && !empty(row.custom) ? { ...line, own: row.custom } : line;
+      }),
+    };
+  };
   return {
     ...result,
     ...(empty(stored.head) ? {} : { own: stored.head }),
-    ...(lines && {
-      [list]: lines.map((line, i) => {
-        const row =
-          line.srNo === undefined
-            ? stored.lines[i]
-            : stored.lines.find((candidate) => candidate.srNo === line.srNo);
-        return row && !empty(row.custom) ? { ...line, own: row.custom } : line;
-      }),
-    }),
+    ...shown(list, stored.lines),
+    ...(also && shown(also.list, stored.also ?? [])),
   };
 }
 
@@ -202,7 +226,7 @@ export function ownLinesAt(rows: Iterable<readonly [srNo: number, line: WithOwn]
 
 /**
  * At the end of a save: writes the values to the rows that were just written. `lines` in the order of their SR_NO, from 1. A
- * line may name the row it was opened from (`srNo`).
+ * line may name the row it was opened from (`srNo`). `also`: the lines of the second list of a voucher that has two.
  */
 export async function writeOwnValuesTx(
   tx: Tx,
@@ -212,9 +236,12 @@ export async function writeOwnValuesTx(
   input: WithOwn,
   lines: readonly WithOwn[],
   stored: StoredOwnValues = { head: {}, lines: [] },
+  also: readonly WithOwn[] = [],
 ): Promise<void> {
-  const told = lines.some((line) => line.own !== undefined);
-  if (input.own === undefined && !told && empty(stored.head) && !stored.lines.length) return;
+  const silent = (list: readonly WithOwn[], before: readonly Stored[] = []) =>
+    !before.length && list.every((line) => line.own === undefined);
+  const nothing = silent(lines, stored.lines) && silent(also, stored.also);
+  if (input.own === undefined && empty(stored.head) && nothing) return;
   const tables = layoutOf(document);
   const fields = ownFields(tx, scope);
 
@@ -228,7 +255,37 @@ export async function writeOwnValuesTx(
   const ofVoucher = tables.head
     ? {}
     : Object.fromEntries(Object.entries(head).map(([name, value]) => [VOUCHER + name, value]));
-  const rows = await linesTx(tx, tables.lines, scope, voucherNo);
+  const place = tables.place ?? 'line';
+  if (!(tables.head && silent(lines, stored.lines)))
+    await writeLinesTx(
+      tx,
+      tables.lines,
+      place,
+      scope,
+      voucherNo,
+      fields,
+      lines,
+      stored.lines,
+      ofVoucher,
+    );
+  if (tables.also && !silent(also, stored.also))
+    await writeLinesTx(tx, tables.also.lines, place, scope, voucherNo, fields, also, stored.also);
+}
+
+/** One list of lines. `ofVoucher`: what its first row keeps for a voucher without a head table. */
+async function writeLinesTx(
+  tx: Tx,
+  table: string,
+  place: 'line' | 'tag',
+  scope: VoucherRef,
+  voucherNo: string,
+  fields: ReturnType<typeof ownFields>,
+  lines: readonly WithOwn[],
+  stored: readonly Stored[] = [],
+  ofVoucher: OwnValues = {},
+): Promise<void> {
+  const told = lines.some((line) => line.own !== undefined);
+  const rows = await linesTx(tx, table, scope, voucherNo);
   const openedFrom = (line: unknown) => (line as { srNo?: unknown } | undefined)?.srNo || undefined;
   // Where lines name the row they were opened from, one that names none is new.
   const named = lines.some(openedFrom);
@@ -242,17 +299,12 @@ export async function writeOwnValuesTx(
           ? {}
           : named && !openedFrom(line)
             ? {}
-            : (sameLine(row, openedFrom(line), stored.lines, rows)?.custom ?? {})
-        : await checkOwnValues(
-            fields,
-            tables.place ?? 'line',
-            given,
-            storedSomewhere(given, stored.lines),
-          );
+            : (sameLine(row, openedFrom(line), stored, rows)?.custom ?? {})
+        : await checkOwnValues(fields, place, given, storedSomewhere(given, stored));
     const custom = i === 0 ? { ...values, ...ofVoucher } : values;
     if (!sameValues(custom, row.custom))
       await tx.$executeRawUnsafe(
-        `UPDATE "${tables.lines}" SET "custom"=$8::jsonb WHERE ${KEY} AND "SR_NO"=$7::int`,
+        `UPDATE "${table}" SET "custom"=$8::jsonb WHERE ${KEY} AND "SR_NO"=$7::int`,
         ...keyOf(scope, voucherNo),
         row.srNo,
         JSON.stringify(custom),

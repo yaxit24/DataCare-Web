@@ -773,7 +773,8 @@ export async function createSaleReturn(
       ],
     });
     const [voucherNo, own] = [formatVoucherNo(vchNo), lifecycle?.savedOwn];
-    await writeOwnValuesTx(tx, 'salesReturn', input.scope, voucherNo, input, sent, own);
+    const back = computed.map((line) => line.in);
+    await writeOwnValuesTx(tx, 'salesReturn', input.scope, voucherNo, input, back, own, sent);
     if (tagDetails.length) await carryTagOwnValuesTx(tx, input.scope, voucherNo);
     return {
       vchNo,

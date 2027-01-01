@@ -1220,6 +1220,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     itType: b.itType,
     lines: b.lines ?? [],
     receivedLines: b.receivedLines ?? [],
+    own: b.own,
     pay: b.pay,
     receivedPay: b.receivedPay,
     accounts: b.accounts,
@@ -5361,6 +5362,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankAccount: b.bankAccount,
         cardAccount: b.cardAccount,
         lines: b.lines ?? [],
+        own: b.own,
         mainUser: sess(req).sub,
       }),
     );
@@ -5391,6 +5393,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
           bankAccount: b.bankAccount,
           cardAccount: b.cardAccount,
           lines: b.lines ?? [],
+          own: b.own,
           mainUser: sess(req).sub,
         },
         String((req.params as any).vchNo),

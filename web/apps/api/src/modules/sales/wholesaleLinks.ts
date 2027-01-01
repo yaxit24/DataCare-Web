@@ -2,6 +2,7 @@ import { round, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import type { ResolvedTagIdentity } from '../stock/stock.js';
+import { ownOfRow } from '../shop/ownValues.js';
 
 /**
  * Wh Sales links (TR_WH_SALE): the order-reserved tags of the party (F1 on the tag column, :10287-10343), the
@@ -395,6 +396,8 @@ export interface WholesaleOrderTag {
   ordYear: string;
   ordBook: string;
   ordSrNo: number;
+  /** The own values of the order line (S9a). */
+  own?: unknown;
 }
 
 /**
@@ -422,7 +425,7 @@ export async function wholesaleOrderTagHelp(
               a."ORD_NO",a."TAG_NO",a."DESIGN_NO",a."IT_CODE",coalesce(a."ITM_GWT",0)::float8 gwt,
               coalesce(a."ITM_NWT",0)::float8 nwt,coalesce(a."ITM_MRP",0)::float8 mrp,
               coalesce(a."VCH_SRNO",0)::float8 vch_srno,a."ORD_YRCD",a."ORD_DBCD",
-              coalesce(a."ORD_SRNO",0)::float8 ord_srno,
+              coalesce(a."ORD_SRNO",0)::float8 ord_srno,b."custom",
               (SELECT c."IT_NAME" FROM "ITEM_MAST" c WHERE c.tenant_id=a.tenant_id AND c."CO_CODE"=a."CO_CODE"
                   AND c."IT_CODE"=a."IT_CODE" LIMIT 1) it_name,
               (SELECT m."AC_NAME" FROM "AC_MAST" m WHERE m.tenant_id=a.tenant_id AND m."CO_CODE"=a."CO_CODE"
@@ -455,6 +458,7 @@ export async function wholesaleOrderTagHelp(
       ordYear: text(row.ORD_YRCD),
       ordBook: text(row.ORD_DBCD),
       ordSrNo: num(row.ord_srno),
+      ...ownOfRow(row),
     }));
   });
 }
@@ -626,6 +630,7 @@ export async function wholesaleApprovalImport(
       // Col 62 is the approval line's OLD_SRNO (:16702), so the bill's SL_IDTL rows hang off it (:13199-13205).
       oldSrNo: num(row.OLD_SRNO),
       details: stones.filter((stone) => num(stone.SR_NO) === num(row.OLD_SRNO)).map(approvalDetail),
+      ...ownOfRow(row),
     }));
     return { found: true, acCode, acName: text(party?.AC_NAME), ...base, lines };
   });
