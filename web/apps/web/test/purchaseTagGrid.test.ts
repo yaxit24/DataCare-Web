@@ -7,6 +7,7 @@ import {
   tagRowsFromView,
   withLabourCode,
   tagsBodyFor,
+  weightNotInStock,
 } from '../components/PurchaseTagGrid';
 import { stoneItemCells } from '../components/PurchaseTagStones';
 import { grossFromHuIds, withOrder } from '../components/PurchaseTagHuIds';
@@ -14,6 +15,26 @@ import { grossFromHuIds, withOrder } from '../components/PurchaseTagHuIds';
 describe('the Purchase tag grid (TR_PURC MSG)', () => {
   const row = { ...blankTagRow(0, 'G'), pcs: '2', grossWt: '10', lessWt: '1' };
   const code = (category: string, value: number) => ({ code: 'L1', category, value });
+
+  it('U490: the weight of a WthStk N line that its tags leave over enters no stock', () => {
+    const line = (withStock: string, netWt: number, more = {}) => ({
+      ...{ itCode: 'GOLD', tagNo: '', withStock, grid: { netWt }, ...more },
+    });
+    const tag = (on: number, grossWt: string) => ({
+      ...{ ...blankTagRow(on, 'G'), itCode: 'GOLD', grossWt },
+    });
+    const tags = [tag(0, '500'), tag(0, '250'), blankTagRow(0, 'G')];
+    expect(weightNotInStock([line('N', 2000)], tags)).toBe(1250);
+    expect(weightNotInStock([line('Y', 2000)], tags)).toBe(0);
+    // A blank cell is saved as Y on a loose line and as N on a line with tags.
+    expect(weightNotInStock([line('', 2000)], tags)).toBe(1250);
+    expect(weightNotInStock([line('', 2000)], [])).toBe(0);
+    // Each line for itself: what one line's tags have too much does not hide another's.
+    expect(weightNotInStock([line('N', 700), line('N', 10.5)], tags)).toBe(10.5);
+    expect(
+      weightNotInStock([line('N', 5, { tagNo: 'A1' }), line('N', 5, { itCode: '' })], []),
+    ).toBe(0);
+  });
 
   it("U337: the stone item's rate and P/W come on a tag row not saved yet (TR_PURC.cs:7867-7886, :8744, :12246)", () => {
     const stone = { itCode: 'SN' };

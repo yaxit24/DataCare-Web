@@ -2,6 +2,7 @@ import { round } from '@datacare/core';
 import { escapeHtml } from '../reports/render.js';
 import { billFigures, percentText } from './billFormats.js';
 import { rupeesLine } from './crystalWords.js';
+import { desktopShell } from './desktopPaper.js';
 /** Shared A4 print-document chrome for faithful customer/vendor/karigar-facing
  *  documents (GST tax invoice, purchase bill, karigar issue voucher…), mirroring
  *  the desktop Crystal bills (company GSTIN header, bill-to w/ GSTIN + state,
@@ -176,7 +177,14 @@ export function docShell(opts: {
   meta?: DocMeta[];
   body: string;
   footer?: string;
+  /**
+   * G394: the paper. 'web' (the default) is this shell as it always was; 'desktop' puts the same content on the
+   * desktop's paper (desktopPaper.ts: closed frame, three head boxes, grey band, label / value grid, item box to the
+   * foot, totals on the last sheet). No bill passes 'desktop' yet: each waits for the owner's word.
+   */
+  paper?: 'web' | 'desktop';
 }): string {
+  if (opts.paper === 'desktop') return desktopShell(opts);
   const metaRows = (opts.meta ?? [])
     .map((m) => `<tr><td class="k">${esc(m.k)}</td><td>${esc(m.v)}</td></tr>`)
     .join('');

@@ -505,6 +505,20 @@ describe('Purchase Bill → PurcBillA4Gst', () => {
       totAmt: '117251.08',
     });
   });
+  // G388 rule on the bill view (decided by the Mac, 1 Jan 2027): a book without a series prints the number alone.
+  it.each([
+    [null, '', '00001'],
+    ['', '', '00001'],
+    ['  ', 'B-9', '00001 / Ref No : B-9'],
+    ['PU', 'B-9', 'PU-00001 / Ref No : B-9'],
+  ])('Invoice No with series %j and bill no %j is %s', (series, billNo, refNo) => {
+    const rows = joined([V1]).map((row) => ({ ...row, bookSrName: series, billNo }));
+    const request = parsePurchaseRequest({ mode: 'bill', ...Q }, SESSION);
+    const voucher = shapePurchaseResult(request, rows).table.lines.find(
+      (l) => l._kind === 'voucher',
+    );
+    expect(voucher?.refNo).toBe(refNo);
+  });
 });
 
 describe('two purchases with one number in two locations (B426)', () => {

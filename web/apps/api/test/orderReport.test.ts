@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadReportSpec, renderReportLayout } from '../src/modules/reports/reportEngine.js';
+import { printerPaper } from '../src/modules/reports/orderReportLayout.js';
 import {
   resolveReportBinding,
   type ReportRow,
@@ -250,6 +251,163 @@ describe('recovered order document contract', () => {
     expect(() => suppressOrderField('anything unknown', {})).toThrow(
       'Unsupported order suppression',
     );
+  });
+
+  // U500: DefaultPaperSize is the printer's own paper (A4 in India), not the xml's US Letter 816 x 1056 px page.
+  it.each(['OrderVch', 'OrderBill', 'TourOrdVch', 'OrdVchImg', 'TourOrdImg'])(
+    '%s says DefaultPaperSize, portrait',
+    (name) => {
+      const spec = loadReportSpec(name)!;
+      expect(spec.source?.kind).toBe('order-xml-v1');
+      expect(spec.printOptions).toMatchObject({
+        PaperSize: 'DefaultPaperSize',
+        PaperOrientation: 'Portrait',
+      });
+    },
+  );
+
+  it.each(['OrderVch', 'OrderBill', 'TourOrdVch'])('prints %s on an A4 sheet', (name) => {
+    const data = prepare(name);
+    const html = renderReportLayout(data.spec, data);
+    expect(html).toContain('@page{size:A4;margin:0}');
+    expect(html).not.toContain('816px 1056px');
+    expect(html).toContain(
+      '.order-page{width:210mm;padding-left:0;padding-right:0}.order-content{margin:0 auto}',
+    );
+  });
+
+  it('keeps a landscape DefaultPaperSize file landscape, and a named paper its xml page', () => {
+    const options = loadReportSpec('OrderBill')!.printOptions!;
+    expect(printerPaper(options)).toMatchObject({ page: 'A4', size: '210mm' });
+    expect(printerPaper({ ...options, PaperOrientation: 'Landscape' })).toMatchObject({
+      page: 'A4 landscape',
+      size: '297mm',
+    });
+    expect(printerPaper({ ...options, PaperSize: 'PaperLetter' })).toBeUndefined();
+    expect(printerPaper({ ...options, PaperSize: 'PaperA4' })).toBeUndefined();
+  });
+
+  // G393 (decided by the Mac, 1 Jan 2027): the xml's 'print at bottom of page', its lines that end in another
+  // section and its colours.
+  const bands = (page: string) =>
+    [
+      ...page.matchAll(
+        /<div class="order-band" data-section="(\w+)" data-kind="(\w+)"(?: data-subreport="\w+")? style="top:([\d.]+)px;left:[\d.]+px;width:[\d.]+px;height:([\d.]+)px;/g,
+      ),
+    ].map((m) => ({ section: m[1]!, kind: m[2]!, top: Number(m[3]), height: Number(m[4]) }));
+  const footerTop = (page: string) =>
+    Number(/<footer class="order-footer" style="top:([\d.]+)px/.exec(page)![1]);
+  const span = (page: string, name: string) => {
+    const m = new RegExp(
+      `class="order-span" data-object="${name}" style="left:([\\d.]+)px;top:([\\d.]+)px;width:[\\d.]+px;height:([\\d.]+)px;`,
+    ).exec(page)!;
+    return { left: Number(m[1]), top: Number(m[2]), bottom: Number(m[2]) + Number(m[3]) };
+  };
+  const pagesOf = (html: string) => html.split('<article class="order-page"').slice(1);
+
+  it.each(['OrderBill', 'OrderVch', 'TourOrdVch', 'OrdVchImg', 'TourOrdImg'])(
+    '%s reads print at bottom of page, ending spans and colours from its xml',
+    (name) => {
+      const spec = loadReportSpec(name)!;
+      const sections = spec.areas.flatMap((area) => area.sections);
+      expect(sections.filter((s) => s.printAtBottom).map((s) => s.name)).toEqual(
+        name === 'OrderVch'
+          ? ['Section7', 'Section23', 'Section20', 'Section21', 'Section22']
+          : [
+              'Section7',
+              'Section18',
+              'Section19',
+              'Section23',
+              'Section20',
+              'Section21',
+              'Section22',
+            ],
+      );
+      const frame = sections[1]!.objects.find((o) => o.name === 'Line20')!;
+      expect(frame).toMatchObject({ endSection: 'Section2', bottom: 735, top: 375 });
+      const rupees = sections
+        .find((s) => s.name === 'Section2')!
+        .objects.find((o) => o.name === 'Text20')!;
+      if (name !== 'TourOrdImg') expect(rupees.colour).toBe('#000080');
+      if (name !== 'OrderVch') {
+        expect(sections[1]!.objects.find((o) => o.name === 'Box2')!.fill).toBe('#c0c0c0');
+        expect(sections[1]!.objects.find((o) => o.name === 'Line7')).toMatchObject({
+          endSection: 'Section7',
+          bottom: 15,
+        });
+      }
+    },
+  );
+
+  it.each(['OrderBill', 'TourOrdVch'])(
+    '%s stands its totals at the foot of the page, above the page footer',
+    (name) => {
+      const data = prepare(name, 1);
+      const [page] = pagesOf(renderReportLayout(data.spec, data));
+      const all = bands(page!);
+      const totals = all.find((b) => b.section === 'Section7')!;
+      const cash = all.find((b) => b.section === 'Section20')!;
+      const item = all.filter((b) => b.section === 'Section10').at(-1)!;
+      // Net Amount, then the received-metal sub-report, then Cash Amount, the last band of the group footer.
+      expect(cash.top + cash.height).toBeCloseTo(footerTop(page!), 3);
+      expect(totals.top).toBeGreaterThan(item.top + item.height + 400);
+      // On A4 the page footer stands at the foot of the A4 sheet: 1122 px less the 24 px margins.
+      const footer = all.filter((b) => b.kind === 'PageFooter');
+      expect(footerTop(page!) + footer.reduce((sum, b) => sum + b.height, 0)).toBe(1074);
+    },
+  );
+
+  it('ends each spanning line in the section its xml names, whatever stands between', () => {
+    const data = prepare('OrderBill', 1);
+    const [page] = pagesOf(renderReportLayout(data.spec, data));
+    const all = bands(page!);
+    const totals = all.find((b) => b.section === 'Section7')!;
+    // Item columns: from the head row (2775 twips) down to 15 twips into the Net Amount band, and no further.
+    for (const name of ['Line7', 'Line12', 'Line6', 'Line8', 'Line9', 'Line14']) {
+      expect(span(page!, name).top).toBe(185);
+      expect(span(page!, name).bottom).toBeCloseTo(totals.top + 1, 3);
+    }
+    // Lbr Rate and Net Amount columns run on through the totals to the page footer; the frame to below Delevery.
+    expect(span(page!, 'Line13').bottom).toBeCloseTo(footerTop(page!), 3);
+    expect(span(page!, 'Line15').bottom).toBeCloseTo(footerTop(page!), 3);
+    expect(span(page!, 'Line20').top).toBe(25);
+    expect(span(page!, 'Line20').bottom).toBeCloseTo(footerTop(page!) + 49, 3);
+    expect(span(page!, 'Line18').bottom).toBeCloseTo(footerTop(page!) + 49, 3);
+    expect(page).not.toMatch(/data-object="Line7"[^>]*height:228px/); // the old 3420-twip stub
+  });
+
+  it('runs the item columns to the foot of the first page when the totals go to the next', () => {
+    const data = prepare('OrderBill', 40);
+    const pages = pagesOf(renderReportLayout(data.spec, data));
+    expect(pages.length).toBeGreaterThan(1);
+    expect(bands(pages[0]!).some((b) => b.section === 'Section7')).toBe(false);
+    expect(span(pages[0]!, 'Line7').bottom).toBeCloseTo(footerTop(pages[0]!), 3);
+    const last = pages.at(-1)!;
+    const totals = bands(last).find((b) => b.section === 'Section7')!;
+    expect(span(last, 'Line7').bottom).toBeCloseTo(totals.top + 1, 3);
+    expect(bands(last).filter((b) => b.section === 'Section7')).toHaveLength(1);
+  });
+
+  it('prints the grey head row and the blue captions and balances of the xml', () => {
+    const data = prepare('OrderBill', 1);
+    const html = renderReportLayout(data.spec, data);
+    expect(html).toMatch(/data-object="Box2"[^>]*background:#c0c0c0/);
+    expect(html).toMatch(/data-object="Text13"[^>]*color:#000080/); // Net Amount :
+    expect(html).toMatch(/data-object="Text20"[^>]*color:#000080/); // Rupees :
+    expect(html).toMatch(/data-object="Text31"[^>]*color:#0000ff/); // Ledger Opening Bal :
+    expect(html).toMatch(/data-object="Field20"[^>]*color:#0000ff/);
+    expect(html).toMatch(/data-object="Line16"[^>]*border-top:1px solid #808080/);
+    expect(html).toMatch(/data-object="Text6"[^>]*z-index:1/); // Item Name stands on the grey box
+  });
+
+  it('prints the grey head row without "Background graphics": print-color-adjust exact on the page (G394 mend)', () => {
+    // One page template for all five order layouts; the image ones need their pictures bound.
+    for (const name of ['OrderBill', 'OrderVch', 'TourOrdVch']) {
+      const data = prepare(name, 1);
+      expect(renderReportLayout(data.spec, data)).toMatch(
+        /\.order-page\{[^}]*-webkit-print-color-adjust:exact;print-color-adjust:exact/,
+      );
+    }
   });
 
   it('keeps an explicitly unbound preview available and rejects inherited copy names', () => {

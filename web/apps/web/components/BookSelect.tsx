@@ -50,6 +50,10 @@ export function BookSelect({
    * (DC_Main.cs:1508); the same text is shown here.
    */
   family?: 'purchase' | 'tag-purchase' | 'sales';
+  /**
+   * U491: a voucher screen passes "a saved voucher is loaded". The desktop opens one form for one book (CurBookHelp,
+   * DC_Main.cs:1541-1562), so a loaded voucher cannot be taken into another book; Cancel frees the box.
+   */
   disabled?: boolean;
   /**
    * The voucher's own book is required; a reference to another voucher's book may be optional. N189 (G199): a

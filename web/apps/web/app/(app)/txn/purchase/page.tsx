@@ -67,6 +67,7 @@ import {
   tagRowsAfterLineRemoved,
   tagPhotoKey,
   tagRowsFromView,
+  weightNotInStock,
   tagsBodyFor,
   withOpenTagRow,
   type PurchaseTagRow,
@@ -893,6 +894,7 @@ function PlainPurchasePage() {
                 <BookSelect
                   askOnOpen
                   value={coBook}
+                  disabled={!!loadedVchNo}
                   onChange={chooseBook}
                   onBooks={(rows) => {
                     booksRef.current = rows;
@@ -1054,6 +1056,11 @@ function PlainPurchasePage() {
                   document.querySelector<HTMLInputElement>('input[aria-label="Disc Amt"]')?.focus()
                 }
               />
+              {weightNotInStock(lines, tagRows) > 0 && (
+                <p className="muted" data-testid="purchase-not-in-stock">
+                  {weightNotInStock(lines, tagRows).toFixed(3)} g of this purchase is not in stock
+                </p>
+              )}
               {/* Sub-detail for the line the operator last touched, mirroring the desktop's
               RowColChange filtering (TR_SALE.cs:16791-16876). A line selector is offered because
               the web grid has no notion of a "current row" the way MSFlexGrid does. */}

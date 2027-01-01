@@ -31,6 +31,14 @@ export interface RptObject {
   subreportName?: string;
   alignment?: string;
   font?: { name: string; points: number; bold: boolean; italic: boolean };
+  /** Text colour when not black (#rrggbb). */
+  colour?: string;
+  /** Line or box: the section it ends in (Crystal EndSectionName) and its end y there (Bottom, twips). */
+  endSection?: string;
+  bottom?: number;
+  /** Line or box colour when not black; a box's fill when not white. */
+  lineColour?: string;
+  fill?: string;
 }
 export interface RptSection {
   name: string;
@@ -39,6 +47,10 @@ export interface RptSection {
   objects: RptObject[];
   suppressed?: boolean;
   suppressWhen?: string;
+  /** Crystal 'print at bottom of page' (on the section or its area). */
+  printAtBottom?: boolean;
+  /** Back colour when not white. */
+  background?: string;
 }
 export interface RptArea {
   kind: string;

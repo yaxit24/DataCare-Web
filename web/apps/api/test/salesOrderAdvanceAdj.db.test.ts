@@ -8,6 +8,7 @@ import {
   getSalesOrder,
 } from '../src/modules/sales/salesOrder.js';
 import { listPendingOrders } from '../src/modules/sales/orderCancel.js';
+import { billsWithOrderAdvanceTx } from '../src/modules/sales/orderDeleteRule.js';
 import { createSale, deleteSale, editSale, getSale } from '../src/modules/sales/sales.js';
 
 /**
@@ -386,6 +387,8 @@ run('Sales Order advance row in SL_ORD_ADJ', () => {
   });
   it('B262: an order a sale adjusted deletes as on the desktop; the sale keeps its - row (TR_SALE_ORD.cs:9684-9745)', async () => {
     await createSalesOrder(runtime, input() as any);
+    const inBills = () => billsWithOrderAdvanceTx(owner, scope as any, '00001');
+    expect(await inBills()).toEqual([]);
     const sale = await createSale(
       runtime,
       {
@@ -409,6 +412,8 @@ run('Sales Order advance row in SL_ORD_ADJ', () => {
       );
     const saleLedger = await ledger('SAL');
     expect(await ledger('S95')).not.toEqual([]);
+    // U493: the delete question names the bill and the amount.
+    expect(await inBills()).toEqual([{ bill: expect.stringMatching(/\S/), amount: CASH }]);
     const doc = await loaded();
     await cancelSalesOrder(runtime, { scope, vchNo: 1, expectedVersion: doc.version });
     // The order, its ledger and day-book rows and its own '+' row are gone (:9733-9739).

@@ -17,7 +17,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -25,17 +25,22 @@ const SPECS = join(HERE, '..', 'apps', 'api', 'report-specs');
 const BASELINE = join(ROOT, 'project-memory', 'parity', 'REPORT-BASELINES.json');
 
 const { renderReportLayout } = await import(
-  join(HERE, '..', 'apps', 'api', 'dist', 'modules', 'reports', 'reportEngine.js')
+  pathToFileURL(join(HERE, '..', 'apps', 'api', 'dist', 'modules', 'reports', 'reportEngine.js'))
+    .href
 ).catch(async () => {
   throw new Error(
     'compiled engine not found — run `pnpm --filter @datacare/api build` before generating baselines',
   );
 });
 const { resolveReportBinding } = await import(
-  join(HERE, '..', 'apps', 'api', 'dist', 'modules', 'reports', 'reportBindingContract.js')
+  pathToFileURL(
+    join(HERE, '..', 'apps', 'api', 'dist', 'modules', 'reports', 'reportBindingContract.js'),
+  ).href
 );
 const { completeOrderFields, orderFormulaValues, orderParentFormulaValues } = await import(
-  join(HERE, '..', 'apps', 'api', 'dist', 'modules', 'reports', 'orderReportValues.js')
+  pathToFileURL(
+    join(HERE, '..', 'apps', 'api', 'dist', 'modules', 'reports', 'orderReportValues.js'),
+  ).href
 );
 
 /**

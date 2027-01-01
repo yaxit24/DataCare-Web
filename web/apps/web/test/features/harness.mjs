@@ -98,6 +98,21 @@ function assertCasesReadTheApiClock(api) {
     );
 }
 
+/** What reached the API: the last requests, when each came and how it ended, for a browser that waits without an answer. */
+function watchServer(server) {
+  const served = [];
+  server.on('request', (req, res) => {
+    const entry = { method: req.method, path: req.url.split('?')[0], at: Date.now(), end: 'open' };
+    served.push(entry);
+    if (served.length > 200) served.shift();
+    res.on('finish', () => (entry.end = `${res.statusCode} after ${Date.now() - entry.at} ms`));
+    res.on('close', () => {
+      if (entry.end === 'open') entry.end = `closed unanswered after ${Date.now() - entry.at} ms`;
+    });
+  });
+  return served;
+}
+
 /** Start the stack. Returns the handles every module and case uses. */
 export async function startStack({ artifacts }) {
   mkdirSync(artifacts, { recursive: true });
@@ -131,6 +146,7 @@ export async function startStack({ artifacts }) {
     allowTenantHeader: false,
   });
   await assertPortsFree(target);
+  const served = watchServer(app.server);
   await app.listen({ port: target.apiPort, host: '127.0.0.1' });
 
   let serverLog = '';
@@ -184,6 +200,7 @@ export async function startStack({ artifacts }) {
     runtime,
     app,
     server,
+    served,
     browser,
     artifacts,
     hashPassword,
@@ -352,11 +369,21 @@ export async function openSession(stack, credentials) {
   const page = await context.newPage();
   const requests = [];
   const consoleErrors = [];
-  const open = new Set();
+  const open = new Map();
+  const sent = [];
   page.on('request', (request) => {
-    if (new URL(request.url()).pathname.startsWith('/api/')) open.add(request);
+    // Another page is asked for: nobody waits for the answers of the one that is left.
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) open.clear();
+    const path = new URL(request.url()).pathname;
+    if (!path.startsWith('/api/')) return;
+    open.set(request, Date.now());
+    if (request.method() !== 'GET') sent.push({ method: request.method(), path, at: Date.now() });
   });
-  page.on('requestfailed', (request) => open.delete(request));
+  page.on('requestfailed', (request) => {
+    open.delete(request);
+    if (new URL(request.url()).pathname.startsWith('/api/'))
+      sent.push({ method: 'FAILED', path: request.failure()?.errorText ?? '', at: Date.now() });
+  });
   page.on('response', (response) => {
     open.delete(response.request());
     const url = new URL(response.url());
@@ -387,7 +414,11 @@ export async function openSession(stack, credentials) {
     context,
     page,
     requests,
-    waiting: () => [...open].map((r) => `${r.method()} ${new URL(r.url()).pathname}`),
+    sent,
+    waiting: () =>
+      [...open].map(
+        ([r, at]) => `${r.method()} ${new URL(r.url()).pathname} for ${Date.now() - at} ms`,
+      ),
     consoleErrors,
     interceptions: () => interceptions,
     close: () => context.close(),
@@ -411,6 +442,36 @@ const pageState = async (session) => {
   });
   const last = session.requests.slice(-3).map((r) => `${r.method} ${r.path} ${r.status}`);
   return `${seen}; unanswered ${session.waiting().join(', ') || 'none'}; last ${last.join(', ')}`;
+};
+
+/**
+ * A step that waited in vain for an answer: did the request leave the browser, did it reach the API and how did it end
+ * there, and does the database wait for a lock. Sales Return's Save went unanswered once (1 Jan 2027) and left no trace.
+ */
+const unanswered = async (stack, session) => {
+  const now = Date.now();
+  const ago = (at) => `${((now - at) / 1000).toFixed(1)} s ago`;
+  const left = session.sent.slice(-4).map((r) => `${r.method} ${r.path} ${ago(r.at)}`);
+  const came = stack.served
+    .filter((r) => r.method !== 'GET' || r.end === 'open')
+    .slice(-4)
+    .map((r) => `${r.method} ${r.path} ${ago(r.at)}: ${r.end}`);
+  const busy = await stack.owner.$queryRawUnsafe(
+    `SELECT state,coalesce(wait_event_type||'/'||wait_event,'no wait') AS waits,
+            round(extract(epoch FROM clock_timestamp()-xact_start)*1000)::int AS ms,
+            cardinality(pg_blocking_pids(pid)) AS blockers,left(regexp_replace(query,'\\s+',' ','g'),90) AS query
+       FROM pg_stat_activity
+      WHERE datname=current_database() AND pid<>pg_backend_pid() AND xact_start IS NOT NULL
+      ORDER BY xact_start LIMIT 5`,
+  );
+  const database = busy.map(
+    (b) => `${b.state} ${b.ms} ms, ${b.waits}, blocked by ${b.blockers}: ${b.query}`,
+  );
+  return [
+    `left the browser: ${left.join(', ') || 'no writing request'}`,
+    `reached the API: ${came.join(', ') || 'none'}`,
+    `open transactions: ${database.join(' | ') || 'none'}`,
+  ].join('; ');
 };
 
 /** Run every case of a module; never stop on a failed case. */
@@ -512,6 +573,12 @@ export async function runModule(stack, module, { onlyCases } = {}) {
             () => 'the page does not answer',
           )
         : '';
+      const trace =
+        page && /timeout|timed out|did not end/i.test(String(error?.message))
+          ? await within(10_000, unanswered(stack, sessions.at(-1)), 'no answer').catch(
+              (e) => `not known: ${e.message}`,
+            )
+          : '';
       if (page) await ctx.shot(page, 'failure').catch(() => {});
       // A failed case must still prove itself (evidence contract): the independent expectation, and what the
       // database and downstream state actually are after the failed attempt.
@@ -523,6 +590,7 @@ export async function runModule(stack, module, { onlyCases } = {}) {
         observation: `FAILED: ${String(error?.message ?? error).slice(0, 2000)}`,
         where: placeOf(error),
         state,
+        trace,
         expected: testCase.expected ?? { note: 'see the case source and assertions' },
         database: observed,
         downstream: observed,
@@ -570,6 +638,7 @@ export async function runModule(stack, module, { onlyCases } = {}) {
     if (outcome.status !== 'passed') console.log(`       ${outcome.observation.split('\n')[0]}`);
     if (outcome.where) console.log(`       at ${outcome.where}`);
     if (outcome.state) console.log(`       page: ${outcome.state}`);
+    if (outcome.trace) console.log(`       no answer: ${outcome.trace}`);
   }
   // A module's own data goes when the module is over, whichever of its cases ran.
   let finishProblem = null;

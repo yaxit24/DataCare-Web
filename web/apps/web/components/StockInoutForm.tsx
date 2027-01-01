@@ -423,7 +423,12 @@ export function StockInoutForm({ direction }: { direction: Direction }) {
           <div className="row">
             <div className="field">
               <label>Book</label>
-              <BookSelect value={coBook} onChange={setCoBook} mainBooks={[mainBook]} />
+              <BookSelect
+                value={coBook}
+                disabled={!!loadedVchNo}
+                onChange={setCoBook}
+                mainBooks={[mainBook]}
+              />
             </div>
             <div className="field">
               <DesktopDateInput

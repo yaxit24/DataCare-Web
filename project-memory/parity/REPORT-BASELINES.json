@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28",
+  "generatedAt": "2027-01-01",
   "proves": "Each high-severity Crystal layout renders, binds and positions reproducibly; any engine or spec change alters the checksum.",
   "doesNotProve": "Pixel equality with desktop output. That requires the desktop runtime and is tracked as G5.",
   "reports": [
@@ -1359,8 +1359,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 93,
-      "htmlBytes": 24282,
-      "sha256": "3c48cd9b009356d8b5de48081f99862c39e723d1dd4a0ab38912531b98b22172"
+      "htmlBytes": 25404,
+      "sha256": "413cda3955eba1af76d08eb6a9e9e6e5608bc1d4ea0113d4e7fcac179ba58353"
     },
     {
       "report": "OrderBill",
@@ -1368,8 +1368,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 93,
-      "htmlBytes": 23512,
-      "sha256": "e621624a9ff742e08daed424b32a0aab78f89f85637f61238420e283f2993141"
+      "htmlBytes": 24464,
+      "sha256": "7a977e1709f3d9f35ea87ffcd3bb2f79c1facf1ffe91ebd5c5e4afb28f5a9ac3"
     },
     {
       "report": "OrderCancelVch",
@@ -1386,8 +1386,8 @@
       "areas": 7,
       "sections": 11,
       "objects": 58,
-      "htmlBytes": 12977,
-      "sha256": "b79fca68c8ab7992dc2657550c7ee023cb36a370468f8f932c78ac66a9ffa7c2"
+      "htmlBytes": 14023,
+      "sha256": "a2497dfa4c5a98de41ea14509083a7f41453ba402a6195613c32755df4db65e0"
     },
     {
       "report": "OthCommVch",
@@ -2178,8 +2178,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 93,
-      "htmlBytes": 24258,
-      "sha256": "05b0940d929c108931250dd02617aa4d122adffd1a82329ccd6fc4e863e22e80"
+      "htmlBytes": 25380,
+      "sha256": "62d595e25af3d1e566e8286abf2dbe7f088e1d84c1e31bb14e35eb3b1ba4c522"
     },
     {
       "report": "TourOrdVch",
@@ -2187,8 +2187,8 @@
       "areas": 9,
       "sections": 15,
       "objects": 92,
-      "htmlBytes": 22709,
-      "sha256": "5cb010da8d492b7c0e24c440c1488ac108361f426b798e032e09e1a7a630433c"
+      "htmlBytes": 23551,
+      "sha256": "0a64244f8dfe0081e5eb2fbcc2950b0f83e8b65ba003446db4dd7ad806d5cfb9"
     },
     {
       "report": "UserDtlRpt",

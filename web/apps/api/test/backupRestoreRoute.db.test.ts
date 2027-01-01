@@ -14,6 +14,8 @@ import {
   restoreSecretPlan,
   type CompanyBackup,
 } from '../src/modules/ops/backup.js';
+import { schemaFingerprint } from '../src/modules/ops/backupManifest.js';
+import { EXPECTED_MIGRATIONS } from '../src/modules/ops/migrationManifest.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { createSaleReturn } from '../src/modules/sales/salesReturn.js';
 import {
@@ -514,6 +516,134 @@ const clone = <T>(value: T): T => structuredClone(value);
         { book: 'SRT', ac: 'OWNKSR' },
       ]);
       expect(await liveChecksums()).toEqual(rowChecksums(own));
+    }, 240_000);
+  });
+
+  /**
+   * G375 (decided by the Mac, 1 Jan 2027). A new file names the last migration applied where it was made. A file made on
+   * another schema is refused in words with its date (`409 backup-schema-mismatch`), "before" only when that is certain.
+   * A file without the stamp (every file made before G375) and a header field this build does not know restore as today;
+   * the fingerprint and checksum rules are as before, so an edited stamp gains nothing.
+   */
+  describe('G375: a file made on another schema, and the migration stamp', () => {
+    const names = EXPECTED_MIGRATIONS.map((entry) => entry.name);
+    const words = (when: string) =>
+      `This backup was made on 20/12/2026, ${when} a change to HemaCloud's database, so it cannot be restored here. Nothing was changed. Keep the file and ask support.`;
+    /** The backup's header with other fields; the file is recorded in the ledger as the Backup button records one. */
+    const recorded = async (header: Record<string, unknown>): Promise<Buffer> => {
+      const sealed = sealArchive({ header: header as never, rows: archive.rows });
+      await recordCompanyBackup(
+        runtime,
+        {
+          ...(header as never as ReadArchive['header']),
+          checksum: sealed.checksum,
+          totals: sealed.totals,
+        },
+        'wp-c3-test',
+      );
+      return sealed.file;
+    };
+    /** A header whose schema is not the live one: one column one character wider, fingerprint computed again. */
+    const otherSchema = (extra: Record<string, unknown>) => {
+      const header = clone(archive.header) as unknown as Record<string, any>;
+      const account = header.manifest.tables.find((table: any) => table.name === 'AC_MAST');
+      account.columns.find((column: any) => column.name === 'AC_NAME').formattedType =
+        'character varying(51)';
+      header.manifest.fingerprint = schemaFingerprint(header.manifest.tables);
+      delete header.migration;
+      return { ...header, generatedAt: '2026-12-20T12:00:00.000Z', ...extra };
+    };
+    const refusedBoth = async (file: Buffer, when: string) => {
+      await mutate();
+      const before = await liveChecksums();
+      for (const url of ['/backup/restore/preview', '/backup/restore']) {
+        const response = await post(
+          url,
+          adminCookie,
+          url.endsWith('preview') ? { uploadId: await send(file) } : await restoreBody(file),
+        );
+        expect(response.statusCode, `${url} ${response.body}`).toBe(409);
+        expect(response.json()).toEqual({
+          error: 'backup-restore',
+          code: 'backup-schema-mismatch',
+          message: words(when),
+        });
+      }
+      expect(await liveChecksums()).toEqual(before);
+      expect(await ledgerRuns()).toBe(0);
+      expect(await archivedRows()).toBe(0);
+    };
+
+    it('a new file carries the name of the last migration applied', async () => {
+      const [last] = await owner.$queryRawUnsafe<Array<{ name: string }>>(
+        `SELECT migration_name name FROM "_prisma_migrations"
+          WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name DESC LIMIT 1`,
+      );
+      expect(archive.header.migration).toBe(last!.name);
+      expect(archive.header.migration).toBe(names.at(-1));
+    });
+
+    it('an unstamped file of another schema: refused by the preview and the restore, neither before nor after', async () => {
+      await refusedBoth(await recorded(otherSchema({})), 'before or after');
+    }, 240_000);
+
+    it('a file stamped with an earlier migration: "before"', async () => {
+      await refusedBoth(await recorded(otherSchema({ migration: names.at(-2) })), 'before');
+    }, 240_000);
+
+    it('a stamp this version does not know (a later one): neither before nor after', async () => {
+      await refusedBoth(
+        await recorded(otherSchema({ migration: '29991231000000_a_later_version' })),
+        'before or after',
+      );
+    }, 240_000);
+
+    it('a file without the stamp, as every file made before G375, restores as today', async () => {
+      const { migration: _stamp, ...unstamped } = clone(archive.header);
+      const response = await post(
+        '/backup/restore',
+        adminCookie,
+        await restoreBody(await recorded(unstamped), { password: ADMIN_PW }),
+      );
+      expect(response.statusCode, response.body).toBe(200);
+      expect(await liveChecksums()).toEqual(rowChecksums(archive.rows));
+    }, 240_000);
+
+    it('a header field this version does not know trips no check', async () => {
+      const file = await recorded({ ...clone(archive.header), futureField: { kind: 'later' } });
+      const preview = await post('/backup/restore/preview', adminCookie, {
+        uploadId: await send(file),
+      });
+      expect(preview.statusCode, preview.body).toBe(200);
+      const response = await post(
+        '/backup/restore',
+        adminCookie,
+        await restoreBody(file, { password: ADMIN_PW }),
+      );
+      expect(response.statusCode, response.body).toBe(200);
+    }, 240_000);
+
+    it('an edited stamp gains nothing: the file is not in the ledger and is refused', async () => {
+      await mutate();
+      const before = await liveChecksums();
+      const edited = sealArchive({
+        header: { ...clone(archive.header), migration: names[0] },
+        rows: archive.rows,
+      });
+      expect(edited.checksum).not.toBe(archive.footer.checksum);
+      for (const url of ['/backup/restore/preview', '/backup/restore']) {
+        const response = await post(
+          url,
+          adminCookie,
+          url.endsWith('preview')
+            ? { uploadId: await send(edited.file) }
+            : await restoreBody(edited.file),
+        );
+        expect(response.statusCode, `${url} ${response.body}`).toBe(400);
+        expect(response.json()).toMatchObject({ code: 'backup-not-recorded' });
+      }
+      expect(await liveChecksums()).toEqual(before);
+      expect(await ledgerRuns()).toBe(0);
     }, 240_000);
   });
 

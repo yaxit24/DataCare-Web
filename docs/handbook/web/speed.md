@@ -53,6 +53,16 @@ milligrams. Where two reports cover different things, the log names the differen
 `MISMATCH` line gives both figures and the month, and any of them fails the run. The vouchers that only this part needs
 (returns, GST bills, wholesale, estimates, orders used and cancelled) are in `full-year-vouchers.mjs`.
 
+## The GST reports of a closed year (B436)
+
+A shop files its March return in April, when the next year exists. From then on a bill keeps the Gst Type it was saved with
+(B334). The bill heads (`SL_DATA`, `PR_DATA`) have no index on the voucher, so looking a bill up once for every line grows with
+the square of the year. `gstReportQueries.ts` and `gstPrintData.ts` read the heads once, and
+`web/apps/api/test/gstClosedYear.db.test.ts` counts the reads in the database's plan.
+
+The GST questions also run with `SET LOCAL jit = off` (`gstSnapshot`): PostgreSQL took longer to compile the HSN query than to
+answer it.
+
 ## A year on paper
 
 Chromium's print of one long table grows much faster than its length: 5,000 rows take a second, 20,000 up to 39 seconds, and

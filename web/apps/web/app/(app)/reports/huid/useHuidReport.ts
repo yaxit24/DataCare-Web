@@ -2,6 +2,7 @@
 import { nextGridSort, sortGridRows, type GridSort } from '@datacare/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, get, getDownload } from '../../../../lib/api';
+import { openingDay } from '../../../../lib/localDate';
 import type { HuidFilters, HuidResult, HuidView } from './types';
 import { openDocument } from '../../../../lib/openDocument';
 
@@ -33,12 +34,8 @@ export interface UseHuidReport {
 /** The desktop message when the print right is missing (RP_HUID.cs:1361). */
 export const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
 
-/** ISO today, the value the desktop copies into both date boxes (RP_HUID.cs:1620-1621). */
-export function todayIso(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
+/** The value the desktop copies into both date boxes, its day (RP_HUID.cs:1620-1621); in another year U492's. */
+export const todayIso = (): string => openingDay();
 
 /** The filter values as the desktop opens the form (RP_HUID.cs:1555-1573): Gold, HuId All, the rest
  *  blank. The dates are set after mount (`initialDates`) so the server and the hydrated render agree. */

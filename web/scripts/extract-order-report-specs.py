@@ -22,14 +22,22 @@ CHECK = parser.parse_args().check
 
 def write_or_check(path, content):
     if CHECK:
-        if path.read_text() != content:
+        if path.read_bytes().decode('utf-8') != content:
             raise SystemExit(f'Extraction output is stale: {path}')
     else:
-        path.write_text(content)
+        path.write_bytes(content.encode('utf-8'))
 
 
 def flag(element, key):
     return element is not None and element.get(key) == 'True'
+
+
+def colour(element, default):
+    """A Crystal colour as #rrggbb, or None when it is the default (black text and lines, white paper)."""
+    if element is None:
+        return None
+    value = '#%02x%02x%02x' % tuple(int(element.get(c, '0')) for c in 'RGB')
+    return None if value == default else value
 
 
 def parse_report(report, name):
@@ -57,6 +65,20 @@ def parse_report(report, name):
                 if font is not None:
                     value['font'] = {'name': font.get('Name'), 'points': float(font.get('SizeinPoints', '9')),
                                      'bold': flag(font, 'Bold'), 'italic': flag(font, 'Italic')}
+                # G393: a line or box may start in one section and end in another (EndSectionName, Bottom in that
+                # section); the colours of the text, the line and a box's fill come from the xml.
+                if obj.tag in ('LineObject', 'BoxObject'):
+                    value['endSection'] = obj.get('EndSectionName', section.get('Name'))
+                    value['bottom'] = int(obj.get('Bottom', '0'))
+                    line = colour(obj.find('./LineColor'), '#000000')
+                    if line:
+                        value['lineColour'] = line
+                    fill = colour(obj.find('./Border/BackgroundColor'), '#ffffff') if obj.tag == 'BoxObject' else None
+                    if fill:
+                        value['fill'] = fill
+                text_colour = colour(obj.find('./Color'), '#000000')
+                if text_colour:
+                    value['colour'] = text_colour
                 conditional = obj.find('./ObjectFormatConditionFormulas')
                 if conditional is not None and conditional.get('EnableSuppress'):
                     value['suppressWhen'] = conditional.get('EnableSuppress').strip()
@@ -68,6 +90,12 @@ def parse_report(report, name):
             conditional = section.find('./SectionFormat/SectionAreaConditionFormulas')
             if conditional is not None and conditional.get('EnableSuppress'):
                 value['suppressWhen'] = conditional.get('EnableSuppress').strip()
+            # G393: a section of an area (or itself) marked 'print at bottom of page' stands at the foot of the page.
+            if flag(fmt, 'EnablePrintAtBottomOfPage') or flag(area.find('./AreaFormat'), 'EnablePrintAtBottomOfPage'):
+                value['printAtBottom'] = True
+            background = colour(fmt.find('./BackgroundColor') if fmt is not None else None, '#ffffff')
+            if background:
+                value['background'] = background
             sections.append(value)
         areas.append({'kind': area.get('Kind'), 'name': area.get('Name'), 'sections': sections})
     formulas = [{'name': f.get('Name'), 'ref': f.get('FormulaName'),
@@ -108,7 +136,7 @@ for name in REPORTS:
             'section': 'Section17', 'object': 'Field22', 'field': 'IMAGE_DATA.TAG_IMAGE',
             'proof': 'only blob field with UseCount=1 and only BlobFieldObject in main XML',
         }
-    result['source'] = {'kind': 'order-xml-v1', 'xml': str(path.relative_to(WEB.parent)),
+    result['source'] = {'kind': 'order-xml-v1', 'xml': path.relative_to(WEB.parent).as_posix(),
                         'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
     result['printOptions'] = dict(root.find('./PrintOptions').attrib)
     margins = root.find('./PrintOptions/PageMargins')

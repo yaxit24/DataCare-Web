@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BILL_FORMATS, type BillLayout } from '../src/modules/documents/billFormats.js';
+import {
+  BILL_FORMATS,
+  billFigures,
+  type BillLayout,
+} from '../src/modules/documents/billFormats.js';
 
 /** U415: every format of BILL_FORMATS against the formats read from the .rpt files. */
 type Field = {
@@ -133,15 +137,11 @@ const FILES: Array<[string, BillLayout, Record<string, string>]> = [
 ];
 
 /**
- * U483: the desktop prints these without the thousands separator the March 2026 file has; the printed page decides.
- * Each entry holds both sides: the file's format, and what the page shows.
+ * U483 once set SalesBillVr `@OpAmt` / `@ClAmt` and TagCanBill Oth Amt apart from their file, from pictures of the .NET
+ * export route. G387 (decided by the Mac, 1 Jan 2027) took that back: the export is no witness for a separator, the app's own
+ * View prints a system-default field grouped (SalesRtnA4 Os Bal `-34,902.00 Dr`). No field is set apart from its file now.
  */
-const PRINTED: Record<string, Record<string, { file: string; page: string }>> = {
-  // D5-SalesBillVr-desk.png: `-60000.00 Dr`
-  SalesBillVr: { opAmt: { file: '2,', page: '2' }, clAmt: { file: '2,', page: '2' } },
-  // D5-TagCanBill-desk.png: `1200.00`
-  TagCanBill: { oth: { file: '2,', page: '2' } },
-};
+const PRINTED: Record<string, Record<string, { file: string; page: string }>> = {};
 
 /** The formats a file gives to a field named as above. */
 function formatsOf(file: string, name: string): string[] {
@@ -173,5 +173,16 @@ describe('U415: the bills print each field in the format of its file', () => {
       }
     }
     expect(wrong).toEqual([]);
+  });
+});
+
+describe('G387: a system-default field prints grouped in threes, as the View of SalesRtnA4 prints its Os Bal', () => {
+  it('SalesBillVr Amt Bal / Os Bal and TagCanBill Oth Amt', () => {
+    const vr = billFigures('SalesBillVr');
+    expect(vr('opAmt', -60000)).toBe('-60,000.00');
+    expect(vr('clAmt', -60008)).toBe('-60,008.00');
+    expect(vr('clAmt', 102707)).toBe('102,707.00');
+    expect(billFigures('TagCanBill')('oth', 1200)).toBe('1,200.00');
+    expect(billFigures('SalesRtnA4')('clAmt', -34902)).toBe('-34,902.00');
   });
 });
