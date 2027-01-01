@@ -63,6 +63,10 @@ the square of the year. `gstReportQueries.ts` and `gstPrintData.ts` read the hea
 The API's connections run without PostgreSQL's compiler (`-c jit=off`, `web/packages/db/src/client.ts`): 72 questions of the
 screens over a busy shop's whole year took 55.4 s with it and 42.4 s without (run 53123158153, 1 January 2027).
 
+**Choosing the hosting:** the app switches JIT off with the startup parameter `options` (`packages/db/src/client.ts`). A
+connection pooler such as PgBouncer refuses that parameter unless it is told to ignore it; then JIT is switched off on the
+role instead (`ALTER ROLE ... SET jit = off`).
+
 ## The sizes PostgreSQL works with (B437)
 
 PostgreSQL plans a report by the sizes it has counted. Right after a restore or an import it has counted nothing of the new
@@ -73,10 +77,6 @@ Data, the Lite import and Data Refresh have the tables counted at once. Only the
 
 **Phase B, many shops on one server:** the function counts the tables of every shop in the database. Then it must not run at
 every click of Data Refresh: at most once in ten minutes, or only after a restore or an import.
-
-**Choosing the hosting:** the app switches JIT off with the startup parameter `options` (`packages/db/src/client.ts`). A
-connection pooler such as PgBouncer refuses that parameter unless it is told to ignore it; then JIT is switched off on the
-role instead (`ALTER ROLE ... SET jit = off`).
 
 ## A year on paper
 
