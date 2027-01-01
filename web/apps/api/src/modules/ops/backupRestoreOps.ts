@@ -16,6 +16,7 @@ import {
 } from './backupManifest.js';
 import { restoreCompanyTx, type TenantConfigLoad } from './backupRestoreEngine.js';
 import { goldAccountsOfTx, keepGoldAccountsTx } from './goldAccounts.js';
+import { keepReturnKasarSlotsTx, returnKasarSlotsOfTx } from './returnKasarSlots.js';
 import { withRestoreTransaction } from './backup.js';
 import { BackupRestoreError } from './backupRestoreError.js';
 import { scanArchive, type ArchiveSummary, type RestoreSource } from './backupSource.js';
@@ -296,6 +297,7 @@ export async function applyBackupRestore(
     );
     let checksum = '';
     const goldAccounts = await goldAccountsOfTx(tx, scope);
+    const returnKasarSlots = await returnKasarSlotsOfTx(tx, scope);
     const result = await restoreCompanyTx(tx, target, source, {
       mode: 'replace',
       archiveRunId: runId,
@@ -307,6 +309,7 @@ export async function applyBackupRestore(
       },
     });
     await keepGoldAccountsTx(tx, scope, goldAccounts);
+    await keepReturnKasarSlotsTx(tx, scope, returnKasarSlots);
     const diffs = Object.keys(result.inserted)
       .map((table) => ({
         table,

@@ -3490,6 +3490,9 @@ WEB-CHANGE of the account only: a company the web provisions gives SRT and 346 s
 `RETURN_BOOK_SLOTS`), the write-off account the web uses for the other books' kasar, in place of 00042. The forward migration
 `20270101063060_return_books_kasar_slot` adds the row to an older company's SRT / 346 that has no slot 4; a company's own slot 4
 stays. The refund kasar's ledger pair 28/29 stays on slot 3 (`Ac_Ledr.cs:1381-1383`), as on the desktop.
+Restore top-up (G374, decided by the Mac, 1 Jan 2027): a backup from before the migration brings SRT / 346 back with slots 1-3, so
+a restore adds the migration's slot 4 again to each of those books that had it just before, as B367 does for the gold accounts
+(`web/apps/api/src/modules/ops/returnKasarSlots.ts`); a slot 4 the backup carries of its own stays.
 
 ## A sold tag's weight in a purchase edit (G364)
 
