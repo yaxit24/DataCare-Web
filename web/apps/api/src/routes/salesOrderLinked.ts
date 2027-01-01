@@ -12,8 +12,9 @@ type Run = (reply: FastifyReply, okCode: number, fn: () => Promise<unknown>) => 
 
 /**
  * G06: the Sales Order routes' linked URD purchase (salesOrderLinkedPurchase.ts), kept out of routes/txn.ts (size
- * budget). POST / PUT take `linkedOldPurchase: { gold?, silver? }` in the purchase writer's shape, as POST /sales does;
- * the operator also needs the Purchase right, refused 403 naming it. GET returns `linkedOldPurchases`.
+ * budget). POST / PUT take `linkedOldPurchase: { gold?, silver?, remove? }` in the purchase writer's
+ * shape, as POST /sales does; a change to a stored purchase needs Purchase Edit and a removal Purchase Delete, refused
+ * 403 naming it. GET returns `linkedOldPurchases`.
  */
 export function salesOrderLinkRoutes(h: {
   prisma: any;

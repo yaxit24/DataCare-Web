@@ -476,7 +476,10 @@ export function salesInvoiceLinkedOldCases(h) {
           assert.equal(await rowAmount(page), 0);
           const removed = await h.save(page, 'Save');
           assert.equal(removed.status(), 200, await removed.text());
-          assert.deepEqual(removed.request().postDataJSON().linkedOldPurchase, {});
+          // B394: a removal names what goes; a purchase left out is never removed.
+          assert.deepEqual(removed.request().postDataJSON().linkedOldPurchase, {
+            remove: [{ coBook: URD, vchNo: purchaseNo }],
+          });
           const afterRemove = {
             sale: await sale(ctx, vchNo),
             purchases: await linkedPurchases(ctx, vchNo),
@@ -886,10 +889,10 @@ export function salesInvoiceLinkedOldCases(h) {
     ),
 
     C(
-      'linked-old.several-purchases',
+      'linked-old.typed-again-edits-the-purchase',
       'T06',
       'mutation',
-      'WP-T3G, TR_SALE.cs:18995-19032: a changed Old Gold amount opens a NEW purchase on 043 beside the first; each is saved under the sale key with its own ledger, the row and OLD_GL_AMT take the last one (TR_PURC.cs:13283-13312, TR_SALE.cs:15064-15065) and BILL_OS is reduced by it (:19150)',
+      'B394 (Win(2) D8; TR_PURC.cs:13724-13741): another Old Gold amount typed on the bill reopens the purchase already linked to it, changed and saved under its number; no second purchase; the row, OLD_GL_AMT and BILL_OS follow (TR_PURC.cs:13283-13312, TR_SALE.cs:15064-15065, :19150). The bill screen offers no second purchase',
       async (ctx) =>
         withUrdBook(ctx, async () => {
           const page = await newSale(ctx, undefined, PARTIES.local.code);
@@ -897,44 +900,129 @@ export function salesInvoiceLinkedOldCases(h) {
           await enterOldGold(page); // 1.8 x 5,000 = 9,000.00
           await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
           await dialog(page).waitFor({ state: 'detached' });
-          await page
-            .getByRole('button', { name: '+ Another Old Gold purchase', exact: true })
-            .click();
+          const created = await h.save(page);
+          assert.equal(created.status(), 201, await created.text());
+          await answerOldPurchasePrint(page);
+          const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+          const [first] = await linkedPurchases(ctx, vchNo);
+
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+          await h.loadVoucher(page, vchNo);
+          await openSettlement(page);
+          const amountBox = page
+            .locator('.field')
+            .filter({ has: page.locator('label', { hasText: /^Old Gold ₹$/ }) })
+            .locator('input');
+          await amountBox.fill('7200');
+          await amountBox.press('Enter');
           await dialog(page).waitFor();
-          await enterOldGold(page, '4000'); // 1.8 x 4,000 = 7,200.00
+          // The window holds the linked purchase, not a blank one.
+          const reopened = {
+            item: await purchaseCell(page, 'itCode').inputValue(),
+            rate: await purchaseCell(page, 'rate').inputValue(),
+          };
+          await purchaseCell(page, 'rate').fill('4000'); // 1.8 x 4,000 = 7,200.00
           await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
           await dialog(page).waitFor({ state: 'detached' });
           const shown = await rowAmount(page);
-          assert.equal(shown, 7200, 'the row holds the last purchase');
-          const created = await h.save(page);
-          assert.equal(created.status(), 201, await created.text());
-          await answerOldPurchasePrint(page, { times: 2 });
-          const sent = created.request().postDataJSON().linkedOldPurchase.gold;
-          assert.equal(Array.isArray(sent) && sent.length, 2);
-          const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+          const another = await page
+            .getByRole('button', { name: /Another Old Gold purchase/ })
+            .count();
+          const updated = await h.save(page, 'Save');
+          assert.equal(updated.status(), 200, await updated.text());
+          await answerOldPurchasePrint(page);
+          const sent = updated.request().postDataJSON().linkedOldPurchase;
           const purchases = await linkedPurchases(ctx, vchNo);
           const head = await sale(ctx, vchNo);
-          assert.deepEqual(
-            purchases.map((p) => [p.CO_BOOK, p.AC_CODE, p.os]),
-            [
-              [URD, PARTIES.local.code, 9000],
-              [URD, PARTIES.local.code, 7200],
-            ],
+          const legs = await ctx.rows(
+            `SELECT btrim("AC_CODE") ac,coalesce("DR_AMT",0)::float dr,coalesce("CR_AMT",0)::float cr
+               FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${URD}' AND "VCH_NO"=$2 ORDER BY 1,2,3`,
+            first.VCH_NO,
           );
-          // Bill 24,720.00 (header comment); OLD_GL_AMT 7,200 and BILL_OS 24,720 - 7,200 = 17,520.
-          assert.deepEqual([head.old_amt, head.os], [7200, 17520]);
-          await h.loadVoucher(page, vchNo);
-          assert.equal(await rowAmount(page), 7200, 'reopened, the row shows the last purchase');
+          const observation = {
+            reopened: reopened.item === ITEMS.gold.code && Number(reopened.rate) === 5000,
+            anotherButton: another,
+            sentAsOne: !Array.isArray(sent?.gold) && !('remove' in (sent ?? {})),
+            row: shown,
+            purchases: purchases.map((p) => [p.VCH_NO === first.VCH_NO, p.os]),
+            // Bill 24,720.00 (header comment): OLD_GL_AMT 7,200 and BILL_OS 24,720 - 7,200 = 17,520.
+            bill: [head.old_amt, head.os],
+            partyCredit: legs.find((l) => l.ac === PARTIES.local.code)?.cr,
+          };
+          const expected = {
+            reopened: true,
+            anotherButton: 0,
+            sentAsOne: true,
+            row: 7200,
+            purchases: [[true, 7200]],
+            bill: [7200, 17520],
+            partyCredit: 7200,
+          };
+          assert.deepEqual(observation, expected);
           await page.locator('form').getByRole('button', { name: 'Delete', exact: true }).click();
           await page.getByTestId('sales-loaded').waitFor({ state: 'detached' });
-          const left = await linkedPurchases(ctx, vchNo);
-          assert.deepEqual(left, [], 'deleting the sale deletes both purchases');
           return {
-            observation: `row ${shown}; saved ${vchNo}; purchases ${JSON.stringify(purchases)}; OLD_GL_AMT ${head.old_amt}, BILL_OS ${head.os}`,
-            expected: { purchases: [9000, 7200], oldGlAmt: 7200, billOs: 17520 },
-            database: { purchases, head },
-            downstream: { deleted: true },
+            observation: JSON.stringify(observation),
+            expected,
+            database: { purchases, head, legs },
+            downstream: { partyCredit: observation.partyCredit, deletedWithTheSale: true },
           };
+        }),
+    ),
+
+    C(
+      'linked-old.change-without-purchase-edit',
+      'T11',
+      'refusal',
+      'B394 (TR_PURC.cs:12439-12441): a user who may view Purchase but not edit it reopens the bill and changes its Old Gold purchase; the save is refused with "You Have No Rights....." and the bill and the purchase stay as they were',
+      async (ctx) =>
+        withUrdBook(ctx, async () => {
+          const admin = await newSale(ctx, undefined, PARTIES.local.code);
+          await openOldGold(admin);
+          await enterOldGold(admin);
+          await dialog(admin).getByRole('button', { name: 'Done', exact: true }).click();
+          const created = await h.save(admin);
+          assert.equal(created.status(), 201, await created.text());
+          await answerOldPurchasePrint(admin);
+          const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+          const [first] = await linkedPurchases(ctx, vchNo);
+          const stamp = () =>
+            ctx.rows(
+              `SELECT xmin::text x,row_id::text id FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${URD}' AND "VCH_NO"=$2
+               UNION ALL SELECT xmin::text,row_id::text FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${URD}' AND "VCH_NO"=$2
+               ORDER BY 2`,
+              first.VCH_NO,
+            );
+          const before = { stamp: await stamp(), sale: await sale(ctx, vchNo) };
+          const granted = await ctx.rows(
+            `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+             VALUES ($1,'01','01',$2,'Purchase','Purchase Invoice','Y','N','N','Y') RETURNING row_id::text id`,
+            USERS.clerk.user,
+          );
+          try {
+            const { page } = await ctx.session(h.as(USERS.clerk.user));
+            await page.setViewportSize({ width: 1366, height: 768 });
+            await h.openSales(page);
+            await h.loadVoucher(page, vchNo);
+            await openOldGold(page);
+            await purchaseCell(page, 'rate').fill('4000');
+            await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
+            await dialog(page).waitFor({ state: 'detached' });
+            const refused = await h.save(page, 'Save');
+            await page.getByText('You Have No Rights.....', { exact: true }).first().waitFor();
+            const after = { stamp: await stamp(), sale: await sale(ctx, vchNo) };
+            const observation = `save ${refused.status()} ${JSON.stringify((await refused.json()).message)}; unchanged ${JSON.stringify(after) === JSON.stringify(before)}`;
+            const expected = 'save 403 "You Have No Rights....."; unchanged true';
+            assert.equal(observation, expected);
+            return { observation, expected, database: { before, after } };
+          } finally {
+            for (const { id } of granted)
+              await ctx.owner.$executeRawUnsafe(
+                `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND row_id::text=$2`,
+                ctx.tenantId,
+                id,
+              );
+          }
         }),
     ),
 

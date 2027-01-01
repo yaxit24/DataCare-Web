@@ -2365,13 +2365,24 @@ for the same content in a web layout. What the web does and where it differs:
   from a sale voucher; the desktop's e-invoice reads its own E INVOICE book, `TR_SL_EBILL.cs:9422`) take the bill's rate
   for a 0 line and split the line's `IT_TAX_AMT` (the header tax spread, `:16138-16164`): all IGST when the header has
   IGST, else two halves (`web/apps/api/src/modules/shared/saleLineGst.ts`). Rows that carry their own columns (E INVOICE book) keep them.
-- **Several linked old-gold purchases per sale (WP-T3G).** The desktop opens a new TR_PURC on 043 / 044 whenever the Old
-  Gold / Silver amount cell is changed to another figure (`TR_SALE.cs:18995-19032`); the web offers the same as a
-  "+ Another Old Gold purchase" button beside the row, and each stored purchase can be opened again from its own button.
-  As on the desktop the row, OLD_GL_AMT / OLD_GL and the BILL_OS reduction are the LAST purchase's (`TR_PURC.cs:13283-13312`,
-  `TR_SALE.cs:15064-15065`, `:19150`) while every purchase credits the party through its own Purc_Ledr. The purchases are
+- **One linked old-gold purchase per bill; a bill with several counts them all (B394, decided by the Mac, 1 Jan 2027).**
+  The desktop's Old Gold / Silver cell opens TR_PURC, which looks up the purchase already linked to the bill
+  (`PR_DATA.SL_BILL_NO` / `SL_BILL_DBCD`) and opens it for editing (`TR_PURC.cs:13724-13741`); the changed purchase is
+  saved under its number and its amount goes into the cell (`TR_SALE.cs:16491-16496`). Win(2) saw this on the lab
+  desktop (D8, bills A and B). The web does the same: another amount typed on the bill, or the Old Gold button, opens the
+  linked purchase; the screen offers no second purchase (the "+ Another Old Gold purchase" button of WP-T3G is gone).
+  A second purchase exists on the desktop only when the operator forces it (Cancel in the purchase, a new voucher, the
+  bill picked in Sl Bil No's help). Then the desktop's cell shows the new purchase alone and the bill over-asks: bill
+  total 53,972, purchases 20,000 + 5,000, the cell 5,000, O/S 48,972, while the customer owes 28,972 (D8, bill C). The
+  web's Purchase menu never links a purchase to a sale (the link is set only by the bill's own Old Gold path), but a
+  bill brought from the desktop, or sent through the API's list form, can hold several. The web does not copy the
+  over-ask: the bill's Old Gold, OLD_GL_AMT / OLD_GL and the BILL_OS reduction count ALL its linked purchases
+  (`billOldMetalCell`, `web/apps/api/src/modules/sales/linkedOldPurchaseSale.ts`), so path C reopened and saved on the
+  web asks 53,972 − 25,000 = 28,972. Every purchase credits the party through its own Purc_Ledr. The purchases are
   written in the sale's transaction and linked by the exact SL_BILL_* key (owner decision 2B), not re-linked by date,
-  party and amount at the sale save (`:16016-16024`).
+  party and amount at the sale save (`:16016-16024`). On a cash bill (00045) the desktop stores CASH_AMT as the whole
+  total (53,972) while the bill shows the cash after old gold (33,972) (D8, bill B); the web stores the same grossed-up
+  CASH_AMT (`TR_SALE.cs:15071-15080`, `linkedOldMetal.ts`), so it is left as it is.
 - **Rights of the linked old-gold purchase (B389).** Not an adaptation: the web follows the desktop. The Old Gold / Old
   Silver cell of a sale or a sales order opens TR_PURC on 043 / 044 directly (`TR_SALE.cs:18756-18834`,
   `TR_SALE_ORD.cs:11127-11175`), without the View check the Purchase menu makes (`MDI_FORM.cs:7039`). TR_PURC reads
@@ -2384,9 +2395,16 @@ for the same content in a web layout. What the web does and where it differs:
   comes in through a sale's right gets only what the window draws: the tax help, the Column Setup, the item and the
   day's fine rates, without the party details or the narration list. That answer says `oldGoldWindowOnly`, and the
   Purchase screen, which opens on it, then shows "You Have No Rights....." and no form. The Purchase vouchers, their
-  print and their save stay on the Purchase right (`web/apps/api/src/modules/rbac/oldGoldWindowReads.ts`). Still different: a user
-  without Purchase View reopens a bill with its old gold amount and weight but cannot open the stored purchase or add
-  another one, where the desktop's changed Old Gold amount opens a new purchase (`TR_SALE.cs:18762`).
+  print and their save stay on the Purchase right (`web/apps/api/src/modules/rbac/oldGoldWindowReads.ts`). B394 (decided by the Mac,
+  1 Jan 2027): a reopened bill's Old Gold edits its linked purchase, which needs Purchase Edit; without it the save says
+  "You Have No Rights....." and the bill and the purchase stay as they were (`TR_PURC.cs:12439-12441`; a removal the same,
+  `:13429-13431`). A reopened bill with no linked purchase yet takes its first one as a new entry (TR_PURC finds none and
+  stays in Add mode, `:13724-13741`), so it goes with the bill's own right. A request that leaves a stored purchase out
+  never removes it: only `remove`, which names each one, deletes, and that needs Purchase Delete. Still different: a
+  user without Purchase View sees the bill's old gold amount and weight but the stored purchase does not open for them
+  (the desktop has no View check there, so such a user with the Edit right could change it on the desktop). Decided by
+  the Mac, 1 Jan 2027: it stays so, because in Lite a menu without View shows nothing of that menu; the bill itself still
+  opens and saves unchanged for that user.
 - **Ledger Report voucher-wise Gold and Silver summaries and the With Weight print (WP-R1J, G111, G52).** With "Vch Summ"
   ticked the desktop walks the voucher grid and runs twelve (Gold, `Gold_Summ` `RP_LEDR.cs:8437-8658`) or eleven (Silver,
   `Silver_Summ` `:8659-8870`) `INSERT` sources per voucher into the shared `FINE_DATA` table before Crystal opens

@@ -229,15 +229,27 @@ type LinkedSummary = {
 };
 const metalOf = (x: LinkedSummary): Metal => (x.metal === 'S' ? 'S' : 'G');
 
+/**
+ * B394: the bill's Old Gold / Old Silver cell from ALL its linked purchases of one metal, as the server's
+ * `billOldMetalCell` (linkedOldPurchaseSale.ts): the bill never asks for more than its total less all its old gold
+ * (decided by the Mac, 1 Jan 2027; the desktop's forced second purchase asks too much, Win(2) D8).
+ */
+export function billOldMetalCell<T>(mine: readonly T[], pick: (p: T) => number): number {
+  return mine.reduce((total, p) => total + pick(p), 0);
+}
+
 /** State, request body and screen node of the sale's linked old-gold / old-silver purchases. */
 export function useLinkedOldPurchase(
   sale: SaleContext,
   afterDone: RefObject<HTMLInputElement | null>,
 ) {
-  // Several purchases per metal: the desktop opens a new TR_PURC on 043 / 044 each time the Old Gold / Silver amount
-  // changes (TR_SALE.cs:18995-19032), in the order taken; the row's amount is the last one's (TR_PURC.cs:13283-13312).
+  // One purchase per metal: the Old Gold / Silver cell opens TR_PURC on 043 / 044, which reopens the purchase already
+  // linked to the bill (TR_PURC.cs:13724-13741, B394). A bill brought from the desktop may hold several (its forced
+  // path); the row then counts them all (`billOldMetalCell`).
   const [drafts, setDrafts] = useState<Partial<Record<Metal, Draft[]>>>({});
   const [locked, setLocked] = useState<Summary[] | null>(null);
+  // B394: the stored purchases the operator removed (×): the save names each in `remove`; one left out is kept.
+  const [removed, setRemoved] = useState<Array<{ coBook: string; vchNo: string }>>([]);
   // The stored state the request is compared with: which metals are linked, on which party and date.
   const [base, setBase] = useState<{ metals: Metal[]; party: string; date: string } | null>(null);
   const [open, setOpen] = useState<{ metal: Metal; index: number } | null>(null);
@@ -255,10 +267,10 @@ export function useLinkedOldPurchase(
   ).map((metal) => {
     const lockedRows = (locked ?? []).filter((s) => s.metal === metal);
     const list = drafts[metal] ?? [];
-    const last = locked ? lockedRows[lockedRows.length - 1] : list[list.length - 1];
+    const mine: Array<{ amount: number; netWt: number }> = locked ? lockedRows : list;
     const taken = !off.includes(metal);
-    const amount = taken ? (last?.amount ?? 0) : 0;
-    const netWt = taken ? (last?.netWt ?? 0) : 0;
+    const amount = taken ? billOldMetalCell(mine, (p) => p.amount) : 0;
+    const netWt = taken ? billOldMetalCell(mine, (p) => p.netWt) : 0;
     const label = locked
       ? lockedRows.map((x) => `${x.coBook}/${x.vchNo}`).join(', ')
       : list.map((d) => d.stored ?? 'not saved yet').join(', ');
@@ -269,6 +281,7 @@ export function useLinkedOldPurchase(
   const reset = () => {
     setDrafts({});
     setLocked(null);
+    setRemoved([]);
     setBase(null);
     setOpen(null);
     setOff([]);
@@ -328,8 +341,8 @@ export function useLinkedOldPurchase(
   /**
    * The request's `linkedOldPurchase`. Omitted on a non-T book, when the operator may not view the stored purchases,
    * and when nothing changed: the server then keeps the stored purchases (checking they still match the sale's party
-   * and date), so an edit of the sale alone needs no Purchase right. Present, it is authoritative for both metals (a
-   * metal it does not carry is deleted), so when one metal changed, the other stored one is sent as it is.
+   * and date), so an edit of the sale alone needs no Purchase right. A stored purchase it leaves out is kept too (B394):
+   * only `remove` deletes one. When one metal changed, the other stored one is still sent as it is (left unchanged).
    */
   const body = () => {
     if (!sale.enabled || locked) return undefined;
@@ -351,13 +364,15 @@ export function useLinkedOldPurchase(
     // with its number (linkedOldPurchaseSale.ts).
     const of = (m: Metal) => {
       const list = drafts[m] ?? [];
-      return list.length === 1 && storedCount(m) <= 1
+      // A new one beside a removed stored one goes as a list, so it is new and the removed one goes.
+      return list.length === 1 && storedCount(m) <= 1 && (storedCount(m) === 0 || !!list[0]!.vchNo)
         ? purchaseBody(list[0]!, interState)
         : list.map((d) => purchaseBody(d, interState, true));
     };
     return {
       ...(has('G') ? { gold: of('G') } : {}),
       ...(has('S') ? { silver: of('S') } : {}),
+      ...(removed.length ? { remove: removed } : {}),
     };
   };
 
@@ -369,6 +384,7 @@ export function useLinkedOldPurchase(
   const saved = async (response: { linkedOldPurchases?: LinkedSummary[] }, sent: boolean) => {
     if (!sent || !sale.enabled || locked) return;
     const found = Array.isArray(response.linkedOldPurchases) ? response.linkedOldPurchases : [];
+    setRemoved([]);
     setBase({ metals: found.map(metalOf), party: sale.acCode, date: sale.vchDate });
     setDrafts((all) => {
       const next: Partial<Record<Metal, Draft[]>> = {};
@@ -442,9 +458,15 @@ export function useLinkedOldPurchase(
   };
   /** Asks first (B366): a purchase that was saved is deleted with the bill's save, its gold taken out of stock again. */
   const removeAt = (metal: Metal, index: number): boolean => {
-    const stored = drafts[metal]?.[index]?.stored;
+    const draft = drafts[metal]?.[index];
+    const stored = draft?.stored;
     const what = stored ? `Purchase ${stored} is deleted when you save` : 'What you typed is lost';
     if (!window.confirm(`Remove this Old ${WORD[metal]} purchase? ${what}.`)) return false;
+    // B394: the save names it in `remove` (Purchase Delete right); leaving it out alone would keep it.
+    if (stored && draft?.vchNo) {
+      const coBook = stored.split('/')[0] ?? '';
+      setRemoved((all) => [...all, { coBook, vchNo: draft.vchNo! }]);
+    }
     setOff((all) => all.filter((m) => m !== metal));
     setDrafts((all) => {
       const list = (all[metal] ?? []).filter((_, i) => i !== index);
@@ -503,16 +525,6 @@ export function useLinkedOldPurchase(
                   </button>
                 </span>
               ))}
-            {/* TR_SALE.cs:18995-19032: a changed Old Gold amount opens a NEW purchase on 043 beside the stored one. */}
-            {!locked && (drafts[row.metal]?.length ?? 0) > 0 && (
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => setOpen({ metal: row.metal, index: drafts[row.metal]?.length ?? 0 })}
-              >
-                + Another Old {WORD[row.metal]} purchase
-              </button>
-            )}
           </div>
         </div>
       ))}
@@ -545,7 +557,8 @@ export function useLinkedOldPurchase(
 
   /**
    * An amount typed in the totals' Old Gold / Old Silver row (TR_SALE.cs:18756-18834): another figure than the row's own
-   * opens a purchase; false when nothing opens. A 0 takes the amount off the bill and leaves the purchase as it is; the
+   * opens the purchase, the one linked to the bill when there is one (TR_PURC.cs:13724-13741 reopens it for editing,
+   * B394), else a new one; false when nothing opens. A 0 takes the amount off the bill and leaves the purchase as it is; the
    * purchase's own amount typed again brings it back (OldGoldPurcAmt, :18762).
    */
   const openTyped = (metal: Metal, typed: number): boolean => {
@@ -557,7 +570,7 @@ export function useLinkedOldPurchase(
       return false;
     }
     if (locked) return false;
-    setOpen({ metal, index: drafts[metal]?.length ?? 0 });
+    openLatest(metal);
     return true;
   };
   const amounts = {

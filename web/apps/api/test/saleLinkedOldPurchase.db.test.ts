@@ -553,14 +553,12 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
   });
 
   /**
-   * TR_SALE.cs:18995-19032: every change of the Old Gold amount cell opens a NEW TR_PURC on 043 with the sale number
-   * (`OldGoldPurcAmt != TEXT_ENTRY_2`); each purchase saves its own ledger (Purc_Ledr credits the party), the cell holds
-   * the LAST purchase's amount (TR_PURC.cs:13283-13312), and the sale stores that as OLD_GL_AMT and takes it off
-   * BILL_OS (TR_SALE.cs:15064-15065, :19150). Hand-worked: purchases of 20,000 and 8,000 (tax 0) -> OLD_GL_AMT 8,000,
-   * OLD_GL 5 (the last one's net weight), BILL_OS = TOT_AMT - cash 1,000 - 8,000, and the party's ledger also carries the
-   * first purchase's 20,000 credit.
+   * A bill with several linked gold purchases (the desktop's forced path, Win(2) D8 bill C; the API's list form): each
+   * purchase saves its own ledger (Purc_Ledr credits the party) and B394 (decided by the Mac, 1 Jan 2027) counts them
+   * all in the bill's cell, so the bill never asks for more than its total less all its old gold. Hand-worked: purchases
+   * of 20,000 and 8,000 (tax 0) -> OLD_GL_AMT 28,000, OLD_GL 10, BILL_OS = TOT_AMT - cash 1,000 - 28,000.
    */
-  it('several gold purchases are each posted under the sale key; the sale takes the last one', async () => {
+  it('several gold purchases are each posted under the sale key; the sale counts them all (B394)', async () => {
     const saved = await create(sale({ cashAmt: 1000 }), {
       gold: [goldPurchase(20000), goldPurchase(8000)] as any,
     });
@@ -571,9 +569,9 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
       [no, 'SL', 8000],
     ]);
     let h = await header(saved.vchNo);
-    expect([h.gl_amt, h.gl]).toEqual([8000, 5]);
-    expect(h.os).toBeCloseTo(h.tot - 1000 - 8000, 2);
-    expect(await partyNet('OGCUST')).toBeCloseTo(h.os - 20000, 2);
+    expect([h.gl_amt, h.gl]).toEqual([28000, 10]);
+    expect(h.os).toBeCloseTo(h.tot - 1000 - 28000, 2);
+    expect(await partyNet('OGCUST')).toBeCloseTo(h.os, 2);
     expect(saved.linkedOldPurchases.map((p: any) => [p.vchNo, p.amount])).toEqual([
       [prs[0].VCH_NO, 20000],
       [prs[1].VCH_NO, 8000],
@@ -589,9 +587,18 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
     );
     expect((await purchases('043')).map((p) => p.os)).toEqual([20000, 8000]);
 
-    // Each sent with its number: the first edited to 21,000, the second left out and deleted.
-    await edit(saved.vchNo, saved.version, sale({ cashAmt: 1000 }), {
+    // Each sent with its number: the first edited to 21,000; the second left out stays (B394) and still counts.
+    const kept = await edit(saved.vchNo, saved.version, sale({ cashAmt: 1000 }), {
       gold: [{ ...goldPurchase(21000), vchNo: prs[0].VCH_NO }] as any,
+    });
+    expect((await purchases('043')).map((p) => [p.VCH_NO, p.os])).toEqual([
+      [prs[0].VCH_NO, 21000],
+      [prs[1].VCH_NO, 8000],
+    ]);
+    expect((await header(saved.vchNo)).gl_amt).toBe(29000);
+    // Named in `remove`, the second is deleted.
+    await edit(saved.vchNo, kept.version, sale({ cashAmt: 1000 }), {
+      remove: [{ coBook: '043', vchNo: prs[1].VCH_NO }],
     });
     const after = await purchases('043');
     expect(after.map((p) => [p.VCH_NO, p.os])).toEqual([[prs[0].VCH_NO, 21000]]);
@@ -651,9 +658,14 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
     expect(await header(saved.vchNo)).toEqual(was);
   });
 
-  it('an edit without the metal deletes its purchase through the purchase delete path', async () => {
+  it('B394: an edit that names the purchase in remove deletes it through the purchase delete path; {} keeps it', async () => {
     const saved = await create(sale({ cashAmt: 1000 }), { gold: goldPurchase() as any });
-    await edit(saved.vchNo, saved.version, sale({ cashAmt: 1000 }), {});
+    const [pr] = await purchases('043');
+    const kept = await edit(saved.vchNo, saved.version, sale({ cashAmt: 1000 }), {});
+    expect(await purchases('043')).toEqual([pr]);
+    await edit(saved.vchNo, kept.version, sale({ cashAmt: 1000 }), {
+      remove: [{ coBook: '043', vchNo: pr.VCH_NO }],
+    });
     for (const table of PURCHASE_TABLES) expect(await count(table, '043'), table).toBe(0);
     const h = await header(saved.vchNo);
     expect(h.gl_amt).toBe(0);
@@ -770,7 +782,13 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
       ),
     ).rejects.toThrow('no purchase update right');
     await expect(
-      edit(saved.vchNo, again.version, sale({ cashAmt: 1500 }), {}, deny),
+      edit(
+        saved.vchNo,
+        again.version,
+        sale({ cashAmt: 1500 }),
+        { remove: [{ coBook: '043', vchNo: pr.VCH_NO }] },
+        deny,
+      ),
     ).rejects.toThrow('no purchase delete right');
     expect(asked).toEqual(['update', 'delete']);
     expect(await purchases('043')).toEqual([pr]);
@@ -975,16 +993,19 @@ d('Sale with a linked old-gold purchase through HTTP: rights, idempotency, read'
       error: 'forbidden',
       form: 'Purchase/Purchase Invoice',
       action: 'update',
-      message: 'You need the Purchase Edit right to change the Old Gold purchase of this bill',
+      message: 'You Have No Rights.....',
     });
     const removed = await call('og2sale', 'PUT', `/sales/${c}`, {
-      ...body({ cashAmt: 1200, linkedOldPurchase: {} }),
+      ...body({
+        cashAmt: 1200,
+        linkedOldPurchase: { remove: [{ coBook: '043', vchNo: await purchaseOf(c) }] },
+      }),
       expectedVersion: version,
     });
     expect(removed.statusCode, removed.body).toBe(403);
     expect(removed.json()).toMatchObject({
       action: 'delete',
-      message: 'You need the Purchase Delete right to remove the Old Gold purchase of this bill',
+      message: 'You Have No Rights.....',
     });
     expect(await posted('043', await purchaseOf(c))).toEqual(pb);
   });

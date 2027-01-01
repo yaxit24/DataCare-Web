@@ -2380,7 +2380,9 @@ export const salesInvoice = {
     }),
     // WP-A2: the shared transaction shell at 1366x768 (U02-U05, U08, U09).
     ...voucherShellCases({ C, openSales }),
-    // Owner decision 2B (PR3): the T book's Old Gold / Silver rows open the linked URD purchase.
+    // Owner decision 2B (PR3): the T book's Old Gold / Silver rows open the linked URD purchase. B394: another amount on a
+    // reopened bill edits that purchase (linked-old.typed-again-edits-the-purchase), Purchase Edit needed
+    // (linked-old.change-without-purchase-edit).
     ...salesInvoiceLinkedOldCases({
       C,
       BOOK,
