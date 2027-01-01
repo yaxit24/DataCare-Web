@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { tenantFingerprint, withWriteFault } from '../faults.mjs';
-import { businessToday } from '../fixtures/businessClock.mjs';
+import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { salesScreen as S } from './salesInvoice.mjs';
 
@@ -256,6 +256,20 @@ export const settingsEffects = {
           const message = await page.locator('.msg.err').innerText();
           assert.match(message, /negative stock/i);
           assert.equal(await salesCount(ctx), before, 'nothing written');
+          // B451: the gross weight alone is enough, as TR_SALE.cs:10286-10311 compares it.
+          const heavy = await sell(page, { line: { ...S.LINE_A, gross: '99999' } });
+          assert.equal(heavy.response.status(), 400, await heavy.response.text());
+          assert.match((await heavy.response.json()).message, /Curent Stock = .*gross weight/);
+          assert.equal(await salesCount(ctx), before, 'nothing written for the gross weight');
+          // The shop's own opening stock stands in an older year that was never carried, so the open year has none.
+          await ctx.rows(
+            `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE",
+               "IT_CODE","ITM_SIGN","ITM_GWT","ITM_NWT","TAG_NO")
+             VALUES ($1,'01','01',$2,'OPN','00451',1,$3::date,$4,'+',100,100,'N')`,
+            `${fiscalYearStart()}-${fiscalYearStart() + 1}`,
+            `${fiscalYearStart()}-04-01`,
+            S.LINE_A.item,
+          );
           const ok = await sell(page);
           assert.equal(
             ok.response.status(),
