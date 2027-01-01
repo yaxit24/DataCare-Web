@@ -46,7 +46,9 @@ describe('the sentence of the page', () => {
   });
   it('signs out on any 401', () => {
     for (const error of ['unauthenticated', 'session-expired', 'session-revoked'])
-      expect(refusalSentence(401, { error })).toBe('You are signed out. Sign in again.');
+      expect(refusalSentence(401, { error })).toBe(
+        'This page can no longer be shown. Go back to HemaCloud and print again; if you are signed out, sign in first.',
+      );
   });
   it("uses the desktop's words for a missing right, and a route's own sentence", () => {
     expect(refusalSentence(403, { error: 'forbidden', action: 'print' })).toBe(
@@ -82,9 +84,12 @@ describe('the page', () => {
     expect(page).not.toMatch(/https?:|src=/);
     expect(page).toContain('<title>HemaCloud</title>');
     expect(page).not.toContain('/login');
-    expect(refusalPage(401, 'You are signed out. Sign in again.')).toContain(
-      '<a href="/login">Sign in</a>',
-    );
+    expect(
+      refusalPage(
+        401,
+        'This page can no longer be shown. Go back to HemaCloud and print again; if you are signed out, sign in first.',
+      ),
+    ).toContain('<a href="/login">Sign in</a>');
   });
 });
 

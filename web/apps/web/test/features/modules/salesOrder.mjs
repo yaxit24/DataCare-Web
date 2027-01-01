@@ -1,4 +1,9 @@
-import { collectQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
+import {
+  acceptQuestions,
+  collectQuestions,
+  grantVoucherDelete,
+  readablePinnedRefusal,
+} from './pinnedRefusal.mjs';
 import { closePrintMenu, cursorInNumber, printMenu } from './printMenu.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { newRow, removeRow, linkedPurchaseCell, stoneItemName } from './gridRows.mjs';
@@ -587,6 +592,56 @@ export const salesOrder = {
             observation: `"${seen.text}" at y ${seen.top}-${seen.bottom}; questions ${asked.length}; deletes ${deletes.length}`,
             expected: 'You Have No Rights..... in view, no question, no request; rows unchanged',
             database: { before, after },
+          };
+        } finally {
+          for (const { id } of granted)
+            await ctx.owner.$executeRawUnsafe(
+              `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND row_id::text=$2`,
+              ctx.tenantId,
+              id,
+            );
+        }
+      },
+    ),
+    C(
+      'delete.granted-order-without-right',
+      'T11',
+      'mutation',
+      "B393, TR_SALE_ORD.cs:9663-9676 (`UsDelete != Y and UserDelete != Y`): an order whose own USER_DELETE is 'Y' is granted to a user without FRM_DELETE. The read returns it, so the bar's Delete asks \"Are You Sure To Delete This Voucher now?\" and the delete goes through, as the route allows it (G22)",
+      async (ctx) => {
+        const admin = await ctx.session();
+        const vchNo = await createOrder(ctx, admin.page);
+        const flag = await grantVoucherDelete(ctx, BOOK, vchNo);
+        const granted = await ctx.rows(
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+           VALUES ($1,'01','01',$2,'Transaction','Sales Order','Y','Y','N','Y') RETURNING row_id::text id`,
+          USERS.clerk.user,
+        );
+        try {
+          const clerk = await ctx.session(as(USERS.clerk.user));
+          await clerk.page.setViewportSize({ width: 1366, height: 768 });
+          const asked = acceptQuestions(clerk.page);
+          await openOrder(clerk.page);
+          await loadOrder(clerk.page, vchNo);
+          const [answer] = await Promise.all([
+            clerk.page.waitForResponse(
+              (r) => r.request().method() === 'DELETE' && r.url().includes('/api/sales-orders/'),
+            ),
+            clerk.page.locator('.voucher-actions [data-mnemonic="delete"]').click(),
+          ]);
+          const left = await ctx.rows(
+            `SELECT count(*)::int n FROM "${flag.table}" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          const observation = `asked ${JSON.stringify(asked.slice(0, 1))}; delete ${answer.status()}; rows left ${left[0].n}`;
+          const expected =
+            'asked ["Are You Sure To Delete This Voucher now?"]; delete 200; rows left 0';
+          assert.equal(observation, expected);
+          return {
+            observation,
+            expected,
+            database: { left: left[0].n },
+            downstream: { deleteStatus: answer.status(), counts: await counts(ctx) },
           };
         } finally {
           for (const { id } of granted)

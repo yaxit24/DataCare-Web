@@ -1,4 +1,5 @@
 import { openOrderIssues } from '../modules/purchase/purchaseTagOrders.js';
+import { withVoucherDeleteFacts } from '../modules/shared/voucherDeleteFacts.js';
 import { nextPurchaseLotNo } from '../modules/purchase/purchaseLotNumber.js';
 import { saveWholesaleTouch } from '../modules/sales/wholesaleLinks.js';
 import { deleteStrayPurchase } from '../modules/purchase/strayLink.js';
@@ -34,7 +35,12 @@ export function registerPurchaseVoucherRoutes(
     opensPurchase(prisma, scopeOf(req), (req as { principal?: Principal }).principal);
   const read = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, () => getPurchase(prisma, scopeOf(req), (req.params as any).vchNo));
+    // B393: with the Lock Date and the voucher's own USER_DELETE, as the delete route honours it.
+    return run(reply, 200, () =>
+      withVoucherDeleteFacts(prisma, scopeOf(req), (req.params as any).vchNo, () =>
+        getPurchase(prisma, scopeOf(req), (req.params as any).vchNo),
+      ),
+    );
   };
   const update = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!guard(req, reply, 'update')) return;

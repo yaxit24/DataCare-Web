@@ -1,4 +1,5 @@
 import { rowPicture } from '../modules/images/rowPicture.js';
+import { withVoucherDeleteFacts } from '../modules/shared/voucherDeleteFacts.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
 import {
@@ -179,7 +180,12 @@ export function registerSaleReturnVoucherRoutes(
   );
   app.get('/sales-returns/:vchNo', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, () => getSaleReturn(prisma, scopeOf(req), (req.params as any).vchNo));
+    // B393: with the Lock Date and the voucher's own USER_DELETE, as the delete route honours it.
+    return run(reply, 200, () =>
+      withVoucherDeleteFacts(prisma, scopeOf(req), (req.params as any).vchNo, () =>
+        getSaleReturn(prisma, scopeOf(req), (req.params as any).vchNo),
+      ),
+    );
   });
   app.put('/sales-returns/:vchNo', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'update')) return;

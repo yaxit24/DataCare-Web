@@ -4,6 +4,7 @@ import {
   companyEnterAction,
   companyFieldId,
   companyFieldKey,
+  companyTabStep,
   type CompanyMode,
 } from '../lib/companyMasterKeys';
 
@@ -105,5 +106,20 @@ describe('Company Master Enter chain', () => {
     for (const key of ['CO_CODE', OLD, 'YEAR', 'CO_GST_NO'])
       expect(companyFieldKey(companyFieldId(key))).toBe(key);
     expect(companyFieldKey('search')).toBeUndefined();
+  });
+});
+
+describe('Company Master tab strip keys (Z11)', () => {
+  it('Left and Right wrap over the three tabs; Home and End go to the ends', () => {
+    expect(companyTabStep('ArrowRight', 0, 3)).toBe(1);
+    expect(companyTabStep('ArrowRight', 2, 3)).toBe(0);
+    expect(companyTabStep('ArrowLeft', 0, 3)).toBe(2);
+    expect(companyTabStep('Home', 2, 3)).toBe(0);
+    expect(companyTabStep('End', 0, 3)).toBe(2);
+  });
+  it("any other key is not the strip's", () => {
+    expect(companyTabStep('Enter', 1, 3)).toBeNull();
+    expect(companyTabStep('ArrowDown', 1, 3)).toBeNull();
+    expect(companyTabStep('ArrowRight', 0, 0)).toBeNull();
   });
 });

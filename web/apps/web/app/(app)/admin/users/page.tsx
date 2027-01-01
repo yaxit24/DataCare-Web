@@ -6,13 +6,20 @@ import { del, get, post, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import {
   passwordReasonText,
+  rightsGridKind,
   typedUserName,
   USER_TEXT,
   USER_TYPES,
   userTypeOf,
   type UserType,
 } from '../../../../lib/userCreate';
+import { useMenuRights } from '../../../../components/MenuRights';
 import { UserRightsPanel } from '../../../../components/UserRightsPanel';
+import {
+  everyRight,
+  NewUserPermissions,
+  rightsToSend,
+} from '../../../../components/MenuRightsGrid';
 import { useEditionCode } from '../../../../components/BusinessScope';
 
 interface UserRow {
@@ -50,7 +57,7 @@ const same = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
  * - Save, Delete and Print answer with the desktop's texts (:1820-2093); Print has no report on the desktop either.
  * - D36: the desktop's rights grid and Update User Right are hidden in the Lite edition (:1489-1495); U278: so are the
  *   data types. Owner addition of 31 Dec 2026: in Lite an administrator sees the picked user's rights per Lite menu
- *   (MenuRightsGrid); a non-administrator sees no grid and is offered Change Password for his own password.
+ *   (MenuRightsGrid), and chooses those of a new user before its first Save (O12); a non-administrator sees no grid and is offered Change Password for his own password.
  *
  * Deliberate differences: a wrong old password is reported at Save (no endpoint answers "is this the password?");
  * a blank New Password in edit mode keeps the current one (the desktop would store a blank password); F1 in Old
@@ -73,11 +80,31 @@ export default function UserCreatePage() {
   const [access, setAccess] = useState({ allowed: 'ABC', defaultType: 'C' });
   const [userType, setUserType] = useState<UserType>('User');
   const [entryMode, setEntryMode] = useState<'A' | 'E'>('A');
+  /** O12: the rights the first Save of a new user writes; "Everything", as on the desktop, until another is chosen. */
+  const [rights, setRights] = useState(everyRight);
+  const { isAdmin } = useMenuRights();
+  const permissionsRef = useRef<HTMLSelectElement>(null);
+  /** The choice and its table are for an administrator who types a new user in Lite (rightsGridKind). */
+  const choosing = entryMode === 'A' && rightsGridKind({ code: edition }, isAdmin) === 'menus';
   const [picked, setPicked] = useState('');
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [resetUser, setResetUser] = useState('');
   const [resetPassword, setResetPassword] = useState('');
+  /** Z11 (B392): the Reset password button that opened the temporary password box, which takes the cursor back. */
+  const resetOpener = useRef<HTMLButtonElement | null>(null);
+  const resetBox = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (resetUser) resetBox.current?.focus();
+  }, [resetUser]);
+  const closeReset = () => {
+    setResetUser('');
+    setResetPassword('');
+    const back = resetOpener.current;
+    window.requestAnimationFrame(() => {
+      if (back?.isConnected) back.focus();
+    });
+  };
   const boxes = useRef<Partial<Record<Box, HTMLInputElement | HTMLSelectElement | null>>>({});
   const saveRef = useRef<HTMLButtonElement>(null);
   /** The name box's Validating refused: like the desktop, the refusal also stops Save and Delete. */
@@ -97,6 +124,7 @@ export default function UserCreatePage() {
     setUserType('User');
     setAccess({ allowed: 'ABC', defaultType: 'C' });
     setEntryMode('A');
+    setRights(everyRight());
     setPicked('');
     nameRefused.current = false;
     try {
@@ -137,7 +165,11 @@ export default function UserCreatePage() {
         allowed: found.allowedDataTypes ?? 'ABC',
         defaultType: found.defaultDataType ?? 'C',
       });
-    } else setEntryMode('A');
+    } else if (name || !picked) {
+      // A picked user stays picked while the name box is only passed through: his rights are on the screen (O12).
+      setEntryMode('A');
+      setPicked('');
+    }
   }
 
   /** tOldPasword_Validating: an existing user's old password may not be left blank. */
@@ -202,6 +234,7 @@ export default function UserCreatePage() {
           userType,
           allowedDataTypes: access.allowed,
           defaultDataType: access.defaultType,
+          ...(choosing && userType === 'User' ? { rights: rightsToSend(rights) } : {}),
         });
       await clear();
       say('ok', USER_TEXT.CREATED);
@@ -246,8 +279,7 @@ export default function UserCreatePage() {
         'ok',
         `Password reset for "${resetUser}"; active sessions were revoked and a change is required at login.`,
       );
-      setResetUser('');
-      setResetPassword('');
+      closeReset();
     } catch (error) {
       failure(error);
     } finally {
@@ -261,6 +293,7 @@ export default function UserCreatePage() {
     if (box === 'name' && !values.name.trim()) return;
     const next = ORDER[ORDER.indexOf(box) + 1];
     if (next) boxes.current[next]?.focus();
+    else if (permissionsRef.current) permissionsRef.current.focus();
     else saveRef.current?.focus();
   }
 
@@ -309,85 +342,136 @@ export default function UserCreatePage() {
     </div>
   );
 
+  // U469: in Lite the rights table stands beside the boxes, not under them, so that it has the height of the window.
+  const beside = isAdmin && edition === 'L';
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>User Create</h1>
-      <div className="panel" style={{ display: 'flex', gap: 32, flexWrap: 'wrap' }}>
-        <div>
-          {showDataTypes && (
-            <UserDataTypeControls
-              allowed={access.allowed}
-              defaultType={access.defaultType}
-              onChange={(allowed, defaultType) => setAccess({ allowed, defaultType })}
-            />
-          )}
-          {row(
-            'name',
-            <input
-              id="user-name"
-              ref={(el) => {
-                boxes.current.name = el;
-              }}
-              value={values.name}
-              autoComplete="off"
+      <div
+        style={
+          beside ? { display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' } : {}
+        }
+      >
+        <div
+          className="panel"
+          style={{
+            display: 'flex',
+            gap: beside ? 8 : 32,
+            flexWrap: 'wrap',
+            ...(beside && { width: 384 }),
+          }}
+        >
+          <div>
+            {showDataTypes && (
+              <UserDataTypeControls
+                allowed={access.allowed}
+                defaultType={access.defaultType}
+                onChange={(allowed, defaultType) => setAccess({ allowed, defaultType })}
+              />
+            )}
+            {row(
+              'name',
+              <input
+                id="user-name"
+                ref={(el) => {
+                  boxes.current.name = el;
+                }}
+                value={values.name}
+                autoComplete="off"
+                style={{ width: 200 }}
+                onChange={(e) => {
+                  nameRefused.current = false;
+                  // No maxLength attribute: the desktop refuses the apostrophe in KeyPress, before it counts towards
+                  // MaxLength 15, so typedUserName drops it first and then keeps 15 characters.
+                  set('name', typedUserName(e.target.value));
+                }}
+                onBlur={leaveName}
+                onKeyDown={(e) => onBoxKeyDown(e, 'name')}
+              />,
+            )}
+            {row('oldPassword', password('oldPassword', leaveOldPassword))}
+            {row(
+              'newPassword',
+              password('newPassword', () => {}),
+            )}
+            {row('confirmPassword', password('confirmPassword', leaveConfirm))}
+            {row(
+              'userType',
+              <select
+                id="user-userType"
+                ref={(el) => {
+                  boxes.current.userType = el;
+                }}
+                value={userType}
+                style={{ width: 200 }}
+                onChange={(e) => setUserType(e.target.value as UserType)}
+                onKeyDown={(e) => onBoxKeyDown(e, 'userType')}
+              >
+                {USER_TYPES.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>,
+            )}
+            {choosing && (
+              <div className="row" style={{ alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                <label htmlFor="user-permissions" style={{ width: 140 }}>
+                  Permissions
+                </label>
+                {userType === 'User' ? (
+                  <NewUserPermissions
+                    cells={rights}
+                    onChange={setRights}
+                    selectRef={permissionsRef}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter') return;
+                      event.preventDefault();
+                      saveRef.current?.focus();
+                    }}
+                  />
+                ) : (
+                  <span>An Admin has every right.</span>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="row" style={{ alignItems: 'center', gap: 8, alignSelf: 'flex-start' }}>
+            <label htmlFor="user-pick" style={beside ? { width: 140 } : {}}>
+              User Name
+            </label>
+            {/* cboUser (AddCboItem :1507-1532): a blank entry, then the company's users by name. Picking one is the
+              desktop's DISPLAY_DATA: edit mode, boxes cleared, and outside Lite the user's rights grid. */}
+            <select
+              id="user-pick"
+              value={picked}
               style={{ width: 200 }}
               onChange={(e) => {
+                setPicked(e.target.value);
+                setValues({ name: '', oldPassword: '', newPassword: '', confirmPassword: '' });
                 nameRefused.current = false;
-                // No maxLength attribute: the desktop refuses the apostrophe in KeyPress, before it counts towards
-                // MaxLength 15, so typedUserName drops it first and then keeps 15 characters.
-                set('name', typedUserName(e.target.value));
+                setEntryMode('E');
               }}
-              onBlur={leaveName}
-              onKeyDown={(e) => onBoxKeyDown(e, 'name')}
-            />,
-          )}
-          {row('oldPassword', password('oldPassword', leaveOldPassword))}
-          {row(
-            'newPassword',
-            password('newPassword', () => {}),
-          )}
-          {row('confirmPassword', password('confirmPassword', leaveConfirm))}
-          {row(
-            'userType',
-            <select
-              id="user-userType"
-              ref={(el) => {
-                boxes.current.userType = el;
-              }}
-              value={userType}
-              style={{ width: 200 }}
-              onChange={(e) => setUserType(e.target.value as UserType)}
-              onKeyDown={(e) => onBoxKeyDown(e, 'userType')}
             >
-              {USER_TYPES.map((t) => (
-                <option key={t}>{t}</option>
+              <option value="" />
+              {users.map((u) => (
+                <option key={u.loginName}>{u.loginName}</option>
               ))}
-            </select>,
-          )}
+            </select>
+          </div>
         </div>
-        <div className="row" style={{ alignItems: 'center', gap: 8, alignSelf: 'flex-start' }}>
-          <label htmlFor="user-pick">User Name</label>
-          {/* cboUser (AddCboItem :1507-1532): a blank entry, then the company's users by name. Picking one is the
-              desktop's DISPLAY_DATA: edit mode, boxes cleared, and outside Lite the user's rights grid. */}
-          <select
-            id="user-pick"
-            value={picked}
-            style={{ width: 200 }}
-            onChange={(e) => {
-              setPicked(e.target.value);
-              setValues({ name: '', oldPassword: '', newPassword: '', confirmPassword: '' });
-              nameRefused.current = false;
-              setEntryMode('E');
-            }}
-          >
-            <option value="" />
-            {users.map((u) => (
-              <option key={u.loginName}>{u.loginName}</option>
-            ))}
-          </select>
+        <div style={beside ? { flex: '1 1 600px', minWidth: 0 } : {}}>
+          <UserRightsPanel
+            user={picked}
+            edition={edition}
+            isAdmin={isAdmin}
+            onMessage={say}
+            fresh={
+              choosing
+                ? { cells: userType === 'User' ? rights : null, onChange: setRights }
+                : undefined
+            }
+          />
         </div>
       </div>
-      <UserRightsPanel user={picked} edition={edition} onMessage={say} />
       <div className="toolbar">
         <button ref={saveRef} className="primary" disabled={busy} onClick={() => void save()}>
           Save
@@ -433,7 +517,8 @@ export default function UserCreatePage() {
                 <td>
                   <button
                     className="ghost"
-                    onClick={() => {
+                    onClick={(event) => {
+                      resetOpener.current = event.currentTarget;
                       setResetUser(u.loginName);
                       setResetPassword('');
                     }}
@@ -446,15 +531,31 @@ export default function UserCreatePage() {
           </tbody>
         </table>
         {resetUser && (
-          <div className="row" style={{ alignItems: 'flex-end', marginTop: 8 }}>
+          <div
+            className="row"
+            style={{ alignItems: 'flex-end', marginTop: 8 }}
+            // Esc closes this box, not User Create (the screen's Esc skips a key already taken).
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return;
+              event.preventDefault();
+              closeReset();
+            }}
+          >
             <div className="field">
               <label htmlFor="user-reset">Temporary password for {resetUser}</label>
               <input
                 id="user-reset"
+                ref={resetBox}
                 type="password"
                 autoComplete="new-password"
                 value={resetPassword}
                 onChange={(event) => setResetPassword(event.target.value)}
+                // Enter presses Reset and revoke sessions.
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter') return;
+                  event.preventDefault();
+                  if (!busy && resetPassword) void resetPasswordForUser();
+                }}
               />
             </div>
             <button
@@ -464,7 +565,7 @@ export default function UserCreatePage() {
             >
               Reset and revoke sessions
             </button>
-            <button className="ghost" onClick={() => setResetUser('')}>
+            <button className="ghost" onClick={closeReset}>
               Close
             </button>
           </div>

@@ -1,5 +1,6 @@
 import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
+import { menuRefused } from './menuRefused.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
@@ -1233,9 +1234,7 @@ export const employeeMaster = {
           assert.deepEqual(sentinel, [{ code: '002', name: 'SENTINEL HAND' }]);
           // Without the rights row the screen is refused.
           const printer = await ctx.session(as(USERS.printViewer.user));
-          const refused = await openScreen(printer.page);
-          assert.equal(refused.status(), 403);
-          await message(printer.page, 'You Have No Rights.....');
+          const refused = await menuRefused(printer.page, '/masters/employees', API);
           return {
             observation: `clerk refused on screen; direct PUT/DELETE/print ${direct.join('/')}; clerk created 003; e2eprint refused ${refused.status()}`,
             expected: 'the desktop texts, 403s, a new entry allowed, the sentinel tenant untouched',

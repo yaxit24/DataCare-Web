@@ -461,4 +461,5 @@ export { GUARDED_COMMANDS, guardedCommandFor, type GuardedCommand } from './guar
 export { CASH_BANK_FORMS, cashBankForms, type CashBankKind } from './cashBankRight.js';
 export { nextGridSort, sortGridRows, type GridSort } from './gridSort.js';
 export * from './masterPrints.js';
+export * from './rightsChoices.js';
 export { NO_PRINT_RIGHTS, NO_RIGHTS, PLAIN_TEXT } from './plainText.js';
