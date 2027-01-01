@@ -550,6 +550,9 @@ export function salesOrderPayload(
       ...Object.fromEntries(Object.entries(prior).filter(([key]) => !readonlyLine.has(key))),
       ...line,
     };
+    // B434: another item brings its own product, or none (TR_SALE_ORD.cs:7796); the save takes it from the item.
+    if (line.itCode !== String(prior.itCode ?? '').trim() && line.prCode === undefined)
+      delete out.prCode;
     for (const key of [...Object.keys(blankTourRow()), 'taxPct'])
       if (
         !readonlyLine.has(key) &&
