@@ -23,7 +23,7 @@ import { purchaseProofCases } from './purchaseProofs.mjs';
 import { purchaseGridWalkCases } from './purchaseGridWalk.mjs';
 import { closePrintMenu, printedFromMenu } from './printMenu.mjs';
 import { settingsClerkReadCase } from './settingsClerkRead.mjs';
-import { readablePinnedRefusal } from './pinnedRefusal.mjs';
+import { acceptQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
 
 /**
  * Feature: Purchase → Purchase Invoice (desktop TR_PURC, CurBookHelp("PURCHASE")).
@@ -2252,6 +2252,46 @@ export const purchaseInvoice = {
           expected:
             'You Have No Print Rights..... in view above the bar at 1366x768; no window; voucher unchanged',
           database: { before, after },
+        };
+      },
+    ),
+
+    C(
+      'rights.granted-bill-deletes-without-right',
+      'T11',
+      'mutation',
+      "B393, TR_PURC.cs:13429 (`UsDelete != Y and UserDelete != Y`, UsDelete read from the bill at :11850): a bill whose own USER_DELETE is 'Y' is granted to a user without FRM_DELETE. The read returns it, so the bar's Delete asks \"Are You Sure To Delete This Voucher now?\" and the delete goes through, as the route allows it (G22)",
+      async (ctx) => {
+        const admin = await ctx.session();
+        const vchNo = await createOne(ctx, admin.page);
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "PR_DATA" SET "USER_DELETE"='Y' WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          ctx.tenantId,
+          vchNo,
+        );
+        // e2eprint may open Purchase Invoice and edit, never delete (catalogue.mjs).
+        const viewer = await ctx.session(as(USERS.printViewer.user));
+        await viewer.page.setViewportSize({ width: 1366, height: 768 });
+        await viewer.page.goto('/txn/purchase');
+        await viewer.page.getByRole('heading', { name: 'Purchase', exact: true }).waitFor();
+        await loadVoucher(viewer.page, vchNo);
+        const asked = acceptQuestions(viewer.page);
+        const [answer] = await Promise.all([
+          viewer.page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && r.url().includes(`/api/purchases/${vchNo}`),
+          ),
+          viewer.page.locator('.voucher-actions [data-mnemonic="delete"]').click(),
+        ]);
+        const after = await header(ctx, vchNo);
+        const observation = `asked ${JSON.stringify(asked.slice(0, 1))}; delete ${answer.status()}; header rows left ${after.length}`;
+        const expected =
+          'asked ["Are You Sure To Delete This Voucher now?"]; delete 200; header rows left 0';
+        assert.equal(observation, expected);
+        return {
+          observation,
+          expected,
+          database: { header: after },
+          downstream: { deleteStatus: answer.status() },
         };
       },
     ),

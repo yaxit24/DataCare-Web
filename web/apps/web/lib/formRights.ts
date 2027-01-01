@@ -6,11 +6,17 @@ import { useBusinessScope } from '../components/BusinessScope';
 
 type Actions = { canDelete: boolean; canPrint: boolean };
 const denied: Actions = { canDelete: false, canPrint: false };
-/** Session-owned USER_SET rights; unavailable/loading rights fail closed. Server authorization remains mandatory. */
-export function useFormRights(form: string): Actions {
+/**
+ * Session-owned USER_SET rights; unavailable/loading rights fail closed. Server authorization remains mandatory.
+ * `known` (B393) is false until /me answered for this scope, and stays false after a failed read: a Delete then asks its
+ * question and leaves the decision to the route (lib/voucherRefusal `rightsKnown`).
+ */
+export function useFormRights(form: string): Actions & { known: boolean } {
   const { coCode, lcCode, coYear } = useBusinessScope();
   const scope = `${coCode}/${lcCode}/${coYear}/${form}`;
-  const [loaded, setLoaded] = useState<{ scope: string; rights: Actions } | null>(null);
+  const [loaded, setLoaded] = useState<{ scope: string; rights: Actions; known: boolean } | null>(
+    null,
+  );
   useEffect(() => {
     let active = true;
     setLoaded(null);
@@ -19,19 +25,22 @@ export function useFormRights(form: string): Actions {
         if (active)
           setLoaded({
             scope,
+            known: true,
             rights: me.isAdmin
               ? { canDelete: true, canPrint: true }
               : (me.formActions?.[form] ?? denied),
           });
       })
       .catch(() => {
-        if (active) setLoaded({ scope, rights: denied });
+        if (active) setLoaded({ scope, rights: denied, known: false });
       });
     return () => {
       active = false;
     };
   }, [scope, form]);
-  return loaded?.scope === scope ? loaded.rights : denied;
+  return loaded?.scope === scope
+    ? { ...loaded.rights, known: loaded.known }
+    : { ...denied, known: false };
 }
 
 /** One right of the session for one form, read on demand (admins always may); a failed read refuses. */
@@ -51,8 +60,8 @@ export const fetchCanDelete = (form: string): Promise<boolean> => fetchRight(for
  * delete right comes with it, for the Delete that refuses before it asks (B377, lib/voucherRefusal.ts).
  */
 export function usePrintGate(form: string, deny: (message: string) => void) {
-  const { canPrint, canDelete } = useFormRights(form);
+  const { canPrint, canDelete, known } = useFormRights(form);
   const open = (url: string) =>
     canPrint ? openDocument(url) : deny('You Have No Print Rights.....');
-  return { canPrint, canDelete, open };
+  return { canPrint, canDelete, rightsKnown: known, open };
 }

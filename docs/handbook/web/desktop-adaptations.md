@@ -3381,3 +3381,17 @@ shown for each user, administrators only. Money, stock and postings are not touc
 ## Print settings that the desktop overwrites (G356)
 
 Decided by the Mac, 31 Dec (Z6). `MS_OPNCOMP.cs:1179-1190` overwrites MsPrintFormBtn (CO_SET.PRINT_FORM_BTN) when FONT_NAME is blank, FONT_STYLE_TYPE is 5 or more, or GRID_ROW_HIGHT is under 20. This is a fault of the desktop and is not copied: the web's Print Menu always starts on the button that PRINT_FORM_BTN names. On the installer template the three values are set, so the two apps agree there.
+
+## The keyboard on the new screens (Z11)
+
+- **Enter on Company / Settings (G349).** A web page of its own, decided by the Mac, 1 Jan 2027: the desktop's Lite has
+  no such screen, so the page follows the rest of the app. Enter in a box or a list goes to the next box and saves
+  nothing; only the Save button (a click, or Enter or Space on it) and Alt+S save (`web/apps/web/lib/settingsEnter.ts`).
+- **Print Menu Tab order (G347).** Tab walks the MS_PRINT TabIndex order, Exit, Print, View, Original, Duplicate,
+  Triplicate (`MS_PRINT.cs:282-354`), not the order on screen.
+- **Company Master (B390, B391).** Web additions: Esc on the Company print list closes the list (not the form) and the
+  cursor goes back to Print; the selected Company / Tax / Bank Detail tab is a Tab stop and Left / Right, Home and End
+  choose a tab (the desktop strip's Ctrl+Tab is the browser's). The Lock Date box still opens only with a double-click
+  on the footer, as on the desktop (G348).
+- **User Create temporary password (B392).** The web's own box takes the cursor when it opens, Enter presses Reset, and
+  Esc or Close shuts the box (not User Create) with the cursor back on its Reset password button.

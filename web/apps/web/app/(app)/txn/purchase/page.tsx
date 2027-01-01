@@ -13,7 +13,7 @@ import {
 import { get, ApiError } from '../../../../lib/api';
 import { useScreenApi } from '../../../../lib/screenApi';
 import { useFormRights, usePrintGate } from '../../../../lib/formRights';
-import { voucherDeleteRefusal } from '../../../../lib/voucherRefusal';
+import { deleteFactsOf, voucherDeleteRefusal } from '../../../../lib/voucherRefusal';
 import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import { VoucherPrintMenuButton } from '../../../../components/VoucherPrintMenuButton';
 import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
@@ -285,7 +285,7 @@ function PlainPurchasePage() {
   const supplierRef = useRef<HTMLDivElement>(null);
   const [accountOffered, setAccountOffered] = useState(false);
   const supplierNameRef = useRef<HTMLInputElement>(null);
-  const { canDelete } = useFormRights('Purchase/Purchase Invoice');
+  const { canDelete, known: rightsKnown } = useFormRights('Purchase/Purchase Invoice');
   /** Ctrl+D on a saved bill needs the delete right (TR_PURC.cs:6398-6403, :5490-5495). */
   function mayRemoveRow(): boolean {
     if (!loadedVchNo || canDelete) return true;
@@ -664,8 +664,14 @@ function PlainPurchasePage() {
 
   async function removeLoadedPurchase() {
     if (!loadedVchNo) return;
-    // B377: the delete right refuses first, before the tag and link checks and the question (TR_PURC.cs:13424-13431).
-    const refused = voucherDeleteRefusal({ canDelete });
+    // B377: the Lock Date, then the delete right, refuse first, before the tag and link checks and the question
+    // (TR_PURC.cs:13424-13431). B393: the bill's own USER_DELETE stands in for the right (UsDelete, read at :11850).
+    const refused = voucherDeleteRefusal({
+      canDelete,
+      rightsKnown,
+      vchDate,
+      ...deleteFactsOf(loadedView),
+    });
     if (refused) {
       setErr(refused);
       return;

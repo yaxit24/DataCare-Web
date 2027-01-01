@@ -8,7 +8,7 @@ import { PdfRendererBusyError, type PdfRenderer } from '../src/modules/reports/r
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
- * Z10b (owner decision 1 Jan 2027): a print opened in a new tab (apps/web/lib/openDocument.ts) that the server refuses
+ * Z10b (decided by the Mac, 1 Jan 2027): a print opened in a new tab (apps/web/lib/openDocument.ts) that the server refuses
  * shows a plain HTML page with the same status and the screens' sentence, not its JSON. The app's own calls
  * (`Accept: application/json`) keep their JSON exactly as before.
  */
@@ -183,7 +183,11 @@ class StubRenderer implements PdfRenderer {
 
   it('a signed-out tab: 401 page with a way to sign in', async () => {
     const page = await open(null, SALES_REGISTER_PDF, NAVIGATION);
-    expectPage(page, 401, 'You are signed out. Sign in again.');
+    expectPage(
+      page,
+      401,
+      'This page can no longer be shown. Go back to HemaCloud and print again; if you are signed out, sign in first.',
+    );
     expect(page.body).toContain('<a href="/login">Sign in</a>');
     const json = await open(null, SALES_REGISTER_PDF, FETCH);
     expect(json.statusCode).toBe(401);
@@ -195,7 +199,11 @@ class StubRenderer implements PdfRenderer {
       const url = `/reports/sales-register/export.${ext}?coYear=${YEAR}`;
       const page = await open(null, url, NAVIGATION);
       if (page.statusCode === 404) continue; // a format this report does not have
-      expectPage(page, 401, 'You are signed out. Sign in again.');
+      expectPage(
+        page,
+        401,
+        'This page can no longer be shown. Go back to HemaCloud and print again; if you are signed out, sign in first.',
+      );
     }
   });
 

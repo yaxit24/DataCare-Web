@@ -12,7 +12,16 @@ import { DELETE_QUESTION, deleteRefusal } from './cashBankEntry';
 export interface DeleteFacts {
   /** The session's delete right for the form (lib/formRights). */
   canDelete: boolean;
-  /** The loaded voucher's own USER_DELETE flag, where the read returns it. */
+  /**
+   * B393: false while the session's rights are not known (still loading, or the /me read failed). Then the right is not
+   * checked here: the question is asked and the route decides, so one lost answer never shows an administrator
+   * "You Have No Rights.....".
+   */
+  rightsKnown?: boolean;
+  /**
+   * The loaded voucher's own USER_DELETE flag (`UsDelete`, B393): the voucher reads return it as `userDelete`, the
+   * override the delete route honours for a user without the form's right (G22). Read it with `deleteFactsOf`.
+   */
   userDelete?: boolean;
   /** The company's Lock Date and the voucher's date (yyyy-mm-dd), where the screen knows them. */
   lockDate?: string;
@@ -24,10 +33,39 @@ export function voucherDeleteRefusal(facts: DeleteFacts): string | null {
   return deleteRefusal({
     lockDate: facts.lockDate ?? '',
     vchDate: facts.vchDate ?? '',
-    canDelete: facts.canDelete,
+    canDelete: facts.rightsKnown === false || facts.canDelete,
     userDelete: facts.userDelete === true,
   });
 }
+
+/** B393: the Lock Date and USER_DELETE a voucher read returns (`lockDate`, `userDelete`), for `DeleteFacts`. */
+export function deleteFactsOf(view: unknown): { lockDate: string; userDelete: boolean } {
+  const v = (view ?? {}) as { lockDate?: unknown; userDelete?: unknown };
+  return {
+    lockDate: typeof v.lockDate === 'string' ? v.lockDate : '',
+    userDelete: v.userDelete === true,
+  };
+}
+
+/**
+ * The facts of a loaded voucher's Delete from the form's rights (`usePrintGate` or `useFormRights`), the date box and the
+ * voucher read.
+ */
+export function deleteFactsFor(
+  rights: { canDelete: boolean; rightsKnown?: boolean; known?: boolean },
+  vchDate: string,
+  view: unknown,
+): DeleteFacts {
+  return {
+    canDelete: rights.canDelete,
+    rightsKnown: rights.rightsKnown ?? rights.known,
+    vchDate,
+    ...deleteFactsOf(view),
+  };
+}
+
+/** No voucher is loaded: nothing to check but the right. */
+export const NO_DELETE_FACTS = { lockDate: '', userDelete: false } as const;
 
 /**
  * The Delete's first step: a refusal goes to `refuse` and nothing is asked; otherwise the desktop's question is asked
