@@ -353,7 +353,7 @@ jobs:
         working-directory: web
         run: pnpm format:check
 
-  # The API suite (~70 minutes serial) as five shards, each with its own PostgreSQL. Files stay serial within a
+  # The API suite (~45 minutes serial) as five shards, each with its own PostgreSQL. Files stay serial within a
   # shard (apps/api/vitest.config.ts: concurrent database files deadlock on one server), so nothing is weakened.
   api-tests:
     name: API tests (${{ matrix.shard }}/5)
