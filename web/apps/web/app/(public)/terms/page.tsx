@@ -1,4 +1,4 @@
-import { APP_NAME, OFFER } from '@datacare/core';
+import { APP_NAME } from '@datacare/core';
 import { LegalPage } from '../LegalPage';
 
 export const metadata = { title: `Terms, ${APP_NAME}`, robots: { index: false } };
@@ -17,9 +17,9 @@ export default function Terms() {
           'Give correct details when you create a shop, and keep passwords secret. You are responsible for what your users do.',
         ],
         [
-          'Free time and payment',
-          `The first ${OFFER.trialDays} days are free. After that you pay for a plan in advance, plus GST: [prices and refunds].`,
-          'Without a plan the shop can be read, printed and backed up, but nothing new can be saved. Nothing is deleted without notice: [number] days.',
+          'Price',
+          'The service is free for now. If it is to cost something, we tell you [number] days before, and you decide whether to go on.',
+          'If you do not go on, you can still read, print and back up your shop for [number] days.',
         ],
         [
           'Your figures',

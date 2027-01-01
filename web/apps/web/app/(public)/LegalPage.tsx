@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { OFFER } from '@datacare/core';
+import { OPERATOR } from '@datacare/core';
 import { manyShops } from '../../lib/publicSite';
 import styles from './public.module.css';
 
@@ -12,7 +12,7 @@ export function LegalPage({
   parts: ReadonlyArray<readonly [heading: string, ...paragraphs: string[]]>;
 }) {
   if (!manyShops()) notFound();
-  const { name, address, email } = OFFER.operator;
+  const { name, address, email } = OPERATOR;
   return (
     <article className={styles.legal}>
       <h1>{title}</h1>
