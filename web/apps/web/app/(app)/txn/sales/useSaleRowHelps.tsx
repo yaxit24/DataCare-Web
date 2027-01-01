@@ -2,14 +2,14 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { ApiError, get } from '../../../../lib/api';
-import type { HelpColumn } from '../../../../lib/msHelp';
+import type { HelpColumn, HelpName } from '../../../../lib/msHelp';
 import { HelpDialog } from '../../../../components/HelpDialog';
 import { SALE_GRID_COLUMN } from '../../../../components/SaleItemsGrid';
 import type { Line } from './saleLine';
 
 type Row = Record<string, string | number>;
 type Kind = 'loose' | 'orderTags' | 'orderRates';
-const column = (key: string, name: string, width: number): HelpColumn => ({ key, name, width });
+const column = (key: string, name: HelpName, width: number): HelpColumn => ({ key, name, width });
 
 const HELPS: Record<Kind, { label: string; columns: HelpColumn[]; at: number }> = {
   /** SAL-060, TR_SALE.cs:12234-12342. */

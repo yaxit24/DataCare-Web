@@ -3493,7 +3493,11 @@ The owner tried the web app with a jeweller who knows the desktop, and decided:
   in the help says so and does the same.
 - **Book list on opening.** Purchase, Purchase Rtn, Sales, Sales Rtn and Sales Order ask for the book by name when the company
   has several, as `CurBookHelp` does (`DC_Main.cs:1541-1562`). After Esc the web keeps the screen open with the Book box blank;
-  the desktop does not open it.
+  the desktop does not open it. Typing a code or a name moves to the last book that starts with it and
+  hides none, whatever the help search setting says (`MS_BOOKLIST.cs:545-660`).
+- **Every help column can be searched.** The desktop reads a column by the last letter of its name, and a few of its names end in
+  none it knows (`GrCode`, `KrCode`, `OrderDesc`): typing there finds nothing. The web names them as text (`GrCodeL`), so typing
+  works and the header shows the whole word. A name without a known letter does not compile (`web/apps/web/lib/msHelp.ts`).
 
 ## More than one company in Lite (O5)
 

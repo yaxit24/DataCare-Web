@@ -10,7 +10,7 @@ import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../component
 import { HelpDialog } from '../../../../components/HelpDialog';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { useBusinessScope } from '../../../../components/BusinessScope';
-import type { HelpColumn } from '../../../../lib/msHelp';
+import type { HelpColumn, HelpName } from '../../../../lib/msHelp';
 import { ExcelImport } from '../ExcelImport';
 import { MasterActionBar } from '../MasterActionBar';
 import { MasterBanner } from '../MasterBanner';
@@ -285,7 +285,7 @@ interface HelpState {
  * ColWidth (MS_ACCT.cs:6779-6784 names, :8044-8051 F1, :7046-7049 groups, :7243-7246 short, :9571-9577 main account,
  * :8507-8511 address, :8544-8548 member, :9030-9034 reference account).
  */
-const HELP_COLUMNS: Record<HelpKind, Array<[string, string, number]>> = {
+const HELP_COLUMNS: Record<HelpKind, Array<[string, HelpName, number]>> = {
   names: [
     ['name', 'AcNameL', 300],
     ['code', 'AcCodeL', 100],
@@ -305,7 +305,7 @@ const HELP_COLUMNS: Record<HelpKind, Array<[string, string, number]>> = {
     ['user', 'UserL', 120],
   ],
   groups: [
-    ['code', 'GrCode', 100],
+    ['code', 'GrCodeL', 100],
     ['name', 'AcGroupL', 300],
     ['subGroup', 'MainGroupL', 300],
   ],
