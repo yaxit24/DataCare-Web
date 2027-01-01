@@ -2,6 +2,7 @@ import { PrismaClient } from '@datacare/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { gstReport } from '../src/modules/reports/gstReport.js';
+import { salesReturnRegister } from '../src/modules/reports/reports4.js';
 import { createSale } from '../src/modules/sales/sales.js';
 import { createSaleReturn } from '../src/modules/sales/salesReturn.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
@@ -141,6 +142,20 @@ const line = (itCode: string, wt: number, rate = 6000) => ({
     await takeBack(LOCAL, '2026-09-05', [line('999', 4)], 0);
     expect(await hsn('2026-09')).toEqual([
       ['7113', '-24000.00', '-24000.00', '0.00', '0.00', '0.00'],
+    ]);
+  });
+
+  it('the Sales Return Register reads the same tax (B435)', async () => {
+    await takeBack(LOCAL, '2026-11-05', [line('999', 4), line('FSL', 1, 1000)]);
+    await takeBack(LOCAL, '2026-11-06', [line('999', 1)], 0);
+    const report = await salesReturnRegister(runtime, {
+      ...{ tenantId: TENANT, coCode: '01', coYear: '2026-2027' },
+      ...{ fromDate: '2026-11-01', toDate: '2026-11-30' },
+    } as any);
+    const figures = report.rows.map((r: any) => [r.party, r.taxable, r.tax, r.total]);
+    expect(figures).toEqual([
+      ['LOCAL CUSTOMER', 25000, 750, 25750],
+      ['LOCAL CUSTOMER', 6000, 0, 6000],
     ]);
   });
 });

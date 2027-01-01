@@ -158,6 +158,7 @@ export function lineWithItem(
   };
   delete out.spare;
   if (grid.side === 'receive') return out;
+  out.prCode = cell(row.PR_CODE); // the item's product, or none (:11096; B434)
   if (grid.last && grid.shown('BAGWT')) out.bagWt = cell(row.IT_BAG_WT);
   if (grid.last && rateType === 'P') {
     out.lbrType = 'P';

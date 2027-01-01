@@ -198,6 +198,13 @@ describe('grid cells follow the desktop cascades', () => {
     expect(retyped).toEqual({ ...blankLine(), tagNo: 'MKG0000' });
   });
 
+  it('another item brings its own product to the issue row, or none (TR_WH_SALE.cs:11096; B434)', () => {
+    const grid = { side: 'issue' as const, last: false, shown: () => true };
+    const saved = { ...blankLine(), itCode: 'GLD22', pickedItCode: 'GLD22', prCode: 'GO' };
+    const pick = (PR_CODE: string | null) =>
+      lineWithItem(saved, { code: 'SLV80', name: 'SILVER 800', PR_CODE }, grid).prCode;
+    expect([pick('SB'), pick(null)]).toEqual(['SB', '']);
+  });
   it('an item pick brings its name and rate type', () => {
     const line = lineWithItem(blankLine(), { code: 'LR916', name: 'L RING 916', RATE_TYPE: '1' });
     expect(line).toMatchObject({ itCode: 'LR916', itemName: 'L RING 916', rateType: '1' });
