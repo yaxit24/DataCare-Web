@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import {
   C,
@@ -526,7 +527,12 @@ export const restoreJourneyCases = [
           const preview = page.getByTestId('backup-restore-preview');
           await preview.waitFor();
           const shown = (await preview.innerText()).replace(/\s+/g, ' ');
-          assert.match(shown, new RegExp(`Backup of company 01 — ${name}, taken `));
+          assert.match(
+            shown,
+            new RegExp(
+              `Backup of company 01 — ${name}, taken ${dmy(businessToday())} \\d\\d:\\d\\d: `,
+            ),
+          );
           assert.match(
             shown,
             /1 login\(s\) that exist now are not in this backup and will be removed/,

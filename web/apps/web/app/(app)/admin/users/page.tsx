@@ -1,4 +1,5 @@
 'use client';
+import { MasterButton } from '../../masters/MasterButton';
 import { UserDataTypeControls } from '../../../../components/DataTypeControls';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
@@ -355,24 +356,12 @@ export default function UserCreatePage() {
     else saveRef.current?.focus();
   }
 
-  function onScreenKeyDown(event: ScreenKeyEvent & { altKey?: boolean; code?: string }) {
+  function onScreenKeyDown(event: ScreenKeyEvent) {
     if (event.defaultPrevented) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       router.back();
-      return;
     }
-    if (!event.altKey) return;
-    const action = {
-      KeyS: save,
-      KeyP: print,
-      KeyC: clear,
-      KeyD: remove,
-      KeyX: () => router.back(),
-    }[event.code ?? ''];
-    if (!action) return;
-    event.preventDefault();
-    void action();
   }
   const screenRef = useScreenEscape<HTMLDivElement>(onScreenKeyDown);
 
@@ -531,21 +520,21 @@ export default function UserCreatePage() {
         </div>
       </div>
       <div className="toolbar">
-        <button ref={saveRef} className="primary" disabled={busy} onClick={() => void save()}>
-          Save
-        </button>
-        <button className="ghost" disabled={busy} onClick={print}>
-          Print
-        </button>
-        <button className="ghost" disabled={busy} onClick={() => void clear()}>
-          Cancel
-        </button>
-        <button className="ghost" disabled={busy} onClick={() => void remove()}>
-          Delete
-        </button>
-        <button className="ghost" onClick={() => router.back()}>
-          Exit
-        </button>
+        <MasterButton
+          action="save"
+          buttonRef={saveRef}
+          disabled={busy}
+          onClick={() => void save()}
+        />
+        <MasterButton action="print" disabled={busy} onClick={print} />
+        <MasterButton action="cancel" disabled={busy} onClick={() => void clear()} />
+        <MasterButton
+          action="delete"
+          className="ghost"
+          disabled={busy}
+          onClick={() => void remove()}
+        />
+        <MasterButton action="exit" onClick={() => router.back()} />
       </div>
       {/* The desktop answers in a modal MsgBox. Here the answer appears below the buttons, so a message raised while
           leaving a box (Validating) never moves Save or Delete from under the pointer between press and release. */}

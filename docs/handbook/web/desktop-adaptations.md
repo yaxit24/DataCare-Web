@@ -139,7 +139,10 @@ The keys, captions, field order and focus copy the desktop. Only placement and s
   wording stays with their lanes (U100, U13).
 - **Initial focus.** As on the desktop (`CurActCtrl = tVchNo`, `TR_SALE.cs:13989`, `TR_PURC.cs:11891`,
   `TR_CASH.cs:2601`), the cursor starts in Voucher No. A screen can name a different first field with
-  `data-initial-focus`.
+  `data-initial-focus`. Cancel (CLEAR_DATA) brings the cursor back there on every screen with the shared action bar (B445).
+- **A print is seen at once (B446).** The desktop opens a print in a window of its own. The prints that the web shows in the
+  page open over the form, above the action bar (Contra, Fine Jv, Purchase Rtn), until Close or the next thing typed; the
+  printed list of a master stands under its form and the page goes to it.
 
 ## Company reset
 
@@ -440,6 +443,8 @@ what differs, and why:
   `422 backup-restore-failed` with a fixed text and the request id; the database's own message goes to the log.
 - **Completion text.** The desktop shows none after a restore; the web shows "Restore Process Complete.", the
   counterpart of the Backup button's "Backup Process Complete." (`:1250`).
+- **The shop's clock (B454).** The file name and the "taken" time of a restore show the day and hour of the shop
+  (`web/apps/api/src/modules/shared/businessClock.ts`), as the desktop's `Now` on the shop's PC does (`:1216-1248`); the server itself runs in UTC.
 
 Evidence: `backupRestoreRoute.db.test.ts`, the browser cases of `dataBackupRestore.mjs`, and
 `web/scripts/restore-drill.mjs` (`docs/handbook/web/data-backup.md`, "Restore (B12)").
@@ -2996,7 +3001,8 @@ accounts under names; a company moved over from the desktop keeps the numbers, w
   `X-Year-Carried`), and the page says "The balances of 2026-2027 were already carried to 2027-2028. Run Company > Balance
   TrFr again ..." until it is closed or Balance TrFr is opened. Data Refresh > Account > Party Opening in the new year
   lists each account whose carried opening is no longer the closing of the year before, with both figures, instead of
-  counting it as a match; it never carries by itself (`web/apps/api/src/modules/ops/carriedYear.ts`).
+  counting it as a match; it never carries by itself (`web/apps/api/src/modules/ops/carriedYear.ts`). Party Opening works its
+  location-wise contra opening out each time it opens (`TR_AC_OPBL.cs:2246`); that says so only when an amount moved (B453).
 
 ## Year change: C14
 
@@ -3103,6 +3109,12 @@ Where the web differs on purpose:
 - **Bills with a hallmark charge (SAL-460, SAL-566)** from an earlier web version keep it and show its box. New bills have none.
 - **Day-book codes (SAL-608).** A bill saved before has the older build's row codes until it is saved again. They only order
   the rows of one voucher; no figure depends on them.
+- **Esc in the Old Gold / Old Silver window (B440)** closes it only while nothing was typed (`TR_PURC.cs:13494-13538`). The
+  desktop compares the tag totals only, so there Esc drops a typed item row; the web counts the lines, the tags, the tax,
+  the discount and the round off, as on Purchase (PUR-272). Cancel is the desktop's Exit: it closes the window as it is.
+- **The "Saved" note leaves by itself (B443).** The web's note over the form (U02) goes with the first thing typed in the
+  form, so it never covers the next bill; Close still takes it away. Cash and Bank vouchers use the same note.
+- **The Pan No box (SAL-451, B450)** stands over the form, above the action bar; the desktop draws it in the form (`:5452`).
 
 ## Data Refresh and Balance TrFr (WP-FX11)
 
@@ -3373,6 +3385,8 @@ The desktop source in the repository is the March 2026 `NextDm.exe`; the test la
 - **Coming back to the bill from its old gold purchase (SAL-468).** The desktop opens a second form and reads its amount and
   weight when the bill's window is activated again (`TR_SALE.cs:16446-16521`). The web has a dialog over the bill, and Done
   puts both figures in the bill.
+- **New column settings and a bill half made (B452).** A bill that is begun keeps the columns it was begun with when Settings is
+  changed in between; the next bill has the new ones.
 - **Double click on Description (SAL-660).** It makes Save usable again after a save attempt (`TR_SALE.cs:21265-21270`). The web
   Save is off only while a save runs and comes back by itself, so there is nothing to unlock.
 
@@ -3480,6 +3494,8 @@ is the desktop's and does not follow the places. The colours are the web's own. 
 - **More boxes than the desktop.** Book, Year, Location and Load stand on the voucher screens, because a browser page can be
   opened by its address; Report, Account and the dates stand on the Ledger Report, which the desktop reaches by a double click.
 - **CSV and PDF** stand beside Print and Excel on the reports, because the web hands over a file and has no print preview window.
+- **Settings left without Save (B449).** What was changed and not saved is dropped without a question when another menu is
+  opened. The desktop has no such screen; Save is the only thing that keeps a change.
 - **Recent vouchers** is a drawer at the foot; the desktop has a help window for it, which the web has too.
 
 ## Owner additions of 31 Dec to the Lite edition

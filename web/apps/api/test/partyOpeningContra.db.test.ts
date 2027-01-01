@@ -214,7 +214,12 @@ describe.skipIf(!RUN)('Party Opening contra opening (TR_AC_OPBL OpStk_Val)', () 
     await postOpeningContra(runtime, scope, { mainUser: 'ADMIN' });
     await open(CLG, 180);
     const out = await postOpeningContra(runtime, scope, { mainUser: 'ADMIN' });
-    expect(out).toMatchObject({ inserted: 0, updated: 1 });
+    expect(out).toMatchObject({ inserted: 0, updated: 1, changed: true });
+    // The form asks again each time it opens: the same pair, so nothing changed (B453).
+    expect(await postOpeningContra(runtime, scope, { mainUser: 'ADMIN' })).toMatchObject({
+      updated: 1,
+      changed: false,
+    });
     expect((await contra()).map((r: any) => [r.vch, r.sr, r.dr, r.cr])).toEqual([
       ['00001', 1, 0, 180],
       ['00001', 2, 180, 0],
