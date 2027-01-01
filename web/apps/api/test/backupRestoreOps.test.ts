@@ -143,13 +143,13 @@ describe('G375: the words of a schema refusal and of its siblings', () => {
         sql.includes('has_table_privilege') ? [{ ok }] : name ? [{ name }] : [],
       ),
     });
-    await expect(readMigrationStamp(fake(true, '20270101063060_x'))).resolves.toBe(
+    await expect(readMigrationStamp(fake(true, '20270101063060_x') as never)).resolves.toBe(
       '20270101063060_x',
     );
     const denied = fake(false, 'never-read');
-    await expect(readMigrationStamp(denied)).resolves.toBe(last);
+    await expect(readMigrationStamp(denied as never)).resolves.toBe(last);
     expect(denied.$queryRawUnsafe).toHaveBeenCalledTimes(1);
-    await expect(readMigrationStamp(fake(true))).resolves.toBe(last);
+    await expect(readMigrationStamp(fake(true) as never)).resolves.toBe(last);
   });
 
   const header = (extra: Record<string, unknown> = {}) => ({
