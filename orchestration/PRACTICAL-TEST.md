@@ -273,6 +273,19 @@ On 8a3b6c221, the mock shop of Z12 with the clock moved on: 2 January (silver an
 - Expectations of mine that were wrong: loose weight of a purchase with WthStk N goes into no stock; an item amount is a whole rupee.
 - Kept as on the desktop: an order whose advance a bill has used can be deleted (B262); the book of a loaded bill cannot be changed.
 
+### Z23: the next update of the practice app, rehearsed, 1 January 2027
+
+The mock shop on e05a5fd17, a day of entries made on it, then the newest `main`, as [`web/DEPLOY.md`](../web/DEPLOY.md) does it.
+
+| Step | To 012341216 | To f31c69f70 |
+|---|---|---|
+| Migrations | none waiting | one: slot 4 KASAR for SRT and 346 (G370), 6 rows |
+| Every table, before any sign-in | the same | the same but for those 6 rows |
+| Start of the new version | changes no row | changes no row |
+| 1,600 answers of the app, old against new | HSN of the year only (B430) | HSN, and the program's count of its migrations |
+| Backup of the old version, restored on the new one | 6,534 of 6,534 rows, every shop table equal | not repeated |
+| One bill of each kind through the screens | all saved | not repeated |
+
 ### Results of the Mac lanes
 
 | Lane | Result |
