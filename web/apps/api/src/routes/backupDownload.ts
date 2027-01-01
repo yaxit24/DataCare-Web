@@ -21,13 +21,19 @@ interface BackupDownloadRouteDeps {
 
 /** Each running backup keeps a database connection for as long as its download takes. */
 export const MOST_AT_ONCE = 3;
-/** Backups of one shop at once, inside MOST_AT_ONCE: one shop's backups wait for each other, not for the other shops'. */
-export const MOST_AT_ONCE_PER_SHOP = 1;
+/**
+ * Backups of one shop at once, inside MOST_AT_ONCE. Where many shops share the server (APP_MODE=saas) one, so one shop's
+ * backups wait for each other and not for the other shops'; a shop of its own (single) may use every place.
+ */
+export const backupsPerShop = (env: Record<string, string | undefined>): number =>
+  env.APP_MODE?.trim() === 'saas' ? 1 : MOST_AT_ONCE;
 
-/** The backups being made: one per company, MOST_AT_ONCE_PER_SHOP per shop, MOST_AT_ONCE in all. */
+/** The backups being made: one per company, `mostPerShop` per shop, MOST_AT_ONCE in all. */
 export class BackupDownloadSlots {
   private readonly running = new Set<string>();
   private readonly perShop = new Map<string, number>();
+
+  constructor(private readonly mostPerShop: number = backupsPerShop(process.env)) {}
 
   /** A place for this company's backup, or the sentence that refuses it. */
   take(tenantId: string, coCode: string): { release: () => void } | { refused: string } {
@@ -38,13 +44,13 @@ export class BackupDownloadSlots {
         refused:
           'A backup of this company is already being made. Wait until it has finished, then try again.',
       };
-    if (ofShop >= MOST_AT_ONCE_PER_SHOP)
+    if (this.running.size >= MOST_AT_ONCE)
+      return { refused: 'Other backups are being made now. Try again in a few minutes.' };
+    if (ofShop >= this.mostPerShop)
       return {
         refused:
           'Another backup of this shop is being made. Wait until it has finished, then try again.',
       };
-    if (this.running.size >= MOST_AT_ONCE)
-      return { refused: 'Other backups are being made now. Try again in a few minutes.' };
     this.running.add(company);
     this.perShop.set(tenantId, ofShop + 1);
     let released = false;

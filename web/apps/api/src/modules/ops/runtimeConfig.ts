@@ -1,5 +1,6 @@
 import { isEditionCode, type EditionPolicy } from '@datacare/core';
 import { businessTimeZone, businessTimeZoneProblems } from '../shared/businessClock.js';
+import { pdfRenderLimitProblems } from '../reports/render.js';
 
 export interface RuntimeConfig {
   /**
@@ -80,6 +81,7 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runt
   if (!isEditionCode(editionCode)) problems.push('APP_EDITION must be one of L, B, S, U, P, A, E');
 
   problems.push(...businessTimeZoneProblems(env));
+  problems.push(...pdfRenderLimitProblems(env));
 
   if (isProduction) {
     if (!env.DATABASE_URL?.trim()) problems.push('DATABASE_URL is required');

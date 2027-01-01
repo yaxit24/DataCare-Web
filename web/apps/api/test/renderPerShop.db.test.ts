@@ -37,6 +37,12 @@ class HeldRenderer implements PdfRenderer {
   letGo(): void {
     for (const go of this.held.splice(0)) go();
   }
+  letGoFirst(): void {
+    this.held.shift()?.();
+  }
+  letGoLast(): void {
+    this.held.pop()?.();
+  }
 }
 
 const until = async (ok: () => boolean) => {
@@ -82,7 +88,7 @@ const until = async (ok: () => boolean) => {
     await runtime?.$disconnect();
   }, 120_000);
 
-  it("B's one print is rendered while A floods, and only A's excess is answered busy", async () => {
+  it("B's one print is rendered when one of A's ends, ahead of A's waiting ones; only A's excess is busy", async () => {
     expect(pdfUrl).not.toBe('');
     const flood = 12;
     const a = Array.from({ length: flood }, () =>
@@ -102,16 +108,16 @@ const until = async (ok: () => boolean) => {
       expect(response.json()).toEqual({ error: 'pdf-renderer-busy', retryable: true });
 
     const b = app.inject({ method: 'GET', url: pdfUrl, headers: { cookie: cookie.B } });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(renderer.started).toBe(PDF_RENDER_LIMITS.perShopConcurrent);
+    // One of A's prints ends: the free place goes to B, not to A's next waiting print.
+    renderer.letGoFirst();
     await until(() => renderer.started === PDF_RENDER_LIMITS.perShopConcurrent + 1);
-    for (let i = 0; i < 40 && renderer.started < accepted + 1; i += 1) {
-      renderer.letGo();
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    renderer.letGo();
+    renderer.letGoLast();
     const bResponse = await b;
     expect(bResponse.statusCode).toBe(200);
     expect(bResponse.headers['content-type']).toContain('application/pdf');
-    for (let i = 0; i < 20; i += 1) {
+    for (let i = 0; i < 40; i += 1) {
       renderer.letGo();
       await new Promise((r) => setTimeout(r, 20));
     }

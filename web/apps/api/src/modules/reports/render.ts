@@ -152,27 +152,81 @@ export interface PdfRenderLimits {
   timeoutMs: number;
   maxConcurrent: number;
   maxQueued: number;
-  /** Renders of one shop running at once, inside `maxConcurrent`. */
+  /** Renders of one shop running at once, inside `maxConcurrent` (PDF_RENDER_PER_SHOP_CONCURRENT; all of it unless lowered). */
   perShopConcurrent: number;
-  /** Renders of one shop waiting; its next one is answered busy. */
+  /** Renders of one shop waiting; its next one is answered busy (PDF_RENDER_PER_SHOP_QUEUED; `maxQueued` unless lowered). */
   perShopQueued: number;
   /** From this size on a document is a long one (a whole year's report): made one at a time, with its own time limit. */
   longHtmlBytes: number;
   longTimeoutMs: number;
   maxLongQueued: number;
 }
-export const PDF_RENDER_LIMITS: Readonly<PdfRenderLimits> = Object.freeze({
+const SERVER_RENDER_LIMITS = {
   maxHtmlBytes: 64 * 1024 * 1024,
   maxPdfBytes: 64 * 1024 * 1024,
   timeoutMs: 15_000,
   maxConcurrent: 2,
   maxQueued: 8,
-  perShopConcurrent: 1,
-  perShopQueued: 4,
   longHtmlBytes: 2 * 1024 * 1024,
   longTimeoutMs: 120_000,
   maxLongQueued: 3,
-});
+};
+
+/**
+ * The per-shop numbers a configuration may lower: a shop may take every place of the server unless they say less, so a
+ * shop alone (single mode) prints as many at once, with as many waiting, as the server allows. The turn alone keeps the
+ * shops fair (FairGate).
+ */
+const PER_SHOP_ENV = {
+  perShopConcurrent: {
+    name: 'PDF_RENDER_PER_SHOP_CONCURRENT',
+    least: 1,
+    most: SERVER_RENDER_LIMITS.maxConcurrent,
+  },
+  perShopQueued: {
+    name: 'PDF_RENDER_PER_SHOP_QUEUED',
+    least: 0,
+    most: SERVER_RENDER_LIMITS.maxQueued,
+  },
+} as const;
+
+const perShopValue = (
+  env: Record<string, string | undefined>,
+  key: keyof typeof PER_SHOP_ENV,
+): number | undefined => {
+  const { name, least, most } = PER_SHOP_ENV[key];
+  const text = env[name]?.trim();
+  if (!text) return undefined;
+  const value = Number(text);
+  return /^\d+$/.test(text) && value >= least && value <= most ? value : Number.NaN;
+};
+
+/** The configuration's per-shop numbers that are not whole numbers in their range (checked at start). */
+export function pdfRenderLimitProblems(env: Record<string, string | undefined>): string[] {
+  return (Object.keys(PER_SHOP_ENV) as Array<keyof typeof PER_SHOP_ENV>)
+    .filter((key) => Number.isNaN(perShopValue(env, key)))
+    .map((key) => {
+      const { name, least, most } = PER_SHOP_ENV[key];
+      return `${name} must be a whole number from ${least} to ${most}`;
+    });
+}
+
+/** The render limits with the configuration's per-shop numbers; a missing or wrong one is the server's own. */
+export function pdfRenderLimitsFrom(
+  env: Record<string, string | undefined>,
+): Readonly<PdfRenderLimits> {
+  const value = (key: keyof typeof PER_SHOP_ENV, fallback: number) => {
+    const given = perShopValue(env, key);
+    return given === undefined || Number.isNaN(given) ? fallback : given;
+  };
+  return Object.freeze({
+    ...SERVER_RENDER_LIMITS,
+    perShopConcurrent: value('perShopConcurrent', SERVER_RENDER_LIMITS.maxConcurrent),
+    perShopQueued: value('perShopQueued', SERVER_RENDER_LIMITS.maxQueued),
+  });
+}
+
+export const PDF_RENDER_LIMITS: Readonly<PdfRenderLimits> = pdfRenderLimitsFrom(process.env);
 
 /** The document is outside a size limit: 413 for oversized input, 422 for an oversized result. */
 export class PdfRenderLimitError extends Error {
@@ -521,7 +575,7 @@ function renderGates(limits: () => PdfRenderLimits): { short: FairGate; long: Fa
       maxConcurrent: 1,
       maxQueued: limits().maxLongQueued,
       perShopConcurrent: 1,
-      perShopQueued: 1,
+      perShopQueued: limits().maxLongQueued,
     })),
   };
 }

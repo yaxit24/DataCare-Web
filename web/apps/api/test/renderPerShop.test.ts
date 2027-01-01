@@ -5,10 +5,12 @@ import {
   PDF_RENDER_LIMITS,
   type PdfRenderer,
   PdfRendererBusyError,
+  pdfRenderLimitProblems,
+  pdfRenderLimitsFrom,
   renderToPdf,
 } from '../src/modules/reports/render.js';
 import { runWithCompanyWriteScope } from '../src/modules/shared/companyWriteScope.js';
-import { BackupDownloadSlots, MOST_AT_ONCE } from '../src/routes/backupDownload.js';
+import { BackupDownloadSlots, backupsPerShop, MOST_AT_ONCE } from '../src/routes/backupDownload.js';
 
 /**
  * Heavy work is queued per shop: one shop's prints wait for its own queue and the other shops go on. The renders of the
@@ -134,13 +136,60 @@ class HeldRenderer implements PdfRenderer {
   letGo(): void {
     for (const go of this.held.splice(0)) go();
   }
+  letGoOne(): void {
+    this.held.shift()?.();
+  }
 }
 
 const asShop = <T>(tenantId: string, fn: () => T): T =>
   runWithCompanyWriteScope({ tenantId, coCode: '01' }, fn);
 
 describe('renderToPdf: every renderer queues per shop', () => {
-  it("shop B's one print starts while shop A floods, and only A's excess is answered busy", async () => {
+  it('a shop alone prints as many at once, and has as many waiting, as the server allows', async () => {
+    // The per-shop numbers default to the server's: a shop alone (single mode) keeps the capacity it had.
+    expect(PDF_RENDER_LIMITS.perShopConcurrent).toBe(PDF_RENDER_LIMITS.maxConcurrent);
+    expect(PDF_RENDER_LIMITS.perShopQueued).toBe(PDF_RENDER_LIMITS.maxQueued);
+    const renderer = new HeldRenderer();
+    const asked = PDF_RENDER_LIMITS.maxConcurrent + PDF_RENDER_LIMITS.maxQueued + 1;
+    const a = Array.from({ length: asked }, (_, i) =>
+      asShop('shop-alone', () => renderToPdf(`a${i}`, renderer)).then(
+        () => 'done',
+        (error) => (error instanceof PdfRendererBusyError ? 'busy' : 'failed'),
+      ),
+    );
+    await settle();
+    expect(renderer.started).toHaveLength(PDF_RENDER_LIMITS.maxConcurrent);
+    for (let round = 0; round < 30; round += 1) {
+      renderer.letGo();
+      await settle();
+    }
+    const answers = await Promise.all(a);
+    expect(answers.filter((x) => x === 'done')).toHaveLength(asked - 1);
+    expect(answers.filter((x) => x === 'busy')).toHaveLength(1);
+  });
+
+  it('a shop alone has as many long documents waiting as the server allows', async () => {
+    const renderer = new HeldRenderer();
+    const long = 'x'.repeat(PDF_RENDER_LIMITS.longHtmlBytes + 1);
+    const asked = 1 + PDF_RENDER_LIMITS.maxLongQueued + 1;
+    const a = Array.from({ length: asked }, () =>
+      asShop('shop-long', () => renderToPdf(long, renderer)).then(
+        () => 'done',
+        (error) => (error instanceof PdfRendererBusyError ? 'busy' : 'failed'),
+      ),
+    );
+    await settle();
+    expect(renderer.started).toHaveLength(1);
+    for (let round = 0; round < 30; round += 1) {
+      renderer.letGo();
+      await settle();
+    }
+    const answers = await Promise.all(a);
+    expect(answers.filter((x) => x === 'done')).toHaveLength(asked - 1);
+    expect(answers.filter((x) => x === 'busy')).toHaveLength(1);
+  });
+
+  it("shop B's one print starts when one of A's ends, ahead of A's waiting ones; only A's excess is busy", async () => {
     const renderer = new HeldRenderer();
     const a = Array.from({ length: 20 }, (_, i) =>
       asShop('shop-a', () => renderToPdf(`a${i}`, renderer)).then(
@@ -151,10 +200,10 @@ describe('renderToPdf: every renderer queues per shop', () => {
     await settle();
     const b = asShop('shop-b', () => renderToPdf('b', renderer));
     await settle();
-    expect(renderer.started).toContain('b');
-    expect(renderer.started.filter((html) => html.startsWith('a'))).toHaveLength(
-      PDF_RENDER_LIMITS.perShopConcurrent,
-    );
+    expect(renderer.started).toHaveLength(PDF_RENDER_LIMITS.perShopConcurrent);
+    renderer.letGoOne();
+    await settle();
+    expect(renderer.started.at(-1)).toBe('b');
     for (let round = 0; round < 30; round += 1) {
       renderer.letGo();
       await settle();
@@ -168,9 +217,47 @@ describe('renderToPdf: every renderer queues per shop', () => {
   });
 });
 
+describe('PDF render limits from the environment', () => {
+  it('lowers the per-shop numbers by configuration, and refuses values that are not whole numbers', () => {
+    const lowered = pdfRenderLimitsFrom({
+      PDF_RENDER_PER_SHOP_CONCURRENT: '1',
+      PDF_RENDER_PER_SHOP_QUEUED: '4',
+    });
+    expect(lowered.perShopConcurrent).toBe(1);
+    expect(lowered.perShopQueued).toBe(4);
+    expect(pdfRenderLimitsFrom({})).toEqual(PDF_RENDER_LIMITS);
+    expect(pdfRenderLimitProblems({ PDF_RENDER_PER_SHOP_QUEUED: '4' })).toEqual([]);
+    expect(
+      pdfRenderLimitProblems({
+        PDF_RENDER_PER_SHOP_CONCURRENT: '0',
+        PDF_RENDER_PER_SHOP_QUEUED: 'x',
+      }),
+    ).toEqual([
+      'PDF_RENDER_PER_SHOP_CONCURRENT must be a whole number from 1 to 2',
+      'PDF_RENDER_PER_SHOP_QUEUED must be a whole number from 0 to 8',
+    ]);
+  });
+});
+
 describe('BackupDownloadSlots: backups per shop', () => {
-  it("refuses a shop's second backup at once and still takes the other shops'", () => {
-    const slots = new BackupDownloadSlots();
+  it('one shop alone (single mode) makes backups of its companies as before: one per company, MOST_AT_ONCE in all', () => {
+    expect(backupsPerShop({})).toBe(MOST_AT_ONCE);
+    expect(backupsPerShop({ APP_MODE: 'single' })).toBe(MOST_AT_ONCE);
+    const slots = new BackupDownloadSlots(backupsPerShop({}));
+    const taken = Array.from({ length: MOST_AT_ONCE }, (_, i) => slots.take('shop-a', `0${i + 1}`));
+    expect(taken.every((slot) => 'release' in slot)).toBe(true);
+    expect(slots.take('shop-a', '01')).toEqual({
+      refused:
+        'A backup of this company is already being made. Wait until it has finished, then try again.',
+    });
+    expect(slots.take('shop-a', '09')).toEqual({
+      refused: 'Other backups are being made now. Try again in a few minutes.',
+    });
+  });
+
+  it("with many shops (APP_MODE=saas) refuses a shop's second backup at once and still takes the other shops'", () => {
+    expect(backupsPerShop({ APP_MODE: 'saas' })).toBe(1);
+    const slots = new BackupDownloadSlots(backupsPerShop({ APP_MODE: 'saas' }));
     const first = slots.take('shop-a', '01');
     expect('release' in first).toBe(true);
     expect(slots.take('shop-a', '01')).toEqual({
