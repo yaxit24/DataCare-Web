@@ -60,8 +60,8 @@ A shop files its March return in April, when the next year exists. From then on 
 the square of the year. `gstReportQueries.ts` and `gstPrintData.ts` read the heads once, and
 `web/apps/api/test/gstClosedYear.db.test.ts` counts the reads in the database's plan.
 
-The GST questions also run with `SET LOCAL jit = off` (`gstSnapshot`): PostgreSQL took longer to compile the HSN query than to
-answer it.
+The API's connections run without PostgreSQL's compiler (`-c jit=off`, `web/packages/db/src/client.ts`): 72 questions of the
+screens over a busy shop's whole year took 55.4 s with it and 42.4 s without (run 53123158153, 1 January 2027).
 
 ## The sizes PostgreSQL works with (B437)
 

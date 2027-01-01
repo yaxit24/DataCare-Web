@@ -36,6 +36,9 @@ export class PrismaClient extends GeneratedPrismaClient {
       connectionString: prismaConnectionString({ datasources, datasourceUrl }),
       // Prisma 6 stopped waiting for a connection after five seconds; node-postgres defaults to no limit.
       connectionTimeoutMillis: 5_000,
+      // PostgreSQL compiles a long query before it runs it, which took longer than the reading itself: 72 questions of the
+      // screens over a busy shop's year took 55.4 s with the compiler and 42.4 s without (docs/handbook/web/speed.md).
+      options: '-c jit=off',
     });
     super({ ...clientOptions, adapter });
   }
