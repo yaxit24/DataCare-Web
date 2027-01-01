@@ -1545,6 +1545,13 @@ entry on a T book while the bill has a tax. The deliberate differences:
   Section9, Section7). A NULL tag groups with a blank tag and prints a blank Tag No (verify: K04). Weights print 3
   places, pieces 0 and money 2 (D19): the templates carry no number format the extraction can read, so the printed
   decimals stay open as G61 until a desktop run (K04).
+- **The Purchase Report's head (G500).** The March file decides and the web stays, decided by the Mac, 1 Jan 2027. The page
+  head of `extraction_output/rpt_xml/PurcReport.xml` (`:687-870`) has the same 13 captions at the same places as that of
+  `extraction_output/rpt_xml/SaleReport.xml` (`:725-908`): in the March source the Purchase Report is a clone of the Sales
+  Report's head, and it hides a Tag No of `N` (`PurcReport.xml:1149`). The web's print form is generated from that file. The
+  lab desktop's `PurcReport.RPT` is the 2019 file (7 Nov 2019), with one head row (Tag No | Item Code & Name | Pcs | GrossWt
+  | Net Wt | Rate | Tax / Labour | Net Amt) and `N` printed in Tag No. It is an older file, so the lab's picture is not the
+  witness (Win(2) RDG3).
 
 ## Tag Opening and Only Tag Entry (WP-M2)
 
@@ -1783,6 +1790,22 @@ keeps the old number in SF_NO. The web has it as `Tag Re Number` on an opened vo
   `:13014-13022`); the web form's Open and save does the same (`PUT /sales-returns/:vchNo`). The web's Saved
   metadata panel and its numeric profile, which change single fields without rewriting the voucher, leave a return with
   tag rows (every web return since B214) or items given (G202) to the form and say so.
+- **An exchange on a Credit Note (346) (D11).** SAME, decided by the Mac, 1 Jan 2027. The desktop's BILL_TOTAL
+  (`unified/src/csharp_nextdm/DataCareNext/TR_SALE_RTN.cs:16255-16277`) takes the net as return less new piece and works
+  the tax, 3 % of the net, only when the net falls on the Payment side (the shop pays). When the customer pays the
+  difference the tax is 0. Neither the new piece nor the return has a tax of its own. Win(2) D11 (November 2023 on the lab
+  desktop):
+  - New 10 g 60,000, return 4 g 24,000: tax 0, TAX_DATA `NET_AMT` 24,000 with tax 0, no tax legs.
+  - New 4 g 24,000, return 10 g 60,000: tax 1,080 on the net of 36,000, TAX_DATA `NET_AMT` 60,000 with CGST 540 and SGST
+    540, total 37,080, tax legs party Cr 1,080 / 00085 Dr 1,080.
+  - The new piece is in no outward section of Gstr 1 and not in HSN: book 346's `MAIN_BOOK` is `SALES RETURNE`
+    (`RP_GST.cs:2664-2718`).
+
+  The web does the same for the same two kinds (Win(3), #751, `web/apps/web/test/features/modules/salesReturnKasar.mjs`).
+  Customer pays (new 60,100, return 60,000): tax 0, and TAX_DATA `NET_AMT` 60,000 with tax 0, as the web stores it. Shop
+  pays 36,000: tax and total as on the desktop. The new piece is treated the same. The one difference is B433: the web's HSN
+  takes the 1,080 off too, where the desktop's reads 0. In plain words: a new piece given on a credit note carries no GST of
+  its own; under GST, enter a credit note and a new bill.
 
 ## Sales Return entry (WP-FX3)
 
@@ -2094,6 +2117,11 @@ B2CS(7)` (`:2025`), runs only with `CRYSTAL_RPT` = N, which a Lite company does 
   account of the installer has a blank type, and the web's own CASH ON HAND had one, so the tax of a cash bill stood under
   IGST while the bill and Gstr 3 said CGST and SGST. The web calls only `I` interstate here, as the tax rows are posted
   (`Ac_Tax.cs:229-250`), and a blank type joins the line of the local parties.
+- **HSN, the GST of a credit note (B433).** WEB-CHANGE, decided by the Mac, 1 Jan 2027: the note's GST comes off with its
+  goods. The desktop takes off `RTN_IT_TAX_AMT` (`RP_GST.cs:2719`), a column its Sales Return never fills, so a month with a
+  sale of 60,000 and a note of 24,000 at 3 % read 36,000 with 1,800 of GST; the web reads 36,000 with 1,080. The GST is the
+  note's own stored tax, CGST and SGST or IGST as the note has it, shared over its lines by their value, so that the lines
+  add up to the note. A note in another month than its sale gives a minus line. Screen, Csv and workbook are alike.
 - **Rights.** RP_GST reads `FRM_PRINT` (`:1501`) and never tests it, so these prints need only the View right. The
   exports the screen already had keep the Print right.
 - **Request keys.** The print takes `doc`, `section`, `fromDate`, `toDate`, `bookCode`, `partyCode` and `format`; a key it
@@ -2120,6 +2148,13 @@ B2CS(7)` (`:2025`), runs only with `CRYSTAL_RPT` = N, which a Lite company does 
   except ten named licences (MS_OPNCOMP.cs:1332, :5540-5585), and no settings screen writes it. No Lite company can
   turn it on, the web schema has no RENDOM_TAG column, and TR_PURC_HM (the TAG PURCHASE form) has no random branch at
   all (:5824-5900), so the web keeps NewTagNo's default path.
+- **The Gstr 3 sum is negative when credit notes outweigh (D11, D10).** The installed `Gstr_3.rpt` is byte-identical to the
+  repository's `unified/reports/Gstr_3.rpt` (md5 `4f84258d…`), and its suppress conditions show the sign of a sum that is
+  printed without one: Payable Tax is hidden when `Sum({@GrossVal}) < 0` (`extraction_output/rpt_xml/Gstr_3.xml:1233`),
+  Balance Tax when it is `> 0` (`:1336`). So the desktop's Gstr 3 takes a credit note as minus and prints the figure without
+  the sign (`NotNegative`). D11 (November 2023, credit notes only) printed the inward line 84,000 / - / 540 / 540, Payable
+  Tax blank and Balance Tax 84,000 / - / 540 / 540. D10 (one sale, one credit note) printed Payable Tax 36,000, which is
+  60,000 less 24,000.
 
 ## Hallmark Sale (WP-T5)
 
@@ -3619,6 +3654,52 @@ Win(2) G391 looked at every Lite print at 1366 x 768 and on A4 and found no page
   Vch Date label and its value stand where the xml puts them (label 6720-7815 twips, value from 7800): the desktop's
   space there comes from its narrower text, which is 83-88 % of the web's width on every text of the page, and is not
   copied here.
+- **The desktop's paper (G394, decided by the Mac, 1 Jan 2027).** Not through the order renderer of G393: the bills already
+  carry their figures, rules and tests in `docChrome.ts` and its children; what differed from the desktop was the paper. One
+  shared framed page in HTML and CSS, "the desktop paper" (`web/apps/api/src/modules/documents/desktopPaper.ts`), takes the
+  existing content: an A4 sheet (`@page{size:A4;margin:0}`) with the layout's page at the xml's margins and size
+  (`PrintOptions`, `PageMargins`), a closed frame (square or rounded), the head repeated on every sheet, the item box
+  filling the page (flex, `min-height`) with the Silver head row and the column rules running from the head row to the
+  totals band, the totals band at the foot of the last sheet only, lines split over sheets as Crystal places them (a full
+  sheet, then at most what leaves room for a group footer printed at the bottom of the page), and the xml's colours
+  (Silver, Navy, Blue, Maroon, Gray). No formula engine, no new data binding. A bill takes it by one switch,
+  `docShell({ paper: 'desktop' })`; the default, `paper: 'web'`, leaves every bill byte for byte as it was
+  (`web/apps/api/test/desktopPaper.test.ts`), and no bill is switched: each waits for the owner's word. Only the two faults
+  of the EYE list print on it now, directly:
+  - TagCanBill (Tag Cancel and Stock Adjust): the half A4 page of TagCanBill.xml (11475 x 8199 twips, the rest of the
+    sheet blank as the desktop prints it), the title and page number over the frame, the company box and the ORIGINAL /
+    Vch Date / Vch No boxes, the party, the grey head row (Box2), the rules Line7-Line15 down to the Total band (Section7,
+    printed at the bottom of the page), the Vch Desc box (Section8) closing the frame, For and the two signatures under
+    it (Section2); 11 lines a sheet and 10 on the last, so 12 lines print on two sheets and 40 on four, the head on every
+    sheet and the Total on the last (`web/apps/api/src/modules/stock/tagCancelBill.ts`). This replaces U501's sheet width.
+  - OrderCancelVch (Order Cancel): one sheet a grid row (the group footer is printed at the bottom of the page), the
+    11476 x 7835 twip page, the title over the rounded frame Box1 with no box of its own, the head and party boxes, the
+    Rs box (Box2), the words under it, the Net Due band at the foot and the page footer with For, the stamp box (Box3)
+    and the two signatures (`web/apps/api/src/modules/sales/orderCancelPrint.ts`). Several rows wait for a desktop
+    picture.
+  Pictures beside the desktop's, with 1, 12 and 40 lines: `orchestration/compare/evidence/G394/`. Not copied: the
+  desktop's narrower text (the same 83-88 % as G393) and the wider gaps it leaves in `Mo :   Ph :`.
+  The Mac's mends after review (1 Jan 2027):
+  - The grey reaches the paper. A browser leaves backgrounds out when it prints unless the clerk ticks "Background
+    graphics", and emulated print media does not show that. The desktop paper's sheet and the G393 order page
+    (`.order-page` in `orderReportLayout.ts`) carry `-webkit-print-color-adjust:exact;print-color-adjust:exact`, so the
+    Silver head row, the band and the coloured pieces print as they show. The browser cases print a real PDF with
+    `printBackground: false` and check with PDFium that the head row's pixels are Silver (TagCanBill and OrderBill).
+  - The web bills (`docShell`, `paper: 'web'`) are left as they are. Their blue head row (`table.items th`, background
+    `#0b5cab`, white text) printed without "Background graphics" comes out white, and its white captions (SNo, Item,
+    HSN ...) vanish with it: the clerk sees the column rules of an empty head row. Checked with a real PDF: every pixel of
+    the head cell is white or the light grey of its rules. Ticking "Background graphics" prints it blue.
+  - A long text wraps instead of being cut. TagCanBill's `{@ItemName}` (Field17) and Vch Desc (Field39), and
+    OrderCancelVch's Vch Desc (Field8), are `EnableCanGrow="True"`: on the desktop they wrap and their section grows. On
+    the paper they wrap (a cell of class `w`; Vch Desc in Field39's 418 px or Field8's 622 px) and the split follows the
+    height: `textLines` counts the lines of a text from Arial's widths in its column, a two-line name takes two of the
+    sheet's 11 places, a grown Vch Desc takes the room of as many lines on every sheet, and a HUID line under a bill's
+    name (`.hu`) takes a place of its own (`paperPages` with `places`, ready for the bills). 11 lines with a 50-letter
+    name and a long Vch Desc print on two sheets (7 and 4 lines), each one A4 page, nothing cut. Pictures:
+    `after-TagCanBill-11-lines-long-name-desc-sheet1.png` / `-sheet2.png`, and the PDF's head rows
+    `after-TagCanBill-pdf-no-background-head-row.png` and `after-OrderBill-pdf-no-background-head-row.png`.
+  - ORIGINAL and Vch Date stand in the middle of their boxes: the line height is now inside the `font:` shorthand, which
+    had set it back to normal (`web/apps/api/test/support/paperCss.ts` finds the same order in any rule).
 
 ## Gstr 1 credit note sign (G392, decided by the Mac, 1 Jan 2027)
 
