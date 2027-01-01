@@ -1101,6 +1101,7 @@ function TagOpeningPage() {
               >
                 <BookSelect
                   value={coBook}
+                  disabled={!!loadedVchNo}
                   onChange={setCoBook}
                   preferred={tagGen ? 'TGN' : 'TOP'}
                   mainBooks={tagGen ? ['TAG GEN'] : ['OPSTK', 'TAG OPENING']}

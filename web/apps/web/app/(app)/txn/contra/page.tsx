@@ -455,7 +455,12 @@ function ContraPage() {
             <ContraClockBoxes time={time} date={dayDate} />
             <div className="field">
               <label>Book</label>
-              <BookSelect value={coBook} onChange={setCoBook} mainBooks={CONTRA_MAIN_BOOKS} />
+              <BookSelect
+                value={coBook}
+                disabled={!!loadedVch}
+                onChange={setCoBook}
+                mainBooks={CONTRA_MAIN_BOOKS}
+              />
             </div>
           </div>
         </div>

@@ -20,6 +20,7 @@ import { mustSet } from './settingsEffects.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { blankGstTypeCase, cancelNumberCase } from './returnFormProofs.mjs';
 import { salesReturnFormCases } from './salesReturnForm.mjs';
+import { salesReturnKasarCases } from './salesReturnKasar.mjs';
 import { salesReturnProofCases } from './salesReturnProofs.mjs';
 import { settingsClerkReadCase } from './settingsClerkRead.mjs';
 
@@ -288,7 +289,7 @@ const C = (id, group, kind, source, run, extra = {}) => ({
 
 const SCREEN = {
   ...{ C, BOOK, LINE_R, LINE_X, cell, given, openReturn, openSaved, pickParty, fillLine },
-  ...{ saveReturn, createReturn },
+  ...{ saveReturn, createReturn, fillGiven, field },
 };
 
 /** The screen's own steps, for changedStock.mjs (E9). */
@@ -3250,6 +3251,7 @@ export const salesReturn = {
     ),
     ...salesReturnFormCases(C, SCREEN),
     ...salesReturnProofCases(SCREEN),
+    ...salesReturnKasarCases(SCREEN),
     hiddenColumnCase(C, {
       ...{ grid: 'SALES RETURNE', table: 'SL_DETL_RTN', book: BOOK, source: 'TR_SALE_RTN.cs:3741' },
       enter: async (page) => {

@@ -611,6 +611,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             <label>Book</label>
             <BookSelect
               value={coBook}
+              disabled={!!loadedVch}
               onChange={setCoBook}
               mainBooks={mainBooks}
               onBooks={setBooks}

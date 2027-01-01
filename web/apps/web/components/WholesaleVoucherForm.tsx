@@ -1134,7 +1134,12 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           <div className="field">
             <label>
               {whForm ? <WholesaleBookLabel hiddenNo={hiddenNo} /> : 'Book'}
-              <BookSelect value={coBook} onChange={setCoBook} mainBooks={[cfg.mainBook]} />
+              <BookSelect
+                value={coBook}
+                disabled={!!loadedVoucherNo}
+                onChange={setCoBook}
+                mainBooks={[cfg.mainBook]}
+              />
             </label>
           </div>
           <div className="field">

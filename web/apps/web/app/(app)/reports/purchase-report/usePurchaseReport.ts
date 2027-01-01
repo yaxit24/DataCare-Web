@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, downloadPdf, get } from '../../../../lib/api';
-import { todayLocal } from '../../../../lib/localDate';
+import { openingDay } from '../../../../lib/localDate';
 import { openDocument } from '../../../../lib/openDocument';
 import type { PurchaseFilters, PurchaseMode, PurchaseOptions, PurchaseResult } from './types';
 
@@ -57,7 +57,7 @@ export function buildQuery(f: PurchaseFilters, sessionLcCode: string): string {
 
 export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
   // The day the screen opened: the To box's default, and the From box's until the year's opening date arrives.
-  const [opened] = useState(() => todayLocal());
+  const [opened] = useState(() => openingDay());
   const [filters, setFiltersState] = useState<PurchaseFilters>(() => ({
     mode: 'report',
     fromDate: opened,
@@ -115,8 +115,8 @@ export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
       // SetDate completes a blank date mask with the workstation's today (DC_Main.cs:1561-1570): after Cancel the
       // boxes are blank, and the run that follows fills them, as the desktop does.
       const dates = {
-        fromDate: filters.fromDate || todayLocal(),
-        toDate: filters.toDate || todayLocal(),
+        fromDate: filters.fromDate || openingDay(),
+        toDate: filters.toDate || openingDay(),
       };
       setFiltersState((prev) => ({ ...prev, ...dates, mode: chosen }));
       const query = buildQuery({ ...filters, ...dates, mode: chosen }, sessionLcCode);
