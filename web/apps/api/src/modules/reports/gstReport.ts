@@ -1,14 +1,8 @@
 import { toIsoDate } from '@datacare/core';
-import type { Tx, TxProfile } from '../shared/txBudget.js';
+import { withTxBudget, SNAPSHOT_READ, type Tx, type TxProfile } from '../shared/txBudget.js';
 import { escapeHtml } from './render.js';
 import type { XlsxSheet } from './xlsx.js';
-import {
-  gstCompanyNameTx,
-  gstGstr3bTx,
-  gstHsnRowsTx,
-  gstSnapshot,
-  gstTaxRowsTx,
-} from './gstReportQueries.js';
+import { gstCompanyNameTx, gstGstr3bTx, gstHsnRowsTx, gstTaxRowsTx } from './gstReportQueries.js';
 import {
   HEADER_ONLY_SECTIONS,
   presentGstr3b,
@@ -138,7 +132,7 @@ export function parseGstReportQuery(
 
 /** Build one report from one tenant-bound REPEATABLE READ snapshot. */
 export async function gstReport(prisma: any, input: GstReportInput): Promise<GstReportResult> {
-  return gstSnapshot(prisma, input.tenantId, (tx) => gstReportTx(tx, input));
+  return withTxBudget(prisma, input.tenantId, SNAPSHOT_READ, (tx) => gstReportTx(tx, input));
 }
 
 async function gstReportTx(tx: Tx, input: GstReportInput): Promise<GstReportResult> {
@@ -205,18 +199,13 @@ export async function gstWorkbook(
   prisma: any,
   input: Omit<GstReportInput, 'view' | 'section'>,
 ): Promise<GstReportResult[]> {
-  return gstSnapshot(
-    prisma,
-    input.tenantId,
-    async (tx) => {
-      const reports: GstReportResult[] = [];
-      for (const section of GST_WORKBOOK_SECTIONS) {
-        reports.push(await gstReportTx(tx, { ...input, view: 'gstr1', section }));
-      }
-      return reports;
-    },
-    WORKBOOK_READ,
-  );
+  return withTxBudget(prisma, input.tenantId, WORKBOOK_READ, async (tx) => {
+    const reports: GstReportResult[] = [];
+    for (const section of GST_WORKBOOK_SECTIONS) {
+      reports.push(await gstReportTx(tx, { ...input, view: 'gstr1', section }));
+    }
+    return reports;
+  });
 }
 
 export function gstReportSheet(report: GstReportResult): XlsxSheet {

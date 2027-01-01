@@ -283,7 +283,7 @@ export const changedOtherCases = (C) => [
     everyBox(order, {
       // The type of the item stays on the row; the fresh one never had it.
       keeps: { 'Item code 1 emptied': 'TR_SALE_ORD.cs:7797, :9260' },
-      ci: ['Gross weight item 1 emptied', 'Rate fix item 1 emptied'],
+      ci: ['Item code 1 another', 'Gross weight item 1 emptied', 'Rate fix item 1 emptied'],
     }),
   ),
   C(

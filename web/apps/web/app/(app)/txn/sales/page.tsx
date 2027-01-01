@@ -331,6 +331,8 @@ function SalesEntryPage() {
     let next = wp26.keepFine(editSaleGridRow(l, k, v, roundingPolicy), k);
     if (k === 'tagNo' && v !== l.tagNo) next = { ...next, ...noTagLinks(l) };
     if ((k === 'tagNo' || k === 'itCode') && v !== l[k]) next = { ...next, storedRow: undefined };
+    // B434: another item brings its own product, or none (TR_SALE.cs:12697); the save takes it from the item.
+    if (k === 'itCode' && v !== l.itCode) next = { ...next, prCode: '' };
     if (k === 'lbrType') next = { ...next, lbrTypeFromCompany: false }; // the operator's own column 25
     // U209: a labour-cell or weight edit, or a re-derived rate, prices LbrAmt from the rate again (TR_SALE.cs:10448,
     // :11135); a held amount from the Tot Amt / Tax% step is dropped (lib/saleLineTotals.ts).
