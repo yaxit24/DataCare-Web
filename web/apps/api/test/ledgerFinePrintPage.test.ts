@@ -200,7 +200,7 @@ describe('Gold and Silver, question No: JmUdFine, JmUdFineSl', () => {
     expect(frame![1]).toContain('<div class="foot">');
     // The foot is kept free on every page, and is no longer a line right under the closing.
     expect(html).toContain('<tfoot><tr><td style="height:8.0pt"></td></tr></tfoot>');
-    expect(html).not.toMatch(/<tr[^>]*><td><div class="foot">/);
+    expect(html.split('<div class="foot">')).toHaveLength(2); // once, in the frame: no row under the closing
   });
 
   it('G398a: the Silver file (JmUdFineSl) draws the same frame to the foot of the page', () => {
@@ -221,7 +221,7 @@ describe('Gold and Silver, question No: JmUdFine, JmUdFineSl', () => {
       '519.0',
     ]);
     expect(silver).toContain('<tfoot><tr><td style="height:8.0pt"></td></tr></tfoot>');
-    expect(silver).not.toMatch(/<tr[^>]*><td><div class="foot">/);
+    expect(silver.split('<div class="foot">')).toHaveLength(2);
   });
 
   it('prints the stones of a voucher once, under its first line', () => {

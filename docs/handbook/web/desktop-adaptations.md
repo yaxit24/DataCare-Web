@@ -1951,7 +1951,8 @@ press that arrives late is dropped.
   end of the title line (`TagStkSummRpt.xml:340`), and so does the web: the number stands in the page's own margin box
   (`@page`, `crystalPage.ts`), which exists on paper and in a PDF only. The Tag Stock prints open as an HTML page in a window
   (`web/apps/api/src/routes/tagStock.ts`), where the screen shows no number and no margin; the eye list's `Z20-tagsy` / `Z20-tagsn` pictures
-  are such screens (1366 window), not A4 prints, and an A4 print carries the `1`.
+  are such screens (1366 window), not A4 prints; an A4 PDF of the Summ print carries the `1` (browser case
+  `output.summ-grouped`, `orchestration/compare/evidence/G398/after-TagStkSummRpt-page-number-1-a4-794.png`).
 
 ## Cash Bank report (WP-R3, B02)
 
@@ -2797,7 +2798,9 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   every page (`D2-gold-no-off-p1-desk.png`); the web stopped them, and the footer's rule, right under the closing
   (`Z20-lgNoff-print-web.png`). `crystalPage.ts` now draws them as one fixed layer, which the printer repeats on every sheet,
   from where they start in the heading to the footer's rule at the foot of the page, and keeps that foot free of lines
-  (`html({ frame: true })`, used by `ledgerFinePrintPage.ts` only; `JmUdFineSl.xml:605`, `:657-707` end in its page
+  (`html({ frame: true })`, used by `ledgerFinePrintPage.ts` only; the footer's rule is laid out in a cell, as a band is; the
+  PDF renderer prints a table footer once, so on a full sheet the last line stands right above that rule; checked on A4 PDFs of
+  four sheets of each file, `orchestration/compare/evidence/G398/`; `JmUdFineSl.xml:605`, `:657-707` end in its page
   footer the same way). The order prints keep their own engine
   (`orderReportLayout.ts`, G393).
 

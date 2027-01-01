@@ -311,7 +311,8 @@ export function crystalPage(
   };
   /**
    * One fixed layer, which the printer repeats on every sheet: the rules down of the heading from where they start to the
-   * rule of the page footer, and that footer at the foot of the page. The rules of the bands lie under them.
+   * rule of the page footer, and that footer at the foot of the page (in a cell, where a band's items are laid out). The
+   * rules of the bands lie under them.
    */
   const frameOf = (): { layer: string; room: string } => {
     const foot = bands.get('foot');
@@ -324,7 +325,7 @@ export function crystalPage(
           `border-left:.6pt solid #${i.colour || '000000'}"></i>`,
       );
     const footer = foot
-      ? `<div style="position:absolute;left:0;right:0;bottom:0">${draw('foot', () => undefined)}</div>`
+      ? `<div style="position:absolute;left:0;right:0;bottom:0"><table><tbody><tr><td>${draw('foot', () => undefined)}</td></tr></tbody></table></div>`
       : '';
     return {
       layer: `<div data-frame="page" style="position:fixed;inset:0">${downs.join('')}${footer}</div>`,

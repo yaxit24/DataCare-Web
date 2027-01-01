@@ -550,6 +550,59 @@ export const accountLedger = {
           };
         }),
     ),
+    // G398a: JmUdFine / JmUdFineSl's frame and column rules end in the page footer (JmUdFine.xml:596, 648-698, 1816;
+    // JmUdFineSl.xml:605, 657-707, 1825): they run to the foot of every sheet (D2-gold-no-off-p1-desk.png).
+    ...[
+      ['Gold', 'G', 'JmUdFine'],
+      ['Silver', 'S', 'JmUdFineSl'],
+    ].map(([name, itType, template]) =>
+      C(
+        `output.${name.toLowerCase()}-no-frame-every-sheet`,
+        'T16',
+        'output',
+        `${template}.xml: the page header's rules end in Section15, the page footer; G398a`,
+        async (ctx) =>
+          withCase(ctx, async () => {
+            await seedPrintAccount(ctx);
+            // Enough lines for two sheets: 130 legs over five days of the print period.
+            for (let i = 0; i < 130; i += 1)
+              await seedLeg(ctx, 'Z600', {
+                vchNo: `Z6F${String(i).padStart(3, '0')}`,
+                date: `2024-05-${String(11 + (i % 5)).padStart(2, '0')}`,
+                ...(i % 2 ? { cr: 10 + i } : { dr: 10 + i }),
+                itType,
+                sign: i % 2 ? '+' : '-',
+                fine: 0.125,
+              });
+            const { page } = await ctx.session();
+            await drillIntoPrintAccount(page);
+            const res = await pressPrint(page, name, false);
+            assert.equal(res.status, 200);
+            const html = await printedHtml(page, res.url);
+            assert.ok(html.includes(`data-template="${template}"`), `${template} is drawn`);
+            // One fixed layer with the seven rules down and the footer's rule, the foot kept free on every sheet.
+            const frame = html.match(/<div data-frame="page"[^>]*>(.*?)<\/div><\/div>/s);
+            assert.ok(frame, 'the frame of the page is drawn');
+            assert.equal((frame[1].match(/<i style="left:/g) ?? []).length, 7, 'seven rules down');
+            assert.ok(
+              frame[1].includes('<div class="foot">'),
+              'the page footer stands at the foot',
+            );
+            assert.ok(html.includes('<tfoot><tr><td style="height:8.0pt"></td></tr></tfoot>'));
+            const pdf = await (
+              await page.request.get(new URL(res.url).pathname + new URL(res.url).search)
+            ).body();
+            assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
+            const sheets = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+            assert.ok(sheets >= 2, `two sheets at least (${sheets})`);
+            return {
+              observation: `${template}: ${sheets} sheets, the frame and its seven rules to the footer on each`,
+              expected: { template, sheets: '>= 2', rules: 7 },
+              output: pdf,
+            };
+          }),
+      ),
+    ),
     C(
       'output.silver-print',
       'T16',
