@@ -101,6 +101,24 @@ export const SCHEMA_BRIDGE: SchemaBridge = {
         },
       ],
     },
+    {
+      migration: '20270101230000_platform_known_browser',
+      changes: [
+        {
+          kind: 'no-shop-table-change',
+          note: 'schema platform: table browser and the three functions that count wrong passwords by browser',
+        },
+      ],
+    },
+    {
+      migration: '20270102060000_platform_sign_up',
+      changes: [
+        {
+          kind: 'no-shop-table-change',
+          note: 'schema platform: tables invite and sign_up_address, and the function that puts a new shop in it',
+        },
+      ],
+    },
   ],
 };
 

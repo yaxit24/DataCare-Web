@@ -27,7 +27,7 @@ table below.
 | `membership` | Loyalty points; scheme enrolment, instalments, maturity and gold adjustment | `MS_POINT`, `MS_MEMB`, `TR_MEMB_ENT`, `TR_MEMB_ADJ` |
 | `ops` | Health, readiness, metrics, invariants, audit, demo seed, provisioning, backup, year end, migration manifest, release certification | `UT_BKP`, year transfer and close |
 | `parity` | Golden vectors, typed bundles and row-pairing differential (diagnostics only) | — |
-| `platform` | Many shops in one database (`APP_MODE=saas`): sign-in by username, what a shop has, what was opened last | — |
+| `platform` | Many shops in one database (`APP_MODE=saas`): sign-in by username, the sign-up of a shop, what a shop has, what was opened last | — |
 | `posting` | Desktop column defaults, row insert, balance check, period guard, post and reverse | `Ac_Ledr`, `Ac_Stock`, `Ac_Rojmel`, `Ac_Tax` |
 | `purchase` | Purchase, hallmark purchase, quotation, consignment purchase, return, other income and expenses, commission, documents | `TR_PURC`, `TR_PURC_HM`, `TR_KR_ISU`, `TR_OTH_PURC`, `TR_OTH_COMM`, `TR_PR_SL_UAE` |
 | `rbac` | Form catalog, route policy, current principal, users and form rights | `MS_USER`, MDI menu rights |

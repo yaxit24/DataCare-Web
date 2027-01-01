@@ -473,6 +473,7 @@ databaseDescribe('atomic login context on real PostgreSQL', () => {
         coCode: '01',
         loginName: 'operator',
         newPassword: resetPassword,
+        actor: 'ADMIN',
       }),
     );
     let waitError: unknown;

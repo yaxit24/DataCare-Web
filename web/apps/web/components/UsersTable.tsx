@@ -15,6 +15,10 @@ export interface ListedUser {
   loginName: string;
   role: string;
   paused?: boolean;
+  /** What the user types at the sign-in, where it is not the user name (many shops on one server). */
+  signInName?: string;
+  /** The company whose password the user signs in with, where it is not this one. */
+  signInCompany?: string;
   /** The administrator at the screen, who cannot be paused here. */
   self?: boolean;
 }
@@ -95,7 +99,11 @@ export function UsersTable({
           const admin = userTypeOf(u.role) === 'Admin';
           return (
             <tr key={u.loginName}>
-              <td>{u.loginName}</td>
+              <td>
+                {u.loginName}
+                {u.signInName && <div>signs in as {u.signInName.toUpperCase()}</div>}
+                {u.signInCompany && <div>signs in through company {u.signInCompany}</div>}
+              </td>
               <td>{userTypeOf(u.role)}</td>
               {rightsShown && <td>{admin ? EVERYTHING : (texts[u.loginName] ?? '')}</td>}
               <td>{u.paused ? <strong>Paused</strong> : 'Active'}</td>

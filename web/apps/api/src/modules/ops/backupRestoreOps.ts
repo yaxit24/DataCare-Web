@@ -113,6 +113,7 @@ export interface BackupRestoreOutcome {
   cleared: number;
   archived: number;
   keptSecrets: number;
+  newSignInNames: Array<{ loginName: string; signInName: string }>;
   tenantConfig: TenantConfigLoad;
 }
 
@@ -391,6 +392,7 @@ export async function applyBackupRestore(
       cleared: result.cleared,
       archived: result.archived,
       keptSecrets: result.keptSecrets,
+      newSignInNames: result.newSignInNames,
       tenantConfig: result.tenantConfig,
     };
   });

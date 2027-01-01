@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { outsideCommand } from './modules/shared/idempotencyContext.js';
 import { utilityRefusalText } from './modules/rbac/utilityRefusal.js';
 import { registerDataTypeRoute } from './routes/dataType.js';
+import { registerSignUpRoutes } from './routes/signUp.js';
+import { SIGN_UP_LIMITS, type SignUpLimits } from './modules/ops/runtimeConfig.js';
 import {
   assertBooksMatchSessionType,
   BOOK_DATA_TYPE_MISMATCH_BODY,
@@ -15,7 +17,7 @@ import { sessionDataType } from './modules/auth/dataTypeAccess.js';
 import { CASH_BANK_CARD_UPI, tenantFeatureEnabledTx } from './modules/rbac/tenantFeatures.js';
 import { withTxBudget } from './modules/shared/txBudget.js';
 import { sessionReportQuery } from './modules/auth/dataTypePolicy.js';
-import type { EditionPolicy } from '@datacare/core';
+import { isLimitedShopState, type EditionPolicy, type SignUpMode } from '@datacare/core';
 import {
   assertFormClassified,
   EDITION_EXEMPT_ROUTES,
@@ -126,10 +128,13 @@ import {
 import { reportFormForSlug } from './modules/reports/reportAuthorization.js';
 import { finePrintRefusalText } from './modules/reports/ledgerFinePrints.js';
 import { tagOpeningRefusalText } from './modules/stock/tagOpeningPrint.js';
-import { loginRateLimitKey } from './modules/auth/loginRateLimitKey.js';
+import { loginAccountKey, loginRateLimitKey } from './modules/auth/loginRateLimitKey.js';
+import { LoginNameBrake, type LoginNameBrakeOptions } from './modules/auth/loginNameBrake.js';
+import { callerAddress } from './modules/auth/callerAddress.js';
 import type { ShopConfig } from './modules/platform/shopConfig.js';
-import { shopStateRefusal } from './modules/platform/shopState.js';
-import { signInByName } from './modules/platform/signIn.js';
+import { ShopNotOpenError, shopStateRefusal } from './modules/platform/shopState.js';
+import { TOO_MANY, tooMany } from './modules/platform/tooMany.js';
+import { isKnownBrowser, signInByName } from './modules/platform/signIn.js';
 import { runWithCompanyWriteScope } from './modules/shared/companyWriteScope.js';
 import { NO_VOUCHER_DATE, validationWords, voucherDateEmptied } from './validationWords.js';
 
@@ -147,12 +152,17 @@ export interface BuildOpts {
   defaultTenantId?: string;
   /** `saas`: many shops, found by the username alone. Absent = `single`: this deployment's one shop. */
   mode?: 'single' | 'saas';
+  /** Who may make a new shop on the page; closed when absent. */
+  signUp?: SignUpMode;
+  signUpLimits?: SignUpLimits;
   /** Only the forms of the Lite menus answer. Absent = where many shops share the service. */
   menusOnly?: boolean;
   /** Enable only when x-tenant-id is supplied by a trusted gateway (enabled by default in tests). */
   allowTenantHeader?: boolean;
   /** Proxy addresses allowed to supply the real client IP. Defaults to the local Next server. */
   trustProxy?: string | string[];
+  /** The sign-in brake per account (loginNameBrake.ts); its defaults when left out. */
+  loginNameBrake?: LoginNameBrakeOptions;
 }
 
 interface Session extends SessionClaims {
@@ -172,6 +182,7 @@ interface RequestState extends FastifyRequest {
 
 const ACCESS_COOKIE_SECONDS = 15 * 60;
 const REFRESH_COOKIE_SECONDS = 7 * 24 * 60 * 60;
+const BROWSER_COOKIE_SECONDS = 400 * 24 * 60 * 60;
 
 export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
   const { prisma, secret } = opts;
@@ -179,6 +190,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
   const saas = opts.mode === 'saas';
   const menusOnly = opts.menusOnly ?? saas;
   const metrics = new MetricsRegistry();
+  const loginNameBrake = new LoginNameBrake(opts.loginNameBrake);
   const app = Fastify({
     logger: opts.logger ?? false,
     trustProxy: opts.trustProxy ?? '127.0.0.1',
@@ -202,8 +214,17 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
   };
   const accessCookie = { ...cookieBase, maxAge: ACCESS_COOKIE_SECONDS };
   const refreshCookie = { ...cookieBase, maxAge: REFRESH_COOKIE_SECONDS };
+  /** Which browser this is, for its own count of wrong passwords (platform/signIn.ts). */
+  const browserCookie = { ...cookieBase, maxAge: BROWSER_COOKIE_SECONDS };
   await app.register(cookie);
   await app.register(rateLimit, { global: false, hook: 'preHandler' });
+  // Many shops on one server: an address tries so many sign-ins a minute, over all names. It slows, it never locks.
+  const signInsOfAddress = app.createRateLimit({
+    max: 60,
+    timeWindow: '1 minute',
+    keyGenerator: (req: FastifyRequest) => `sign-in|${callerAddress(req)}`,
+  });
+  app.decorate('manyShops', saas);
 
   app.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
     (req as RequestState).requestStartedAt = process.hrtime.bigint();
@@ -686,7 +707,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
       return reply.code(403).send({ error: 'password-reset-required' });
     }
     const routeKey = `${req.method} ${req.routeOptions.url}`;
-    const closed = shopStateRefusal(state.shop?.status, routeKey);
+    const closed = shopStateRefusal(state.shop?.status, routeKey, principal.isAdmin);
     if (closed) return reply.code(403).send(closed);
     // N171: a route of a higher desktop edition is refused before any rights or scope check.
     const edition = editionOf(req);
@@ -800,7 +821,8 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         rateLimit: {
           max: 10,
           timeWindow: '1 minute',
-          keyGenerator: (req: FastifyRequest) => loginRateLimitKey(req, saas ? '' : tenantOf(req)),
+          keyGenerator: (req: FastifyRequest) =>
+            loginRateLimitKey(req, { saas, tenantId: tenantOf(req) }),
         },
       },
     },
@@ -811,9 +833,31 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
       if (!loginName || !password || (!saas && !coCode)) {
         return reply.code(400).send({ error: 'missing-fields' });
       }
+      if (saas && (await tooMany(signInsOfAddress, req)))
+        return reply.code(429).send({ error: 'too-many', message: TOO_MANY });
+      const account = loginAccountKey(req, { saas, tenantId: tenantOf(req) });
+      // One shop: an address the account signed in from passes. Many shops: a browser known for the name passes, and
+      // its own count applies (platform/signIn.ts); an address changes too often on a mobile network.
+      const brake = loginNameBrake.check(account, saas ? undefined : callerAddress(req));
+      const browserNumber = (req as any).cookies?.browser as string | undefined;
+      if (!brake.allowed && !(saas && (await isKnownBrowser(prisma, loginName, browserNumber)))) {
+        const minutes = Math.ceil(brake.retryAfterSeconds / 60);
+        return reply
+          .code(429)
+          .header('Retry-After', String(brake.retryAfterSeconds))
+          .send({
+            statusCode: 429,
+            error: 'Too Many Requests',
+            message: `Rate limit exceeded, retry in ${minutes} minute${minutes === 1 ? '' : 's'}`,
+          });
+      }
       try {
         const created = saas
-          ? await signInByName(prisma, { loginName, password }, { issueTokens: issueContextTokens })
+          ? await signInByName(
+              prisma,
+              { loginName, password, browser: (req as any).cookies?.browser },
+              { issueTokens: issueContextTokens },
+            )
           : await loginSessionContext(
               prisma,
               {
@@ -826,9 +870,12 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
               },
               { issueTokens: issueContextTokens },
             );
+        if (!saas) loginNameBrake.succeeded(account, callerAddress(req));
         reply
           .setCookie('access', created.accessToken, accessCookie)
           .setCookie('refresh', created.refreshToken, refreshCookie);
+        const { browser } = created as { browser?: string };
+        if (browser) reply.setCookie('browser', browser, browserCookie);
         return {
           dataType: created.session.dataType,
           allowedDataTypes: created.session.allowedDataTypes,
@@ -857,10 +904,12 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
           return reply.code(401).send({ error: 'invalid-credentials' });
         }
         if (error instanceof AuthError) {
+          loginNameBrake.failed(account);
           return reply.code(401).send({ error: 'invalid-credentials' });
         }
         if (error instanceof LastDayLockConfigurationError)
           return reply.code(409).send({ error: 'last-day-lock-invalid' });
+        if (error instanceof ShopNotOpenError) return reply.code(403).send(error.refusal);
         throw error;
       }
     },
@@ -935,6 +984,12 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     },
   );
 
+  registerSignUpRoutes(app, {
+    prisma,
+    secret,
+    mode: saas ? (opts.signUp ?? 'closed') : null,
+    limits: opts.signUpLimits ?? SIGN_UP_LIMITS,
+  });
   registerDataTypeRoute(app, {
     prisma,
     requireAuth,
@@ -946,6 +1001,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     reply.header('Cache-Control', 'no-store');
     const s = sess(req);
     const principal = principalOf(req);
+    const shopStatus = (req as RequestState).shop?.status;
     const allowedForms = await resolveAllowedForms(
       prisma,
       { tenantId: s.tenantId, coCode: s.coCode, lcCode: s.lcCode },
@@ -991,6 +1047,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
             s.sub,
           ),
       edition: editionDescriptor(editionOf(req)),
+      ...(isLimitedShopState(shopStatus) ? { shopState: shopStatus } : {}),
     };
   });
 

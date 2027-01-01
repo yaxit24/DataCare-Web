@@ -356,7 +356,7 @@ const YEAR = `${startYear}-${startYear + 1}`;
     expect(text).not.toContain('platform');
   });
 
-  it('gives app_user four functions and no table', async () => {
+  it('gives app_user these functions and no table', async () => {
     const [{ tables, functions }] = await rows(
       `SELECT (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='platform' AND c.relkind IN ('r','v','S')
@@ -366,7 +366,16 @@ const YEAR = `${startYear}-${startYear + 1}`;
                 WHERE n.nspname='platform' AND has_function_privilege('app_user',p.oid,'EXECUTE')) AS functions`,
     );
     expect(tables).toBe(0);
-    expect(functions).toEqual(['find_login', 'take_turn', 'this_shop', 'this_shop_logins']);
+    expect(functions).toEqual([
+      'browser_failed',
+      'browser_signed_in',
+      'find_login',
+      'known_browser',
+      'sign_up_shop',
+      'take_turn',
+      'this_shop',
+      'this_shop_logins',
+    ]);
     const [unsafe] = await rows(
       `SELECT count(*)::int AS n FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
         WHERE n.nspname='platform' AND NOT coalesce(array_to_string(p.proconfig,','),'') LIKE '%search_path=pg_catalog, pg_temp%'`,

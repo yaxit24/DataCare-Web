@@ -15,8 +15,10 @@ import { get, post } from '../lib/api';
 import type { BrowserSessionContext } from '../lib/pageContext';
 import {
   APP_NAME,
+  isBackupOnly,
   routeAvailability,
   type EditionCode,
+  type LimitedShopState,
   type RoundingFlagValues,
 } from '@datacare/core';
 import { abandonEntries, mayClosePage, waitingMenus, waitingWords } from '../lib/keptScreens';
@@ -24,6 +26,7 @@ import { MenuRights } from './MenuRights';
 import { KeptScreens, useKeptState } from './KeptScreens';
 import { backupTaken, setBackupTaken, TAKE_BACKUP_QUESTION } from '../lib/takeBackup';
 import { CarriedYearNotice } from './CarriedYearNotice';
+import { BACKUP_PAGE, onlyBackup, ShopStateLine } from './ShopStateLine';
 import { useOperationLease } from './useOperationLease';
 import {
   createPendingContextSelection,
@@ -52,6 +55,8 @@ export interface Session {
   allowedForms: string[] | null;
   /** The running desktop edition (N171); null when the deployment has no edition gate. */
   edition?: { code: EditionCode; name: string; beta: boolean } | null;
+  /** Only where less than everything is open in this shop of the service (S6). */
+  shopState?: LimitedShopState;
 }
 
 /**
@@ -88,8 +93,10 @@ export default function Shell({
     ? { code: session.edition.code, beta: session.edition.beta }
     : null;
   const editionMenus = editionNav(NAV, edition);
-  const menuGroups =
+  const allGroups =
     edition?.code === 'L' ? arrangeLiteMenu(editionMenus.groups) : editionMenus.groups;
+  const backupOnly = isBackupOnly(session.shopState);
+  const menuGroups = backupOnly ? onlyBackup(allGroups) : allGroups;
   const openMenus = menuGroups.flatMap((g) =>
     g.items.map((it) => ({ href: it.href, form: navItemForm(g.label, it) })),
   );
@@ -441,13 +448,14 @@ export default function Shell({
               )}
             </div>
           )}
+          <ShopStateLine state={session.shopState} />
           <CarriedYearNotice coYear={session.coYear} />
           <fieldset
             disabled={switching}
             style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
             aria-busy={switching}
           >
-            {pageAvailability === 'unavailable' ? (
+            {backupOnly && pathname !== BACKUP_PAGE ? null : pageAvailability === 'unavailable' ? (
               <div className="msg err" role="alert" data-testid="edition-unavailable">
                 <p>This screen is not part of the {session.edition?.name} edition.</p>
               </div>
