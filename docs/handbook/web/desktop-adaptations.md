@@ -1562,7 +1562,11 @@ entry on a T book while the bill has a tax. The deliberate differences:
   (`ORG100009` prints at 8.2 pt on AprInOut). Where the file lets the box overlap the next column (AprPan's Tag No ends at
   L3000, its Design starts at L2985), the number also stops 90 twips (6 px) short of it, so the eye sees two values
   (decided by the Mac, 1 Jan 2027; the other fields keep U399's 30): 7.4 pt on AprPan
-  (`orchestration/compare/evidence/G397/`, A4 before and after). A next text 90 twips or more behind the box changes nothing. `docs/tools/rpt_print_forms.py` marks these fields (`~`):
+  (`orchestration/compare/evidence/G397/`, A4 before and after). A next text 90 twips or more behind the box changes nothing.
+  On SaleReport, SaleRtnReport and PurcReport the Item column starts where the Tag No box ends (L1320), so the room is 1110
+  twips: `ORG100009` (1011) prints at its own size, `ORG1000099` (1111) at 8.9 pt. SalesWithOrder, CounterSale (the next text
+  45 twips past the box) and AprPartyWise (the next text inside the box) print a ten-letter tag smaller too, about 7.8 pt.
+  `docs/tools/rpt_print_forms.py` marks these fields (`~`):
   the Tag No of SaleReport, SaleRtnReport, PurcReport, SalesWithOrder, CounterSale, AprPartyWise, AprInOut, AprPan, TagStkRpt,
   CntrTagStkRpt and TagHuIdRpt, and the four HUIDs of TagHuIdRpt. A long tag ran on over the next column on SalesWithOrder,
   CounterSale, AprInOut, AprPan and TagHuIdRpt; the HUIDs fit. The voucher bills put the tag in a table cell, which wraps and

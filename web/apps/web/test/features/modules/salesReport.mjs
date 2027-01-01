@@ -301,6 +301,32 @@ async function footprint(ctx) {
     (SELECT count(*) FROM "AC_DATA" WHERE tenant_id=$1)::int ledger,
     (SELECT count(*) FROM "MAIN_STOCK" WHERE tenant_id=$1)::int stock`);
 }
+/**
+ * G397: the room between a printed tag number's last letter and the next text of its line, in CSS px, measured on the
+ * print page itself (as approvalReportRp.mjs pending-tag-number-whole does).
+ */
+async function tagGap(page, paper, tagNo) {
+  const sheet = await page.context().newPage();
+  try {
+    await sheet.setContent(paper);
+    return await sheet.evaluate((text) => {
+      const rect = (el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getBoundingClientRect();
+      };
+      const tag = [...document.querySelectorAll('tbody b')].find((e) => e.textContent === text);
+      const mine = rect(tag);
+      const next = [...tag.parentElement.children]
+        .filter((e) => e !== tag && e.textContent.trim())
+        .map(rect)
+        .filter((r) => r.left > mine.left && Math.abs(r.top - mine.top) < 6);
+      return Math.min(...next.map((r) => r.left)) - mine.right;
+    }, tagNo);
+  } finally {
+    await sheet.close();
+  }
+}
 const exercises = {
   // G396: the bills the report prints keep their head row without background graphics (printColour.mjs).
   'print.bill-head-rows-without-background-graphics': billHeadRows,
@@ -1346,26 +1372,44 @@ Object.assign(exercises, {
       const pdf = Buffer.concat(chunks);
       assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
       // G397 (WEB-CHANGE, decided by the Mac, 1 Jan 2027): a tag number prints whole in its own box (SaleReport.xml
-      // Section5 TAG_NO W1200); a ten-letter tag still fits it at the file's 9 pt.
-      await ctx.rows(
-        `UPDATE "SL_DETL" SET "TAG_NO"='ORG1000099' WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2`,
-        sale.no,
-      );
-      await runReport(page, 'Sales Report');
+      // Section5 TAG_NO L120 W1200), 90 twips (6 px) short of the Item column, which starts where the box ends (L1320):
+      // room 1110 twips. ORG100009 (1011 twips in Arial 9) prints at its own size; ORG1000099 (1111) at 8.9 pt.
+      const printedTag = async (tagNo) => {
+        await ctx.rows(
+          `UPDATE "SL_DETL" SET "TAG_NO"=$2 WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$3`,
+          tagNo,
+          sale.no,
+        );
+        await runReport(page, 'Sales Report');
+        const [popup, asked] = await Promise.all([
+          page.waitForEvent('popup'),
+          page.context().waitForEvent('request', (r) => new URL(r.url()).pathname === pdfPath),
+          button(page, 'Print').click(),
+        ]);
+        const paper = await (await page.request.get(`${asked.url()}&format=html`)).text();
+        await popup.close();
+        const tag = paper.match(new RegExp(`<b class="(i\\d+)"(?: style="([^"]*)")?>${tagNo}</b>`));
+        assert(tag, `the whole tag ${tagNo} is on the print`);
+        // The file's size of the field on this page: 9 pt times the page's scale (the class of the line band).
+        const base = Number(
+          paper.match(new RegExp(`\\.line>\\.${tag[1]}\\{[^}]*font-size:([\\d.]+)pt`))[1],
+        );
+        return { style: tag[2], scale: base / 9, gap: await tagGap(page, paper, tagNo) };
+      };
       const pdfPath = '/api/reports/sales-report/export.pdf';
-      const [popup, asked] = await Promise.all([
-        page.waitForEvent('popup'),
-        page.context().waitForEvent('request', (r) => new URL(r.url()).pathname === pdfPath),
-        button(page, 'Print').click(),
-      ]);
-      const paper = await (await page.request.get(`${asked.url()}&format=html`)).text();
-      await popup.close();
-      const tag = paper.match(/<b class="i\d+"(?: style="([^"]*)")?>ORG1000099<\/b>/);
-      assert(tag, 'the whole tag ORG1000099 is on the print');
-      assert.equal(tag[1], undefined, 'it fits its box at its own size');
+      const nine = await printedTag('ORG100009');
+      assert.equal(nine.style, undefined, 'ORG100009 fits at its own size');
+      assert(nine.gap >= 6, `a visible gap after ORG100009 (${nine.gap.toFixed(1)} px)`);
+      const ten = await printedTag('ORG1000099');
+      assert.equal(
+        ten.style,
+        `font-size:${(8.9 * ten.scale).toFixed(1)}pt`,
+        'ORG1000099 at 8.9 pt',
+      );
+      assert(ten.gap >= 6, `a visible gap after ORG1000099 (${ten.gap.toFixed(1)} px)`);
       return {
-        observation: `PDF ${pdf.length} bytes; the tag ORG1000099 prints whole`,
-        output: { pdf: pdf.length, tag: tag[0] },
+        observation: `PDF ${pdf.length} bytes; ORG100009 at its own size, ORG1000099 whole at 8.9 pt, gaps ${nine.gap.toFixed(1)} / ${ten.gap.toFixed(1)} px`,
+        output: { pdf: pdf.length, nine, ten },
       };
     });
   },
