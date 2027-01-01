@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
+import { closePrintMenu } from './printMenu.mjs';
+
+/**
+ * The exchange whose last rupees the shop lets off, through the screen (G370, G371, #744; asked for by the Mac, 1 Jan 2027):
+ * 10 g taken back at 6,000 = 60,000, a new piece of 10 g at 6,010 = 60,100, so the customer owes 100 (Received,
+ * TR_SALE_RTN.cs:16387-16391, no tax on this side). They pay 50 and 50 is kasar. SaleReturn_Ledr posts the kasar as the
+ * pair 26 party Cr / 27 book slot 4 Dr (Ac_Ledr.cs:1377-1379), so the party owes nothing.
+ */
+const BACK = { item: ITEMS.gold.code, pcs: '1', gross: '10', net: '10', rate: '6000' };
+const GIVEN = { item: ITEMS.gold.code, pcs: '1', gross: '10', rate: '6010' };
+/**
+ * What the print says of it: SalesRtnA4 has a Paid and a Received column and prints KASAR_AMT in both (SalesRtnA4.xml);
+ * SalesRtnA4Gst, the credit note of a T book, prints the return's own columns (RTN_*), 0 when the customer pays (G114).
+ */
+const BOOKS = [
+  [
+    'SRT',
+    'sales-return-book',
+    [
+      'Total Amount : 60000.00 60100.00',
+      'Cash Amount : 0.00 50.00',
+      'Kasar Amount : 50.00 50.00',
+      'Bill Oustanding : 0.00 0.00',
+    ],
+  ],
+  [
+    '346',
+    'credit-note-book',
+    [
+      'Net Amount : 60000.00',
+      'Total Amount : 0.00',
+      'Cash Amount : 0.00',
+      'Kasar Amount : 0.00',
+      'Bill Outstanding : 0.00',
+    ],
+  ],
+];
+/** The test shop has the Credit Note book switched off (fixtures/catalogue.mjs); the case needs it in use. */
+const useCreditNote = (ctx, on) =>
+  ctx.owner.$executeRawUnsafe(
+    `UPDATE "BOOK_DATA" SET "CUR_USE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='346'`,
+    ctx.tenantId,
+    on ? 'Y' : 'N',
+  );
+
+const withBook = (book, run) => async (ctx) => {
+  if (book !== '346') return run(ctx);
+  await useCreditNote(ctx, true);
+  try {
+    return await run(ctx);
+  } finally {
+    await useCreditNote(ctx, false);
+  }
+};
+
+export const salesReturnKasarCases = ({ C, ...s }) =>
+  BOOKS.map(([book, name, printLines]) =>
+    C(
+      `exchange.kasar-let-off-${name}`,
+      'T07',
+      'mutation',
+      `G370, G371: Ac_Ledr.cs:1377-1379 the kasar of an exchange is the pair 26 party Cr / 27 slot 4 Dr. Book ${book}: 60,000 back, 60,100 given, cash 50, kasar 50; changed to 60 and 40; deleted. At 1366x768`,
+      withBook(book, async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const openBook = async () => {
+          const box = await s.openReturn(page);
+          if (book !== 'SRT') await box.selectOption(book);
+          assert.equal(await box.inputValue(), book);
+        };
+        const rows = (sql, vchNo) => ctx.rows(sql, book, vchNo);
+        const look = async (vchNo) => {
+          const legs = await rows(
+            `SELECT right(btrim("LEDR_KEY"),2) k,btrim("AC_CODE") ac,"DR_AMT"::float dr,"CR_AMT"::float cr
+               FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY "LEDR_KEY"`,
+            vchNo,
+          );
+          const net = (list) => Math.round(list.reduce((t, l) => t + l.dr - l.cr, 0) * 100) / 100;
+          const [head] = await rows(
+            `SELECT "NET_AMT"::float given,"RTN_NET_AMT"::float back,"CASH_AMT"::float cash,"KASAR_AMT"::float kasar,
+                    "BILL_OS"::float os,"TAX_AMT"::float tax
+               FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+            vchNo,
+          );
+          return {
+            head,
+            party: net(legs.filter((l) => l.ac === PARTIES.local.code)),
+            voucher: net(legs),
+            kasar: legs.filter((l) => l.ac === 'KASAR').map((l) => [l.k, l.dr, l.cr]),
+          };
+        };
+        const settled = (cash, kasar) => ({
+          head: { given: 60100, back: 60000, cash, kasar, os: 0, tax: 0 },
+          party: 0,
+          voucher: 0,
+          kasar: [['27', kasar, 0]],
+        });
+
+        await openBook();
+        await s.pickParty(page, PARTIES.local.code);
+        await s.fillGiven(page, 0, GIVEN);
+        await s.fillLine(page, 0, BACK);
+        const settlement = page.getByTestId('sale-return-settlement');
+        await settlement.getByTestId('received-Net Amt').getByText('100.00').waitFor();
+        await s.field(page, 'Cash Amt').fill('50');
+        await s.field(page, 'Kasar Amt').fill('50');
+        await ctx.shot(page, `exchange-kasar-${book}-1366`);
+        const response = await s.saveReturn(page, { keepMenu: true });
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const menu = page.getByRole('dialog', { name: 'Print Menu' });
+        await menu.waitFor();
+        const [popup] = await Promise.all([
+          page.waitForEvent('popup'),
+          menu.getByRole('button', { name: 'View', exact: true }).click(),
+        ]);
+        const printed = await popup.waitForResponse(
+          (r) => new RegExp(`/api/sales-returns/0*${Number(vchNo)}/print\\?`).test(r.url()),
+          { timeout: 15_000 },
+        );
+        assert.equal(printed.status(), 200);
+        const print = (await printed.text())
+          .replace(/<style[\s\S]*?<\/style>/g, '')
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/\s+/g, ' ');
+        await popup.setViewportSize({ width: 1366, height: 768 });
+        await ctx.shot(popup, `exchange-kasar-print-${book}-1366`);
+        await popup.close();
+        await closePrintMenu(page);
+        for (const line of printLines) assert.ok(print.includes(line), `${line} in ${print}`);
+        const first = await look(vchNo);
+        assert.deepEqual(first, settled(50, 50));
+
+        await openBook();
+        await s.openSaved(page, vchNo);
+        assert.equal(Number(await s.field(page, 'Cash Amt').inputValue()), 50);
+        assert.equal(Number(await s.field(page, 'Kasar Amt').inputValue()), 50);
+        await s.field(page, 'Cash Amt').fill('60');
+        await s.field(page, 'Kasar Amt').fill('40');
+        const [put] = await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              new URL(r.url()).pathname === `/api/sales-returns/${vchNo}` &&
+              r.request().method() === 'PUT',
+          ),
+          page.getByRole('button', { name: 'Save', exact: true }).click(),
+        ]);
+        assert.equal(put.status(), 200, await put.text());
+        await closePrintMenu(page, put);
+        const changed = await look(vchNo);
+        assert.deepEqual(changed, settled(60, 40));
+
+        await openBook();
+        await s.openSaved(page, vchNo);
+        // The harness accepts "Are You Sure To Delete This Voucher now?" and "Delete Success.".
+        const [gone] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && /\/api\/sales-returns\//.test(r.url()),
+          ),
+          page.getByRole('button', { name: 'Delete', exact: true }).click(),
+        ]);
+        assert.equal(gone.status(), 200, await gone.text());
+        const [left] = await rows(
+          `SELECT (SELECT count(*)::int FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3) bills,
+                  (SELECT count(*)::int FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3) ledger,
+                  (SELECT count(*)::int FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3) daybook,
+                  (SELECT count(*)::int FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3) stock`,
+          vchNo,
+        );
+        assert.deepEqual(left, { bills: 0, ledger: 0, daybook: 0, stock: 0 });
+        return {
+          observation: `book ${book}, voucher ${vchNo}: party nil with cash 50 + kasar 50, and with 60 + 40; deleted without a rest`,
+          expected: { first: settled(50, 50), changed: settled(60, 40), afterDelete: 0 },
+          database: { first, changed },
+          downstream: { party: changed.party, left },
+        };
+      }),
+    ),
+  );
