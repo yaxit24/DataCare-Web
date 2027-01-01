@@ -210,6 +210,10 @@ provider has been accepted; unconfigured messaging can report a simulated send (
   `RUN_DB_INTEGRITY_TESTS=1 npx vitest run test/isolationThreeShops.db.test.ts` (`S3_SWEEP_MODES=single` or `saas`
   for one deployment). `web/apps/api/test/isolationBusyShop.db.test.ts` (only with `RUN_S3_LOAD=1`, not CI)
   measures two quiet shops' reads and prints beside one shop firing concurrent exports and prints.
+  `web/apps/api/test/isolationWrites.db.test.ts` proves the writes: A works a whole day through the write routes in
+  `saas` and `single` (wholesale menus, edits and deletes, receipts, masters, tag moves, Year Create and Balance TrFr,
+  Data Refresh repairs, its own backup restored) while every row of B, C, any other tenant and the shared tables, read
+  as the owner and hashed per table, must stay identical (`S3W_MODES`, `S3W_REPORT=<file>`).
 
 ## 13. Running locally
 
