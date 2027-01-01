@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { PARTIES } from '../fixtures/catalogue.mjs';
+import { pdfGrey } from './desktopPaperCases.mjs';
 
 const LONG =
   'Handcrafted bridal ring: keep the engraved initials, match the old clasp, polish twice and pack in the red box.';
@@ -53,7 +54,7 @@ export const salesOrderPrintLayoutCases = ({
     'print.a4-layout-foot',
     'T16',
     'output',
-    'G393: on A4 the order totals stand at the foot of the page above Rupees, the item columns end at the totals and the frame closes below Delevery, with the grey head row and the blue captions; 1, 12 and 40 items, with and without an advance, cash + cheque + card, a long description',
+    'G393: on A4 the order totals stand at the foot of the page above Rupees, the item columns end at the totals and the frame closes below Delevery, with the grey head row and the blue captions; 1, 12 and 40 items, with and without an advance, cash + cheque + card, a long description; G394 mend: the grey head row is grey in a real PDF printed without background graphics',
     async (ctx) => {
       const { page } = await ctx.session();
       const saved = page.waitForRequest(
@@ -154,6 +155,18 @@ export const salesOrderPrintLayoutCases = ({
           footerTop: last.footerTop,
         };
       }
+      // G394 (the Mac's mend, 1 Jan 2027): the grey head row (Box2, Silver) reaches the paper in a real PDF printed
+      // without background graphics.
+      await printed.goto(href.replace(/vchNo=[^&]*/, `vchNo=${orders['one-item-cash']}`));
+      await printed.locator('article.order-page').first().waitFor();
+      const pdf = await pdfGrey(
+        ctx,
+        printed,
+        'article.order-page [data-object="Box2"]',
+        'a4-head-row',
+      );
+      assert.ok(pdf.grey >= 0.7, `the order head row is Silver on paper: ${JSON.stringify(pdf)}`);
+      seen.pdfWithoutBackgrounds = pdf;
       await printed.close();
       assert.equal(seen['one-item-cash'].sheets, 1);
       assert.equal(seen['twelve-cash-cheque-card'].sheets, 1);
