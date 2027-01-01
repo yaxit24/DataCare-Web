@@ -310,6 +310,11 @@ const COPIED_COLUMNS: Partial<Record<(typeof TABLES)[number], string[]>> = {
   TABLE_MAST: ['CO_CODE', 'LC_CODE', 'TABLE_CODE', 'TABLE_NAME'],
 };
 const NOT_COPIED = ['WEIGHT_MAST', 'MFG_MAST', 'COUNTRY_MAST'];
+/** Rows the web adds on purpose, one by one, so that every other row still has to match the installer's. */
+const ADDED: Partial<Record<(typeof TABLES)[number], Row[]>> = {
+  // The installer's list is older than this union territory (desktop-adaptations.md, State Code).
+  STATE_MAST: [{ STATE_CODE: '38', STATE_SHORT: 'LA', STATE_NAME: 'Ladakh' }],
+};
 /**
  * Tables that provisioning now fills from the installer fixture exactly, so they match it with no exception row
  * (MS_YEAR.cs:1504-1595 still never copies them on year-create; the company set-up fills them instead). STATE_MAST is
@@ -465,7 +470,7 @@ databaseDescribe('new-company desktop template masters', () => {
 
   for (const table of TABLES) {
     it(`${table} matches the installer template or its reviewed exception`, async () => {
-      const expected = companyFixture(table, CO);
+      const expected = [...companyFixture(table, CO), ...(ADDED[table] ?? [])];
       const columns = Object.keys(expected[0] ?? {});
       expect(columns.length, `${table} fixture must have business columns`).toBeGreaterThan(0);
       const select = columns.map((column) => `"${column}"`).join(',');
