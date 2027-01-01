@@ -419,6 +419,7 @@ db('session command lock schedules on isolated PostgreSQL', () => {
                   coCode: '01',
                   loginName: 'operator',
                   newPassword: 'Command-Reset!2026',
+                  actor: 'ADMIN',
                 });
         operationPromise = settled(actorOperation);
         await waitForLock(actorName);

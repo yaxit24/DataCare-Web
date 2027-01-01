@@ -4,7 +4,7 @@ import { withTxBudget, READ_COMMITTED_VOUCHER, type TxBudgetPrisma } from '../sh
 import { authenticate, AuthError, type AuthInput, type LoginMastRow } from './auth.service.js';
 import { resolveLoginScopeTx } from './businessScope.js';
 import { applyLastDayLockTx } from '../shared/lastDayLock.js';
-import { notPausedSql } from '../rbac/userPauseSql.js';
+import { KEEP_PAUSE_SQL, notPausedSql } from '../rbac/userPauseSql.js';
 import { lastOpenedScopeTx } from '../platform/lastOpened.js';
 import { loadPrincipalTx, type Principal } from '../rbac/authorization.js';
 import { parseContextEpoch, SESSION_LEDGER_CONTEXT_VERSION } from './sessionContextValue.js';
@@ -18,6 +18,17 @@ interface CredentialObservation extends LoginMastRow {
   passwordChangedAt: string | null;
   /** D34: true while the account's back-off window is open. */
   blocked?: boolean;
+  /** Kept out by an administrator (userPause.ts). */
+  paused?: boolean;
+}
+
+/**
+ * The count of wrong passwords of one browser (modules/platform/knownBrowser.ts). It stands in for the count of the
+ * account, never for a pause.
+ */
+export interface OwnCount {
+  blocked: boolean;
+  failed: () => Promise<void>;
 }
 
 /** D34 per-account back-off: after this many consecutive failures the account waits before the next try. */
@@ -68,7 +79,7 @@ interface LoginContextDependencies {
 const credentialSql = `SELECT "row_id"::text AS "rowId","CO_CODE","LOGIN_NAME","LOGIN_PWD",
   "LOGIN_CATG","USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED",
   "PASSWORD_CHANGED_AT"::text AS "passwordChangedAt",
-  COALESCE("LOGIN_BLOCKED_UNTIL" > clock_timestamp(), false) AS "blocked"
+  COALESCE("LOGIN_BLOCKED_UNTIL" > clock_timestamp(), false) AS "blocked",NOT ${notPausedSql()} AS "paused"
   FROM "LOGIN_MAST" l WHERE "tenant_id"=$1 AND "CO_CODE"=$2 AND upper("LOGIN_NAME")=upper($3)
     AND "LOGIN_ACTIVE"='Y'
     AND ("LOGIN_NAME"=$3 OR NOT EXISTS (SELECT 1 FROM "LOGIN_MAST" x WHERE x."tenant_id"=$1
@@ -87,6 +98,7 @@ export async function loginSessionContext(
     coYear?: string;
     /** Open what this user worked in last, where they still may (sign-in by username alone). */
     openLast?: boolean;
+    ownCount?: OwnCount;
   },
   dependencies: LoginContextDependencies,
 ): Promise<{
@@ -126,7 +138,8 @@ export async function loginSessionContext(
           if (rows.length !== 1 || !rows[0]?.LOGIN_PWD) return null;
           // D34 back-off: inside the window even the right password is refused, with the same generic answer, and
           // the password is not even checked (no oracle while blocked). It takes as long as for an unknown name.
-          if (rows[0].blocked) return null;
+          if (input.ownCount ? rows[0].paused || input.ownCount.blocked : rows[0].blocked)
+            return null;
           refusedRowId = rows[0].rowId;
           observed = { ...rows[0] };
           return observed;
@@ -137,6 +150,7 @@ export async function loginSessionContext(
         if (input.openLast && !refusedRowId)
           return recordFailedLogin(prisma, { tenantId: request.tenantId, rowId: '0' });
         if (attempt.reason !== 'bad-password' || !refusedRowId) return;
+        if (input.ownCount) return input.ownCount.failed();
         await recordFailedLogin(prisma, { tenantId: request.tenantId, rowId: refusedRowId });
       },
     },
@@ -166,6 +180,7 @@ export async function loginSessionContext(
     if (
       locked.length !== 1 ||
       !current ||
+      current.paused || // paused while the password was being checked
       current.rowId !== proof.rowId ||
       current.LOGIN_PWD !== proof.LOGIN_PWD ||
       current.passwordChangedAt !== proof.passwordChangedAt ||
@@ -173,14 +188,15 @@ export async function loginSessionContext(
     ) {
       throw new AuthError('invalid-credentials');
     }
-    // A successful sign-in ends the back-off run (D34).
-    await tx.$executeRawUnsafe(
-      `UPDATE "LOGIN_MAST" SET "FAILED_LOGIN_COUNT"=0,"LOGIN_BLOCKED_UNTIL"=NULL
-        WHERE "tenant_id"=$1 AND "row_id"=$2::bigint
-          AND ("FAILED_LOGIN_COUNT"<>0 OR "LOGIN_BLOCKED_UNTIL" IS NOT NULL)`,
-      request.tenantId,
-      proof.rowId,
-    );
+    // A successful sign-in ends the back-off run (D34). One with a count of its own leaves the account's to the others.
+    if (!input.ownCount)
+      await tx.$executeRawUnsafe(
+        `UPDATE "LOGIN_MAST" SET "FAILED_LOGIN_COUNT"=0,"LOGIN_BLOCKED_UNTIL"=${KEEP_PAUSE_SQL}
+          WHERE "tenant_id"=$1 AND "row_id"=$2::bigint
+            AND ("FAILED_LOGIN_COUNT"<>0 OR "LOGIN_BLOCKED_UNTIL" IS NOT NULL)`,
+        request.tenantId,
+        proof.rowId,
+      );
     const signedInTo = { tenantId: request.tenantId, coCode: authenticated.coCode };
     const scope =
       (input.openLast

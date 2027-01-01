@@ -129,6 +129,7 @@ import { tagOpeningRefusalText } from './modules/stock/tagOpeningPrint.js';
 import { loginRateLimitKey } from './modules/auth/loginRateLimitKey.js';
 import type { ShopConfig } from './modules/platform/shopConfig.js';
 import { shopStateRefusal } from './modules/platform/shopState.js';
+import { TOO_MANY, tooMany } from './modules/platform/tooMany.js';
 import { signInByName } from './modules/platform/signIn.js';
 import { runWithCompanyWriteScope } from './modules/shared/companyWriteScope.js';
 import { NO_VOUCHER_DATE, validationWords, voucherDateEmptied } from './validationWords.js';
@@ -172,6 +173,7 @@ interface RequestState extends FastifyRequest {
 
 const ACCESS_COOKIE_SECONDS = 15 * 60;
 const REFRESH_COOKIE_SECONDS = 7 * 24 * 60 * 60;
+const BROWSER_COOKIE_SECONDS = 400 * 24 * 60 * 60;
 
 export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
   const { prisma, secret } = opts;
@@ -202,8 +204,17 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
   };
   const accessCookie = { ...cookieBase, maxAge: ACCESS_COOKIE_SECONDS };
   const refreshCookie = { ...cookieBase, maxAge: REFRESH_COOKIE_SECONDS };
+  /** Which browser this is, for its own count of wrong passwords (platform/signIn.ts). */
+  const browserCookie = { ...cookieBase, maxAge: BROWSER_COOKIE_SECONDS };
   await app.register(cookie);
   await app.register(rateLimit, { global: false, hook: 'preHandler' });
+  // Many shops on one server: an address tries so many sign-ins a minute, over all names. It slows, it never locks.
+  const signInsOfAddress = app.createRateLimit({
+    max: 60,
+    timeWindow: '1 minute',
+    keyGenerator: (req: FastifyRequest) => `sign-in|${req.ip}`,
+  });
+  app.decorate('manyShops', saas);
 
   app.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
     (req as RequestState).requestStartedAt = process.hrtime.bigint();
@@ -811,9 +822,15 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
       if (!loginName || !password || (!saas && !coCode)) {
         return reply.code(400).send({ error: 'missing-fields' });
       }
+      if (saas && (await tooMany(signInsOfAddress, req)))
+        return reply.code(429).send({ error: 'too-many', message: TOO_MANY });
       try {
         const created = saas
-          ? await signInByName(prisma, { loginName, password }, { issueTokens: issueContextTokens })
+          ? await signInByName(
+              prisma,
+              { loginName, password, browser: (req as any).cookies?.browser },
+              { issueTokens: issueContextTokens },
+            )
           : await loginSessionContext(
               prisma,
               {
@@ -829,6 +846,8 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         reply
           .setCookie('access', created.accessToken, accessCookie)
           .setCookie('refresh', created.refreshToken, refreshCookie);
+        const { browser } = created as { browser?: string };
+        if (browser) reply.setCookie('browser', browser, browserCookie);
         return {
           dataType: created.session.dataType,
           allowedDataTypes: created.session.allowedDataTypes,

@@ -33,6 +33,8 @@ export interface UserRow {
   userPrint: boolean; // USER_PRINT  = 'Y' (print)
   /** What this user types at the sign-in, where it is not the user name (APP_MODE=saas). */
   signInName?: string;
+  /** The company whose password this user signs in with, where it is not this one (APP_MODE=saas). */
+  signInCompany?: string;
   /** Paused by an administrator (userPause.ts). */
   paused?: boolean;
 }
@@ -164,7 +166,10 @@ export async function listUsers(
           `SELECT ${cols},"DATA_TYPE_ALLOW","DATA_TYPE_DEFAULT",
                   CASE WHEN ${notPausedSql()} THEN 'N' ELSE 'Y' END AS paused,
                   (SELECT p.login FROM platform.this_shop_logins() p
-                    WHERE upper(p.login_name)=upper("LOGIN_NAME")) AS "signInName"
+                    WHERE upper(p.login_name)=upper("LOGIN_NAME")) AS "signInName",
+                  (SELECT f.login_co_code FROM platform.this_shop_logins() p
+                    CROSS JOIN LATERAL platform.find_login(p.login) f
+                    WHERE upper(p.login_name)=upper("LOGIN_NAME")) AS "signInCompany"
              FROM "LOGIN_MAST" WHERE "CO_CODE"=$1 AND "LOGIN_ACTIVE"='Y' ORDER BY "LOGIN_NAME"`,
           coCode,
         )
@@ -184,6 +189,9 @@ export async function listUsers(
       // Only where it is not the user name itself: another shop of the service had the name first.
       ...(r.signInName && r.signInName !== r.LOGIN_NAME?.toLowerCase()
         ? { signInName: r.signInName }
+        : {}),
+      ...(r.signInCompany && r.signInCompany !== r.CO_CODE
+        ? { signInCompany: r.signInCompany }
         : {}),
     }));
   });
