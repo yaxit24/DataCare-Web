@@ -25,6 +25,18 @@ const fields = Object.entries({ ...PRINT_FORMS, ...LIST_FORMS }).flatMap(([repor
         size: Number(item[4]),
         bold: item[5] === 'b',
         content: item.at(-1)!,
+        next: Math.min(
+          ...items
+            .map((o) => o.split('|'))
+            .filter(
+              (o) =>
+                (o[0] === 'T' || o[0] === 'F') &&
+                Number(o[1]) > Number(item[1]) &&
+                Math.abs(Number(o[2]) - Number(item[2])) < 120,
+            )
+            .map((o) => Number(o[1]) - Number(item[1])),
+          99999,
+        ),
       })),
   ),
 );
@@ -78,9 +90,10 @@ describe('G397: a tag number or a HUID prints whole in its own box', () => {
         // The printed size is the file's size times the page's scale; the box is scaled alike.
         const scale = scaleOf(f.form);
         const printed = Number(b.match(/font-size:([\d.]+)pt/)?.[1] ?? f.size * scale) / scale;
-        expect(textWidth(text, { sizePt: printed, bold: f.bold }) * 15).toBeLessThanOrEqual(
-          f.width,
-        );
+        const width = textWidth(text, { sizePt: printed, bold: f.bold }) * 15;
+        expect(width).toBeLessThanOrEqual(f.width);
+        // Short of the next text of its line, also where the file lets the two boxes overlap (AprPan).
+        expect(width).toBeLessThanOrEqual(f.next - 30);
         expect(printed).toBeGreaterThanOrEqual(5.95);
         // Its own box: no wider room up to the next column.
         expect(b).not.toMatch(/width:/);

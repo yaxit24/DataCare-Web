@@ -1329,7 +1329,7 @@ Object.assign(exercises, {
   },
   async 'output.pdf'(ctx) {
     return withFixture(ctx, async (page, { code, create }) => {
-      await create({ lines: [LINES[0]] });
+      const sale = await create({ lines: [LINES[0]] });
       await scoped(page, code);
       await runReport(page, 'Sales Report');
       const [download] = await Promise.all([
@@ -1342,7 +1342,28 @@ Object.assign(exercises, {
       for await (const chunk of await download.createReadStream()) chunks.push(chunk);
       const pdf = Buffer.concat(chunks);
       assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
-      return { observation: `PDF ${pdf.length} bytes`, output: { pdf: pdf.length } };
+      // G397 (WEB-CHANGE, decided by the Mac, 1 Jan 2027): a tag number prints whole in its own box (SaleReport.xml
+      // Section5 TAG_NO W1200); a ten-letter tag still fits it at the file's 9 pt.
+      await ctx.rows(
+        `UPDATE "SL_DETL" SET "TAG_NO"='ORG1000099' WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2`,
+        sale.no,
+      );
+      await runReport(page, 'Sales Report');
+      const pdfPath = '/api/reports/sales-report/export.pdf';
+      const [popup, asked] = await Promise.all([
+        page.waitForEvent('popup'),
+        page.context().waitForEvent('request', (r) => new URL(r.url()).pathname === pdfPath),
+        button(page, 'Print').click(),
+      ]);
+      const paper = await (await page.request.get(`${asked.url()}&format=html`)).text();
+      await popup.close();
+      const tag = paper.match(/<b class="i\d+"(?: style="([^"]*)")?>ORG1000099<\/b>/);
+      assert(tag, 'the whole tag ORG1000099 is on the print');
+      assert.equal(tag[1], undefined, 'it fits its box at its own size');
+      return {
+        observation: `PDF ${pdf.length} bytes; the tag ORG1000099 prints whole`,
+        output: { pdf: pdf.length, tag: tag[0] },
+      };
     });
   },
   async 'grid.labels-and-every-list-value'(ctx) {

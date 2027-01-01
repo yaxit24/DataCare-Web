@@ -225,9 +225,20 @@ export function crystalPage(
     // would be the number of another tag, one that runs on covers the next column. Smaller letters, measured with
     // Arial's own widths, until it fits; below 6 pt, at 6 pt on a second line of the box.
     if (item.whole) {
+      // Its own box, and short of the next text of the line where the file lets the two boxes overlap (AprPan's Tag No
+      // ends at L3000, its Design starts at L2985): the gap U399 keeps, 30 twips.
+      const next = Math.min(
+        ...band.items
+          .filter(
+            (o) =>
+              (o.kind === 'T' || o.kind === 'F') && o.x > item.x && Math.abs(o.y - item.y) < 120,
+          )
+          .map((o) => o.x - item.x - 30),
+      );
+      const room = Math.min(item.width, next);
       const exact = arialWidth(text, { sizePt: item.size, bold: item.bold }) * 15;
-      if (exact <= item.width) return '';
-      const size = Math.floor(((item.size * item.width) / exact) * 10) / 10;
+      if (exact <= room) return '';
+      const size = Math.floor(((item.size * room) / exact) * 10) / 10;
       return size >= WHOLE_MIN_PT
         ? ` style="font-size:${(size * scale).toFixed(1)}pt"`
         : ` style="font-size:${(WHOLE_MIN_PT * scale).toFixed(1)}pt;white-space:normal;overflow-wrap:anywhere;line-height:1"`;

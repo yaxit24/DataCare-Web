@@ -1559,7 +1559,9 @@ entry on a T book while the bill has a tax. The deliberate differences:
   `Z20-aprp-print-web.png`). A cut tag would be the number of another tag, and the clerk looks for pieces with these lists, so
   every tag number and HUID of the Crystal prints stands whole in its own box, in smaller letters measured with Arial's own
   widths (`desktopPaper.ts` `textWidth`) until it fits, and at 6 pt on a second line of the box when it does not fit even there
-  (`ORG100009` prints at 8.4 pt on AprPan, 8.2 pt on AprInOut). `docs/tools/rpt_print_forms.py` marks these fields (`~`):
+  (`ORG100009` prints at 8.2 pt on AprInOut). Where the file lets the box overlap the next column (AprPan's Tag No ends at
+  L3000, its Design starts at L2985), the number also stops 30 twips short of it, the gap U399 keeps: 8.0 pt on AprPan
+  (`orchestration/compare/evidence/G397/`, A4 before and after). `docs/tools/rpt_print_forms.py` marks these fields (`~`):
   the Tag No of SaleReport, SaleRtnReport, PurcReport, SalesWithOrder, CounterSale, AprPartyWise, AprInOut, AprPan, TagStkRpt,
   CntrTagStkRpt and TagHuIdRpt, and the four HUIDs of TagHuIdRpt. A long tag ran on over the next column on SalesWithOrder,
   CounterSale, AprInOut, AprPan and TagHuIdRpt; the HUIDs fit. The voucher bills put the tag in a table cell, which wraps and
@@ -3705,9 +3707,9 @@ Win(2) G391 looked at every Lite print at 1366 x 768 and on A4 and found no page
     Silver head row, the band and the coloured pieces print as they show. The browser cases print a real PDF with
     `printBackground: false` and check with PDFium that the head row's pixels are Silver (TagCanBill and OrderBill).
   - The web bills (`docShell`, `paper: 'web'`) are left as they are. Their blue head row (`table.items th`, background
-    `#0b5cab`, white text) printed without "Background graphics" comes out white, and its white captions (SNo, Item,
-    HSN ...) vanish with it: the clerk sees the column rules of an empty head row. Checked with a real PDF: every pixel of
-    the head cell is white or the light grey of its rules. Ticking "Background graphics" prints it blue.
+    `#0b5cab`, white text) printed without "Background graphics" loses its blue, and its white captions (SNo, Item,
+    HSN ...) print pale grey (the browser darkens light text when it drops the background): hard to read, not missing.
+    Ticking "Background graphics" prints it blue.
   - A long text wraps instead of being cut. TagCanBill's `{@ItemName}` (Field17) and Vch Desc (Field39), and
     OrderCancelVch's Vch Desc (Field8), are `EnableCanGrow="True"`: on the desktop they wrap and their section grows. On
     the paper they wrap (a cell of class `w`; Vch Desc in Field39's 418 px or Field8's 622 px) and the split follows the
