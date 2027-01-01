@@ -2132,6 +2132,8 @@ B.AC_STATE = C.STATE_NAME`). The desktop's installer ships `STATE_MAST` filled (
   change is filled the next time provisioning runs for any of its companies (the admin provision route, a company
   reset, the boot of the demo tenant), and until then its prints keep printing a blank State Code. The same joins feed
   the grids (the B2B, B2CL, B2CS, CDNR, CDNUR, AT and ATADJ place of supply, and 3.2(1) of GSTR-3B).
+- **Ladakh (state code 38).** The installer's list is older than this union territory, so a shop or a party there finds no
+  state on the desktop. The web adds the one row (decided by the Mac, 2 Jan 2027); the other 37 stay as the installer has them.
 
 - **Headings.** CDNR prints `Summary For CDNR(9B)` on both sides (`:2020`). The desktop's other branch, `Summary For
 B2CS(7)` (`:2025`), runs only with `CRYSTAL_RPT` = N, which a Lite company does not have (`MS_OPNCOMP.cs:1283-1286`; RGS-022).
