@@ -80,7 +80,8 @@ async function typeNewUser(page, name) {
     await page.getByLabel(label, { exact: true }).fill(value);
 }
 
-export const webConditionsNewCases = (C) => [
+/** In the module of User Create (usersRights.mjs). */
+export const userConditionCases = (C) => [
   C(
     'user.saved-twice-and-lost',
     'T07',
@@ -169,6 +170,9 @@ export const webConditionsNewCases = (C) => [
       }
     },
   ),
+];
+
+export const webConditionsNewCases = (C) => [
   C(
     'settings.half-saved',
     'T13',
