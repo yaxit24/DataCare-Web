@@ -43,6 +43,16 @@ year and restores it twice ([data-backup.md](data-backup.md), "Recovery drill").
 pull request: the workflow `weekly-long-tests.yml` runs it every Sunday with the restore drill. Start that workflow by hand
 before a release and after a change to a report or to a list that grows with the year.
 
+## The reports against each other
+
+Before the year is lost, the same run compares the reports with each other (`web/apps/web/test/full-year-agreement.mjs`), for
+each month and the year: the Sales and Purchase Reports with the ledger and the Gst Report, Cash Bank with the ledgers of cash
+and bank, the Stock Report with Tag Stock and the loose goods, the Order Report with the advances in the ledger, and the
+balances with the openings of the next year. It reads them as a user does and adds the printed rows itself, in whole paisa and
+milligrams. Where two reports cover different things, the log names the difference and its amount; there is no tolerance. Every
+`MISMATCH` line gives both figures and the month, and any of them fails the run. The vouchers that only this part needs
+(returns, GST bills, wholesale, estimates, orders used and cancelled) are in `full-year-vouchers.mjs`.
+
 ## A year on paper
 
 Chromium's print of one long table grows much faster than its length: 5,000 rows take a second, 20,000 up to 39 seconds, and
