@@ -63,11 +63,18 @@ export const oldYearKeepsToday = async (ctx) => {
   const last = '31/03/2025';
   const today = businessToday().split('-').reverse().join('/');
   const seen = {};
+  // One reading gives the value and says whether the form is unlocked: Sales Order opens without a book and starts afresh when
+  // the book arrives, and for that moment its locked box is empty.
   const settle = async (box, want) => {
     await box.waitFor();
-    for (let i = 0; i < 30 && (await box.inputValue()) !== want; i++)
+    const read = () =>
+      box.evaluate((el) => [el.value, el.checkVisibility() && !el.matches(':disabled')]);
+    let [value, loaded] = await read();
+    for (const end = Date.now() + 15_000; (!loaded || value !== want) && Date.now() < end;) {
       await page.waitForTimeout(100);
-    return box.inputValue();
+      [value, loaded] = await read();
+    }
+    return loaded ? value : `${value}, form not loaded`;
   };
   for (const screen of SCREENS) {
     await page.goto(`/txn/${screen}`);
@@ -96,7 +103,7 @@ export const oldYearKeepsToday = async (ctx) => {
   await salesScreen.fillLine(page, 0, {
     ...{ item: ITEMS.gold.code, pcs: '1', gross: '10', net: '10', rate: '6000' },
   });
-  seen.bill = await dateBox(page).inputValue();
+  seen.bill = await settle(dateBox(page), today);
   const answer = await salesScreen.save(page);
   seen.refusal = [answer.status(), (await answer.json()).message];
   await page.getByText(DATE_OUTSIDE_YEAR_MESSAGE).first().waitFor();
