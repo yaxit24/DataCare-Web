@@ -1150,8 +1150,20 @@ export const tagOpening = {
             stock: await stock(ctx, OPEN_BOOK, saved.vchNo),
           };
           const { page } = await ctx.session(as(USERS.clerk.user));
+          // The layout reads /me first; the screen opens by its menu link while its own rights read fails.
+          await page.goto('/dashboard');
+          const link = page.locator('nav a[href="/txn/tag-opening"]');
+          await link.waitFor();
           const answer = await withoutRights(page, async () => {
-            await reopen(page, saved.vchNo);
+            await link.click();
+            await page.getByRole('heading', { name: /^Tag Opening/ }).waitFor();
+            const box = page.getByLabel('Voucher No', { exact: true });
+            await fillVoucherNo(page, saved.vchNo);
+            await Promise.all([
+              page.waitForResponse((r) => isApi(r, 'GET', `/stock/tag-opening/${saved.vchNo}`)),
+              box.press('Enter'),
+            ]);
+            await page.getByTestId('tag-opening-loaded').waitFor();
             const asked = acceptQuestions(page);
             const [response] = await Promise.all([
               page.waitForResponse((r) => isApi(r, 'DELETE', `/stock/tag-opening/${saved.vchNo}`)),

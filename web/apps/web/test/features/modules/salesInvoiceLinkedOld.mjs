@@ -476,7 +476,10 @@ export function salesInvoiceLinkedOldCases(h) {
           assert.equal(await rowAmount(page), 0);
           const removed = await h.save(page, 'Save');
           assert.equal(removed.status(), 200, await removed.text());
-          assert.deepEqual(removed.request().postDataJSON().linkedOldPurchase, {});
+          // B394: a removal names what goes; a purchase left out is never removed.
+          assert.deepEqual(removed.request().postDataJSON().linkedOldPurchase, {
+            remove: [{ coBook: URD, vchNo: purchaseNo }],
+          });
           const afterRemove = {
             sale: await sale(ctx, vchNo),
             purchases: await linkedPurchases(ctx, vchNo),

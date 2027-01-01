@@ -1649,8 +1649,14 @@ export const cashBank = {
         try {
           const before = await legs(ctx, RECEIPT_BOOK, vchNo);
           const clerk = await ctx.session(as(USERS.clerk.user));
+          // One lost answer in a session that runs: the layout reads /me first, then the screen opens by its menu link
+          // (a client navigation) while its own rights read fails.
+          await clerk.page.goto('/dashboard');
+          const link = clerk.page.locator('nav a[href="/txn/receipt"]');
+          await link.waitFor();
           const answer = await withoutRights(clerk.page, async () => {
-            await openForm(clerk.page, '/txn/receipt');
+            await link.click();
+            await clerk.page.getByLabel('Line 1 party', { exact: true }).waitFor();
             await loadReceipt(clerk.page, vchNo);
             const asked = acceptQuestions(clerk.page);
             const { response } = await deleteLoaded(clerk.page, vchNo);
