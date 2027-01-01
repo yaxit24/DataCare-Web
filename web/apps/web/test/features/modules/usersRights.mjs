@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { tenantFingerprint, changedTables } from '../faults.mjs';
-import { newUserPermissionCases } from './newUserPermissions.mjs';
+import { menuRowsInView, newUserPermissionCases } from './newUserPermissions.mjs';
 
 /**
  * Feature: Company → User Create (desktop MS_USER, 5,312 lines; web /admin/users).
@@ -987,6 +987,8 @@ export const usersRights = {
           assert.equal(own.sticky, 'sticky');
           assert.ok(own.scrollHeight > own.clientHeight, `the box scrolls: ${JSON.stringify(own)}`);
           assert.ok(own.scrolled > 0);
+          const menusInView = await menuRowsInView(page);
+          assert.ok(menusInView >= 10, `${menusInView} menus are in view (U469)`);
           const gridBox = await grid.boundingBox();
           const header = await page.getByRole('columnheader', { name: 'Sub Menu' }).boundingBox();
           assert.ok(

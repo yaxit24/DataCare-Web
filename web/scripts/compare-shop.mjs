@@ -43,11 +43,22 @@ async function tablesOf(client) {
   return new Map(rows.map((row) => [row.name, row]));
 }
 
+/** All columns of a row as one value. A function takes at most 100 arguments and SL_DATA has more columns than that. */
+export const rowOf = (columns) =>
+  Array.from(
+    { length: Math.ceil(columns.length / 90) },
+    (_, i) =>
+      `jsonb_build_array(${columns
+        .slice(i * 90, i * 90 + 90)
+        .map(quote)
+        .join(',')})`,
+  ).join('||');
+
 /** How often each distinct row stands in the table, by its checksum; the rows themselves stay in the database. */
 async function checksums(client, table, columns) {
-  const row = `jsonb_build_array(${columns.map(quote).join(',')})`;
+  const row = rowOf(columns);
   const { rows } = await client.query(
-    `SELECT md5(${row}::text) AS sum, count(*)::int AS n FROM ${quote(table)} GROUP BY 1`,
+    `SELECT md5((${row})::text) AS sum, count(*)::int AS n FROM ${quote(table)} GROUP BY 1`,
   );
   return new Map(rows.map(({ sum, n }) => [sum, n]));
 }
@@ -58,9 +69,9 @@ const surplus = (one, other) =>
 const total = (counts) => counts.reduce((sum, [, n]) => sum + n, 0);
 
 async function rowsBySum(client, table, columns, sums) {
-  const row = `jsonb_build_array(${columns.map(quote).join(',')})`;
+  const row = rowOf(columns);
   const { rows } = await client.query(
-    `SELECT ${columns.map((c) => `${quote(c)}::text`).join(',')} FROM ${quote(table)} WHERE md5(${row}::text) = ANY($1)`,
+    `SELECT ${columns.map((c) => `${quote(c)}::text`).join(',')} FROM ${quote(table)} WHERE md5((${row})::text) = ANY($1)`,
     [sums],
   );
   return rows;

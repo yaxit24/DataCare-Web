@@ -27,13 +27,19 @@ const COLUMNS: ReadonlyArray<readonly [field: keyof MenuRightCell, title: string
 /**
  * The grid's own scrolling box (Mac on #480, 31 Dec): the desktop DGV scrolls inside the form under a fixed header, so
  * the 49 Lite rows must not push the answer of Update and the Save … Exit row below a 1366x768 screen. The header
- * cells stay in view through `table.grid th { position: sticky }` (globals.css). UserRightsGrid uses the same box.
+ * cells stay in view through `table.grid th { position: sticky }` (globals.css). This is the box of UserRightsGrid, under
+ * the entry boxes; the Lite table stands beside them (U469) and takes the height of the window, `boxHeight`.
  */
 export const RIGHTS_SCROLL_BOX: React.CSSProperties = {
   overflow: 'auto',
   maxHeight: 'max(160px, calc(100vh - 540px))',
   marginTop: 8,
 };
+/** The window without what stands over and under the table: title, words, Save … Exit and the answer of Save. */
+const boxHeight = (around: number) => ({
+  ...RIGHTS_SCROLL_BOX,
+  maxHeight: `max(160px, calc(100vh - ${around}px))`,
+});
 
 /**
  * Owner addition of 31 Dec 2026: the Lite User Create shows, to an administrator, the rights of the user picked in
@@ -128,7 +134,9 @@ export function MenuRightsGrid({
   return (
     <div className="panel" data-testid="user-rights-grid">
       <UpdateRow answer={answer} disabled={busy || !loaded} onClick={update} />
-      {user && loaded && <RightsTable cells={cells} known={known} onChange={setCells} />}
+      {user && loaded && (
+        <RightsTable cells={cells} known={known} onChange={setCells} around={360} />
+      )}
     </div>
   );
 }
@@ -174,8 +182,6 @@ export const rightsToSend = (cells: MenuRightCells): Right[] | undefined =>
     ? undefined
     : LITE_RIGHT_FORMS.map((form) => ({ form, ...(cells[form] ?? NO_RIGHT) }));
 
-/** Lower than the box of a saved user: the Permissions row stands over it, and the answer of Save must stay on the screen. */
-const NEW_USER_BOX = { ...RIGHTS_SCROLL_BOX, maxHeight: 'max(140px, calc(100vh - 600px))' };
 const KNOWN = new Set(LITE_RIGHT_FORMS);
 export function NewUserRights({
   cells,
@@ -186,7 +192,7 @@ export function NewUserRights({
 }) {
   return (
     <div className="panel" data-testid="new-user-rights">
-      <RightsTable cells={cells} known={KNOWN} onChange={onChange} boxStyle={NEW_USER_BOX} />
+      <RightsTable cells={cells} known={KNOWN} onChange={onChange} around={320} />
     </div>
   );
 }
@@ -196,11 +202,11 @@ function RightsTable({
   cells,
   known,
   onChange,
-  boxStyle = RIGHTS_SCROLL_BOX,
+  around,
 }: {
   cells: MenuRightCells;
   known: ReadonlySet<string>;
-  boxStyle?: React.CSSProperties;
+  around: number;
   onChange: (cells: MenuRightCells) => void;
 }) {
   const box = (forms: readonly string[], field: keyof MenuRightCell, label: string) => {
@@ -235,7 +241,7 @@ function RightsTable({
         View: open the menu and make new entries. Edit: change a saved entry. Delete and Print: as
         named.
       </p>
-      <div style={boxStyle} data-testid="user-rights-scroll">
+      <div style={boxHeight(around)} data-testid="user-rights-scroll">
         <table className="grid">
           <thead>
             <tr>
