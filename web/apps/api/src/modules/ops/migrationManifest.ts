@@ -413,4 +413,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261231174860_gold_accounts',
     checksum: 'a72b1b98c0f426793ddda6647bf5d0a176cb5a4a83f3690e4b5d98691ee8f662',
   },
+  {
+    // B420: those two accounts stand at the location of the company's SALES / PURCHASE account, not at CO_MAST's.
+    name: '20270101060000_gold_accounts_location',
+    checksum: '02b083631da107c709f5bf0bf297fe108a447ab7da1000febdbe9af3fa688cc0',
+  },
 ];
