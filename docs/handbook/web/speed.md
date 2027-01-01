@@ -107,3 +107,6 @@ whole file in one go on the server's only thread: with 30,000 tags nobody else w
 written in blocks, compressed outside that thread and dropped, and the server answers others in between: 0.7 s for such a file,
 and a small question during it waits 10 ms (laptop, 1 January 2027). The files say the same as before, cell for cell
 (`web/apps/api/test/fixtures/xlsx`, recorded from the old writer for every kind of export).
+
+Excel refuses a whole file when one cell holds more than 32,767 letters, so the writer cuts a longer text there. Only the Excel
+file is cut; the voucher keeps its text.
