@@ -609,7 +609,18 @@ const jsonSafe = (rows: Record<string, unknown>[]): Record<string, unknown>[] =>
     ),
   );
 
-/** The records of a master. A credential column is never read: `<COLUMN>_IS_SET` says whether one is saved. */
+/**
+ * The order of a master's list: its key columns, then `row_id` for a key that names several rows. Without it Postgres
+ * answers in storage order, and an updated row moves to the end, so the list read again after an Update put another
+ * record under the pointer and Del removed that one (B396); the LIMIT also cut different rows each time.
+ */
+export function masterListOrder(config: MasterConfig, columns: ReadonlySet<string>): string {
+  const order = config.keyColumns.filter((column) => columns.has(column));
+  if (columns.has('row_id')) order.push('row_id');
+  return order.length ? ` ORDER BY ${order.map(q).join(',')}` : '';
+}
+
+/** The records of a master, in key order. A credential column is never read: `<COLUMN>_IS_SET` says whether one is saved. */
 export async function listMaster(
   prisma: any,
   scope: MasterScope,
@@ -624,13 +635,14 @@ export async function listMaster(
     scope.tenantId,
     'read',
     async (tx: any) => {
-      const columns = [...(await tableColumnTypesTx(tx, config.table)).keys()].map((column) =>
+      const tableColumns = new Set((await tableColumnTypesTx(tx, config.table)).keys());
+      const columns = [...tableColumns].map((column) =>
         looksSecret(config.table, column)
           ? `coalesce(btrim(${q(column)}::text),'')<>'' AS ${q(`${column}_IS_SET`)}`
           : q(column),
       );
       return tx.$queryRawUnsafe(
-        `SELECT ${columns.join(',')} FROM ${q(config.table)}${where.sql} LIMIT ${n}`,
+        `SELECT ${columns.join(',')} FROM ${q(config.table)}${where.sql}${masterListOrder(config, tableColumns)} LIMIT ${n}`,
         ...where.params,
       );
     },

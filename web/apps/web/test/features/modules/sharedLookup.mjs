@@ -1,4 +1,5 @@
 import { newAccountCase } from './formHelpCases.mjs';
+import { forget, userWithChoice } from './newUserPermissions.mjs';
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 
@@ -1016,6 +1017,41 @@ export const sharedLookup = {
       },
     ),
     C(
+      'help.keys-while-page-holds-cursor',
+      'T04',
+      'read-only',
+      'B395: MS_HELP is modal (ShowDialog, TR_PURC.cs:14657), so every key typed while it is open is its own: tSearchText takes the letters (MS_HELP.cs:1354) and Enter takes the found row (HelpClose, :2196-2222). A cursor the page took from the open help (here: no box has it, as when the focused box leaves the page) loses no key: the text goes into the search box and Enter picks the row',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/txn/receipt');
+        const party = page.getByLabel('Line 1 party', { exact: true });
+        await party.waitFor();
+        await party.focus();
+        await party.press('F1');
+        const dialog = page.getByRole('dialog', { name: 'Line 1 party help' });
+        await dialog.waitFor();
+        await waitFocusLabel(page, 'Help search');
+        // The page takes the cursor and no box gets it: no focus event, so nothing brings it back on its own.
+        await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+        await page.waitForTimeout(300);
+        const holder = await page.evaluate(() => document.activeElement?.tagName);
+        assert.equal(holder, 'BODY', 'the cursor is outside the help');
+        await page.keyboard.type(PARTIES.local.name.toLowerCase());
+        const search = page.getByLabel('Help search', { exact: true });
+        assert.equal(await search.inputValue(), PARTIES.local.name, 'no key was lost');
+        await waitFocusLabel(page, 'Help search');
+        await page.keyboard.press('Enter');
+        await dialog.waitFor({ state: 'detached' });
+        const picked = await party.inputValue();
+        assert.equal(picked, PARTIES.local.code, 'Enter picked the row the text found');
+        return {
+          observation: `with the cursor on the page behind the open help, typing "${PARTIES.local.name.toLowerCase()}" filled its search box and Enter put ${picked} in the party box`,
+          expected: { holder: 'BODY', search: PARTIES.local.name, picked: PARTIES.local.code },
+        };
+      },
+    ),
+    C(
       'help.request-failure',
       'T04',
       'read-only',
@@ -1477,6 +1513,77 @@ export const sharedLookup = {
       },
     ),
     newAccountCase(C),
+    C(
+      'rights.keys-and-start-page',
+      'T11',
+      'mutation',
+      'O12, MDI_FORM.cs:7028-7050, :12458-12530: a shortcut key asks for the View right as the menu does and says "You Have No Rights....."; the start page offers only what the user may open',
+      async (ctx) => {
+        const name = 'QT12KEYS';
+        await forget(ctx, name, [], []);
+        try {
+          const { page, requests } = await userWithChoice(ctx, name, 'Purchase');
+          await page.goto('/dashboard');
+          await page.locator('nav a').first().waitFor();
+          await page.waitForLoadState('networkidle');
+          const mine = await page
+            .locator('nav a')
+            .evaluateAll((all) => all.map((a) => a.getAttribute('href')));
+          const offered = await page
+            .locator('main a')
+            .evaluateAll((all) => all.map((a) => a.getAttribute('href')));
+          assert.deepEqual(
+            offered.filter((href) => !mine.includes(href)),
+            [],
+            'the start page offers a menu the user may not open',
+          );
+          assert.deepEqual(
+            requests.filter((r) => r.status === 403).map((r) => r.path),
+            [],
+            'the start page asks for a figure the user may not see',
+          );
+          const keys = {};
+          for (const key of [
+            ...['F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F12'],
+            ...['Control+F1', 'Control+F8', 'Control+F9', 'Control+F11'],
+          ]) {
+            await page.goto('/dashboard');
+            await page.locator('nav a').first().waitFor();
+            await page.waitForLoadState('networkidle');
+            await page.keyboard.press(key);
+            await page.waitForURL((url) => url.pathname !== '/dashboard');
+            const { pathname, search } = new URL(page.url());
+            const allowed = mine.includes(
+              pathname + (search.includes('mode=BANK') ? '?mode=BANK' : ''),
+            );
+            if (allowed) await page.locator('main h1').first().waitFor();
+            else
+              await page
+                .getByTestId('menu-refused')
+                .filter({ hasText: 'You Have No Rights.....' })
+                .waitFor();
+            keys[key] = `${pathname}${search} ${allowed ? 'opened' : 'refused'}`;
+          }
+          const results = Object.values(keys);
+          assert.ok(
+            results.some((r) => r.endsWith('opened')) && results.some((r) => r.endsWith('refused')),
+          );
+          return {
+            observation: `keys of a user with the Purchase choice: ${JSON.stringify(keys)}`,
+            expected: { offeredOnTheStartPage: offered },
+            database: {
+              rights: await ctx.rows(
+                `SELECT "SUB_MENU" menu FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "LC_CODE"='01' AND "FRM_VIEW"='Y' ORDER BY 1`,
+                name,
+              ),
+            },
+            downstream: { keys },
+          };
+        } finally {
+          await forget(ctx, name, [], []);
+        }
+      },
+    ),
     C(
       'sidebar.groups-fold',
       'T17',

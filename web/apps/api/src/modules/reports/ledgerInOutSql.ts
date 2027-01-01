@@ -15,7 +15,8 @@ import { upToYear } from '../shared/sessionYear.js';
  * Placeholders: $1 company, $2 account. Every arm returns the same columns in the same order.
  */
 
-const COLS = `sec, isr, co_book, vch_no, vch_type, book_name, vch_date, lc_code, ac_code, ld_code, it_code, it_desc,
+/** `line` is the row's own place in the books, read only to keep rows apart that the page sorts as equal (B421). */
+const COLS = `sec, isr, line, co_book, vch_no, vch_type, book_name, vch_date, lc_code, ac_code, ld_code, it_code, it_desc,
   tag_no, pcs, gwt, nwt, touch, west, fine, rate, amt, lbr_amt, oth_amt, net_amt, cr, dr, tr_type, sign, entry_type, data_type`;
 
 /** The group code of an account (AC_MAST.AC_GR), read as the first master row of the company. */
@@ -40,7 +41,7 @@ function ledgerArm(a: {
   const other = a.own === 'AC_CODE' ? 'LD_CODE' : 'AC_CODE';
   const amount = `coalesce(d."${a.moneyCol}",0)`;
   return `SELECT ${a.sec}::int AS sec,
-      coalesce(nullif(right(d."LEDR_KEY",1),'')::int,0) AS isr,
+      coalesce(nullif(right(d."LEDR_KEY",1),'')::int,0) AS isr, coalesce(d."LEDR_KEY",'')::text AS line,
       d."CO_BOOK"::text AS co_book, d."VCH_NO"::text AS vch_no, d."VCH_TYPE"::text AS vch_type,
       d."BOOK_NAME"::text AS book_name, d."VCH_DATE"::date AS vch_date, d."LC_CODE"::text AS lc_code,
       d."${a.own}"::text AS ac_code, d."${other}"::text AS ld_code, ''::text AS it_code,
@@ -57,7 +58,8 @@ function ledgerArm(a: {
 
 /** A MAIN_STOCK arm: the account's stock rows of one sign, money in NET_AMT (RP_LEDR.cs:9144, :9146). */
 function stockArm(sign: '+' | '-'): string {
-  return `SELECT 3::int AS sec, coalesce(a."ISR_NO",0)::int AS isr, a."CO_BOOK"::text AS co_book, a."VCH_NO"::text AS vch_no,
+  return `SELECT 3::int AS sec, coalesce(a."ISR_NO",0)::int AS isr,
+      lpad(coalesce(a."SR_NO",0)::text,6,'0') || lpad(coalesce(a."ISR_NO",0)::text,6,'0') AS line, a."CO_BOOK"::text AS co_book, a."VCH_NO"::text AS vch_no,
       a."VCH_TYPE"::text AS vch_type, a."BOOK_NAME"::text AS book_name, a."VCH_DATE"::date AS vch_date,
       a."LC_CODE"::text AS lc_code, a."AC_CODE"::text AS ac_code, ''::text AS ld_code, a."IT_CODE"::text AS it_code,
       coalesce(b."IT_NAME",'')::text AS it_desc, coalesce(a."TAG_NO",'')::text AS tag_no,

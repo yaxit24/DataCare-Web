@@ -502,3 +502,21 @@ export function canonicalFormsForRight(subMenu: string): string[] {
     [entry.subMenu, ...(entry.aliases ?? [])].some((name) => name.trim().toUpperCase() === wanted),
   ).map((entry) => formKey(entry.mainMenu, entry.subMenu));
 }
+
+/**
+ * Three Lite reports are one menu with one right on the desktop and several pages on the web, each a form of its own here. The
+ * row of the menu decides for its pages wherever rights are read; a page's own row counts only for a user without one
+ * (O12). So a user whose saved rows still name the pages neither loses nor keeps a page against the menu's right.
+ */
+const PAGES: Readonly<Record<string, readonly string[]>> = {
+  'Sales Report': ['Sales Register', 'Sales by Party', 'Sales by Item', 'Sales by Group'],
+  'Purchase Rpt': ['Purchase Register', 'Purchase by Party', 'Purchase by Item'],
+  'GST Report': ['GSTR-1', 'GSTR-2 (Purchase)', 'GSTR-3B', 'HSN Tax Summary'],
+};
+const menuOfPage = new Map(
+  Object.entries(PAGES).flatMap(([menu, pages]) =>
+    pages.map((page) => [formKey('Reports', page), menu.toUpperCase()] as const),
+  ),
+);
+/** The caption, in capitals, of the menu whose right the form has; '' for a form with a right of its own. */
+export const menuCaptionOf = (form: string): string => menuOfPage.get(form) ?? '';

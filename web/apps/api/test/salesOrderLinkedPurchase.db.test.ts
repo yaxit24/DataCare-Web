@@ -457,12 +457,7 @@ d('Sales Order linked URD purchase on a T order book (G06)', () => {
     await expect(
       editSalesOrder(
         prisma,
-        // B394: a removal is named in `remove`; a purchase merely left out is kept.
-        withLink(
-          { ...order(), expectedVersion: read.version },
-          { remove: [{ coBook: '043', vchNo: purchase.VCH_NO }] },
-          deny,
-        ),
+        withLink({ ...order(), expectedVersion: read.version }, {}, deny),
         saved.vchNo,
       ),
     ).rejects.toThrow('no purchase delete right');

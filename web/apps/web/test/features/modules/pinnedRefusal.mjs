@@ -86,8 +86,11 @@ export function acceptQuestions(page) {
 
 /** /me answers 503 while `work` runs: the screens do not know the session's rights. */
 export async function withoutRights(page, work) {
+  // A 4xx, not a 5xx: the harness counts a 5xx in the console as a page error (harness.mjs, page.on('console')), and
+  // any failed read leaves the rights unknown (useFormRights). 429 has no meaning of its own in lib/api.ts (401 and
+  // 409 have).
   await page.route('**/api/me', (route) =>
-    route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"busy"}' }),
+    route.fulfill({ status: 429, contentType: 'application/json', body: '{"error":"busy"}' }),
   );
   try {
     return await work();

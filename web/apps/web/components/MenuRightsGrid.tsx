@@ -1,24 +1,45 @@
 'use client';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useState, type KeyboardEvent, type Ref } from 'react';
+import {
+  choiceOfRights,
+  EVERYTHING,
+  NO_RIGHT,
+  OWN_SELECTION,
+  RIGHTS_CHOICE_NAMES,
+  rightsOfChoice,
+  tickRight,
+  type MenuRightCell,
+  type MenuRightCells,
+} from '@datacare/core';
 import { get, post, ApiError } from '../lib/api';
-import { LITE_NAV } from '../lib/liteMenus';
+import { LITE_NAV, LITE_RIGHT_FORMS } from '../lib/liteMenus';
 import { USER_TEXT } from '../lib/userCreate';
 
-type Cell = { view: boolean; edit: boolean; del: boolean; print: boolean };
-type Right = Cell & { form: string };
+type Right = MenuRightCell & { form: string };
 export type Answer = { kind: 'ok' | 'err'; text: string };
-const NONE: Cell = { view: false, edit: false, del: false, print: false };
+const COLUMNS: ReadonlyArray<readonly [field: keyof MenuRightCell, title: string]> = [
+  ['view', 'View'],
+  ['edit', 'Edit'],
+  ['del', 'Delete'],
+  ['print', 'Print'],
+];
 
 /**
  * The grid's own scrolling box (Mac on #480, 31 Dec): the desktop DGV scrolls inside the form under a fixed header, so
  * the 49 Lite rows must not push the answer of Update and the Save … Exit row below a 1366x768 screen. The header
- * cells stay in view through `table.grid th { position: sticky }` (globals.css). UserRightsGrid uses the same box.
+ * cells stay in view through `table.grid th { position: sticky }` (globals.css). This is the box of UserRightsGrid, under
+ * the entry boxes; the Lite table stands beside them (U469) and takes the height of the window, `boxHeight`.
  */
 export const RIGHTS_SCROLL_BOX: React.CSSProperties = {
   overflow: 'auto',
   maxHeight: 'max(160px, calc(100vh - 540px))',
   marginTop: 8,
 };
+/** The window without what stands over and under the table: title, words, Save … Exit and the answer of Save. */
+const boxHeight = (around: number) => ({
+  ...RIGHTS_SCROLL_BOX,
+  maxHeight: `max(160px, calc(100vh - ${around}px))`,
+});
 
 /**
  * Owner addition of 31 Dec 2026: the Lite User Create shows, to an administrator, the rights of the user picked in
@@ -40,7 +61,7 @@ export function MenuRightsGrid({
   user: string;
   onMessage: (kind: 'ok' | 'err', text: string) => void;
 }) {
-  const [cells, setCells] = useState<Record<string, Cell>>({});
+  const [cells, setCells] = useState<MenuRightCells>({});
   const [known, setKnown] = useState<Set<string>>(new Set());
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -58,7 +79,7 @@ export function MenuRightsGrid({
       try {
         const rows = await get<Right[]>(`/admin/users/${encodeURIComponent(user)}/menu-rights`);
         if (!live) return;
-        const next: Record<string, Cell> = {};
+        const next: Record<string, MenuRightCell> = {};
         for (const r of rows)
           next[r.form] = { view: !!r.view, edit: !!r.edit, del: !!r.del, print: !!r.print };
         setCells(next);
@@ -92,10 +113,10 @@ export function MenuRightsGrid({
     setAnswer(null);
     setBusy(true);
     try {
-      const forms = [...new Set(LITE_NAV.flatMap((g) => g.items.map((i) => i.form ?? '')))];
-      const rights = forms
-        .filter((form) => form && known.has(form))
-        .map((form) => ({ form, ...(cells[form] ?? NONE) }));
+      const rights = LITE_RIGHT_FORMS.filter((form) => known.has(form)).map((form) => ({
+        form,
+        ...(cells[form] ?? NO_RIGHT),
+      }));
       await post(`/admin/users/${encodeURIComponent(user)}/menu-rights`, { rights });
       tell('ok', 'Data Are Update.');
     } catch (error) {
@@ -103,75 +124,167 @@ export function MenuRightsGrid({
         'err',
         error instanceof ApiError && error.status === 403
           ? USER_TEXT.NO_RIGHTS
-          : 'Failed to update rights',
+          : // A lost answer says so: the rights may be saved already (Z4).
+            String((error instanceof ApiError && error.body?.message) || 'Failed to update rights'),
       );
     } finally {
       setBusy(false);
     }
   }
 
-  const box = (form: string, field: keyof Cell, label: string) => (
-    <input
-      type="checkbox"
-      aria-label={label}
-      checked={(cells[form] ?? NONE)[field]}
-      onChange={(event) =>
-        setCells((m) => ({ ...m, [form]: { ...(m[form] ?? NONE), [field]: event.target.checked } }))
-      }
-    />
-  );
-
-  let srNo = 0;
   return (
     <div className="panel" data-testid="user-rights-grid">
       <UpdateRow answer={answer} disabled={busy || !loaded} onClick={update} />
       {user && loaded && (
-        <div style={RIGHTS_SCROLL_BOX} data-testid="user-rights-scroll">
-          <table className="grid">
-            <thead>
-              <tr>
-                <th>SrNo</th>
-                <th>Main Menu</th>
-                <th>Sub Menu</th>
-                <th>View</th>
-                <th>Edit</th>
-                <th>Delete</th>
-                <th>Print</th>
-              </tr>
-            </thead>
-            <tbody>
-              {LITE_NAV.map((group) => ({
-                ...group,
-                items: group.items.filter((item) => known.has(item.form ?? '')),
-              }))
-                .filter((group) => group.items.length > 0)
-                .map((group) => (
-                  <Fragment key={group.label}>
-                    <tr style={{ fontWeight: 600 }}>
-                      <td colSpan={7}>{group.label}</td>
-                    </tr>
-                    {group.items.map((item) => {
-                      const form = item.form ?? '';
-                      srNo += 1;
-                      return (
-                        <tr key={`${group.label}/${item.label}`}>
-                          <td>{srNo}</td>
-                          <td>{group.label}</td>
-                          <td>{item.label}</td>
-                          <td>{box(form, 'view', `View ${item.label}`)}</td>
-                          <td>{box(form, 'edit', `Edit ${item.label}`)}</td>
-                          <td>{box(form, 'del', `Delete ${item.label}`)}</td>
-                          <td>{box(form, 'print', `Print ${item.label}`)}</td>
-                        </tr>
-                      );
-                    })}
-                  </Fragment>
-                ))}
-            </tbody>
-          </table>
-        </div>
+        <RightsTable cells={cells} known={known} onChange={setCells} around={360} />
       )}
     </div>
+  );
+}
+
+/**
+ * Permissions of a new user (owner decision, 1 Jan 2027, O12): the choice under User Type, which fills the same table before
+ * the user is saved, so that the first Save already writes the rights. The choice is named after the boxes: changing one
+ * makes it "Own selection". An Admin has every right (rbac/authorization.ts), so there is nothing to choose.
+ */
+export function NewUserPermissions({
+  cells,
+  onChange,
+  selectRef,
+  onKeyDown,
+}: {
+  cells: MenuRightCells;
+  onChange: (cells: MenuRightCells) => void;
+  selectRef: Ref<HTMLSelectElement>;
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+}) {
+  const choice = choiceOfRights(cells, LITE_RIGHT_FORMS);
+  return (
+    <select
+      id="user-permissions"
+      ref={selectRef}
+      value={choice}
+      style={{ width: 200 }}
+      onChange={(event) => onChange(rightsOfChoice(event.target.value, LITE_RIGHT_FORMS))}
+      onKeyDown={onKeyDown}
+    >
+      {RIGHTS_CHOICE_NAMES.map((name) => (
+        <option key={name}>{name}</option>
+      ))}
+      {choice === OWN_SELECTION && <option>{OWN_SELECTION}</option>}
+    </select>
+  );
+}
+
+export const everyRight = (): MenuRightCells => rightsOfChoice(EVERYTHING, LITE_RIGHT_FORMS);
+/** The `rights` of POST /admin/users; none for "Everything", which the server writes as the desktop does. */
+export const rightsToSend = (cells: MenuRightCells): Right[] | undefined =>
+  choiceOfRights(cells, LITE_RIGHT_FORMS) === EVERYTHING
+    ? undefined
+    : LITE_RIGHT_FORMS.map((form) => ({ form, ...(cells[form] ?? NO_RIGHT) }));
+
+const KNOWN = new Set(LITE_RIGHT_FORMS);
+export function NewUserRights({
+  cells,
+  onChange,
+}: {
+  cells: MenuRightCells;
+  onChange: (cells: MenuRightCells) => void;
+}) {
+  return (
+    <div className="panel" data-testid="new-user-rights">
+      <RightsTable cells={cells} known={KNOWN} onChange={onChange} around={320} />
+    </div>
+  );
+}
+
+/** One row per Lite menu under its main menu, whose own boxes tick or clear the column for all its menus. */
+function RightsTable({
+  cells,
+  known,
+  onChange,
+  around,
+}: {
+  cells: MenuRightCells;
+  known: ReadonlySet<string>;
+  around: number;
+  onChange: (cells: MenuRightCells) => void;
+}) {
+  const box = (forms: readonly string[], field: keyof MenuRightCell, label: string) => {
+    const ticked = forms.filter((form) => cells[form]?.[field]).length;
+    const all = ticked === forms.length;
+    return (
+      <input
+        type="checkbox"
+        aria-label={label}
+        checked={all}
+        ref={(el) => {
+          if (el) el.indeterminate = ticked > 0 && !all;
+        }}
+        onChange={() =>
+          onChange({
+            ...cells,
+            ...Object.fromEntries(forms.map((form) => [form, tickRight(cells[form], field, !all)])),
+          })
+        }
+      />
+    );
+  };
+  const groups = LITE_NAV.map((group) => ({
+    label: group.label,
+    items: group.items.filter((item) => known.has(item.form ?? '')),
+  })).filter((group) => group.items.length > 0);
+
+  let srNo = 0;
+  return (
+    <>
+      <p className="muted" style={{ margin: '4px 0' }}>
+        View: open the menu and make new entries. Edit: change a saved entry. Delete and Print: as
+        named.
+      </p>
+      <div style={boxHeight(around)} data-testid="user-rights-scroll">
+        <table className="grid">
+          <thead>
+            <tr>
+              <th>SrNo</th>
+              <th>Main Menu</th>
+              <th>Sub Menu</th>
+              {COLUMNS.map(([field, title]) => (
+                <th key={field}>{title}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((group) => (
+              <Fragment key={group.label}>
+                <tr style={{ fontWeight: 600 }}>
+                  <td colSpan={3}>{group.label}</td>
+                  {COLUMNS.map(([field, title]) => (
+                    <td key={field}>
+                      {box(
+                        group.items.map((item) => item.form ?? ''),
+                        field,
+                        `${title} all ${group.label} menus`,
+                      )}
+                    </td>
+                  ))}
+                </tr>
+                {group.items.map((item) => (
+                  <tr key={item.label}>
+                    <td>{(srNo += 1)}</td>
+                    <td>{group.label}</td>
+                    <td>{item.label}</td>
+                    {COLUMNS.map(([field, title]) => (
+                      <td key={field}>{box([item.form ?? ''], field, `${title} ${item.label}`)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 

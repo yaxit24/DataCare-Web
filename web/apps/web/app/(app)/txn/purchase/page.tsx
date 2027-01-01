@@ -21,10 +21,9 @@ import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
 import {
   EmployeeField,
   NarrationField,
-  proposedTaxRow,
   TaxCodeField,
+  useBookTaxProposal,
   useProposedEmployee,
-  useTaxCodes,
 } from '../../../../components/PurchaseVoucherHelps';
 import { UserRequestDialog } from '../../../../components/PurchaseUserRequest';
 import { userRequestOffered } from '../../../../lib/userRequestGate';
@@ -128,7 +127,12 @@ function PlainPurchasePage() {
   const { lcCode, coYear } = useBusinessScope();
   const router = useRouter();
   const formKeys = desktopGlobalFormKeyActions((href) => router.push(href));
-  const [coBook, setCoBook] = useState('');
+  const [coBook, setCoBookState] = useState('');
+  // B397: the book and the opened bill reach the tax proposal at the moment they are set (useBookTaxProposal).
+  function setCoBook(code: string) {
+    bookTax.showBook(code);
+    setCoBookState(code);
+  }
   const [vchDate, setVchDate] = useState(() => todayLocal());
   const [acCode, setAcCode] = useState('');
   const [acName, setAcName] = useState('');
@@ -214,7 +218,11 @@ function PlainPurchasePage() {
   const [result, setResult] = useState<any>(null);
   const [voucherLookup, setVoucherLookup] = useState('');
   const [savedVch, setSavedVch] = useState<number | undefined>();
-  const [loadedVchNo, setLoadedVchNo] = useState('');
+  const [loadedVchNo, setLoadedVchNoState] = useState('');
+  function setLoadedVchNo(vchNo: string) {
+    bookTax.showVoucher(vchNo);
+    setLoadedVchNoState(vchNo);
+  }
   const [loadedVersion, setLoadedVersion] = useState(''); // N51 (D17): sent on update and delete
   // WP-28 (D6): the stored voucher as read; every value this screen does not show is sent back on save.
   const [loadedView, setLoadedView] = useState<Record<string, unknown> | null>(null);
@@ -427,7 +435,7 @@ function PlainPurchasePage() {
     setAcName('');
     proposeParty(coBook);
     setBillNo('');
-    proposeTax(coBook);
+    bookTax.propose(); // the book shown now: a Cancel may finish after an await (B397)
     // CLEAR_DATA empties the whole footer (TR_PURC.cs:11511-11727): nothing of the last bill reaches the next supplier's.
     for (const clear of [
       ...[setAddress1, setAddress2, setAddress3, setCity, setMobile],
@@ -459,20 +467,12 @@ function PlainPurchasePage() {
   // its books before it picks one, so the ref holds them when the pick arrives.
   const booksRef = useRef<ScopeBook[]>([]);
   // B113: the tax row by code (TR_PURC.cs:15211); a new voucher proposes code 10 on a 'T' book (:12017-12058).
-  const taxCodes = useTaxCodes('/purchases');
-  const taxCodesRef = useRef(taxCodes);
-  taxCodesRef.current = taxCodes;
-  function proposeTax(book: string) {
-    const row = booksRef.current.find((b) => b.CO_BOOK === book);
-    const proposed = proposedTaxRow(row?.BOOK_TYPE, book, taxCodesRef.current);
+  // B397: always for the book on the screen (and again when the list answers late), never one a closure remembers.
+  const bookTax = useBookTaxProposal('/purchases', booksRef, (proposed) => {
     setTaxCode(proposed.code);
     setTaxRatePct(proposed.pct);
-  }
-  useEffect(() => {
-    // The tax list may arrive after the book: propose again once it is there, on a fresh voucher only.
-    if (!loadedVchNo && taxCodes.length && coBook) proposeTax(coBook);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taxCodes]);
+  });
+  const taxCodes = bookTax.taxCodes;
   /** The party a new bill starts with: 00050 on books 037 and 038, or on any under CASH_PURC_AC Y (TR_PURC.cs:11590-11604). */
   function proposeParty(code: string) {
     if (
@@ -490,7 +490,7 @@ function PlainPurchasePage() {
   function chooseBook(code: string) {
     setCoBook(code);
     if (loadedVchNo) return;
-    proposeTax(code);
+    bookTax.propose();
     if (!acCode.trim() || cashParty) {
       setAcCode('');
       setAcName('');
@@ -509,7 +509,10 @@ function PlainPurchasePage() {
     const short = answer?.party?.acShort;
     if (short) setTagRows((rs) => rs.map((r, i) => (i === 0 ? { ...r, krCode: short } : r)));
     if (!tdsOn || loadedVchNo || !isTaxBook || ['043', '044'].includes(coBook.trim())) return;
-    const row = taxCodesRef.current.find((t) => t.code === '25');
+    // B397: the answer came after an await; a book changed or a voucher opened meanwhile takes no TDS of this book.
+    const shown = bookTax.shown();
+    if (shown.book !== coBook || shown.loadedVchNo) return;
+    const row = bookTax.codes().find((t) => t.code === '25');
     if (!answer?.party?.withTds || !row) return;
     setTdsCode(row.code);
     setTdsPct(String(row.pct));
@@ -1272,6 +1275,7 @@ function PlainPurchasePage() {
                       rows={taxCodes}
                       code={taxCode}
                       onChange={(code, pct) => {
+                        bookTax.touch(); // stays through a late tax list (B397)
                         setTaxCode(code);
                         if (pct != null) setTaxRatePct(pct);
                         // Picking a tax row computes the tax again (OldNetAmt = 0, TR_PURC.cs:15226-15299).

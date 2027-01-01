@@ -84,6 +84,12 @@ export function useSaleTax(
   }, [query, hasBook, setErr, path]);
   // This book's answer only: while its list is pending, or after it failed, there is none.
   const taxes = answer?.query === query ? answer.taxes : null;
+  // B397: `reset` is called by a New / Cancel that may finish after an `await` (the number keys' neighbour step), from
+  // the render that started it; it takes the list of the book shown NOW, never that render's book.
+  const shownTaxes = useRef(taxes);
+  useEffect(() => {
+    shownTaxes.current = taxes;
+  }, [taxes]);
   useEffect(() => {
     if (!fresh || touched.current) return;
     const start = openingSaleTax(taxes);
@@ -114,7 +120,7 @@ export function useSaleTax(
     /** A new bill: the book's opening tax again. */
     reset() {
       touched.current = false;
-      const start = openingSaleTax(taxes);
+      const start = openingSaleTax(shownTaxes.current);
       setCode(start.code);
       setPct(start.pct);
     },

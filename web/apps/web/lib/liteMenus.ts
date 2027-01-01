@@ -81,3 +81,8 @@ export const LITE_NAV: NavGroup[] = LITE_MENUS.reduce<NavGroup[]>(
   },
   [],
 );
+
+/** The rights forms of these menus, once each. Settings is for administrators only: no right in the catalogue answers it. */
+export const LITE_RIGHT_FORMS: readonly string[] = [
+  ...new Set(LITE_MENUS.map(([, , , form]) => form)),
+].filter((form) => form !== 'Company/Settings');

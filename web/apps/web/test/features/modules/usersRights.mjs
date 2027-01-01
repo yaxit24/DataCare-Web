@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { tenantFingerprint, changedTables } from '../faults.mjs';
+import { menuRowsInView, newUserPermissionCases } from './newUserPermissions.mjs';
+import { userConditionCases } from './webConditionsNew.mjs';
 
 /**
  * Feature: Company → User Create (desktop MS_USER, 5,312 lines; web /admin/users).
@@ -181,7 +183,10 @@ export const usersRights = {
     'web/apps/api/src/modules/rbac/userMaster.ts',
     'web/apps/api/src/routes/userMaster.ts',
     'web/apps/api/src/modules/auth/password.ts',
+    'web/packages/core/src/rightsChoices.ts',
+    'web/apps/web/components/MenuRights.tsx',
     'web/apps/web/test/features/modules/usersRights.mjs',
+    'web/apps/web/test/features/modules/newUserPermissions.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
@@ -208,12 +213,15 @@ export const usersRights = {
             l.textContent?.trim(),
           ),
         );
-        assert.deepEqual(order.slice(0, 6), [
+        // O12 (owner decision, 1 Jan 2027): Permissions of a new user under User Type, in Lite.
+        const lite = (process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() || 'L') === 'L';
+        assert.deepEqual(order.slice(0, lite ? 7 : 6), [
           'Create New User',
           'Old Password',
           'New Password',
           'Confirm Password',
           'User Type',
+          ...(lite ? ['Permissions'] : []),
           'User Name',
         ]);
         assert.equal(await box(page, 'User Type').inputValue(), 'User');
@@ -725,7 +733,10 @@ export const usersRights = {
             return response.status();
           };
           const address = await opens('/masters/address-master', '/masters/addresses');
-          const product = await opens('/masters/product-master', '/masters/products');
+          // O12: the typed address asks for the right before the screen opens; the API refuses for itself.
+          await user.page.goto('/masters/products');
+          await user.page.getByTestId('menu-refused').waitFor();
+          const product = (await user.page.request.get('/api/masters/product-master')).status();
           assert.deepEqual({ address, product }, { address: 200, product: 403 });
           const kept = await ctx.rows(
             `SELECT "SUB_MENU" menu,"FRM_VIEW" v FROM "USER_SET"
@@ -977,6 +988,8 @@ export const usersRights = {
           assert.equal(own.sticky, 'sticky');
           assert.ok(own.scrollHeight > own.clientHeight, `the box scrolls: ${JSON.stringify(own)}`);
           assert.ok(own.scrolled > 0);
+          const menusInView = await menuRowsInView(page);
+          assert.ok(menusInView >= 10, `${menusInView} menus are in view (U469)`);
           const gridBox = await grid.boundingBox();
           const header = await page.getByRole('columnheader', { name: 'Sub Menu' }).boundingBox();
           assert.ok(
@@ -1017,6 +1030,8 @@ export const usersRights = {
         };
       },
     ),
+    ...newUserPermissionCases(C),
+    ...userConditionCases(C),
     C(
       'history.moved-over-login-reset',
       'T15',
@@ -1144,6 +1159,11 @@ export const usersRights = {
           await page.keyboard.press('Enter');
           assert.equal(await focused(page), 'user-userType');
           await page.keyboard.press('Enter');
+          // O12: Permissions stands between User Type and Save in Lite.
+          if ((process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() || 'L') === 'L') {
+            assert.equal(await focused(page), 'user-permissions');
+            await page.keyboard.press('Enter');
+          }
           assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Save');
           const response = page.waitForResponse((r) => isApi(r, 'POST', '/admin/users'));
           await page.keyboard.press('Enter');

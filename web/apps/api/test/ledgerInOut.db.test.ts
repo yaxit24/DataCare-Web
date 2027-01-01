@@ -251,6 +251,52 @@ const TO = '2024-06-30';
     expect(b.halves.out).toMatchObject({ grossWt: 11, netWt: 11, amount: 1128 });
   });
 
+  it('B421: one day stands in one order, whatever order the rows were written in', async () => {
+    await setWork('R');
+    const DAY = '2024-08-01';
+    const ledgerLeg = (book: string, line: number, cr: number) =>
+      exec(
+        `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_TYPE","VCH_DATE","LEDR_KEY","BOOK_NAME","AC_CODE","LD_CODE","CR_AMT","DR_AMT","ENTRY_TIME","DATA_TYPE")
+         VALUES($1,'01','01',$2,$3,'00900','SAL',$4::date,$5,'SALES','Z700','Z701',$6,0,$4::timestamp,'A')`,
+        tenantId,
+        YEAR,
+        book,
+        DAY,
+        `${tenantId}-${book}-${line}`,
+        cr,
+      );
+    const entries = [
+      () => stock('-', DAY, 'TUR', '00900', 1, 1, 101),
+      () => stock('-', DAY, 'WHS', '00900', 2, 2, 102),
+      () => ledgerLeg('TUR', 2, 1),
+      () => ledgerLeg('TUR', 12, 2),
+      () => ledgerLeg('WHS', 2, 3),
+    ];
+    const printed = async (order: Array<() => Promise<unknown>>) => {
+      for (const write of order) await write();
+      try {
+        const url = `/reports/account-ledger/in-out?acCode=Z700&fromDate=${DAY}&toDate=${DAY}`;
+        return (await get(url)).json().rows.map((r: any) => [r.coBook, r.crAmt || r.netAmt]);
+      } finally {
+        for (const table of ['AC_DATA', 'MAIN_STOCK'])
+          await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "VCH_NO"='00900'`, tenantId);
+      }
+    };
+    const expected = [
+      ...[
+        ['TUR', 101],
+        ['WHS', 102],
+      ],
+      ...[
+        ['TUR', 1],
+        ['TUR', 2],
+        ['WHS', 3],
+      ],
+    ];
+    expect(await printed(entries)).toEqual(expected);
+    expect(await printed([...entries].reverse())).toEqual(expected);
+  });
+
   it("In Out (wholesale, AcSaleWhRpt): the account's sale stock outside book 018", async () => {
     await setWork('W');
     const res = await get(`/reports/account-ledger/in-out?${q}`);

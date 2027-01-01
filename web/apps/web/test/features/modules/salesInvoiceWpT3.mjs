@@ -680,15 +680,24 @@ export function salesInvoiceWpT3Cases(h) {
         await card.fill('1000');
         await card.press('Enter');
         const account = page.getByLabel('Card A/c', { exact: true });
-        await page.waitForFunction(
-          () => document.activeElement?.getAttribute('aria-label') === 'Card A/c',
-        );
-        // U247: the account help opens at once after the non-zero amount (TR_SALE.cs:18618-18650), as F1 does.
+        const focusIs = (label) =>
+          page.waitForFunction(
+            (want) => document.activeElement?.getAttribute('aria-label') === want,
+            label,
+          );
+        // U247: the account help opens at once after the non-zero amount (TR_SALE.cs:18618-18650), as F1 does. The case
+        // waits for the end state, the Card A/c help open with the cursor in its search (typed keys filter it, as MS_HELP's
+        // MSG_KeyPress does, MS_HELP.cs:2280-2340); the cursor stays in Card A/c only until the help's rows arrive, too
+        // short a moment to wait on (a key typed in it goes into Card A/c and the help stays shut).
         const dialog = page.getByRole('dialog');
-        await dialog.waitFor({ timeout: 10000 });
+        const cardHelp = page.getByRole('dialog', { name: 'Card A/c help', exact: true });
+        await cardHelp.waitFor({ timeout: 10000 });
+        await focusIs('Help search');
         await ctx.shot(page, 'sales-card-help-after-amount');
         await page.keyboard.press('Escape');
         await dialog.waitFor({ state: 'hidden' });
+        // The help was the account's: Esc gives the cursor back to Card A/c (TEXT_ENTRY_2, TR_SALE.cs:18407-18418).
+        await focusIs('Card A/c');
         // U247: a blank Cheque amount skips its box and opens no help; a non-zero one opens the bank help.
         const cheque = page.getByLabel('Cheque ₹', { exact: true });
         await cheque.focus();

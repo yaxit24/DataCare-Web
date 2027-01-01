@@ -1,6 +1,9 @@
 import { withTxBudget } from '../shared/txBudget.js';
+import { lockCompanyLogins } from './companyLoginsLock.js';
 import {
+  FORM_CATALOG,
   canonicalFormsForRight,
+  menuCaptionOf,
   formKey,
   getFormEntry,
   type FormCatalogEntry,
@@ -84,6 +87,7 @@ export async function setUserFormRights(
   if (invalid.length) throw new FormRightsValidationError(invalid);
 
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
+    await lockCompanyLogins(tx, scope);
     const users: unknown[] = await tx.$queryRawUnsafe(
       `SELECT 1 FROM "LOGIN_MAST" WHERE "CO_CODE"=$1 AND "LOGIN_NAME"=$2 LIMIT 1`,
       scope.coCode,
@@ -146,7 +150,20 @@ export async function resolveAllowedForms(
       allowed.add(formKey(row.mainMenu, row.subMenu));
     }
   }
+  for (const [form, row] of menuRows(rows, (r) => r.subMenu))
+    if (row.view) allowed.add(form);
+    else allowed.delete(form);
   return [...allowed];
+}
+
+/** The menu's row for each page that has its right (menuCaptionOf). */
+function* menuRows<T>(rows: readonly T[], captionOf: (row: T) => string): Generator<[string, T]> {
+  for (const entry of FORM_CATALOG) {
+    const form = formKey(entry.mainMenu, entry.subMenu);
+    const menu = menuCaptionOf(form);
+    const row = menu && rows.find((r) => captionOf(r).trim().toUpperCase() === menu);
+    if (row) yield [form, row];
+  }
 }
 
 /** Session action rights, with the same first-row rule as authorizeFormTx (TR_WH_SALE.cs:11516-11519). */
@@ -166,14 +183,15 @@ export async function resolveFormActions(
     const actions: Record<string, { canDelete: boolean; canPrint: boolean }> = {};
     const granted = (value: unknown) =>
       ['Y', '1', 'TRUE'].includes(String(value ?? '').toUpperCase());
+    const actionsOf = (row: any) => ({
+      canDelete: granted(row.v) && granted(row.d),
+      canPrint: granted(row.v) && granted(row.p),
+    });
     for (const row of rows)
-      for (const form of canonicalFormsForRight(String(row.sm ?? ''))) {
-        if (!(form in actions))
-          actions[form] = {
-            canDelete: granted(row.v) && granted(row.d),
-            canPrint: granted(row.v) && granted(row.p),
-          };
-      }
+      for (const form of canonicalFormsForRight(String(row.sm ?? '')))
+        if (!(form in actions)) actions[form] = actionsOf(row);
+    for (const [form, row] of menuRows<any>(rows, (r) => String(r.sm ?? '')))
+      actions[form] = actionsOf(row);
     return actions;
   });
 }
