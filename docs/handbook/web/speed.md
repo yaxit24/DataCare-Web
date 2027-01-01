@@ -63,7 +63,7 @@ the square of the year. `gstReportQueries.ts` and `gstPrintData.ts` read the hea
 The API's connections run without PostgreSQL's compiler (`-c jit=off`, `web/packages/db/src/client.ts`): 72 questions of the
 screens over a busy shop's whole year took 55.4 s with it and 42.4 s without (run 53123158153, 1 January 2027).
 
-**Choosing the hosting:** the app switches JIT off with the startup parameter `options` (`packages/db/src/client.ts`). A
+**Choosing the hosting:** the app switches JIT off with the startup parameter `options` (`web/packages/db/src/client.ts`). A
 connection pooler such as PgBouncer refuses that parameter unless it is told to ignore it; then JIT is switched off on the
 role instead (`ALTER ROLE ... SET jit = off`).
 
