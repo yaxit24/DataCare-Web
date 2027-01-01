@@ -181,6 +181,8 @@ services:
       BACKUP_COPY_COMMAND: ${BACKUP_COPY_COMMAND:-}
       BACKUP_FETCH_COMMAND: ${BACKUP_FETCH_COMMAND:-}
       BACKUP_MAX_AGE_HOURS: ${BACKUP_MAX_AGE_HOURS:-8}
+      # the alert on a full disk, and the one case where the clean-up may delete a file that waits for its copy
+      DISK_PERCENT: ${DISK_PERCENT:-85}
       READY_URL: http://api:4000/ready
       ALERT_COMMAND: ${ALERT_COMMAND:-}
       ALERT_EVERY_MINUTES: ${ALERT_EVERY_MINUTES:-5}

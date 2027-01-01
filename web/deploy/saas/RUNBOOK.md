@@ -65,18 +65,26 @@ Two kinds, for two kinds of loss:
   day of bills cannot type it in again, so one backup a night is not enough.
 
 `backup.sh` streams `pg_dump` into the cipher, so the dump never lies on the disk unencrypted. It reads the file back
-through `pg_restore` to its end, and only then gives it its name and a `.sha256`. It copies both off the server with
-`BACKUP_COPY_COMMAND`, then writes the marks `.last-copy` and `.last-success` in `BACKUP_DIR`. Only then are old files
-deleted. It prints the times and the sizes.
+through `pg_restore` to its end, and only then gives it its name and a `.sha256` and writes the mark `.last-dump`. It
+then copies both files off the server with `BACKUP_COPY_COMMAND`. On success it marks the dump with `<file>.copied` and
+writes `.last-copy` (and `.last-success`). Every run, a failed one included, ends with the clean-up. It prints the
+times and the sizes.
 
-- **When:** `BACKUP_AT` is a list of UTC times, by default `00:00,06:00,12:00,18:00`. The scheduler starts a backup as
-  soon as one of those times has passed and no good backup has been made since (`.last-success`). A round that runs
-  long, or a container that was down at that minute, therefore catches up instead of skipping a time. A failed backup
-  (including a failed copy) is tried again after `BACKUP_RETRY_MINUTES` (30), not at the next time. `ci/test-schedule.sh`
-  tests this on a faked clock.
+- **When:** `BACKUP_AT` is a list of UTC times, by default `00:00,06:00,12:00,18:00`. The scheduler starts a dump as
+  soon as one of those times has passed and no good dump has been made since (`.last-dump`). A round that runs long, or
+  a container that was down at that minute, therefore catches up instead of skipping a time. A dump that failed is
+  tried again after `BACKUP_RETRY_MINUTES` (30).
+- **A failed copy:** the dump is kept and waits. After `BACKUP_RETRY_MINUTES` the scheduler sends the waiting file again
+  (`backup.sh --resend`: the newest dump not yet copied, after its checksum is checked), without a new dump. A new dump
+  comes only when the next time of `BACKUP_AT` has passed. A far side that is down for a day therefore costs four files,
+  not one every half hour. When the far side is back, the waiting file goes off and is marked. Older waiting files are
+  then covered by it and fall under the normal rule below.
 - **Which files are kept:** every file of the last `KEEP_ALL_DAYS` (3) days, then the newest of each day up to
   `RETENTION_DAYS` (14), and nothing older. The age is read from the file's name, not its date. The same rule applies to
   the test site's `offsite` volume; a real far copy keeps its own retention.
+- **A file that waits for its copy is never deleted**, even when it is older than the rule allows. The one exception:
+  when the disk of `BACKUP_DIR` is at `DISK_PERCENT` (85) or fuller, only the newest waiting file is spared.
+- `ci/test-schedule.sh` tests all of this on a faked clock, including a far side that is down for 24 hours.
 
 - **The cipher** is `gpg --symmetric` (AES256) by default, or `openssl` (`BACKUP_CIPHER`). The key goes in through a file
   descriptor, never on a command line.
@@ -128,6 +136,10 @@ shred -u /root/restore.dump
 
 `../restore.sh` (`web/deploy/restore.sh`) refuses a database that has tables and restores in one transaction. Then let
 each shop look at its last voucher.
+
+A shop's own company backup made before a schema change is a different case. It is restored in the app when the bridge
+list explains every difference: see [Data Backup](../../../docs/handbook/web/data-backup.md#restore-b12), "Restoring
+across a schema change (S7)".
 
 ## Health and alerts
 

@@ -11,6 +11,8 @@ import {
   SCHEMA_BRIDGE,
   migrationsAfterFloor,
   planSchemaBridge,
+  rowChangesOf,
+  unexplainedRowChanges,
   type BridgeChange,
   type SchemaBridge,
 } from '../src/modules/ops/backupSchemaBridge.js';
@@ -49,6 +51,79 @@ describe('S7: the bridge list covers every migration after the stamp floor', () 
       const sql = readFileSync(new URL(`${entry.migration}/migration.sql`, directory), 'utf8');
       expect(publicDdl.exec(sql)?.[0], entry.migration).toBeUndefined();
     }
+  });
+
+  it('S7b: an entry whose SQL changes rows of a public table names a data-only top-up for it, or says why none is needed', () => {
+    const directory = new URL('../../../packages/db/prisma/migrations/', import.meta.url);
+    for (const entry of SCHEMA_BRIDGE.entries) {
+      const sql = readFileSync(new URL(`${entry.migration}/migration.sql`, directory), 'utf8');
+      expect(unexplainedRowChanges(entry, sql), entry.migration).toEqual([]);
+    }
+  });
+});
+
+/**
+ * S7b (the Mac, 2 Jan 2027): rows changed by a migration. The test above catches DDL under a wrong kind, not DML: a
+ * migration whose SQL updates, inserts into or deletes from a public table must name a `data-only` change for that table
+ * (a top-up that puts those rows back for a restored company) or carry a written `noTopUp` note; otherwise an older file
+ * comes back quietly without those rows.
+ */
+describe('S7b: rows changed by a migration', () => {
+  const SQL = `
+    -- A comment: UPDATE "IN_A_COMMENT" SET x = 1; DELETE FROM "IN_A_COMMENT";
+    /* A block comment: INSERT INTO "IN_A_BLOCK" VALUES (1); */
+    ALTER TABLE "SHOP_SET" ADD COLUMN "ROUND_OFF" varchar(1) NOT NULL DEFAULT 'N';
+    UPDATE "SHOP_SET" SET "ROUND_OFF" = 'Y' WHERE "CO_CODE" IS NOT NULL;
+    INSERT INTO public."SHOP_NOTE" (tenant_id, "CO_CODE", "NOTE") SELECT tenant_id, "CO_CODE", 'x' FROM "CO_MAST";
+    DELETE FROM public.old_setting WHERE true;
+    UPDATE ONLY "ITEM" SET "KIND" = 'A';
+    INSERT INTO platform.login (login) VALUES ('UPDATE "IN_A_STRING" SET x = 1');
+    UPDATE platform.turn SET at = now();
+    LOCK TABLE "SHOP_SET" IN SHARE UPDATE EXCLUSIVE MODE;
+    CREATE TRIGGER t AFTER INSERT OR DELETE OR UPDATE OF "CO_CODE" ON public."LOGIN_MAST" FOR EACH ROW EXECUTE FUNCTION platform.f();
+    INSERT INTO platform.turn AS t (name) VALUES ('n') ON CONFLICT (name) DO UPDATE SET at = excluded.at;
+    SELECT 1 FROM platform.login FOR UPDATE;
+  `;
+  const topUp = (name: string) => ({ name, run: async () => 0 });
+
+  it('finds the public tables whose rows the SQL changes, and none in comments, strings, schema platform or other statements', () => {
+    expect(rowChangesOf(SQL)).toEqual(['ITEM', 'SHOP_NOTE', 'SHOP_SET', 'old_setting']);
+  });
+
+  it('asks for a data-only change per table, also beside add-column-with-default, or a written note', () => {
+    const entry = (changes: BridgeChange[], noTopUp?: string) => ({
+      migration: NEW,
+      changes,
+      ...(noTopUp === undefined ? {} : { noTopUp }),
+    });
+    const filled: BridgeChange[] = [
+      { kind: 'add-column-with-default', table: 'SHOP_SET', column: 'ROUND_OFF' },
+    ];
+    expect(unexplainedRowChanges(entry(filled), SQL)).toEqual([
+      'ITEM',
+      'SHOP_NOTE',
+      'SHOP_SET',
+      'old_setting',
+    ]);
+    expect(
+      unexplainedRowChanges(
+        entry([
+          ...filled,
+          { kind: 'data-only', table: 'SHOP_SET', topUp: topUp('round-off') },
+          { kind: 'data-only', table: 'SHOP_NOTE', topUp: topUp('notes') },
+        ]),
+        SQL,
+      ),
+    ).toEqual(['ITEM', 'old_setting']);
+    expect(
+      unexplainedRowChanges(entry(filled, 'the old rows are removed by the same release'), SQL),
+    ).toEqual([]);
+    // An empty note is no note.
+    expect(unexplainedRowChanges(entry(filled, '  '), SQL)).toHaveLength(4);
+    // SQL with no row change needs nothing.
+    expect(unexplainedRowChanges(entry([]), 'CREATE INDEX "X_idx" ON public."X" ("A");')).toEqual(
+      [],
+    );
   });
 });
 
@@ -144,7 +219,7 @@ describe('S7: planSchemaBridge', () => {
       after(),
       OLD,
       NEW,
-      list(...everything, { kind: 'data-only', topUp }),
+      list(...everything, { kind: 'data-only', table: 'ITEM', topUp }),
     );
     expect(decision.ok).toBe(true);
     if (!decision.ok) return;

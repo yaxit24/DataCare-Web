@@ -12,7 +12,11 @@ import {
   type CompanyBackup,
 } from '../src/modules/ops/backup.js';
 import { ArchiveEncoder } from '../src/modules/ops/backupArchiveFormat.js';
-import { checksumBackupRows, schemaFingerprint } from '../src/modules/ops/backupManifest.js';
+import {
+  checksumBackupRows,
+  orderedCompanyTables,
+  schemaFingerprint,
+} from '../src/modules/ops/backupManifest.js';
 import {
   applyBackupRestore,
   previewBackupRestore,
@@ -92,6 +96,7 @@ const CHANGES: BridgeChange[] = [
           ...changes,
           {
             kind: 'data-only',
+            table: 'AC_MAST',
             topUp: {
               name: 's7-test-top-up',
               run: async (tx, target) => {
@@ -282,6 +287,15 @@ const CHANGES: BridgeChange[] = [
       Object.values(file.rows).reduce((sum, list) => sum + list.length, 0),
     );
     expect(toppedUp).toEqual([]);
+    // S7b: the preview says what the file lacks will be empty: the company's two designs (the file's and the later one).
+    expect(preview.changes.find((entry) => entry.table === 'DESIGN_MAST')).toEqual({
+      table: 'DESIGN_MAST',
+      now: 2,
+      backup: 0,
+    });
+    expect(preview.notice).toBe(
+      'This backup is from an earlier version of HemaCloud. After the restore these will be empty: DESIGN_MAST (2 rows).',
+    );
 
     const outcome = await restore(path);
     expect(outcome.restored).toBe(preview.archive.rows);
@@ -368,10 +382,53 @@ const CHANGES: BridgeChange[] = [
     await refusedBoth(await recorded(older('29991231000000_a_later_version')), 'before or after');
   }, 240_000);
 
+  it('S7b: a foreign key made since the file, between two tables the file has, restores in the live order (the parent first)', async () => {
+    // The file's manifest has no foreign key between AC_MAST and CO_MAST, so its order puts AC_MAST (A) before CO_MAST
+    // (C); the live schema gets one, AC_MAST's company must exist in CO_MAST, so the parent has to go in first.
+    const fk = 's7b_ac_mast_company_fk';
+    const file = {
+      header: { ...structuredClone(archive.header), migration: FILE_STAMP },
+      rows: archive.rows,
+    };
+    const order = orderedCompanyTables(file.header.manifest).map((table) => table.name);
+    expect(order.indexOf('AC_MAST')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('AC_MAST')).toBeLessThan(order.indexOf('CO_MAST'));
+    expect(file.rows.AC_MAST!.length).toBeGreaterThan(0);
+    expect(file.rows.CO_MAST!.length).toBe(1);
+    const path = await recorded(file);
+    await afterTheBackup();
+    await owner.$executeRawUnsafe(
+      `ALTER TABLE "AC_MAST" ADD CONSTRAINT ${fk} FOREIGN KEY (tenant_id,"CO_CODE") REFERENCES "CO_MAST"(tenant_id,"CO_CODE")`,
+    );
+    try {
+      const secondCompany = checksums(await backupCompany(runtime, TENANT, CO2));
+      const changes: BridgeChange[] = [{ kind: 'constraint-only', table: 'AC_MAST', name: fk }];
+      const preview = await previewBackupRestore(runtime, scope, open(path), {
+        bridge: bridge(changes),
+      });
+      // Bridged, and no table is left empty: the line says the version and nothing more.
+      expect(preview.notice).toBe(
+        'This backup is from an earlier version of HemaCloud. It is restored into this version, and nothing that has rows now is left empty.',
+      );
+      await restore(path, changes);
+      const live = checksums(await backupCompany(runtime, TENANT, CO));
+      for (const [name, list] of Object.entries(archive.rows))
+        expect(live[name], name).toBe(checksumBackupRows(list));
+      expect(checksums(await backupCompany(runtime, TENANT, CO2))).toEqual(secondCompany);
+      expect(toppedUp).toEqual([archive.rows.AC_MAST!.length]);
+    } finally {
+      await owner.$executeRawUnsafe(`ALTER TABLE "AC_MAST" DROP CONSTRAINT IF EXISTS ${fk}`);
+    }
+  }, 240_000);
+
   it('a file of the live schema stamped with the earlier migration restores exactly, and its data-only top-up runs', async () => {
     const header = { ...structuredClone(archive.header), migration: FILE_STAMP };
     const path = await recorded({ header, rows: archive.rows });
     await afterTheBackup();
+    // Nothing differs but the stamp: the preview has nothing to say about versions.
+    expect(
+      (await previewBackupRestore(runtime, scope, open(path), { bridge: bridge() })).notice,
+    ).toBeNull();
     await restore(path);
     const live = checksums(await backupCompany(runtime, TENANT, CO));
     for (const [name, list] of Object.entries(archive.rows))

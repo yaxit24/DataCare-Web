@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { APP_NAME } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { isAdminRole } from '../rbac/users.js';
 import {
@@ -87,8 +88,16 @@ export interface BackupRestorePreview {
     rows: number;
   };
   current: { rows: number };
-  /** Tables whose row count now differs from the archive's. */
+  /**
+   * Tables whose row count now differs from the archive's. A table the file does not have (a file of an earlier version,
+   * S7b) counts with `backup: 0`: the restore empties it for the company.
+   */
   changes: Array<{ table: string; now: number; backup: number }>;
+  /**
+   * S7b: one plain line when the file is from an earlier version of the schema and is bridged into this one, naming what
+   * will be empty after the restore; null otherwise.
+   */
+  notice: string | null;
   /** Logins that exist now and are not in the archive: the restore removes them. */
   logins: { removed: number };
   tenantConfig: { tables: number; rows: number };
@@ -167,6 +176,21 @@ async function assertRecordedBackup(
     );
 }
 
+const rowsWord = (n: number) => `${n.toLocaleString('en-IN')} ${n === 1 ? 'row' : 'rows'}`;
+
+/**
+ * S7b (the Mac, 2 Jan 2027): a file of an earlier version is bridged into this one, and a table it does not have is
+ * emptied for the company. The operator hears it in one plain line before the password is asked for.
+ */
+export const earlierVersionNotice = (
+  emptied: ReadonlyArray<{ table: string; now: number }>,
+): string =>
+  emptied.length
+    ? `This backup is from an earlier version of ${APP_NAME}. After the restore these will be empty: ${emptied
+        .map((entry) => `${entry.table} (${rowsWord(entry.now)})`)
+        .join(', ')}.`
+    : `This backup is from an earlier version of ${APP_NAME}. It is restored into this version, and nothing that has rows now is left empty.`;
+
 /**
  * What a restore of this file would do, and whether it would be accepted: reads only. Runs every refusal the restore
  * makes before it writes (integrity, scope, restorable tables, live schema, ledger), so the screen can say so before the
@@ -186,17 +210,30 @@ export async function previewBackupRestore(
   const listed = orderedCompanyTables(envelope.manifest);
   const tables = listed.map((table) => table.name);
   return withTxBudget(prisma, scope.tenantId, 'maintenance', async (tx: any) => {
-    await assertLiveSchema(tx, envelope, deps.bridge);
+    const schema = await assertLiveSchema(tx, envelope, deps.bridge);
     await assertRecordedBackup(tx, scope, seal.checksum);
     const now = await countCompanyRows(tx, listed, target);
-    const changes = tables
-      .map((table) => ({
+    // S7b: the company's rows in the tables the file does not have; the restore deletes them and puts none back.
+    const lacking = orderedCompanyTables(schema.manifest).filter((table) =>
+      schema.bridge?.addedTables.includes(table.name),
+    );
+    const emptied = lacking.length ? await countCompanyRows(tx, lacking, target) : new Map();
+    const changes = [
+      ...tables.map((table) => ({
         table,
         now: now.get(table) ?? 0,
         backup: seal.tables[table]?.rowCount ?? 0,
-      }))
+      })),
+      ...lacking.map((table) => ({
+        table: table.name,
+        now: emptied.get(table.name) ?? 0,
+        backup: 0,
+      })),
+    ]
       .filter((entry) => entry.now !== entry.backup)
       .sort((a, b) => a.table.localeCompare(b.table));
+    const bridged =
+      schema.bridge !== null && envelope.manifest.fingerprint !== schema.manifest.fingerprint;
     const named = new Set(facts.logins.map((login) => login.name));
     const logins = await readCompanyLoginNames(tx, target);
     return {
@@ -209,8 +246,13 @@ export async function previewBackupRestore(
         tables: seal.totals.companyTables,
         rows: seal.totals.rows,
       },
-      current: { rows: [...now.values()].reduce((sum, count) => sum + count, 0) },
+      current: {
+        rows: [...now.values(), ...emptied.values()].reduce((sum, count) => sum + count, 0),
+      },
       changes,
+      notice: bridged
+        ? earlierVersionNotice(changes.filter((entry) => emptied.has(entry.table)))
+        : null,
       logins: { removed: logins.filter((name) => !named.has(name ?? '')).length },
       tenantConfig: {
         tables: envelope.tenantConfig?.totals.tables ?? 0,
