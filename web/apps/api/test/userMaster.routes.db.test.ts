@@ -682,6 +682,7 @@ type Row = Record<string, any>;
     await resetUserPassword(runtime, {
       ...{ tenantId: T, coCode: '01', loginName: 'KAMAL' },
       newPassword: 'nava-varas-mangal',
+      actor: 'ADMIN',
     });
     expect(await state(T)).toEqual({ n: 0, blocked: null });
     expect((await login(T, 'nava-varas-mangal')).statusCode).toBe(200);

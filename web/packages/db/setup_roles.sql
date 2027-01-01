@@ -37,11 +37,12 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO app_user;
 
--- The schema of the service (APP_MODE=saas): app_user calls four functions there and sees no table.
+-- The schema of the service (APP_MODE=saas): app_user calls the functions named here and sees no table.
 REVOKE ALL ON ALL TABLES IN SCHEMA platform FROM app_user;
 GRANT USAGE ON SCHEMA platform TO app_user;
 GRANT EXECUTE ON FUNCTION platform.find_login(text), platform.this_shop(), platform.this_shop_logins(),
-  platform.take_turn(text) TO app_user;
+  platform.take_turn(text), platform.known_browser(text, text), platform.browser_signed_in(text, text),
+  platform.browser_failed(text, text, integer, integer, integer) TO app_user;
 
 -- platform_user: our own console and the sign-up. It sees the shops and the sign-in names, and no table of a shop's books.
 -- It can sign in only once it is given a password: -v platform_password=...

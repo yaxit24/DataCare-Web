@@ -433,4 +433,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20270101190000_platform_sign_in',
     checksum: 'bfdf87b1904315369c1c0c7d17376ea79cd161a378851f9ab847dfa41bc66617',
   },
+  {
+    // Phase B, S1: the browsers known for a sign-in name, each with its own count of wrong passwords.
+    name: '20270101230000_platform_known_browser',
+    checksum: 'e7c5abbafb48fbbd8124b8421dbdef8898c7aa95649072125473a4235f0d0ab7',
+  },
 ];

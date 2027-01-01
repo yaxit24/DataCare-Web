@@ -5,7 +5,15 @@ import { startTagCounterTx } from '../stock/srnoMastTags.js';
 import { lockCompanyLogins } from './companyLoginsLock.js';
 import { FORM_CATALOG, formKey } from './formCatalog.js';
 import { rightsByForm, seededLocations, type MenuRight } from './menuRights.js';
-import { KEEP_PAUSE_SQL, notPausedSql } from './userPauseSql.js';
+import {
+  assertMayDecideFor,
+  endSessionsTx,
+  lockPersonTx,
+  personRowsTx,
+  writePasswordTx,
+} from './person.js';
+import { UserMasterNotFoundError, UserMasterValidationError } from './userMasterError.js';
+import { notPausedSql, PAUSED_UNTIL } from './userPauseSql.js';
 import { isAdminRole, LastAdministratorValidationError } from './users.js';
 
 /**
@@ -53,24 +61,7 @@ export interface UserMasterScope {
   lcCode: string;
 }
 
-/** A refusal with the desktop's text. `field` names the box the cursor returns to. */
-export class UserMasterValidationError extends Error {
-  constructor(
-    message: string,
-    public field: 'loginName' | 'oldPassword' | 'newPassword' | 'confirmPassword' | 'userType',
-    public statusCode = 400,
-  ) {
-    super(message);
-    this.name = 'UserMasterValidationError';
-  }
-}
-
-export class UserMasterNotFoundError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'UserMasterNotFoundError';
-  }
-}
+export { UserMasterNotFoundError, UserMasterValidationError };
 
 /** cboUserTyp holds "User" and "Admin"; LOGIN_CATG takes the first letter (Strings.Mid(cboUserTyp.Text, 1, 1)). */
 export function desktopUserType(value: unknown): 'U' | 'A' | '' {
@@ -206,13 +197,16 @@ export async function createDesktopUser(
   const mainUser = nameOf(input.mainUser).slice(0, USER_NAME_MAX) || null;
 
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx) => {
-    await lockCompanyLogins(tx, scope);
+    await lockPersonTx(tx, scope, loginName);
     const existing = await findLogin(tx, scope, loginName);
     if (existing.some((row) => row.LOGIN_ACTIVE === 'Y'))
       throw new UserMasterValidationError(USER_TEXT.NAME_EXISTS, 'loginName', 409);
     const deleted = existing[0];
+    // In a shop of the service: the same person in other companies. The password given here becomes theirs there too.
+    const elsewhere = await personRowsTx(tx, scope, loginName);
+    await assertMayDecideFor(tx, scope, elsewhere, input.mainUser);
     // A reactivated login keeps its original spelling, so its vouchers and audit rows still name it.
-    const storedName = deleted?.LOGIN_NAME ?? loginName;
+    const storedName = deleted?.LOGIN_NAME ?? elsewhere[0]?.loginName ?? loginName;
     if (deleted) {
       await tx.$executeRawUnsafe(
         `UPDATE "LOGIN_MAST"
@@ -239,6 +233,17 @@ export async function createDesktopUser(
         userType,
         mainUser,
       );
+    }
+    if (elsewhere.length) {
+      await writePasswordTx(tx, elsewhere, passwordHash, 'N');
+      await endSessionsTx(tx, elsewhere, 'password-changed');
+      // Somebody who is paused is not let in by a new company.
+      if (elsewhere.some((row) => row.paused))
+        await tx.$executeRawUnsafe(
+          `UPDATE "LOGIN_MAST" SET "LOGIN_BLOCKED_UNTIL"='${PAUSED_UNTIL}' WHERE "CO_CODE"=$1 AND "LOGIN_NAME"=$2`,
+          scope.coCode,
+          storedName,
+        );
     }
     const access = validateDataTypeAccess(
       input.allowedDataTypes ?? 'ABC',
@@ -327,7 +332,7 @@ export async function updateDesktopUser(
   scope: UserMasterScope,
   loginName: string,
   input: UpdateDesktopUserInput,
-  actor: { sessionId: string },
+  actor: { sessionId: string; loginName: string },
 ): Promise<{ updated: true; loginName: string; userType: 'U' | 'A'; message: string }> {
   const name = nameOf(loginName);
   assertName(name);
@@ -344,10 +349,13 @@ export async function updateDesktopUser(
   const nextHash = newPassword ? await hashPassword(newPassword) : null;
 
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx) => {
-    await lockCompanyLogins(tx, scope);
+    await lockPersonTx(tx, scope, name);
     const row = (await findLogin(tx, scope, name)).find((r) => r.LOGIN_ACTIVE === 'Y');
     if (!row) throw new UserMasterNotFoundError(USER_TEXT.SELECT_FOR_DELETE);
-    if (!row.LOGIN_PWD || !(await verifyPassword(row.LOGIN_PWD, oldPassword)))
+    const person = await personRowsTx(tx, scope, row.LOGIN_NAME);
+    if (nextHash) await assertMayDecideFor(tx, scope, person, actor.loginName);
+    const current = person.find((r) => r.signsIn)?.password;
+    if (!current || !(await verifyPassword(current, oldPassword)))
       throw new UserMasterValidationError(USER_TEXT.OLD_PASSWORD_WRONG, 'oldPassword');
     if (isAdminRole(row.LOGIN_CATG) && userType !== 'A')
       await assertAnotherAdministrator(tx, scope, row.LOGIN_NAME);
@@ -382,25 +390,14 @@ export async function updateDesktopUser(
       };
     await tx.$executeRawUnsafe(
       `UPDATE "LOGIN_MAST"
-          SET "LOGIN_CATG"=$1,
-              "LOGIN_PWD"=COALESCE($2,"LOGIN_PWD"),
-              "PASSWORD_CHANGED_AT"=CASE WHEN $2::text IS NULL THEN "PASSWORD_CHANGED_AT" ELSE clock_timestamp() END,
-              "PASSWORD_RESET_REQUIRED"=CASE WHEN $2::text IS NULL THEN "PASSWORD_RESET_REQUIRED" ELSE 'N' END,
-              "FAILED_LOGIN_COUNT"=CASE WHEN $2::text IS NULL THEN "FAILED_LOGIN_COUNT" ELSE 0 END,
-              "LOGIN_BLOCKED_UNTIL"=CASE WHEN $2::text IS NULL THEN "LOGIN_BLOCKED_UNTIL" ELSE ${KEEP_PAUSE_SQL} END
-        WHERE "row_id"=$3::bigint`,
+          SET "LOGIN_CATG"=$1 WHERE "row_id"=$2::bigint`,
       sameType ? row.LOGIN_CATG : userType,
-      nextHash,
       row.rowId,
     );
-    if (nextHash)
-      await tx.$executeRawUnsafe(
-        `UPDATE "auth_session" SET "revoked_at"=clock_timestamp(),"revoke_reason"='password-changed'
-          WHERE "login_name"=$1 AND "login_co_code"=$2 AND "revoked_at" IS NULL AND "session_id"<>$3`,
-        row.LOGIN_NAME,
-        scope.coCode,
-        actor.sessionId,
-      );
+    if (nextHash) {
+      await writePasswordTx(tx, person, nextHash, 'N');
+      await endSessionsTx(tx, person, 'password-changed', { keep: actor.sessionId });
+    }
     return {
       updated: true as const,
       loginName: row.LOGIN_NAME,

@@ -101,9 +101,17 @@ Fastify is used directly rather than NestJS (`project-memory/decisions/ADR-0003-
   year open as last used.
 - **Schema `platform`** (migration `20270101190000_platform_sign_in`) holds the service's own tables: the shops, their
   sign-in names, our console's users and an append-only history. `app_user` sees none of them and may only call
-  `find_login`, `this_shop`, `this_shop_logins` and `take_turn`; `platform_user` sees them and no shop's books. A
+  the functions that `web/packages/db/setup_roles.sql` names; `platform_user` sees them and no shop's books. A
   trigger on `LOGIN_MAST` keeps `platform.login` in the same transaction as every writer of users, a restore included.
   Without a row in `platform.shop` all of it does nothing. It is no part of a shop's backup, nor of its schema stamp.
+- **One person, several companies (saas).** A user name is one person. A password, a reset and a pause are written to every
+  company the name stands in (`web/apps/api/src/modules/rbac/person.ts`); user type and rights stay with the company.
+  Whoever gives a reset or a pause must be an administrator in each of those companies, otherwise it is refused and the
+  message names the company. One's own password needs no administrator. With one shop per deployment a password stays with
+  its company, as on the desktop.
+- **The wait after wrong passwords (saas)** falls on who typed them. A browser that signed in with a name before keeps a
+  cookie with a random number, of which `platform.browser` holds the SHA-256, and has its own count; all other browsers
+  share the count on `LOGIN_MAST`. A pause keeps both out. One address may try 60 sign-ins a minute.
 - **What a shop has** is said in one place, `web/apps/api/src/modules/platform/shopConfig.ts`, read with the session on
   every request. Never write `if this shop`: a difference between shops is a row that one place reads. A feature
   without a row is what `TENANT_FEATURE_DEFAULTS` says (`web/apps/api/src/modules/rbac/tenantFeatures.ts`).
