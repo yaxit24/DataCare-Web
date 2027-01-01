@@ -25,7 +25,7 @@ describe('signUpYears', () => {
 (enabled ? describe : describe.skip)('the sign-up of a shop (APP_MODE=saas)', () => {
   let owner: PrismaClient;
   let runtime: PrismaClient;
-  const apps: Partial<Record<SignUpMode | 'single' | 'few', FastifyInstance>> = {};
+  const apps: Partial<Record<SignUpMode | 'single' | 'few' | 'full', FastifyInstance>> = {};
   const rows = (sql: string, ...values: unknown[]) => owner.$queryRawUnsafe<any[]>(sql, ...values);
 
   const input = (loginName: string, more: Partial<SignUpInput> = {}): SignUpInput => ({
@@ -42,7 +42,7 @@ describe('signUpYears', () => {
     inviteCode: '',
     ...more,
   });
-  const signUp = (mode: SignUpMode | 'single', payload: SignUpInput) =>
+  const signUp = (mode: keyof typeof apps, payload: SignUpInput) =>
     apps[mode]!.inject({
       method: 'POST',
       url: '/signup',
@@ -50,6 +50,7 @@ describe('signUpYears', () => {
       // An address of its own: the limit per address has a case of its own.
       remoteAddress: `10.${Math.ceil(Math.random() * 250)}.${Math.ceil(Math.random() * 250)}.7`,
     });
+  let common: Pick<Parameters<typeof buildApp>[0], 'prisma' | 'secret' | 'allowTenantHeader'>;
   const signIn = async (loginName: string) => {
     const answer = await apps.open!.inject({
       method: 'POST',
@@ -83,7 +84,7 @@ describe('signUpYears', () => {
     vi.stubEnv('APP_MODE', 'saas'); // the password rule reads it
     owner = new PrismaClient({ datasources: { db: { url: process.env.MIGRATE_DATABASE_URL } } });
     runtime = new PrismaClient();
-    const common = {
+    common = {
       prisma: runtime,
       secret: 's2-platform-sign-up-test-secret-over-32-chars',
       allowTenantHeader: false,
@@ -101,6 +102,15 @@ describe('signUpYears', () => {
   afterAll(async () => {
     vi.unstubAllEnvs();
     for (const app of Object.values(apps)) await app?.close();
+    // The shops made here go again: a later file reads the same database.
+    const made = `tenant_id ~ '^s[0-9a-f]{23}$'`;
+    for (const { t } of await rows(
+      `SELECT DISTINCT c.table_name t FROM information_schema.columns c JOIN information_schema.tables b USING (table_schema,table_name)
+        WHERE c.table_schema='public' AND b.table_type='BASE TABLE' AND c.column_name='tenant_id'`,
+    ))
+      await owner.$executeRawUnsafe(`DELETE FROM "${t}" WHERE ${made}`);
+    for (const table of ['invite', 'contact', 'login', 'shop'])
+      await owner.$executeRawUnsafe(`DELETE FROM platform.${table} WHERE ${made}`);
     await runtime?.$disconnect();
     await owner?.$disconnect();
   });
@@ -309,11 +319,17 @@ describe('signUpYears', () => {
   }, 60_000);
 
   it('makes only so many shops in a day over all; an invited one is not held up', async () => {
-    await owner.$executeRawUnsafe(
-      `INSERT INTO platform.event(actor,action,detail)
-       SELECT 'test','shop-signed-up','{"invited":false}' FROM generate_series(1,200)`,
+    const [{ n }] = await rows(
+      `SELECT count(*)::int n FROM platform.event WHERE action='shop-signed-up' AND detail->>'invited'='false'`,
     );
-    expect((await signUp('open', input(`late${run}`))).statusCode).toBe(429);
+    apps.full = await buildApp({
+      ...common,
+      mode: 'saas',
+      signUp: 'open',
+      signUpLimits: { perAddress: 1000, perDay: n + 1 },
+    });
+    expect((await signUp('full', input(`last${run}`))).statusCode).toBe(201);
+    expect((await signUp('full', input(`late${run}`))).statusCode).toBe(429);
     expect(await tenantOf(`late${run}`)).toBeUndefined();
     await invite(`DAY-${run}`.toUpperCase());
     const asked = await signUp('invite', input(`late${run}`, { inviteCode: `day-${run}` }));
