@@ -1437,6 +1437,68 @@ export const orderReportRp = {
       },
     ),
 
+    // G501: an Order Cancel line (book 081) has no SL_DATA row, so {SL_DATA.TOT_AMT} (OrdAdjBillWise.xml:725 Field9) is
+    // NULL and the desktop leaves Total Adv. blank (Q-order-bill-wise-adjust-viewer-desk.png); a bill line keeps its total.
+    C(
+      'output.cancel-line-total-adv-blank',
+      'T16',
+      'output',
+      'OrdAdjBillWise.xml:725 Section5 Field9 {SL_DATA.TOT_AMT} at L6960, no suppress; @AcName "ORDER CANCEL" for book 081',
+      async (ctx) => {
+        const page = await openReport(ctx);
+        let pdf;
+        await withFixture(ctx, async () => {
+          await ctx.rows(
+            `INSERT INTO "SL_ORD_ADJ"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE",
+             "ORD_SIGN","ORD_AMT","ORD_LC","ORD_YRCD","ORD_DBCD","ORD_NO","ORD_AC_CODE")
+             VALUES($1,'01','01',$2,'081','OP029',1,'2026-01-26'::date,'-',700,'01',$2,$3,'O2',$4)`,
+            scoping(ORDERS.O2).year,
+            ORDERS.O2.book,
+            ORDERS.O2.party,
+          );
+          const run = await runMode(page, 'with-bill');
+          const grid = await readGrid(page);
+          const line = (vch) =>
+            grid.rows.find((cells) => cells[0] === 'line' && cells.includes(vch));
+          assert.deepEqual(
+            ['Book', 'Bill Party Name', 'Bill Amt', 'Adjust Amt'].map((c) =>
+              cellOf(grid, line('OP029'), c),
+            ),
+            ['081', 'ORDER CANCEL', '', '700.00'],
+            'the cancel line: no bill amount',
+          );
+          assert.equal(
+            cellOf(grid, line('S1'), 'Bill Amt'),
+            '12000.00',
+            'a bill line keeps its total',
+          );
+          const query = new URL(run.response.url()).search;
+          const paper = await (
+            await page.request.get(`${API_PATH}/export.pdf${query}&format=html`)
+          ).text();
+          const lines = [...paper.matchAll(/<div class="line">(.*?)<\/div>/g)].map((m) =>
+            [...m[1].matchAll(/<b [^>]*>([^<]*)<\/b>/g)].map((t) => t[1]),
+          );
+          const cancel = lines.find((l) => l.includes('OP029'));
+          assert.ok(cancel, 'the cancel line is on the print');
+          assert.ok(
+            cancel.includes('700.00') && !cancel.includes('0.00'),
+            `blank Total Adv.: ${cancel}`,
+          );
+          assert.ok(lines.some((l) => l.includes('S1') && l.includes('12000.00')));
+          pdf = await (await page.request.get(`${API_PATH}/export.pdf${query}`)).body();
+          assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
+        });
+        await ctx.shot(page, 'cancel-line-total-adv-blank');
+        return {
+          observation:
+            'the Order Cancel line prints Total Adv. blank; the bill lines keep their totals',
+          expected: { cancel: ['081', 'ORDER CANCEL', '', '700.00'], bill: '12000.00' },
+          output: pdf,
+        };
+      },
+    ),
+
     notApplicable(
       'formula.pending-set',
       'T03',

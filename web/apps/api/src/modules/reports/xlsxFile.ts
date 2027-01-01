@@ -40,7 +40,15 @@ const ENTITIES: Record<string, string> = {
   '"': '&quot;',
   "'": '&apos;',
 };
-const text = (value: string) => value.replace(NOT_XML, '').replace(/[&<>]/g, (c) => ENTITIES[c]!);
+/** Excel refuses the whole file when one cell holds more UTF-16 units than this. */
+const LONGEST = 32_767;
+/** What a cell can hold of a text; a pair is never cut in two. */
+const fitting = (value: string) =>
+  value
+    .replace(NOT_XML, '')
+    .slice(0, LONGEST)
+    .replace(/[\ud800-\udbff]$/, '');
+const text = (value: string) => fitting(value).replace(/[&<>]/g, (c) => ENTITIES[c]!);
 const attribute = (value: string) =>
   value.replace(NOT_XML, '').replace(/[&<>"']/g, (c) => ENTITIES[c]!);
 

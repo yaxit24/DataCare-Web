@@ -167,6 +167,63 @@ describe('Gold and Silver, question No: JmUdFine, JmUdFineSl', () => {
     ]);
   });
 
+  it('G398a: the frame and the column rules run down to the foot of every page, where the page footer stands', () => {
+    // JmUdFine.xml:596, 648-698: Line3, Line11, Line4, Line7, Line8, Line15 and Line6 start in the page header and end in
+    // Section15, the page footer (:1810), whose Line12 closes the frame (:1816); D2-gold-no-off-p1-desk.png.
+    const frame = html.match(/<div data-frame="page"[^>]*>(.*?)<\/div><\/div>/s);
+    expect(frame, 'a frame of the page').not.toBeNull();
+    expect(frame![0]).toMatch(/^<div data-frame="page" style="position:fixed;inset:0"/);
+    const downs = [
+      ...frame![1]!.matchAll(/<i style="left:([\d.]+)pt;top:([\d.]+)pt;bottom:([\d.]+)pt/g),
+    ];
+    // Every rule down of the heading: the two sides from the account line, the columns from the heading line.
+    expect(downs.map((d) => d[1])).toEqual([
+      '6.0',
+      '572.3',
+      '110.3',
+      '386.5',
+      '426.0',
+      '465.0',
+      '519.0',
+    ]);
+    expect(downs.map((d) => d[2])).toEqual([
+      '54.0',
+      '54.0',
+      '72.0',
+      '72.0',
+      '72.0',
+      '72.0',
+      '72.0',
+    ]);
+    // They end at the rule of the page footer (Section15 h=159, Line12 at its top).
+    expect(new Set(downs.map((d) => d[3]))).toEqual(new Set(['8.0']));
+    expect(frame![1]).toContain('<div class="foot">');
+    // The foot is kept free on every page, and is no longer a line right under the closing.
+    expect(html).toContain('<tfoot><tr><td style="height:8.0pt"></td></tr></tfoot>');
+    expect(html.split('<div class="foot">')).toHaveLength(2); // once, in the frame: no row under the closing
+  });
+
+  it('G398a: the Silver file (JmUdFineSl) draws the same frame to the foot of the page', () => {
+    // JmUdFineSl.xml:605, 657-707: the same seven rules end in Section15, the page footer (:1819), closed by Line12 (:1825).
+    const silver = finePrintHtml(result('JmUdFineSl'));
+    const frame = silver.match(/<div data-frame="page"[^>]*>(.*?)<\/div><\/div>/s);
+    expect(frame, 'a frame of the page').not.toBeNull();
+    const downs = [
+      ...frame![1]!.matchAll(/<i style="left:([\d.]+)pt;top:([\d.]+)pt;bottom:([\d.]+)pt/g),
+    ];
+    expect(downs.map((d) => d[1])).toEqual([
+      '6.0',
+      '572.3',
+      '110.3',
+      '386.5',
+      '426.0',
+      '465.0',
+      '519.0',
+    ]);
+    expect(silver).toContain('<tfoot><tr><td style="height:8.0pt"></td></tr></tfoot>');
+    expect(silver.split('<div class="foot">')).toHaveLength(2);
+  });
+
   it('prints the stones of a voucher once, under its first line', () => {
     expect(fields(html, 'stone')).toEqual([
       { pcs: '3', gross: '0.500', net: '0.100', amount: '900.00' },

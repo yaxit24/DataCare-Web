@@ -1333,8 +1333,34 @@ Object.assign(exercises, {
   async 'output.pdf'(ctx) {
     return withFixture(ctx, async (page, { code, create }) => {
       await create({ lines: [LINES[0]] });
+      // G398b (decided by the Mac, 1 Jan 2027): a party longer than its box (SaleReport.xml:1033 Field7 W4200, Arial 10
+      // bold) is cut at the box with whole letters at its own size, as the desktop cuts it (W1-sr-print-desk.png).
+      const long = 'WP11 SHREE MAHALAXMI JEWELLERS AND ORNAMENTS TRADE'; // 50, the column's length
+      await ctx.rows(
+        `UPDATE "AC_MAST" SET "AC_NAME"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE"=$3`,
+        long,
+        code,
+      );
+      await ctx.rows(
+        `UPDATE "SL_DATA" SET "AC_NAME"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE"=$3`,
+        long,
+        code,
+      );
       await scoped(page, code);
       await runReport(page, 'Sales Report');
+      const pdfPath = '/api/reports/sales-report/export.pdf';
+      const [popup, asked] = await Promise.all([
+        page.waitForEvent('popup'),
+        page.context().waitForEvent('request', (r) => new URL(r.url()).pathname === pdfPath),
+        button(page, 'Print').click(),
+      ]);
+      const paper = await (await page.request.get(`${asked.url()}&format=html`)).text();
+      await popup.close();
+      const party = paper.match(/<b class="i\d+"(?: style="([^"]*)")?>(WP11 SHREE[^<]*)<\/b>/);
+      assert(party, 'the party is on the print');
+      assert(long.startsWith(party[2]) && party[2].length < long.length, `cut: ${party[2]}`);
+      assert.match(party[2], /^WP11 SHREE MAHALAXMI JEWELLERS/);
+      assert.doesNotMatch(party[1] ?? '', /font-size/, 'at its own size, not smaller letters');
       const [download] = await Promise.all([
         page.waitForEvent('download', { timeout: 60_000 }),
         button(page, 'Download PDF').click(),
@@ -1345,7 +1371,10 @@ Object.assign(exercises, {
       for await (const chunk of await download.createReadStream()) chunks.push(chunk);
       const pdf = Buffer.concat(chunks);
       assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
-      return { observation: `PDF ${pdf.length} bytes`, output: { pdf: pdf.length } };
+      return {
+        observation: `PDF ${pdf.length} bytes; the long party prints cut: ${party[2].trim()}`,
+        output: pdf,
+      };
     });
   },
   async 'grid.labels-and-every-list-value'(ctx) {

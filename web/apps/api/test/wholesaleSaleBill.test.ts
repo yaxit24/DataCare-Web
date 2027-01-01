@@ -144,6 +144,36 @@ describe('WhSalesBill print', () => {
     expect(flat).toContain('Vch Desc : First lot');
   });
 
+  it('G398c: each balance caption stays on one line, as its one-line box (WhSalesBill.xml:2106-2215, CanGrow False)', () => {
+    // Z14-w2-print-web.png: `OppningGold` / `:`, `Closing Gold` / `:`, `Oppning` / `Silver :` wrapped in a narrow column.
+    const captions = [
+      'Oppning Bal :',
+      'Closing Bal :',
+      'OppningGold :',
+      'Closing Gold :',
+      'Oppning Silver :',
+      'Closing Silver :',
+    ];
+    for (const caption of captions)
+      expect(html).toContain(`<td style="white-space:nowrap">${caption}</td>`);
+  });
+
+  it('G398c: always prints "Vch Desc :", under the summary and above the balances (WhSalesBill.xml:1986, never suppressed)', () => {
+    // Section30 (:1986): Text22 `Vch Desc :` (:2003) and Field39 VCH_DESC (:2015), after Bill Oustanding (Section29) and
+    // before the balances (Section11, Section31).
+    const flat = text(html);
+    expect(flat.indexOf('Bill Oustanding :')).toBeLessThan(flat.indexOf('Vch Desc : First lot'));
+    expect(flat.indexOf('Vch Desc : First lot')).toBeLessThan(flat.indexOf('Oppning Bal :'));
+    const empty = wholesaleSaleBillHtml({ ...voucher, vchDesc: '' }, band, {
+      bookName: 'WH SALES',
+      balances: {
+        opening: { amount: 0, gold: 0, silver: 0 },
+        closing: { amount: 0, gold: 0, silver: 0 },
+      },
+    });
+    expect(empty).toContain('<p class="vch-desc">Vch Desc : </p>');
+  });
+
   it('prints no stone rows: the detail area of WhSalesBill.rpt is hidden (U341, EnableHideForDrillDown)', () => {
     const details = [{ itemName: 'Diamond', pcs: 2, grossWt: 3, rate: 101, netAmt: 763 }];
     const withStones = {
