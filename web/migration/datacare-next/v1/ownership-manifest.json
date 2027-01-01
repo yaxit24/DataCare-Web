@@ -83,7 +83,7 @@
         "LAST_DATE": "date->text",
         "LAST_VISIT": "date->text"
       },
-      "webOnly": ["AC_PARSON"],
+      "webOnly": ["AC_PARSON", "custom"],
       "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
     },
     {
@@ -168,7 +168,15 @@
       "family": "voucher",
       "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
       "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
-      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900"
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "APR_DETL",
@@ -185,7 +193,15 @@
         "ORNA_REC_DATE": "date->text"
       },
       "narrower": { "ITM_STYLE": [50, 20] },
-      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900"
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "APR_IDTL",
@@ -250,7 +266,8 @@
         "width",
         "date-1900",
         "no-web-home-empty"
-      ]
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "BAR_CAN_DETL",
@@ -267,7 +284,7 @@
       },
       "narrower": { "ITM_STYLE": [50, 20] },
       "noWebHome": ["MRP_MARGIN", "OLD_MRP"],
-      "webOnly": ["IT_DESC", "TAG_NWT"],
+      "webOnly": ["IT_DESC", "TAG_NWT", "custom"],
       "validators": [
         "known-columns",
         "key-collision",
@@ -310,7 +327,8 @@
         "width",
         "date-1900",
         "no-web-home-empty"
-      ]
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "BAR_DETL",
@@ -327,7 +345,7 @@
         "ITM_PCS": "integer->Decimal",
         "ORD_SRNO": "integer->Float"
       },
-      "webOnly": ["ITM_WEST"],
+      "webOnly": ["ITM_WEST", "custom"],
       "validators": [
         "known-columns",
         "key-collision",
@@ -433,7 +451,15 @@
       "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
       "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
       "typeChanges": { "SR_NO": "integer->Float" },
-      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900"
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "COL_MAST",
@@ -466,7 +492,15 @@
       "family": "voucher",
       "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
       "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
-      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900"
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "CONV_MAST",
@@ -989,7 +1023,8 @@
         "width",
         "date-1900",
         "no-web-home-empty"
-      ]
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "ITM_CITY",
@@ -1497,7 +1532,8 @@
         "width",
         "date-1900",
         "no-web-home-empty"
-      ]
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "PR_DETL",
@@ -1539,7 +1575,8 @@
         "width",
         "date-1900",
         "no-web-home-empty"
-      ]
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "PR_IDTL",
@@ -1758,7 +1795,8 @@
         "width",
         "date-1900",
         "no-web-home-empty"
-      ]
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "SL_DETL",
@@ -1774,7 +1812,7 @@
         "ITM_PCS": "integer->Decimal"
       },
       "noWebHome": ["AC_MEMB_COM_PRC", "AC_MEMB_COM_VAL", "FIX_WEST_PRC"],
-      "webOnly": ["IT_LBR_TAX", "POINT_VAL"],
+      "webOnly": ["IT_LBR_TAX", "POINT_VAL", "custom"],
       "validators": [
         "known-columns",
         "key-collision",
@@ -1857,7 +1895,8 @@
         "width",
         "date-1900",
         "no-web-home-empty"
-      ]
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "SL_ORD_DETL",
@@ -1873,7 +1912,15 @@
         "ITM_PCS": "integer->Decimal",
         "ORD_DEL_DATE": "date->text"
       },
-      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900"
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "SL_ORD_IDTL",
