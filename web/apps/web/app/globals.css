@@ -556,6 +556,26 @@ button.danger {
 .desk-form .toolbar {
   margin-bottom: 2px;
 }
+/* U468: the heading over a Wh Sales grid stays one line; the item's name takes the room the balances leave (lblItem is cut at
+   227 as well, TR_WH_SALE.cs:4881), and the item's stock stands under the grid (lblItStock, :5895). */
+.toolbar.row-head {
+  flex-wrap: nowrap;
+}
+.row-item-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+}
+.row-item-name,
+.row-item-stock {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.row-item-stock {
+  float: right;
+}
 .desk-form .voucher-chrome .voucher-header .field {
   flex-direction: row;
 }

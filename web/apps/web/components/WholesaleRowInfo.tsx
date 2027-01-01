@@ -1,13 +1,15 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { get } from '../lib/api';
 import type { VoucherLine } from '../lib/wholesaleVoucher';
 
 /**
- * The two labels over the grid for the row the cursor is on: the tag's remark when it has one, else the item's name with the
- * tag's further HUIDs (`lblItem`, TR_WH_SALE.cs:13925-13943) and its stock up to the voucher date (`lblItStock`, :11368-11422).
+ * The two labels for the row the cursor is on. `name`, over the grid: the tag's remark when it has one, else the item's
+ * name with the tag's further HUIDs (`lblItem`, TR_WH_SALE.cs:13925-13943). `stock`, under the grid as on the desktop
+ * (`lblItStock`, :5895, :11368-11422): the item's stock up to the voucher date. U468: on one line with a party's Opening and
+ * Closing the two made the heading wrap, and the form grew out of the window.
  */
-export function WholesaleRowInfo({
+export function useWholesaleRowInfo({
   endpoint,
   line,
   received,
@@ -19,7 +21,7 @@ export function WholesaleRowInfo({
   received: boolean;
   date: string;
   testId: string;
-}) {
+}): { name: ReactNode; stock: ReactNode } {
   const [stock, setStock] = useState('');
   const [remark, setRemark] = useState('');
   const item = line?.itCode.trim() ?? '';
@@ -58,19 +60,23 @@ export function WholesaleRowInfo({
       clearTimeout(timer);
     };
   }, [endpoint, item, tagNo, serial, lot, date]);
-  if (!item) return null;
+  if (!item) return { name: null, stock: null };
   const huids = [line?.hallmarkId2, line?.hallmarkId3, line?.hallmarkId4]
     .map((id, i) => (id?.trim() ? `Hu${i + 2} : ${id.trim()}` : ''))
     .filter(Boolean);
-  return (
-    <span className="muted" style={{ fontSize: 12 }}>
-      <span data-testid={`${testId}-row-item`}>
-        {remark
-          ? `Tag Remark : ${remark}`
-          : ['Itm : ' + (line?.itemName || item), ...huids].join('  ')}
+  const text = remark
+    ? `Tag Remark : ${remark}`
+    : ['Itm : ' + (line?.itemName || item), ...huids].join('  ');
+  return {
+    name: (
+      <span className="muted row-item-name" data-testid={`${testId}-row-item`} title={text}>
+        {text}
       </span>
-      {' · '}
-      <span data-testid={`${testId}-row-stock`}>{stock || 'Itm Stk :'}</span>
-    </span>
-  );
+    ),
+    stock: (
+      <span className="muted row-item-stock" data-testid={`${testId}-row-stock`}>
+        {stock || 'Itm Stk :'}
+      </span>
+    ),
+  };
 }
