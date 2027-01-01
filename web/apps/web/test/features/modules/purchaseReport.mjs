@@ -858,6 +858,14 @@ export const purchaseReport = {
         assert.match(csvLine ?? '', /,"-","-",[^,]*,"-"$/, `CSV register line: ${csvLine}`);
         for (const name of ['Print', 'Download PDF', 'Excel', 'CSV'])
           assert.equal(await button(page, name).isVisible(), true, `${name} appears after Run`);
+        const [download] = await Promise.all([
+          page.waitForEvent('download', { timeout: 60_000 }),
+          button(page, 'Download PDF').click(),
+        ]);
+        assert.equal(download.suggestedFilename(), 'purchase-report-register.pdf');
+        await page
+          .getByText("purchase-report-register.pdf is in the browser's downloads.")
+          .waitFor(); // U489
         // Print opens the page of the desktop's preview (PurcSumm, U391) with the vouchers and figures of the grid.
         const [popup, asked] = await Promise.all([
           page.waitForEvent('popup'),

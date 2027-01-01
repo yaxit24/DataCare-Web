@@ -1337,6 +1337,7 @@ Object.assign(exercises, {
         button(page, 'Download PDF').click(),
       ]);
       assert.equal(await download.failure(), null);
+      await page.getByText("sales-report.pdf is in the browser's downloads.").waitFor(); // U489
       const chunks = [];
       for await (const chunk of await download.createReadStream()) chunks.push(chunk);
       const pdf = Buffer.concat(chunks);
