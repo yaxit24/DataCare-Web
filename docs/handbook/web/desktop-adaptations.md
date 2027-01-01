@@ -3385,6 +3385,8 @@ The desktop source in the repository is the March 2026 `NextDm.exe`; the test la
 - **Coming back to the bill from its old gold purchase (SAL-468).** The desktop opens a second form and reads its amount and
   weight when the bill's window is activated again (`TR_SALE.cs:16446-16521`). The web has a dialog over the bill, and Done
   puts both figures in the bill.
+- **New column settings and a bill half made (B452).** A bill that is begun keeps the columns it was begun with when Settings is
+  changed in between; the next bill has the new ones.
 - **Double click on Description (SAL-660).** It makes Save usable again after a save attempt (`TR_SALE.cs:21265-21270`). The web
   Save is off only while a save runs and comes back by itself, so there is nothing to unlock.
 
@@ -3492,6 +3494,8 @@ is the desktop's and does not follow the places. The colours are the web's own. 
 - **More boxes than the desktop.** Book, Year, Location and Load stand on the voucher screens, because a browser page can be
   opened by its address; Report, Account and the dates stand on the Ledger Report, which the desktop reaches by a double click.
 - **CSV and PDF** stand beside Print and Excel on the reports, because the web hands over a file and has no print preview window.
+- **Settings left without Save (B449).** What was changed and not saved is dropped without a question when another menu is
+  opened. The desktop has no such screen; Save is the only thing that keeps a change.
 - **Recent vouchers** is a drawer at the foot; the desktop has a help window for it, which the web has too.
 
 ## Owner additions of 31 Dec to the Lite edition
