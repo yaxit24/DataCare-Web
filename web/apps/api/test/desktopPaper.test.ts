@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { docShell, gstBillBody, saleBillFooter } from '../src/modules/documents/docChrome.js';
-import { paperPages, PAPER_COLOURS } from '../src/modules/documents/desktopPaper.js';
+import {
+  PAPER_COLOURS,
+  PAPER_CSS,
+  paperPages,
+  textLines,
+} from '../src/modules/documents/desktopPaper.js';
+import { lineHeightLost } from './support/paperCss.js';
 
 const header = { NET_AMT: 1000, CGST_TAX: 15, SGST_TAX: 15, TAX_PRC: 3, TOT_AMT: 1030 };
 const line = (n: number) => ({
@@ -75,5 +81,65 @@ describe('the desktop paper (G394)', () => {
     expect(pages.at(-1)).toContain('>R30<');
     expect(pages[0]).not.toContain('Total Amount :');
     expect(html).not.toContain(': :');
+  });
+
+  it('prints its greys without "Background graphics": print-color-adjust exact on the sheet (mend 1)', () => {
+    expect(PAPER_CSS).toMatch(
+      /\.dp-sheet\{[^}]*-webkit-print-color-adjust:exact;print-color-adjust:exact/,
+    );
+  });
+
+  it('lets a wrapping cell grow: nowrap and overflow hidden only on the cells that do not wrap (mend 2)', () => {
+    expect(PAPER_CSS).toMatch(
+      /\.dp-items td\.w\{white-space:normal;overflow:visible;overflow-wrap:anywhere\}/,
+    );
+  });
+
+  it("counts the lines of a wrapped text from Arial's widths: words, then letters of a word too long", () => {
+    expect(textLines('', 202, { sizePt: 9, bold: true })).toBe(1);
+    expect(textLines('T1 - RING', 202, { sizePt: 9, bold: true })).toBe(1);
+    // The browser case's tag line fits its 202 px on one line in Chromium (the picture of G394).
+    expect(textLines('TCE00001 - GOLD 22K ORNAMENT', 202, { sizePt: 9, bold: true })).toBe(1);
+    // Bold 9pt Arial: 'T1 - 22K GOLD BRIDAL NECKLACE SET' is some 250 px, two lines in the 202 px Item Name.
+    expect(textLines('T1 - 22K GOLD BRIDAL NECKLACE SET', 202, { sizePt: 9, bold: true })).toBe(2);
+    expect(textLines('W'.repeat(40), 202, { sizePt: 9, bold: true })).toBe(3);
+    // The regular face is narrower than the bold one: 70 i are 186 px regular, 234 px bold.
+    expect(textLines('i'.repeat(70), 202, { sizePt: 9 })).toBe(1);
+    expect(textLines('i'.repeat(70), 202, { sizePt: 9, bold: true })).toBe(2);
+  });
+
+  it('splits by the places the lines take: a two-line name takes two of the 11 (mend 2)', () => {
+    const one = Array(11).fill(1);
+    expect(paperPages(Array(11).fill(0), 11, 10, one).map((p) => p.length)).toEqual([11, 0]);
+    const two = [1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1];
+    expect(paperPages(Array(11).fill(0), 11, 10, two).map((p) => p.length)).toEqual([10, 1]);
+    expect(paperPages(Array(10).fill(0), 11, 10, two.slice(1)).map((p) => p.length)).toEqual([
+      10, 0,
+    ]);
+    // A line of more places than a sheet holds goes alone on its sheet.
+    expect(paperPages([0, 0, 0], 11, 10, [1, 14, 1]).map((p) => p.length)).toEqual([1, 1, 1]);
+  });
+
+  it('keeps every line height: no font shorthand after line-height in the paper (mend 3)', () => {
+    expect(lineHeightLost(PAPER_CSS)).toEqual([]);
+    expect(lineHeightLost('.a{height:29px;line-height:29px;font:bold 11pt Arial}')).toEqual(['.a']);
+    expect(lineHeightLost('.a{font:bold 11pt Arial;line-height:29px}')).toEqual([]);
+  });
+
+  it('counts the HUID line under a name as a place of its own in the bills on the desktop paper', () => {
+    const html = docShell({
+      title: 'Gold Tax Invoice',
+      company: { CO_NAME: 'Co' },
+      meta: [{ k: 'Invoice No', v: 'T1-1' }],
+      body: gstBillBody(
+        header,
+        Array.from({ length: 14 }, (_, i) => ({ ...line(i + 1), HM_ID: `H${i + 1}` })),
+        { sale: true, huidLines: true },
+      ),
+      paper: 'desktop',
+    });
+    const pages = html.split('<div class="dp-sheet"').slice(1);
+    // 24 places a sheet, 14 on the last: 14 lines of two places go 12 and 2.
+    expect(pages.map((p) => (p.match(/>R\d+</g) ?? []).length)).toEqual([12, 2]);
   });
 });

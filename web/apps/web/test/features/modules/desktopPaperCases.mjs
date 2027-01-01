@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const apiRequire = createRequire(new URL('../../../../api/package.json', import.meta.url));
 
 /**
  * G394 (decided by the Mac, 1 Jan 2027): the prints on the desktop's paper (apps/api/src/modules/documents/
@@ -128,5 +131,126 @@ export async function withCompanyHead(ctx, run) {
     return await run();
   } finally {
     await set(before ?? {});
+  }
+}
+
+/**
+ * The Mac's second mend (1 Jan 2027): nothing of a printed text is cut. Every cell of the item box and every wrapping
+ * text (`.w`) shows all of itself (its scroll size within its box), stays inside the frame, and the frame does not grow
+ * the page: each sheet is still one A4 page.
+ */
+export async function measureCuts(page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('.dp-sheet')].map((sheet) => {
+      const frame = sheet.querySelector('.dp-frame').getBoundingClientRect();
+      const pageBox = sheet.querySelector('.dp-page');
+      const cut = [...sheet.querySelectorAll('.dp-items td, .w')]
+        .filter(
+          (el) =>
+            el.scrollWidth > el.clientWidth + 1 ||
+            el.scrollHeight > el.clientHeight + 1 ||
+            (el.textContent.trim() &&
+              (el.getBoundingClientRect().right > frame.right - 1 ||
+                el.getBoundingClientRect().bottom > frame.bottom - 1)),
+        )
+        .map((el) => el.textContent.trim().slice(0, 40));
+      const rows = [...sheet.querySelectorAll('.dp-items tbody tr:not(.dp-fill)')].map((tr) => ({
+        name: tr.cells[1]?.textContent.trim() ?? '',
+        height: Math.round(tr.getBoundingClientRect().height * 100) / 100,
+      }));
+      const desc = sheet.querySelector('.tgc-desc .w');
+      return {
+        cut,
+        rows,
+        pageHeight: Math.round(pageBox.getBoundingClientRect().height * 100) / 100,
+        pageMin: parseFloat(pageBox.style.minHeight),
+        sheetHeight: Math.round(sheet.getBoundingClientRect().height),
+        desc: desc
+          ? {
+              lines: Math.round(desc.getBoundingClientRect().height / 14),
+              inFrame:
+                desc.getBoundingClientRect().bottom <= frame.bottom - 2 &&
+                desc.getBoundingClientRect().right <= frame.right - 2,
+            }
+          : null,
+      };
+    }),
+  );
+}
+
+/**
+ * The Mac's first mend (1 Jan 2027): the grey reaches the paper. The page is printed to a real PDF without background
+ * graphics (`printBackground: false`, the browser's default), its first page rendered by PDFium at 96 dpi, and the pixels
+ * inside the box of `selector` (on the first sheet) counted: most of them are the xml's Silver. A crop of the rendered
+ * page around the box is kept as a picture.
+ */
+export async function pdfGrey(ctx, page, selector, name) {
+  await page.emulateMedia({ media: 'print' });
+  await page.setViewportSize({ width: 794, height: 1123 });
+  const box = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const r = el.getBoundingClientRect();
+    return { x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height };
+  }, selector);
+  const pdf = await page.pdf({ printBackground: false, preferCSSPageSize: true });
+  await page.emulateMedia({ media: 'screen' });
+  const { PDFiumLibrary } = apiRequire('@hyzyla/pdfium');
+  const pdfium = await PDFiumLibrary.init();
+  try {
+    const doc = await pdfium.loadDocument(pdf);
+    try {
+      const first = doc.getPage(0);
+      const size = first.getOriginalSize();
+      const width = Math.round((size.originalWidth * 96) / 72);
+      const height = Math.round((size.originalHeight * 96) / 72);
+      const image = await first.render({ width, height, render: async ({ data }) => data });
+      const at = (x, y) => (y * image.width + x) * 4;
+      let grey = 0;
+      let all = 0;
+      const seen = {};
+      for (let y = Math.ceil(box.y) + 2; y < Math.floor(box.y + box.h) - 2; y += 1)
+        for (let x = Math.ceil(box.x) + 2; x < Math.floor(box.x + box.w) - 2; x += 1) {
+          const i = at(x, y);
+          const [r, g, b] = [image.data[i], image.data[i + 1], image.data[i + 2]];
+          all += 1;
+          if ([r, g, b].every((c) => Math.abs(c - 192) <= 8)) grey += 1;
+          const key = `rgb(${r}, ${g}, ${b})`;
+          seen[key] = (seen[key] ?? 0) + 1;
+        }
+      const sharp = apiRequire('sharp');
+      const top = Math.max(0, Math.floor(box.y) - 40);
+      const crop = await sharp(Buffer.from(image.data), {
+        raw: { width: image.width, height: image.height, channels: 4 },
+      })
+        .extract({
+          left: 0,
+          top,
+          width: image.width,
+          height: Math.min(image.height - top, Math.ceil(box.h) + 80),
+        })
+        .png()
+        .toBuffer();
+      const view = await page.context().newPage();
+      try {
+        await view.setViewportSize({ width: image.width, height: Math.ceil(box.h) + 80 });
+        await view.setContent(
+          `<body style="margin:0"><img style="display:block" src="data:image/png;base64,${crop.toString('base64')}"></body>`,
+        );
+        await ctx.shot(view, `${name}-pdf-no-background`);
+      } finally {
+        await view.close();
+      }
+      const main = Object.entries(seen).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+      return {
+        pages: doc.getPageCount(),
+        grey: Math.round((grey / all) * 1000) / 1000,
+        main,
+        pdfBytes: pdf.length,
+      };
+    } finally {
+      doc.destroy();
+    }
+  } finally {
+    pdfium.destroy();
   }
 }

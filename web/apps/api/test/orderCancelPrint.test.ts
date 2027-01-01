@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { lineHeightLost, styleOf } from './support/paperCss.js';
 
 let rows = 1;
+let desc = '';
 
 vi.mock('../src/modules/shared/txBudget.js', () => ({
   withTxBudget: (
@@ -18,7 +20,7 @@ vi.mock('../src/modules/shared/txBudget.js', () => ({
             VCH_NO: '00010',
             AC_CODE: 'E3',
             AC_NAME: 'E3 CUSTOMER ONE',
-            IT_DESC: '',
+            IT_DESC: desc,
             paid: 5000,
           }));
         if (sql.includes('"BOOK_DATA"')) return [{ name: 'Order Cancel' }];
@@ -31,8 +33,9 @@ vi.mock('../src/modules/shared/txBudget.js', () => ({
 
 const { orderCancelVoucherHtml } = await import('../src/modules/sales/orderCancelPrint.js');
 
-const print = async (n: number) => {
+const print = async (n: number, itDesc = '') => {
   rows = n;
+  desc = itDesc;
   return orderCancelVoucherHtml(
     {},
     { tenantId: 't', coCode: '01', lcCode: '01', coYear: '2023-2024', coBook: 'OC' } as never,
@@ -89,5 +92,22 @@ describe('OrderCancelVch on the desktop paper (G394)', () => {
     const html = await print(2);
     expect(html.split('<div class="dp-sheet"').length - 1).toBe(2);
     expect((html.match(/<section class="rcpt"/g) ?? []).length).toBe(2);
+  });
+
+  // The Mac's mends of 1 Jan 2027.
+  it('prints its boxes without "Background graphics" and keeps every line height', async () => {
+    const html = await print(1);
+    expect(styleOf(html)).toMatch(
+      /\.dp-sheet\{[^}]*-webkit-print-color-adjust:exact;print-color-adjust:exact/,
+    );
+    expect(lineHeightLost(styleOf(html))).toEqual([]);
+  });
+
+  it('wraps a long Vch Desc (Field8, 9330 twips, EnableCanGrow) in its 622 px and lets the Net Due band grow', async () => {
+    const long = 'Cancelled at the counter: '.repeat(12).trim();
+    const html = await print(1, long);
+    expect(html).toContain(`<span class="w">${long}</span>`);
+    expect(styleOf(html)).toMatch(/\.occ-due \.desc \.w\{[^}]*width:622px;white-space:normal/);
+    expect(styleOf(html)).toMatch(/\.occ-due\{min-height:52px/);
   });
 });

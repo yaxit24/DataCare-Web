@@ -2,7 +2,13 @@ import { formatDesktopDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { billFigures } from '../documents/billFormats.js';
 import { esc, num } from '../documents/docChrome.js';
-import { desktopPaper, type PaperColumn, type PaperGeometry } from '../documents/desktopPaper.js';
+import {
+  desktopPaper,
+  textLines,
+  twipsPx,
+  type PaperColumn,
+  type PaperGeometry,
+} from '../documents/desktopPaper.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 
 /**
@@ -63,19 +69,29 @@ const TAG_CAN_CSS = `
   .tgc-head .co{flex:0 0 413px;padding:6px 12px 0;font:9pt 'Microsoft Sans Serif',Arial,sans-serif;line-height:18.5px;white-space:pre}
   .tgc-head .co .nm{font:bold 10pt/18.5px Verdana,Arial,sans-serif}
   .tgc-head .vch{display:flex;flex-direction:column}
-  .tgc-head .copy{height:29px;line-height:29px;text-align:center;font:bold 11pt Arial,sans-serif;border-bottom:1px solid #000}
-  .tgc-head .kv{height:29px;line-height:28px;padding-left:28px;font:10pt Verdana,Arial,sans-serif;border-bottom:1px solid #000}
+  .tgc-head .copy{height:29px;text-align:center;font:bold 11pt/29px Arial,sans-serif;border-bottom:1px solid #000}
+  .tgc-head .kv{height:29px;padding-left:28px;font:10pt/28px Verdana,Arial,sans-serif;border-bottom:1px solid #000}
   .tgc-head .kv+.kv{height:24px;line-height:24px;border-bottom:0}.tgc-head .kv span{position:absolute;left:108px}.tgc-head .kv{position:relative}
   .tgc-party{height:78px;display:grid;grid-template-columns:73px 1fr;align-content:start;padding:6px 0 0 11px;font:10pt Arial,sans-serif;line-height:16px;border-bottom:2px solid #000}
   .tgc-party .ms{font-family:'Microsoft Sans Serif',Arial,sans-serif}
   .dp-items th{border-bottom:2px solid #000;font:bold 9pt Arial,sans-serif}.dp-items td{font:bold 9pt Arial,sans-serif;padding-top:4px}
   .dp-items tfoot td{padding-top:0}
-  .tgc-desc{height:25px;display:flex;align-items:center;gap:12px;padding-left:24px;font:9pt Arial,sans-serif}
+  .tgc-desc{min-height:25px;display:flex;align-items:flex-start;gap:12px;padding:5px 0 5px 24px;font:9pt/14px Arial,sans-serif}
+  .tgc-desc>span:first-child{flex:none;white-space:nowrap}
+  .tgc-desc .w{flex:0 1 418px;min-width:0;white-space:normal;overflow-wrap:anywhere}
   .tgc-sign{height:81px;position:relative;margin-top:2px}
   .tgc-sign .for{position:absolute;left:441px;top:12px;font:bold 10pt Verdana,Arial,sans-serif}
   .tgc-sign .sig{position:absolute;top:58px;left:54px;right:0;font:11pt Arial,sans-serif}
   .tgc-sign .sig span+span{position:absolute;left:480px}
 `;
+/** The Item Name cell (Field17's column, 3150 twips less the cell's 4 px paddings), bold 9pt Arial. */
+const NAME_PX = twipsPx(3150) - 8;
+/** Vch Desc (Field39, 6270 twips wide), 9pt Arial in lines of 14 px; its box is 25 px for one line (10 px padding). */
+const DESC_PX = twipsPx(6270);
+const DESC_LINE_PX = 14;
+/** A line of the item box (281 twips). */
+const ROW_PX = twipsPx(281);
+
 const text = (value: unknown): string => String(value ?? '').trim();
 const joined = (...parts: unknown[]) => parts.map(text).filter(Boolean).join(' , ');
 
@@ -153,6 +169,9 @@ export async function tagCancelBillHtml(
         };
     const title = text(book?.name) || 'Tag Cancel';
     const totals = { pcs: 0, gwt: 0, nwt: 0, amt: 0, oth: 0 };
+    // The Mac's second mend (1 Jan 2027): {@ItemName} (Field17) can grow, so a long name wraps and its line grows; the
+    // split counts the places its lines take, a two-line name two of the sheet's 11.
+    const places: number[] = [];
     const rows = lines.map((line) => {
       totals.pcs += num(line.pcs);
       totals.gwt += num(line.gwt);
@@ -160,8 +179,9 @@ export async function tagCancelBillHtml(
       totals.amt += num(line.amt);
       totals.oth += num(line.oth);
       const name = text(line.tag) ? `${text(line.tag)} - ${text(line.name)}` : text(line.name);
+      places.push(textLines(name, NAME_PX, { sizePt: 9, bold: true }));
       return (
-        `<tr class="grp"><td class="c">${num(line.SR_NO)}</td><td>${esc(name)}</td><td class="r">${figure('pcs', line.pcs)}</td>` +
+        `<tr class="grp"><td class="c">${num(line.SR_NO)}</td><td class="w">${esc(name)}</td><td class="r">${figure('pcs', line.pcs)}</td>` +
         `<td class="r">${figure('wt', line.gwt)}</td><td class="r">${figure('wt', line.nwt)}</td><td class="r">${figure('rate', line.rate)}</td>` +
         `<td class="r">${figure('amount', line.amt)}</td><td class="r">${figure('oth', line.oth)}</td><td></td></tr>`
       );
@@ -179,6 +199,10 @@ export async function tagCancelBillHtml(
       `<div class="kv">Vch Date : <span>${esc(formatDesktopDate(head.VCH_DATE))}</span></div>` +
       `<div class="kv">Vch No : <span>${esc(text(head.VCH_NO))}</span></div></div></div>` +
       partyBlock;
+    // Vch Desc (Field39) can grow too: its page footer (Section8) then takes the room of as many lines of the items.
+    const desc = text(head.VCH_DESC);
+    const descExtra = (textLines(desc, DESC_PX, { sizePt: 9 }) - 1) * DESC_LINE_PX;
+    const descPlaces = Math.ceil(descExtra / ROW_PX);
     return desktopPaper({
       title,
       geometry: TAG_CAN_GEOMETRY,
@@ -189,6 +213,7 @@ export async function tagCancelBillHtml(
       items: {
         cols: TAG_CAN_COLUMNS,
         rows,
+        places,
         // Section7 (Total, printed at the bottom of the page) down to Line16 of Section8, where the rules end.
         totals:
           `<tr><td></td><td class="r">Total :</td><td class="r">${figure('sumPcs', totals.pcs)}</td><td class="r">${figure('sumWt', totals.gwt)}</td>` +
@@ -199,10 +224,10 @@ export async function tagCancelBillHtml(
         totalsTw: 435,
         // Between the page header (3195) and the page footers (510 + 1215) of the 8199-twip page: 11 lines of 281,
         // and 10 on the last page, where the Total section (330) takes its room.
-        perSheet: 11,
-        onLastSheet: 10,
+        perSheet: Math.max(1, 11 - descPlaces),
+        onLastSheet: Math.max(0, 10 - descPlaces),
       },
-      foot: `<div class="dp-foot tgc-desc"><span>Vch Desc :</span><span>${esc(text(head.VCH_DESC))}</span></div>`,
+      foot: `<div class="dp-foot tgc-desc"><span>Vch Desc :</span><span class="w">${esc(desc)}</span></div>`,
       after:
         `<div class="tgc-sign"><div class="for">For : ${esc(text(company?.CO_NAME))}</div>` +
         `<div class="sig"><span>Party signature.</span><span>signature.</span></div></div>`,

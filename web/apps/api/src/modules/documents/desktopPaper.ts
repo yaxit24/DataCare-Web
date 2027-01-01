@@ -17,7 +17,12 @@ import type { DocMeta, DocParty } from './docChrome.js';
  *   Rows are split over sheets as Crystal places them: `perSheet` rows on a sheet, at most `onLastSheet` on the last
  *   one where the totals band takes its room (a group footer printed at the bottom of the page).
  * - The colours are the xml's: Black lines, Silver head row and band, Navy, Blue and Maroon pieces (`.dp-navy`,
- *   `.dp-blue`, `.dp-maroon`).
+ *   `.dp-blue`, `.dp-maroon`). The sheet carries `print-color-adjust:exact`: a browser leaves backgrounds out when it
+ *   prints unless the clerk ticks 'Background graphics', and the Silver head row would come out white (the Mac's
+ *   first mend, 1 Jan 2027).
+ * - A field the xml lets grow (`EnableCanGrow`, e.g. TagCanBill's `{@ItemName}`) wraps in a cell of class `w`; the
+ *   split counts the places its lines take (`textLines`, `PaperItems.places`), so a two-line name takes two of the
+ *   sheet's places (the Mac's second mend).
  *
  * A bill takes it by one switch, `docShell({ paper: 'desktop' })`; no bill is switched but the two faults that print
  * through it directly, TagCanBill and OrderCancelVch (G394).
@@ -61,7 +66,7 @@ export const PAPER_CSS = `
   @page{size:A4;margin:0}
   *{box-sizing:border-box}
   body{margin:0;background:#e6e6e6;color:#000;font:9pt Arial,sans-serif}
-  .dp-sheet{width:210mm;min-height:297mm;margin:12px auto;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25);overflow:hidden}
+  .dp-sheet{width:210mm;min-height:297mm;margin:12px auto;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25);overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .dp-page{display:flex;flex-direction:column}
   .dp-above{position:relative;text-align:center}
   .dp-title{font:bold 14pt Tahoma,Arial,sans-serif}
@@ -78,6 +83,7 @@ export const PAPER_CSS = `
   .dp-items th{background:${PAPER_COLOURS.silver};border-bottom:2px solid ${PAPER_COLOURS.line};font-weight:bold;padding:0 4px}
   .dp-items th+th,.dp-items td+td{border-left:1px solid ${PAPER_COLOURS.line}}
   .dp-items td{padding:0 4px;vertical-align:top;white-space:nowrap;overflow:hidden}
+  .dp-items td.w{white-space:normal;overflow:visible;overflow-wrap:anywhere}
   .dp-items thead tr{height:var(--dp-head,auto)}.dp-items tbody tr{height:var(--dp-row,1px)}.dp-items tfoot tr{height:var(--dp-tot,auto)}
   .dp-items tbody tr.dp-fill{height:auto}
   .dp-items tfoot td{border-top:2px solid ${PAPER_COLOURS.line};font-weight:bold;vertical-align:middle}
@@ -105,6 +111,8 @@ export interface PaperItems {
   /** Or the head row as the caller already prints it (`<tr><th>…</th></tr>`). */
   headRow?: string;
   rows: string[];
+  /** The places each row takes (its lines, e.g. a wrapped name or a HUID line under it); 1 each when left out. */
+  places?: number[];
   /** The totals band (`<tr>…</tr>`), on the last sheet only. */
   totals?: string;
   /** Height of the head row, of a line and of the totals band, in twips. */
@@ -128,15 +136,92 @@ export interface PaperSheet {
   attrs?: string;
 }
 
-/** Split rows over sheets: `perSheet` a sheet while more than `onLastSheet` remain; always at least one sheet. */
-export function paperPages<T>(rows: T[], perSheet: number, onLastSheet = perSheet): T[][] {
+/**
+ * Split rows over sheets by the places they take (`places`, 1 a row when left out): `perSheet` places a sheet while
+ * more than `onLastSheet` places remain; a row of more places than a sheet holds goes alone; always one sheet at least.
+ */
+export function paperPages<T>(
+  rows: T[],
+  perSheet: number,
+  onLastSheet = perSheet,
+  places?: number[],
+): T[][] {
   const per = Math.max(1, perSheet);
   const last = Math.max(0, Math.min(onLastSheet, per));
-  const rest = rows.slice();
+  const size = rows.map((_, i) => Math.max(1, places?.[i] ?? 1));
   const pages: T[][] = [];
-  while (rest.length > last) pages.push(rest.splice(0, per));
-  pages.push(rest);
+  let at = 0;
+  let left = size.reduce((sum, n) => sum + n, 0);
+  while (left > last) {
+    let used = 0;
+    const start = at;
+    while (at < rows.length && (at === start || used + size[at]! <= per)) used += size[at++]!;
+    pages.push(rows.slice(start, at));
+    left -= used;
+  }
+  pages.push(rows.slice(at));
   return pages;
+}
+
+/**
+ * Arial's advance widths (1/1000 em) of the printable ASCII letters, space to tilde: regular and bold (the AFM widths of
+ * Helvetica, with which Arial and Liberation Sans agree). A letter outside them counts as a wide one.
+ */
+const ARIAL = {
+  regular:
+    '278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 556 278 556 556 222 222 500 222 833 556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584',
+  bold: '278 333 474 556 556 889 722 238 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 333 333 584 584 584 611 975 722 722 722 722 667 611 778 722 278 556 722 611 833 722 778 667 778 722 667 611 722 667 944 667 667 611 333 278 333 584 556 333 556 611 556 611 556 333 611 611 278 278 556 278 889 611 611 611 611 389 556 333 611 556 778 556 556 500 389 280 389 584',
+};
+const ARIAL_WIDTHS = {
+  regular: ARIAL.regular.split(' ').map(Number),
+  bold: ARIAL.bold.split(' ').map(Number),
+};
+
+/** The width of a text in px, in Arial of `sizePt` points (96 dpi). */
+export function textWidth(value: string, opts: { sizePt: number; bold?: boolean }): number {
+  const widths = opts.bold ? ARIAL_WIDTHS.bold : ARIAL_WIDTHS.regular;
+  const em = (opts.sizePt * 96) / 72;
+  let sum = 0;
+  for (const ch of value) sum += widths[(ch.codePointAt(0) ?? 0) - 32] ?? 1000;
+  return (sum * em) / 1000;
+}
+
+/**
+ * The lines a text takes wrapped in `widthPx`, as the browser breaks it (`overflow-wrap:anywhere`): whole words while
+ * they fit, a word too long for a line broken between its letters. Arial's widths are the browser's own (Arial, or
+ * Liberation Sans where Arial is missing), so the count is the browser's to the pixel.
+ */
+export function textLines(
+  value: string,
+  widthPx: number,
+  opts: { sizePt: number; bold?: boolean },
+): number {
+  const room = widthPx + 0.01;
+  const space = textWidth(' ', opts);
+  let lines = 1;
+  let used = 0;
+  for (const word of value.trim().split(/\s+/).filter(Boolean)) {
+    const w = textWidth(word, opts);
+    if (used && used + space + w <= room) {
+      used += space + w;
+      continue;
+    }
+    if (used) lines += 1;
+    used = 0;
+    if (w <= room) {
+      used = w;
+      continue;
+    }
+    for (const ch of word) {
+      const c = textWidth(ch, opts);
+      if (used && used + c > room) {
+        lines += 1;
+        used = 0;
+      }
+      used += c;
+    }
+  }
+  return lines;
 }
 
 /** The item box of one sheet: grey head row, its lines, a filler row the rules run through, the totals if last. */
@@ -212,7 +297,12 @@ export function desktopPaper(opts: {
   /** Under the frame on every sheet. */
   after?: string;
 }): string {
-  const pages = paperPages(opts.items.rows, opts.items.perSheet, opts.items.onLastSheet);
+  const pages = paperPages(
+    opts.items.rows,
+    opts.items.perSheet,
+    opts.items.onLastSheet,
+    opts.items.places,
+  );
   return paperDocument({
     title: opts.title,
     geometry: opts.geometry,
@@ -335,6 +425,8 @@ export function desktopShell(opts: {
     items: {
       headRow,
       rows,
+      // A line under the name (HUID, design, remark: `.hu`) takes a place of its own.
+      places: rows.map((row) => 1 + (row.match(/class="hu"/g) ?? []).length),
       totals,
       perSheet: opts.perSheet ?? 24,
       onLastSheet: opts.onLastSheet ?? 14,

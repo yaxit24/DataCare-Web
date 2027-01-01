@@ -22,6 +22,9 @@ import { paperDocument, type PaperGeometry } from '../documents/desktopPaper.js'
  * `{@OpAmt}` and `{@ClAmt}` are the template's own formulas, the constant 0, and BtnPrint passes no value for them,
  * so they print 0.00 with 'Dr' (OpAmtCrDr: > 0 is Cr) and 'Cr' (CrDrType: < 0 is Dr), as the template says.
  *
+ * Vch Desc (Field8, 9330 twips, EnableCanGrow) wraps in its 622 px and the Net Due band grows with it, into the room
+ * above the band (the Mac's second mend, 1 Jan 2027).
+ *
  * G394: each receipt prints on the desktop's paper (desktopPaper.ts), one sheet a grid row as the group footer
  * (printed at the bottom of the page) places it: the title over the rounded frame Box1, the head and party boxes, the
  * Rs box (Box2), the Net Due band at the foot and the For / stamp box (Box3) / signatures in the page footer.
@@ -72,10 +75,11 @@ const ORDER_CANCEL_CSS = `
   .occ-rs{position:absolute;left:265px;top:7px;width:184px;height:37px;border:1px solid #000000;display:flex;justify-content:space-between;align-items:center;padding:0 28px 0 30px;font:bold 10pt Arial,sans-serif}
   .occ-detail .words{position:absolute;left:25px;right:0;top:66px;text-align:center;font:bold 10pt Arial,sans-serif}
   .rcpt>.occ-space{flex:1 1 auto}
-  .occ-due{height:52px;border-top:1px solid #000000}
+  .occ-due{min-height:52px;border-top:1px solid #000000;padding:33px 0 4px 43px}
   .occ-due .due b{position:absolute;top:5px;white-space:nowrap;font:bold 11pt Arial,sans-serif}
   .occ-due .due b:nth-child(1){left:36px}.occ-due .due b:nth-child(2){left:167px}.occ-due .due b:nth-child(3){left:298px}
-  .occ-due .desc{position:absolute;left:43px;top:33px;font:9pt Arial,sans-serif}
+  .occ-due .desc{display:flex;gap:4px;font:9pt/14px Arial,sans-serif}.occ-due .desc>span:first-child{flex:none;white-space:nowrap}
+  .occ-due .desc .w{width:622px;white-space:normal;overflow-wrap:anywhere}
   .occ-foot{height:131px;border-top:1px solid #000000}
   .occ-foot .for{position:absolute;left:436px;top:11px;width:293px;text-align:center;font:italic bold 9pt Verdana,Arial,sans-serif}
   .occ-stamp{position:absolute;left:541px;top:33px;width:77px;height:58px;border:1px solid #000000}
@@ -186,7 +190,7 @@ export async function orderCancelVoucherHtml(
           `<div class="words">${esc(words)}</div></div>` +
           `<div class="occ-space"></div>` +
           `<div class="occ-due"><div class="due"><b>Net Due Amount :</b> <b>${figure('bal', 0)}</b> <b class="cr">Cr</b></div>` +
-          `<div class="desc"><span>Vch Desc :</span> <span>${esc(text(r.IT_DESC))}</span></div></div>` +
+          `<div class="desc"><span>Vch Desc :</span> <span class="w">${esc(text(r.IT_DESC))}</span></div></div>` +
           `<div class="occ-foot"><div class="for">For : ${esc(text(company?.CO_NAME))}</div><div class="occ-stamp"></div>` +
           `<div class="sig"><span>Party signature.</span><span>signature.</span></div></div>` +
           `</section>`,

@@ -3644,6 +3644,27 @@ Win(2) G391 looked at every Lite print at 1366 x 768 and on A4 and found no page
     picture.
   Pictures beside the desktop's, with 1, 12 and 40 lines: `orchestration/compare/evidence/G394/`. Not copied: the
   desktop's narrower text (the same 83-88 % as G393) and the wider gaps it leaves in `Mo :   Ph :`.
+  The Mac's mends after review (1 Jan 2027):
+  - The grey reaches the paper. A browser leaves backgrounds out when it prints unless the clerk ticks "Background
+    graphics", and emulated print media does not show that. The desktop paper's sheet and the G393 order page
+    (`.order-page` in `orderReportLayout.ts`) carry `-webkit-print-color-adjust:exact;print-color-adjust:exact`, so the
+    Silver head row, the band and the coloured pieces print as they show. The browser cases print a real PDF with
+    `printBackground: false` and check with PDFium that the head row's pixels are Silver (TagCanBill and OrderBill).
+  - The web bills (`docShell`, `paper: 'web'`) are left as they are. Their blue head row (`table.items th`, background
+    `#0b5cab`, white text) printed without "Background graphics" comes out white, and its white captions (SNo, Item,
+    HSN ...) vanish with it: the clerk sees the column rules of an empty head row. Checked with a real PDF: every pixel of
+    the head cell is white or the light grey of its rules. Ticking "Background graphics" prints it blue.
+  - A long text wraps instead of being cut. TagCanBill's `{@ItemName}` (Field17) and Vch Desc (Field39), and
+    OrderCancelVch's Vch Desc (Field8), are `EnableCanGrow="True"`: on the desktop they wrap and their section grows. On
+    the paper they wrap (a cell of class `w`; Vch Desc in Field39's 418 px or Field8's 622 px) and the split follows the
+    height: `textLines` counts the lines of a text from Arial's widths in its column, a two-line name takes two of the
+    sheet's 11 places, a grown Vch Desc takes the room of as many lines on every sheet, and a HUID line under a bill's
+    name (`.hu`) takes a place of its own (`paperPages` with `places`, ready for the bills). 11 lines with a 50-letter
+    name and a long Vch Desc print on two sheets (7 and 4 lines), each one A4 page, nothing cut. Pictures:
+    `after-TagCanBill-11-lines-long-name-desc-sheet1.png` / `-sheet2.png`, and the PDF's head rows
+    `after-TagCanBill-pdf-no-background-head-row.png` and `after-OrderBill-pdf-no-background-head-row.png`.
+  - ORIGINAL and Vch Date stand in the middle of their boxes: the line height is now inside the `font:` shorthand, which
+    had set it back to normal (`web/apps/api/test/support/paperCss.ts` finds the same order in any rule).
 
 ## Gstr 1 credit note sign (G392, decided by the Mac, 1 Jan 2027)
 

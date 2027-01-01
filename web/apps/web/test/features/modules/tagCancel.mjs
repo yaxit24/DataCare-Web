@@ -1,6 +1,13 @@
 import { openByHeading, settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { closePrintMenu } from './printMenu.mjs';
-import { assertPaper, measurePaper, shootSheets, withCompanyHead } from './desktopPaperCases.mjs';
+import {
+  assertPaper,
+  measureCuts,
+  measurePaper,
+  pdfGrey,
+  shootSheets,
+  withCompanyHead,
+} from './desktopPaperCases.mjs';
 import { newRow, removeRow, stoneGrid } from './gridRows.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { tagCancelRowCases } from './tagFormRows.mjs';
@@ -1562,7 +1569,7 @@ export const tagCancel = {
       'print.tag-can-bill-sheets',
       'T16',
       'output',
-      'G394 (decided by the Mac, 1 Jan 2027), TagCanBill.xml: the page header (Section1) and page footers (Section8, Section2) on every sheet of the 8199-twip page, 11 lines a sheet and 10 on the last, where the Total section (printed at the bottom of the page) takes its room; the rules reach the Total band.',
+      'G394 (decided by the Mac, 1 Jan 2027), TagCanBill.xml: the page header (Section1) and page footers (Section8, Section2) on every sheet of the 8199-twip page, 11 lines a sheet and 10 on the last, where the Total section (printed at the bottom of the page) takes its room; the rules reach the Total band. The mends of 1 Jan 2027: 11 lines, one with a 50-letter item name ({@ItemName}, Field17 EnableCanGrow) and a long Vch Desc (Field39): the name and the desc wrap, the split counts their places, nothing is cut, one page a sheet; the Silver head row is grey in a real PDF printed without background graphics.',
       async (ctx) => {
         const t = await seedTag(ctx, { gross: 6.4, net: 6.4 });
         const { page, voucherNo } = await create(ctx, [t], { desc: 'sheets' });
@@ -1588,6 +1595,21 @@ export const tagCancel = {
           );
         const url = `/api/stock/tag-cancel/${voucherNo}/print?coBook=${BOOK}&format=html`;
         const printed = {};
+        // The mends' variant: a copy of the item with a 50-letter name (ITEM_MAST.IT_NAME is 50 long) on line 5.
+        const LONG_CODE = 'ZL394';
+        const LONG_NAME = '22K GOLD BRIDAL NECKLACE SET WITH KUNDAN MEENA WRK';
+        const LONG_DESC =
+          'RETURNED FROM THE COUNTER AFTER THE FESTIVAL DISPLAY: KEEP THE PIECES TOGETHER, CHECK THE STONES AGAINST THE OLD TAG LIST AND SEND ALL TO THE SAFE';
+        const [{ d: savedDesc }] = await ctx.rows(
+          `SELECT "VCH_DESC" d FROM "BAR_CAN_DATA" WHERE ${where} LIMIT 1`,
+          ...key.slice(1),
+        );
+        const itemColumns = (
+          await ctx.rows(
+            `SELECT string_agg(format('%I', column_name), ',' ORDER BY ordinal_position) cols FROM information_schema.columns
+              WHERE table_schema='public' AND table_name='ITEM_MAST' AND column_name NOT IN ('row_id','IT_CODE','IT_NAME') AND $1<>''`,
+          )
+        )[0].cols;
         const view = await page.context().newPage();
         try {
           return await withCompanyHead(ctx, async () => {
@@ -1611,9 +1633,91 @@ export const tagCancel = {
               await shootSheets(ctx, view, `tag-can-bill-${count}-lines`);
               printed[count] = sheets.map(({ text: _text, ...rest }) => rest);
             }
+            // The mends: 11 lines, line 5 with the long name, and the long Vch Desc.
+            await ctx.owner.$executeRawUnsafe(
+              `DELETE FROM "BAR_CAN_DETL" WHERE ${where} AND "SR_NO">11`,
+              ...key,
+            );
+            await ctx.owner.$executeRawUnsafe(
+              `INSERT INTO "ITEM_MAST" (${itemColumns},"IT_CODE","IT_NAME") SELECT ${itemColumns},$2,$3 FROM "ITEM_MAST"
+                WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$4 LIMIT 1`,
+              TENANT,
+              LONG_CODE,
+              LONG_NAME,
+              ITEMS.gold.code,
+            );
+            await ctx.owner.$executeRawUnsafe(
+              `UPDATE "BAR_CAN_DETL" SET "IT_CODE"=$4 WHERE ${where} AND "SR_NO"=5`,
+              ...key,
+              LONG_CODE,
+            );
+            await ctx.owner.$executeRawUnsafe(
+              `UPDATE "BAR_CAN_DATA" SET "VCH_DESC"=$4 WHERE ${where}`,
+              ...key,
+              LONG_DESC,
+            );
+            await view.setViewportSize({ width: 834, height: 1123 });
+            await view.goto(url);
+            const sheets = await measurePaper(view);
+            const cuts = await measureCuts(view);
+            const longName = `${t.tag} - ${LONG_NAME}`;
+            assert.equal(longName.length >= 55, true, `a long name: ${longName.length} letters`);
+            // Bold 9pt Arial, some 500 px in the 202 px Item Name: three lines, three places; the 147-letter desc two or
+            // three lines of Field39's 418 px, one or two places on every sheet: 11 lines no longer fit one sheet.
+            const lines = sheets.map((s) => s.lines);
+            assert.equal(
+              lines.length,
+              2,
+              `11 lines with the long name and desc: ${JSON.stringify(lines)}`,
+            );
+            assert.equal(lines[0] + lines[1], 11, 'every line printed once');
+            assertPaper(sheets, {
+              lines,
+              head: [
+                'Tag Cancel',
+                'ORIGINAL',
+                `Vch No : ${voucherNo}`,
+                'Vch Desc :',
+                'KEEP THE PIECES',
+              ],
+            });
+            const row = cuts.flatMap((c) => c.rows).find((r) => r.name === longName);
+            assert.ok(row, 'the long name prints whole, as one text');
+            assert.ok(row.height >= 2 * 18.73, `the long name's line grows: ${row.height} px`);
+            cuts.forEach((c, i) => {
+              assert.deepEqual(c.cut, [], `sheet ${i + 1}: nothing cut`);
+              assert.ok(
+                c.pageHeight <= c.pageMin + 0.5,
+                `sheet ${i + 1}: the page keeps its ${c.pageMin} px (${c.pageHeight})`,
+              );
+              assert.ok(c.sheetHeight <= 1123, `sheet ${i + 1}: one A4 page (${c.sheetHeight} px)`);
+              assert.ok(
+                c.desc.lines >= 2,
+                `sheet ${i + 1}: the Vch Desc wraps (${c.desc.lines} lines)`,
+              );
+              assert.ok(c.desc.inFrame, `sheet ${i + 1}: the Vch Desc stays in the frame`);
+            });
+            assert.ok(sheets.at(-1).text.includes('Total :11'), 'the Total of 11 pcs');
+            await shootSheets(ctx, view, 'tag-can-bill-long-name-desc');
+            const pdf = await pdfGrey(ctx, view, '.dp-items thead tr', 'tag-can-bill-head-row');
+            assert.equal(pdf.pages, 2, 'the PDF has the two sheets, one page each');
+            assert.ok(pdf.grey >= 0.8, `the head row is Silver on paper: ${JSON.stringify(pdf)}`);
+            printed.long = {
+              sheets: sheets.map(({ text: _text, ...rest }) => rest),
+              cuts: cuts.map(({ rows: r, ...rest }) => ({
+                ...rest,
+                longRow: r.find((x) => x.name === longName) ?? null,
+              })),
+              pdf,
+            };
             return {
-              observation: `voucher ${voucherNo}: 1 line on 1 sheet, 12 on ${printed[12].length}, 40 on ${printed[40].length}; the Total band at the foot of the last sheet only`,
-              expected: { 1: [1], 12: [11, 1], 40: [11, 11, 11, 7] },
+              observation: `voucher ${voucherNo}: 1 line on 1 sheet, 12 on ${printed[12].length}, 40 on ${printed[40].length}; the Total band at the foot of the last sheet only; 11 lines with a ${longName.length}-letter name (${row.height} px line) and a ${LONG_DESC.length}-letter Vch Desc (${cuts[0].desc.lines} lines) go ${lines.join(' + ')}, nothing cut; PDF without background graphics: head row ${pdf.main}, ${Math.round(pdf.grey * 100)}% Silver`,
+              expected: {
+                1: [1],
+                12: [11, 1],
+                40: [11, 11, 11, 7],
+                long: 'two sheets, nothing cut, grey head row',
+              },
               database: { voucherNo, lines: 40 },
               output: Buffer.from(JSON.stringify(printed, null, 2)),
             };
@@ -1623,6 +1727,16 @@ export const tagCancel = {
           await ctx.owner.$executeRawUnsafe(
             `DELETE FROM "BAR_CAN_DETL" WHERE ${where} AND "SR_NO">1`,
             ...key,
+          );
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "BAR_CAN_DATA" SET "VCH_DESC"=$4 WHERE ${where}`,
+            ...key,
+            savedDesc,
+          );
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"=$2`,
+            TENANT,
+            LONG_CODE,
           );
         }
       },
