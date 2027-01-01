@@ -3493,6 +3493,15 @@ stays. The refund kasar's ledger pair 28/29 stays on slot 3 (`Ac_Ledr.cs:1381-13
 Restore top-up (G374, decided by the Mac, 1 Jan 2027): a backup from before the migration brings SRT / 346 back with slots 1-3, so
 a restore adds the migration's slot 4 again to each of those books that had it just before, as B367 does for the gold accounts
 (`web/apps/api/src/modules/ops/returnKasarSlots.ts`); a slot 4 the backup carries of its own stays.
+Provision Company (G375): slot 4 is a late slot of SRT (`seedCompany.ts` `lateSlots`) and of 346 (`seedLiteSalesBooks.ts`), as
+slot 3 is of BKR / BKP (B117), so provisioning again adds it to a book of that code and family that lacks it (for example after a
+restore into a company that did not have it just before either); a slot 4 the company has, of any account, stays.
+
+**Rule for data-only migrations (G375, decided by the Mac, 1 Jan 2027).** Every forward migration that only adds company data
+(books, slots, accounts, tax codes, settings) needs a top-up on restore (as `goldAccounts.ts` B367 and `returnKasarSlots.ts`
+G374), until the next schema change makes older backups unrestorable. A restore brings the backup's rows back and migrations do
+not run again, so without the top-up a backup from before the migration takes its rows away again; a schema change ends the need,
+because files from before it are then refused (`409 backup-schema-mismatch`, data-backup.md).
 
 ## A sold tag's weight in a purchase edit (G364)
 

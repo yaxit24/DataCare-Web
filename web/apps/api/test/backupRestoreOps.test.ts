@@ -7,6 +7,16 @@ import {
   type BackupRestoreScope,
 } from '../src/modules/ops/backupRestoreOps.js';
 import type { Readiness } from '../src/modules/ops/health.js';
+import {
+  BACKUP_SCHEMA_KIND,
+  COMPANY_BACKUP_KIND,
+  CompanyBackupValidationError,
+  assertBackupEnvelope,
+  schemaFingerprint,
+  type BackupEnvelope,
+} from '../src/modules/ops/backupManifest.js';
+import { readMigrationStamp, schemaMismatchError } from '../src/modules/ops/backupSchemaStamp.js';
+import { EXPECTED_MIGRATIONS } from '../src/modules/ops/migrationManifest.js';
 
 /**
  * B12 (WP-C3). The release gate of the logical restore asks for "a green /ready probe" (containment.mjs). The
@@ -78,5 +88,102 @@ describe('Data Backup restore readiness gate', () => {
       ),
     ).rejects.toMatchObject({ code: 'not-ready', statusCode: 503 });
     expect(unread).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * G375 (decided by the Mac, 1 Jan 2027). A file made on another schema is refused in words a jeweller can act on
+ * (`409 backup-schema-mismatch`), with the file's date. "Before" only when the file's migration stamp and the live one are
+ * both names this build knows and the file's is earlier; an unstamped file (every file made before G375), an unknown
+ * stamp or a later one get the words that say neither.
+ */
+describe('G375: the words of a schema refusal and of its siblings', () => {
+  const names = EXPECTED_MIGRATIONS.map((entry) => entry.name);
+  const last = names.at(-1)!;
+  const envelope = (extra: Record<string, unknown> = {}) =>
+    ({ generatedAt: '2026-12-20T12:00:00.000Z', ...extra }) as unknown as BackupEnvelope;
+  const neutral =
+    "This backup was made on 20/12/2026, before or after a change to HemaCloud's database, so it cannot be restored here. Nothing was changed. Keep the file and ask support.";
+
+  it.each([
+    ['an unstamped file', envelope(), last, neutral],
+    [
+      'a stamp this build does not know (a later version)',
+      envelope({ migration: '29991231000000_later' }),
+      last,
+      neutral,
+    ],
+    ['a stamp equal to the live one', envelope({ migration: last }), last, neutral],
+    [
+      'a live stamp this build does not know',
+      envelope({ migration: names[0] }),
+      '29991231000000_later',
+      neutral,
+    ],
+    ['a stamp that is not text', envelope({ migration: 42 }), last, neutral],
+    [
+      'a known earlier stamp',
+      envelope({ migration: names.at(-2) }),
+      last,
+      "This backup was made on 20/12/2026, before a change to HemaCloud's database, so it cannot be restored here. Nothing was changed. Keep the file and ask support.",
+    ],
+  ])('%s', (_name, file, live, words) => {
+    const error = schemaMismatchError(file, live);
+    expect(error).toBeInstanceOf(BackupRestoreError);
+    expect(error).toMatchObject({
+      code: 'backup-schema-mismatch',
+      statusCode: 409,
+      message: words,
+    });
+  });
+
+  it('the stamp is the last applied migration when the role may read the table, else the last expected name', async () => {
+    const fake = (ok: boolean, name?: string) => ({
+      $queryRawUnsafe: vi.fn(async (sql: string) =>
+        sql.includes('has_table_privilege') ? [{ ok }] : name ? [{ name }] : [],
+      ),
+    });
+    await expect(readMigrationStamp(fake(true, '20270101063060_x'))).resolves.toBe(
+      '20270101063060_x',
+    );
+    const denied = fake(false, 'never-read');
+    await expect(readMigrationStamp(denied)).resolves.toBe(last);
+    expect(denied.$queryRawUnsafe).toHaveBeenCalledTimes(1);
+    await expect(readMigrationStamp(fake(true))).resolves.toBe(last);
+  });
+
+  const header = (extra: Record<string, unknown> = {}) => ({
+    kind: COMPANY_BACKUP_KIND,
+    version: 3,
+    generatedAt: '2026-12-20T12:00:00.000Z',
+    tenant: 't',
+    company: '01',
+    databaseTarget: '',
+    source: { tenantId: 't', companyCode: '01' },
+    manifest: { kind: BACKUP_SCHEMA_KIND, fingerprint: schemaFingerprint([]), tables: [] },
+    ...extra,
+  });
+
+  it('a header field this build does not know, and the stamp, trip no check', () => {
+    expect(() =>
+      assertBackupEnvelope(header({ migration: last, futureField: { any: 1 } }) as never, 3),
+    ).not.toThrow();
+  });
+
+  it.each([
+    [
+      'another kind or version',
+      header({ version: 9 }),
+      `This file is a HemaCloud file of a kind or version this system cannot restore. Nothing was changed. Keep the file and ask support.`,
+    ],
+    [
+      'a schema description that does not add up',
+      header({ manifest: { kind: BACKUP_SCHEMA_KIND, fingerprint: 'f'.repeat(64), tables: [] } }),
+      'This backup file is damaged or was changed after it was made, so it cannot be restored. Nothing was changed. Keep the file and ask support.',
+    ],
+  ])('%s is refused in plain words', (_name, value, words) => {
+    expect(() => assertBackupEnvelope(value as never, 3)).toThrow(
+      new CompanyBackupValidationError(words),
+    );
   });
 });

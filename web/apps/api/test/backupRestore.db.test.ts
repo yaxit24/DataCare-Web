@@ -695,7 +695,14 @@ databaseDescribe('WP-02A company logical backup/restore', () => {
 
     await expect(
       restoreCompany(runtime, { tenantId: TENANT_A, companyCode: COMPANY_A }, mismatched),
-    ).rejects.toThrow(/live database schema/i);
+    ).rejects.toMatchObject({
+      // G375: the engine's own check (restoreCompany bypasses the preview) answers in the same plain words.
+      code: 'backup-schema-mismatch',
+      statusCode: 409,
+      message: expect.stringMatching(
+        /^This backup was made on \d\d\/\d\d\/\d{4}, before or after a change to HemaCloud's database, so it cannot be restored here\. Nothing was changed\. Keep the file and ask support\.$/,
+      ),
+    });
     expect(await sourceGuardState()).toEqual({ name: 'ROLLBACK-GUARD', designs: 2 });
   });
 
