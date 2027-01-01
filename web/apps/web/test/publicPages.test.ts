@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EXAMPLE } from '../app/(public)/exampleBill';
 import PublicLayout from '../app/(public)/layout';
 import Home from '../app/(public)/page';
+import { TERMS_DATE } from '@datacare/core';
 import Privacy from '../app/(public)/privacy/page';
+import SignUp from '../app/(public)/signup/page';
 import Terms from '../app/(public)/terms/page';
 
 (globalThis as { React?: typeof React }).React = React;
@@ -34,10 +36,31 @@ describe('the public pages', () => {
     expect(draw(Home)).toContain('href="/signup"');
   });
 
-  it('say that it is free for now, and mark the legal texts as drafts', () => {
+  it('show the sign-up as its mode says: closed, with an invitation code, or open', async () => {
+    const page = async (code?: string) => {
+      const drawn = await SignUp({ searchParams: Promise.resolve({ code }) });
+      return draw(() => drawn);
+    };
+    vi.stubEnv('APP_MODE', 'single');
+    await expect(page()).rejects.toThrow('404');
+    vi.stubEnv('APP_MODE', 'saas');
+    for (const mode of ['', 'closed', 'something']) {
+      vi.stubEnv('SIGNUP_MODE', mode);
+      expect(await page()).toContain('New shops cannot be created yet.');
+    }
+    vi.stubEnv('SIGNUP_MODE', 'invite');
+    expect(await page('AB-12')).toMatch(/name="inviteCode"[^>]*value="AB-12"/);
+    vi.stubEnv('SIGNUP_MODE', 'open');
+    expect(await page('AB-12')).not.toContain('inviteCode');
+  });
+
+  it('say that it is free for now, and the legal texts are dated and have no gap left to fill in', () => {
     vi.stubEnv('APP_MODE', 'saas');
     expect(draw(Home)).toContain('Free for now');
-    for (const page of [Privacy, Terms]) expect(draw(page)).toContain('This is a draft.');
+    for (const page of [Privacy, Terms]) {
+      expect(draw(page)).not.toMatch(/[[\]]|draft|lawyer/i);
+      expect(draw(page)).toContain(`dateTime="${TERMS_DATE}"`);
+    }
   });
 
   it('show a bill that adds up', () => {

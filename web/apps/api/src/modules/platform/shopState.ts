@@ -1,3 +1,4 @@
+import { isBackupOnly, isLimitedShopState, SHOP_STATE_WORDS } from '@datacare/core';
 import type { ShopStatus } from './shopConfig.js';
 
 /**
@@ -27,11 +28,23 @@ export const OPEN_WHEN_READ_ONLY: ReadonlySet<string> = new Set([
   'POST /backup/restore/preview',
 ]);
 
-export const READ_ONLY_WORDS =
-  'This shop can only be read now. You can look up, print and back up everything, but nothing can be saved.';
+/**
+ * `suspended` and `closed`: the data stays, and an administrator may come in and take it along. What is open besides the
+ * backup is what it needs: the session, one's own password, and the choice of the company that is backed up.
+ */
+export const OPEN_FOR_THE_BACKUP: ReadonlySet<string> = new Set([
+  'GET /me',
+  'POST /auth/password/change',
+  'GET /context/companies',
+  'GET /context/locations',
+  'GET /context/years',
+  'POST /context/select',
+  'GET /backup',
+  'GET /backup/last',
+]);
 
 export interface ShopStateRefusal {
-  error: 'shop-read-only';
+  error: 'shop-read-only' | 'shop-suspended' | 'shop-closed';
   message: string;
 }
 
@@ -39,8 +52,24 @@ export interface ShopStateRefusal {
 export function shopStateRefusal(
   status: ShopStatus | undefined,
   route: string,
+  isAdmin: boolean,
 ): ShopStateRefusal | null {
-  if (status !== 'read_only' || OPEN_WHEN_READ_ONLY.has(route)) return null;
-  if (/^(GET|HEAD) /.test(route)) return null;
-  return { error: 'shop-read-only', message: READ_ONLY_WORDS };
+  if (!isLimitedShopState(status)) return null;
+  const open = isBackupOnly(status)
+    ? isAdmin && OPEN_FOR_THE_BACKUP.has(route.replace(/^HEAD /, 'GET '))
+    : OPEN_WHEN_READ_ONLY.has(route) || /^(GET|HEAD) /.test(route);
+  return open
+    ? null
+    : {
+        error: `shop-${status === 'read_only' ? 'read-only' : status}`,
+        message: SHOP_STATE_WORDS[status],
+      };
+}
+
+/** A right password, but the shop is suspended or closed and the user is not an administrator. */
+export class ShopNotOpenError extends Error {
+  constructor(readonly refusal: ShopStateRefusal) {
+    super(refusal.message);
+    this.name = 'ShopNotOpenError';
+  }
 }

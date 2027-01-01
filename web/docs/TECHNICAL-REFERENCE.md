@@ -311,7 +311,7 @@ Running locally:
 ```bash
 DATABASE_URL=… PORT=4000 JWT_SECRET='local-run-secret-please-change-me-32chars' \
   APP_TENANT_ID=default SEED_DEMO=1 DEMO_PASSWORD='DemoRun#2026' node apps/api/dist/server.js
-API_ORIGIN='http://127.0.0.1:4000' pnpm --filter @datacare/web exec next start -p 4001
+API_ORIGIN='http://127.0.0.1:4000' pnpm --filter @datacare/web start
 ```
 
 Login: company `01`, user `admin`. `pkill -f "next-server"` before `pnpm build --force` — stale servers hold

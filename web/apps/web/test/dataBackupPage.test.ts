@@ -68,7 +68,8 @@ describe('Data Backup operator page source contract', () => {
     expect(text).toContain('preview.reasonMinLength');
     expect(text).toContain('code === preview.archive.company');
     // Administrators only, as on the server; no path is read, sent or stored; no Dattach.
-    expect(text).toContain("get<{ isAdmin: boolean }>('/me')");
+    expect(text).toContain("get<{ isAdmin: boolean; shopState?: string }>('/me')");
+    expect(text).toContain('setAdmin(me.isAdmin && !isBackupOnly(me.shopState))');
     expect(text).toContain('if (!admin) return null');
     expect(text).not.toMatch(/Dattach|logical-restore|localStorage|sessionStorage/i);
     expect(text.split('\n').length).toBeLessThan(400);

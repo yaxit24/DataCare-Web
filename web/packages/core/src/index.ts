@@ -390,7 +390,9 @@ export {
 export type { EditionAvailability, EditionCode, EditionPolicy, EditionTier } from './editions.js';
 export { FORM_EDITION, ROUTE_EDITION } from './editionTable.js';
 export { LITE_MENU_FORMS, LITE_MENUS } from './liteMenus.js';
-export { OPERATOR } from './offer.js';
+export { isGstin, isSignUpMode, signUpProblem } from './signUp.js';
+export type { SignUpInput, SignUpMode, SignUpProblem } from './signUp.js';
+export { OPERATOR, TERMS_DATE } from './offer.js';
 export { formatDesktopDate, toIsoDate } from './dates.js';
 export { vbVal } from './vbVal.js';
 export { cashGridTotals } from './cashGridTotals.js';
@@ -465,3 +467,4 @@ export { nextGridSort, sortGridRows, type GridSort } from './gridSort.js';
 export * from './masterPrints.js';
 export * from './rightsChoices.js';
 export { NO_PRINT_RIGHTS, NO_RIGHTS, PLAIN_TEXT } from './plainText.js';
+export * from './shopState.js';
