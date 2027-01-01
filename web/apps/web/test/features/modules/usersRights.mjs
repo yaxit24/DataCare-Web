@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { tenantFingerprint, changedTables } from '../faults.mjs';
-<<<<<<< HEAD
-import { newUserPermissionCases } from './newUserPermissions.mjs';
-import { userConditionCases } from './webConditionsNew.mjs';
-=======
 import { menuRowsInView, newUserPermissionCases } from './newUserPermissions.mjs';
->>>>>>> origin/main
+import { userConditionCases } from './webConditionsNew.mjs';
 
 /**
  * Feature: Company → User Create (desktop MS_USER, 5,312 lines; web /admin/users).
