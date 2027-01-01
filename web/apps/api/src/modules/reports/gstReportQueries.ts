@@ -1,4 +1,10 @@
-import type { Tx } from '../shared/txBudget.js';
+import {
+  SNAPSHOT_READ,
+  withTxBudget,
+  type Tx,
+  type TxBudgetPrisma,
+  type TxProfile,
+} from '../shared/txBudget.js';
 import type {
   GstReportInput,
   RawGstr3bResult,
@@ -32,6 +38,21 @@ function inValues(values: readonly string[], params: unknown[]): string {
     .join(',');
 }
 
+/**
+ * One snapshot for a GST question, without PostgreSQL's compiler (B436): these queries are long and read little, and
+ * nearly all of the 2.8 s that HSN took for a busy shop's year went into compiling it.
+ */
+export const gstSnapshot = <T>(
+  prisma: TxBudgetPrisma,
+  tenantId: string,
+  read: (tx: Tx) => Promise<T>,
+  profile: TxProfile = SNAPSHOT_READ,
+): Promise<T> =>
+  withTxBudget(prisma, tenantId, profile, async (tx) => {
+    await tx.$executeRawUnsafe('SET LOCAL jit = off');
+    return read(tx);
+  });
+
 /** One tenant-bound company caption read inside the report's shared snapshot. */
 export async function gstCompanyNameTx(tx: Tx, input: GstReportInput): Promise<string> {
   const rows = await tx.$queryRawUnsafe<Array<{ companyName: string }>>(
@@ -52,31 +73,45 @@ export async function gstCompanyNameTx(tx: Tx, input: GstReportInput): Promise<s
  */
 const TAX_OWN_RATE = `a."TAX_PRC"*(CASE WHEN a."TAX_TYPE" IN ('CGST','SGST') THEN 2 ELSE 1 END)`;
 
-/** A later year exists than the one of the row: its return is filed, and the desktop keeps its masters in its own database. */
-const closedYearSql = (row: string): string =>
-  `EXISTS (SELECT 1 FROM "YEAR_MAST" later WHERE later.tenant_id=${row}.tenant_id
-     AND later."CO_CODE"=${row}."CO_CODE" AND later."CO_YEAR">${row}."CO_YEAR")`;
+/** A later year exists than the one asked for: its return is filed, and the desktop keeps its masters in its own database. */
+export async function gstYearClosedTx(
+  tx: Tx,
+  input: Pick<GstReportInput, 'tenantId' | 'coCode' | 'coYear'>,
+): Promise<boolean> {
+  const [row] = await tx.$queryRawUnsafe<Array<{ closed: boolean }>>(
+    `SELECT EXISTS (SELECT 1 FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "CO_YEAR">$3) AS closed`,
+    input.tenantId,
+    input.coCode,
+    input.coYear,
+  );
+  return row?.closed === true;
+}
 
 /** The open year reads the tax master, a closed one the rate its bills were saved with (B334). */
-const TAX_RATE = `(CASE WHEN ${closedYearSql('a')} THEN COALESCE(${TAX_OWN_RATE},tm."TAX_PRC",0)
-  ELSE COALESCE(tm."TAX_PRC",${TAX_OWN_RATE},0) END)`;
+const taxRateSql = (closed: boolean): string =>
+  closed ? `COALESCE(${TAX_OWN_RATE},tm."TAX_PRC",0)` : `COALESCE(tm."TAX_PRC",${TAX_OWN_RATE},0)`;
 
 /**
- * The Gst Type of a voucher's party (B334): of today in the open year, as RP_GST joins it; in a closed year the one the
- * voucher was saved with. `row` is a line or tax row of the voucher, `today` the column of the party master.
+ * B334, B436: the lines of a closed year, each with the Gst Type its bill was saved with. Heads and lines go through one
+ * sorted pass: the heads have no index on the voucher, and a search for every line took 35 s on a busy shop's year. A join
+ * would do only as long as the planner knows the sizes. `is_line` is true on a line and NULL, not false, on a head, so that
+ * the planner does not take the lines for a few.
  */
-export function gstTypeOfVoucherSql(
-  row: string,
-  today: string,
-  headers: readonly string[],
-): string {
-  const saved = headers.map(
-    (table) => `(SELECT h."AC_GST_TYPE" FROM "${table}" h WHERE h.tenant_id=${row}.tenant_id
-       AND h."CO_CODE"=${row}."CO_CODE" AND h."LC_CODE"=${row}."LC_CODE" AND h."CO_YEAR"=${row}."CO_YEAR"
-       AND h."CO_BOOK"=${row}."CO_BOOK" AND h."VCH_NO"=${row}."VCH_NO" LIMIT 1)`,
-  );
-  return `(CASE WHEN ${closedYearSql(row)} THEN COALESCE(${saved.join(',')},${today}) ELSE ${today} END)`;
-}
+const saleLinesWithSavedTypeSql = (scope: string): string =>
+  `SELECT * FROM (
+         SELECT u.*,max(u.head_type) OVER (PARTITION BY u."CO_BOOK",u."VCH_NO") AS saved_type
+           FROM (
+             SELECT TRUE AS is_line,l.tenant_id,l."CO_CODE",l."LC_CODE",l."CO_BOOK",l."VCH_NO",l."AC_CODE",l."IT_CODE",
+                    l."ITM_PCS"::numeric AS "ITM_PCS",l."ITM_NWT"::numeric AS "ITM_NWT",l."NET_AMT"::numeric AS "NET_AMT",
+                    l."IT_TAX_AMT"::numeric AS tax,l."IT_DISC_AMT"::numeric AS discount,NULL::text AS head_type
+               FROM "SL_DETL" l WHERE ${scope}
+             UNION ALL
+             SELECT NULL,h.tenant_id,h."CO_CODE",h."LC_CODE",h."CO_BOOK",h."VCH_NO",NULL,NULL,NULL,NULL,NULL,NULL,NULL,
+                    h."AC_GST_TYPE"::text
+               FROM "SL_DATA" h
+              WHERE h.tenant_id=$1 AND h."CO_CODE"=$2 AND h."LC_CODE"=$3 AND h."CO_YEAR"=$4
+           ) u
+       ) lines WHERE is_line IS NOT NULL`;
 
 /**
  * TAX_DATA source used by B2B/B2CL/B2CS/CDNR/CDNUR/AT/ATADJ. Every joined identity includes tenant_id;
@@ -120,6 +155,7 @@ export async function gstTaxRowsTx(tx: Tx, input: GstReportInput): Promise<RawTa
     sectionSql += ` AND a."BOOK_NAME"=$${params.length} AND a."SR_NO" IN (11,13,21,23,31,33,41,43,51,53)`;
   }
   const optional = optionalScope(input, 'a', params);
+  const taxRate = taxRateSql(await gstYearClosedTx(tx, input));
   return tx.$queryRawUnsafe<RawTaxReportRow[]>(
     `SELECT COALESCE(btrim(a."LC_CODE"),'') AS "lcCode",
             COALESCE(a."CO_BOOK",'') AS "coBook",
@@ -134,7 +170,7 @@ export async function gstTaxRowsTx(tx: Tx, input: GstReportInput): Promise<RawTa
             COALESCE(to_char(a."VCH_DATE",'YYYY-MM-DD'),'') AS "voucherDate",
             COALESCE(a."TOT_AMT",0)::text AS "invoiceValue",
             COALESCE(a."R_CHARG",'') AS "reverseCharge",
-            ${TAX_RATE}::text AS "taxRate",
+            ${taxRate}::text AS "taxRate",
             COALESCE(a."TAX_CODE",'') AS "taxCode",
             COALESCE(a."NET_AMT",0)::text AS "netAmount",
             COALESCE(a."DISC_AMT",0)::text AS "discountAmount",
@@ -181,7 +217,7 @@ export async function gstTaxRowsTx(tx: Tx, input: GstReportInput): Promise<RawTa
       WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."CO_YEAR"=$4
         AND a."VCH_DATE">=$5::date AND a."VCH_DATE"<=$6::date
         ${sectionSql}${optional}
-      ORDER BY a."VCH_DATE",a."CO_BOOK",a."VCH_NO",${TAX_RATE},a.row_id`,
+      ORDER BY a."VCH_DATE",a."CO_BOOK",a."VCH_NO",${taxRate},a.row_id`,
     ...params,
   );
 }
@@ -199,31 +235,30 @@ function hsnArmScope(alias: string, input: GstReportInput): string {
  * never fills, so the goods came off and their GST stayed (WEB-CHANGE, decided by the Mac, 1 Jan 2027). The note's stored tax
  * is shared by the value of the lines; each takes the difference of two rounded running sums, so they add up to it exactly.
  *
- * Lines and headers go through one sorted pass: SL_DATA has no index on the voucher key, and a join of the two took over a
- * minute on a busy shop when the planner knew nothing of its size.
+ * One sorted pass of lines and heads, as in saleLinesWithSavedTypeSql; the saved Gst Type comes with it.
  */
 function noteLinesSql(scope: string): string {
   const note = `PARTITION BY u."CO_BOOK",u."VCH_NO"`;
   const upTo = (last: string) =>
-    `COALESCE(round(MAX(u.tax) OVER (${note})*SUM(u.net) OVER (${note} ORDER BY u.line,u.sr
+    `COALESCE(round(MAX(u.tax) OVER (${note})*SUM(u.net) OVER (${note} ORDER BY u.sr
        ROWS BETWEEN UNBOUNDED PRECEDING AND ${last})/NULLIF(SUM(u.net) OVER (${note}),0),2),0)`;
   return `SELECT * FROM (
-         SELECT u.*,bool_or(u.header_igst) OVER (${note}) AS igst,
+         SELECT u.*,bool_or(u.header_igst) OVER (${note}) AS igst,max(u.head_type) OVER (${note}) AS saved_type,
                 CASE WHEN u.own_tax<>0 THEN u.own_tax
                      ELSE ${upTo('CURRENT ROW')}-${upTo('1 PRECEDING')} END AS note_tax
            FROM (
-             SELECT 1 AS line,l."SR_NO"::numeric AS sr,l.tenant_id,l."CO_CODE",l."LC_CODE",l."CO_YEAR",l."CO_BOOK",
+             SELECT TRUE AS is_line,l."SR_NO"::numeric AS sr,l.tenant_id,l."CO_CODE",l."LC_CODE",l."CO_YEAR",l."CO_BOOK",
                     l."VCH_NO",l."AC_CODE",l."IT_CODE",l."ITM_PCS"::numeric,l."ITM_NWT"::numeric,
                     COALESCE(l."NET_AMT",0)::numeric AS net,COALESCE(l."RTN_IT_TAX_AMT",0)::numeric AS own_tax,
-                    NULL::numeric AS tax,NULL::boolean AS header_igst
+                    NULL::numeric AS tax,NULL::boolean AS header_igst,NULL::text AS head_type
                FROM "SL_DETL_RTN" l WHERE ${scope}
              UNION ALL
-             SELECT 0,0,s.tenant_id,s."CO_CODE",s."LC_CODE",s."CO_YEAR",s."CO_BOOK",s."VCH_NO",NULL,NULL,0,0,0,0,
-                    COALESCE(s."TAX_AMT",0)::numeric,COALESCE(s."IGST_TAX",0)<>0
+             SELECT NULL,0,s.tenant_id,s."CO_CODE",s."LC_CODE",s."CO_YEAR",s."CO_BOOK",s."VCH_NO",NULL,NULL,0,0,0,0,
+                    COALESCE(s."TAX_AMT",0)::numeric,COALESCE(s."IGST_TAX",0)<>0,s."AC_GST_TYPE"::text
                FROM "SL_DATA" s
               WHERE s.tenant_id=$1 AND s."CO_CODE"=$2 AND s."LC_CODE"=$3 AND s."CO_YEAR"=$4
            ) u
-       ) n WHERE n.line=1`;
+       ) n WHERE n.is_line IS NOT NULL`;
 }
 
 /**
@@ -245,23 +280,33 @@ export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHs
   if (input.bookCode) params.push(input.bookCode);
   if (input.partyCode) params.push(input.partyCode);
   const scope = (alias: string) => hsnArmScope(alias, input);
+  const closed = await gstYearClosedTx(tx, input);
+  const savedTypes = closed
+    ? `sale_lines AS MATERIALIZED (${saleLinesWithSavedTypeSql(scope('l'))}),
+     `
+    : '';
+  const sales = closed
+    ? { from: 'sale_lines', where: 'TRUE', tax: 'd.tax', discount: 'd.discount' }
+    : { from: '"SL_DETL"', where: scope('d'), tax: 'd."IT_TAX_AMT"', discount: 'd."IT_DISC_AMT"' };
+  const gstType = (line: string) =>
+    closed ? `COALESCE(${line}.saved_type,ac."AC_GST_TYPE")` : 'ac."AC_GST_TYPE"';
   return tx.$queryRawUnsafe<RawHsnReportRow[]>(
-    `WITH notes AS MATERIALIZED (${noteLinesSql(scope('l'))}),
+    `WITH ${savedTypes}notes AS MATERIALIZED (${noteLinesSql(scope('l'))}),
      source AS (
        SELECT i."HSN_CODE" AS hsn,i."RATE_TYPE" AS rate_type,i."IT_TYPE" AS item_type,
-              ${gstTypeOfVoucherSql('d', 'ac."AC_GST_TYPE"', ['SL_DATA'])} AS gst_type,
+              ${gstType('d')} AS gst_type,
               CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(d."ITM_PCS",0) ELSE COALESCE(d."ITM_NWT",0) END::numeric AS qty,
-              COALESCE(d."NET_AMT",0)::numeric AS item_amount,COALESCE(d."IT_TAX_AMT",0)::numeric AS item_tax,
-              COALESCE(d."IT_DISC_AMT",0)::numeric AS item_discount
-         FROM "SL_DETL" d
+              COALESCE(d."NET_AMT",0)::numeric AS item_amount,COALESCE(${sales.tax},0)::numeric AS item_tax,
+              COALESCE(${sales.discount},0)::numeric AS item_discount
+         FROM ${sales.from} d
          JOIN "ITEM_MAST" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE"
          JOIN "BOOK_DATA" bk ON bk.tenant_id=d.tenant_id AND bk."CO_CODE"=d."CO_CODE" AND bk."LC_CODE"=d."LC_CODE" AND bk."CO_BOOK"=d."CO_BOOK"
          LEFT JOIN "AC_MAST" ac ON ac.tenant_id=d.tenant_id AND ac."CO_CODE"=d."CO_CODE" AND ac."LC_CODE"=d."LC_CODE" AND ac."AC_CODE"=d."AC_CODE"
-        WHERE ${scope('d')} AND bk.tenant_id=$1 AND bk."BOOK_TYPE"='T'
+        WHERE ${sales.where} AND bk.tenant_id=$1 AND bk."BOOK_TYPE"='T'
           AND bk."MAIN_BOOK" IN ('SALES','LABOUR WORK','SERVICE INC','E INVOICE')
        UNION ALL
        SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",
-              CASE WHEN r.note_tax=0 OR r.igst IS NULL THEN ${gstTypeOfVoucherSql('r', 'ac."AC_GST_TYPE"', ['SL_DATA'])}
+              CASE WHEN r.note_tax=0 OR r.igst IS NULL THEN ${gstType('r')}
                    WHEN r.igst THEN 'I' ELSE 'L' END,
               -(CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(r."ITM_PCS",0) ELSE COALESCE(r."ITM_NWT",0) END)::numeric,
               -r.net,-r.note_tax,0::numeric
@@ -271,14 +316,14 @@ export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHs
          LEFT JOIN "AC_MAST" ac ON ac.tenant_id=r.tenant_id AND ac."CO_CODE"=r."CO_CODE" AND ac."LC_CODE"=r."LC_CODE" AND ac."AC_CODE"=r."AC_CODE"
         WHERE bk.tenant_id=$1 AND bk."BOOK_TYPE"='T'
        UNION ALL
-       SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",${gstTypeOfVoucherSql('d', 'ac."AC_GST_TYPE"', ['SL_DATA'])},
+       SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",${gstType('d')},
               -(CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(d."ITM_PCS",0) ELSE COALESCE(d."ITM_NWT",0) END)::numeric,
-              -COALESCE(d."NET_AMT",0)::numeric,-COALESCE(d."IT_TAX_AMT",0)::numeric,-COALESCE(d."IT_DISC_AMT",0)::numeric
-         FROM "SL_DETL" d
+              -COALESCE(d."NET_AMT",0)::numeric,-COALESCE(${sales.tax},0)::numeric,-COALESCE(${sales.discount},0)::numeric
+         FROM ${sales.from} d
          JOIN "ITEM_MAST" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE"
          JOIN "BOOK_DATA" bk ON bk.tenant_id=d.tenant_id AND bk."CO_CODE"=d."CO_CODE" AND bk."LC_CODE"=d."LC_CODE" AND bk."CO_BOOK"=d."CO_BOOK"
          LEFT JOIN "AC_MAST" ac ON ac.tenant_id=d.tenant_id AND ac."CO_CODE"=d."CO_CODE" AND ac."LC_CODE"=d."LC_CODE" AND ac."AC_CODE"=d."AC_CODE"
-        WHERE ${scope('d')} AND bk.tenant_id=$1 AND bk."BOOK_TYPE"='T' AND bk."MAIN_BOOK"='E CRNT'
+        WHERE ${sales.where} AND bk.tenant_id=$1 AND bk."BOOK_TYPE"='T' AND bk."MAIN_BOOK"='E CRNT'
        UNION ALL
        SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",ac."AC_GST_TYPE",
               (CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(l."ITM_PCS",0) ELSE COALESCE(l."ITM_NWT",0) END)::numeric,
