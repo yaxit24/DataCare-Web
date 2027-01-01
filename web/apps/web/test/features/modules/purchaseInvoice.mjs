@@ -157,6 +157,31 @@ async function taxShown(page, text) {
   for (let i = 0; i < 100 && (await box.inputValue()) !== text; i++) await page.waitForTimeout(100);
   assert.equal(await box.inputValue(), text, 'Tax Amt');
 }
+/**
+ * Purchase when the company has more than one purchase book: the screen asks for the book first (CurBookHelp,
+ * DC_Main.cs:1541-1562, BookSelect). The list is answered with Esc and the book is chosen in the Book box.
+ */
+async function openPurchaseAmongBooks(page) {
+  await page.goto('/txn/purchase');
+  await page.getByRole('heading', { name: 'Purchase', exact: true }).waitFor();
+  const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
+  const list = page.getByTestId('book-list');
+  for (let i = 0; i < 50; i++) {
+    if (await list.isVisible()) {
+      await page.keyboard.press('Escape');
+      await list.waitFor({ state: 'hidden' });
+      break;
+    }
+    if ((await book.inputValue()) === BOOK) break;
+    await page.waitForTimeout(100);
+  }
+  if ((await book.inputValue()) !== BOOK) await book.selectOption(BOOK);
+  assert.equal(await book.inputValue(), BOOK, 'the PURCHASE book is chosen');
+  const saveButton = page.getByRole('button', { name: 'Save', exact: true });
+  for (let i = 0; i < 50 && (await saveButton.isDisabled()); i++) await page.waitForTimeout(100);
+  assert.equal(await saveButton.isDisabled(), false, 'purchase settings loaded before save');
+  return book;
+}
 /** The Fine cell of a row, an input the operator may type into. */
 async function fineShown(page, row, text) {
   const box = page.getByLabel(`Fine Wt row ${row}`, { exact: true });
@@ -3661,7 +3686,8 @@ export const purchaseInvoice = {
       id: 'b397.non-tax-book-neighbour-held',
       source:
         "B397: Up in Vch No at the book's next number clears the bill (TR_PURC.cs:14407-14432), and CLEAR_DATA proposes code 10 only on the form's own 'T' book (:12017-12058). With /vouchers/neighbour held a non-tax copy of PR is chosen; the late clear keeps its tax row blank, and PR proposes code 10 again. At 1366x768.",
-      ...{ book: BOOK, nonTax: 'PRX', type: null, taxed: '10', open: openPurchase },
+      // The non-tax copy PRX makes a second purchase book, so the screen opens on the book list.
+      ...{ book: BOOK, nonTax: 'PRX', type: null, taxed: '10', open: openPurchaseAmongBooks },
       taxCode: (page) => page.getByLabel('Tax code', { exact: true }).inputValue(),
     }),
     hiddenColumnCase(C, {
