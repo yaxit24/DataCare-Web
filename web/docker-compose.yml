@@ -97,6 +97,9 @@ services:
       # Runtime copy (safety net); the effective value is the build-time one above.
       API_ORIGIN: http://api:4000
       APP_MODE: ${APP_MODE:-single}
+      # The web takes the caller's address from its connection. Empty by default; with a TLS proxy in front, set it to
+      # that proxy's address so the web takes the caller's address from the proxy's X-Forwarded-For (DEPLOY.md §8).
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     depends_on:
       api:
         condition: service_healthy

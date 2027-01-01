@@ -147,7 +147,8 @@ caller's own address. The chain is: the caller, then Caddy, then the web, then t
 
 - Caddy trusts no proxy in front of it. It sets `X-Forwarded-For` to the address the connection came from and drops any
   value the caller sent (`header_up X-Forwarded-For {remote_host}` in the `Caddyfile`).
-- The web passes the header on.
+- The web takes that header only from Caddy (`TRUSTED_PROXIES`, Caddy's fixed address) and passes on the caller's
+  address alone. From any other peer it uses the connection's address.
 - The API trusts only the web container (`TRUST_PROXY`, its fixed address).
 - The web publishes no port, so Caddy is the only way in. Keep it that way. A second proxy in front of Caddy (a load
   balancer) must be named in Caddy's `trusted_proxies`, or every caller gets the balancer's address.
