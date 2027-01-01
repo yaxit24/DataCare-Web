@@ -43,7 +43,7 @@ GRANT USAGE ON SCHEMA platform TO app_user;
 GRANT EXECUTE ON FUNCTION platform.find_login(text), platform.this_shop(), platform.this_shop_logins(),
   platform.take_turn(text), platform.known_browser(text, text), platform.browser_signed_in(text, text),
   platform.browser_failed(text, text, integer, integer, integer),
-  platform.sign_up_shop(text, text, text, text, text, integer, integer) TO app_user;
+  platform.sign_up_shop(text, text, text, text, text, integer, integer, text) TO app_user;
 
 -- platform_user: our own console. The sign-up is app_user's, because one transaction makes the shop and its books. It sees the shops and the sign-in names, and no table of a shop's books.
 -- It can sign in only once it is given a password: -v platform_password=...

@@ -39,6 +39,7 @@ export function SignUpForm({ invited, code }: { invited: boolean; code: string }
   const [options, setOptions] = useState<Options | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
+  const [shown, setShown] = useState(false);
   const [ready, setReady] = useState<'signed-in' | 'made' | null>(null);
   const box = useRef<HTMLFormElement>(null);
   const done = useRef<HTMLHeadingElement>(null);
@@ -218,10 +219,29 @@ export function SignUpForm({ invited, code }: { invited: boolean; code: string }
           { maxLength: 15, autoComplete: 'username', autoCapitalize: 'none', spellCheck: false },
           'You sign in with this name. It can be in capitals or small letters.',
         )}
-        {text(
+        {field(
           'password',
           'Password',
-          { type: 'password', autoComplete: 'new-password' },
+          <div className={styles.password}>
+            <input
+              {...common('password')}
+              type={shown ? 'text' : 'password'}
+              autoComplete="new-password"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={form.password}
+              onChange={(e) => set('password', e.target.value)}
+            />
+            {/* Typed once, and there is no other way in yet: the owner can look at it. */}
+            <button
+              type="button"
+              aria-label="Show password"
+              aria-pressed={shown}
+              onClick={() => setShown(!shown)}
+            >
+              Show
+            </button>
+          </div>,
           'At least 8 characters.',
         )}
         {text(

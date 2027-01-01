@@ -110,6 +110,20 @@ try {
   assert.equal(await page.getByRole('alert').first().innerText(), 'Enter the name of your shop.');
   assert.equal(await page.evaluate(() => document.activeElement.name), 'shopName');
 
+  // The password can be looked at; the button sends nothing and leaves what was typed.
+  await box(page, 'password').fill('amber-Ring');
+  await page.keyboard.press('Tab');
+  const look = page.getByRole('button', { name: 'Show password' });
+  for (const [type, pressed] of [
+    ['text', 'true'],
+    ['password', 'false'],
+  ]) {
+    await page.keyboard.press('Space');
+    assert.equal(await box(page, 'password').getAttribute('type'), type);
+    assert.equal(await look.getAttribute('aria-pressed'), pressed);
+  }
+  assert.equal(await box(page, 'password').inputValue(), 'amber-Ring');
+
   await fill(page, 'Lotus Jewels', 'lotus');
   await box(page, 'gstin').fill('24AAPFU0939F1ZV');
   await send(page);

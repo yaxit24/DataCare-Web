@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { SignUpInput, SignUpMode } from '@datacare/core';
+import { TERMS_DATE, type SignUpInput, type SignUpMode } from '@datacare/core';
 import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -123,6 +123,13 @@ describe('signUpYears', () => {
     ).toEqual([
       { shop_name: `Lotus ${name}`, status: 'active', trial_ends_at: null, paid_until: null },
     ]);
+    // Which text of the terms was accepted stays known after the text has changed.
+    expect(
+      await rows(
+        `SELECT detail FROM platform.event WHERE tenant_id=$1 AND action='shop-signed-up'`,
+        tenant,
+      ),
+    ).toEqual([{ detail: { invited: false, terms: TERMS_DATE } }]);
     expect(
       await rows(
         `SELECT kind,value FROM platform.contact WHERE tenant_id=$1 ORDER BY kind`,
@@ -269,7 +276,7 @@ describe('signUpYears', () => {
         runtime.$executeRawUnsafe(`SELECT set_config('app.tenant_id',$1,true)`, tenant),
         runtime.$queryRawUnsafe(sql),
       ]);
-    const make = `SELECT platform.sign_up_shop('X','9825012345','',NULL,repeat('a',64),1000,1000)`;
+    const make = `SELECT platform.sign_up_shop('X','9825012345','',NULL,repeat('a',64),1000,1000,'2027-01-02')`;
     await expect(as('default', make)).rejects.toThrow('not a tenant of the sign-up');
     await expect(as(await tenantOf(`green${run}`), make)).rejects.toThrow();
     await expect(as('default', 'SELECT * FROM platform.invite')).rejects.toThrow(

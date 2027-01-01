@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EXAMPLE } from '../app/(public)/exampleBill';
 import PublicLayout from '../app/(public)/layout';
 import Home from '../app/(public)/page';
+import { TERMS_DATE } from '@datacare/core';
 import Privacy from '../app/(public)/privacy/page';
 import SignUp from '../app/(public)/signup/page';
 import Terms from '../app/(public)/terms/page';
@@ -56,7 +57,10 @@ describe('the public pages', () => {
   it('say that it is free for now, and mark the legal texts as drafts', () => {
     vi.stubEnv('APP_MODE', 'saas');
     expect(draw(Home)).toContain('Free for now');
-    for (const page of [Privacy, Terms]) expect(draw(page)).toContain('This is a draft.');
+    for (const page of [Privacy, Terms]) {
+      expect(draw(page)).toContain('This is a draft.');
+      expect(draw(page)).toContain(`dateTime="${TERMS_DATE}"`);
+    }
   });
 
   it('show a bill that adds up', () => {
