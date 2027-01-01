@@ -140,6 +140,9 @@ The keys, captions, field order and focus copy the desktop. Only placement and s
 - **Initial focus.** As on the desktop (`CurActCtrl = tVchNo`, `TR_SALE.cs:13989`, `TR_PURC.cs:11891`,
   `TR_CASH.cs:2601`), the cursor starts in Voucher No. A screen can name a different first field with
   `data-initial-focus`. Cancel (CLEAR_DATA) brings the cursor back there on every screen with the shared action bar (B445).
+- **A print is seen at once (B446).** The desktop opens a print in a window of its own. The prints that the web shows in the
+  page open over the form, above the action bar (Contra, Fine Jv, Purchase Rtn), until Close or the next thing typed; the
+  printed list of a master stands under its form and the page goes to it.
 
 ## Company reset
 

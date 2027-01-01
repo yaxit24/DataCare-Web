@@ -11,10 +11,13 @@ import { useEffect, useRef, type ReactNode } from 'react';
 export function SavedOverForm({
   testId,
   onClose,
+  wide = false,
   children,
 }: {
   testId: string;
   onClose: () => void;
+  /** As wide as the work area: a print is a whole page (B446). */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const note = useRef<HTMLDivElement>(null);
@@ -32,8 +35,12 @@ export function SavedOverForm({
     return () => document.removeEventListener('input', onInput);
   }, []);
   return (
-    <div ref={note} className="panel desk-saved" data-testid={testId}>
-
+    <div
+      ref={note}
+      className="panel desk-saved"
+      data-testid={testId}
+      style={wide ? { width: 'calc(100vw - 262px)' } : undefined}
+    >
       {children}
       <div className="toolbar">
         <span className="spacer" />
