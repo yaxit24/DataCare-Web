@@ -194,6 +194,22 @@ provider has been accepted; unconfigured messaging can report a simulated send (
   atomic audit (G35), PDF renderer isolation (G32), truthful messaging (G33), deployment hardening (G64), tracked
   credentials and secret scanning (G65), runtime advisories (G72).
 - The repository intentionally tracks legacy credentials (`SECURITY-NOTICE.md`): never copy their values.
+- **Isolation of shops (Phase B, S3).** `web/apps/api/test/isolationThreeShops.db.test.ts` proves that three shops in
+  one database see nothing of each other. One retail day is entered through the routes, copied to two more tenants,
+  and each shop's names, narrations and addresses get their own marker (`S3A-`, `S3B-`, `S3C-`); voucher and tag
+  numbers stay the same in all three. Then every route the app registered (read from its router: every GET, and
+  every POST whose policy is a print or a read) is asked as A, then B, then C on one app, in `APP_MODE=single` and
+  `saas`, and every answer (JSON, page, CSV, unzipped sheet, print, gunzipped backup) is searched for the other
+  shops' markers, tenant ids and owner names; asking in turn is also the check that no in-process cache hands one
+  shop's answer to another. Beside it: each shop's database session counts exactly its own rows in every tenant
+  table under forced RLS and cannot change or add another's; the same tag picture key gives each shop its own
+  picture; the backup; the login rate limit (per address, shop and name, so one shop's burst does not stop another);
+  a route above Lite refused to a saas shop. The cases of S1 part 2a (#782: a `read_only` shop, a route outside the
+  Lite menus) are skipped, by name, until it merges. Routes the generator cannot call with sample parameters are
+  listed in the report (`S3_REPORT=<file>`), not skipped silently. Run in `web/apps/api`:
+  `RUN_DB_INTEGRITY_TESTS=1 npx vitest run test/isolationThreeShops.db.test.ts` (`S3_SWEEP_MODES=single` or `saas`
+  for one deployment). `web/apps/api/test/isolationBusyShop.db.test.ts` (only with `RUN_S3_LOAD=1`, not CI)
+  measures two quiet shops' reads and prints beside one shop firing concurrent exports and prints.
 
 ## 13. Running locally
 
