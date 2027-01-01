@@ -24,7 +24,9 @@ import {
 } from './features/harness.mjs';
 import { ITEMS, PARTIES, USERS, seedCatalogue } from './features/fixtures/catalogue.mjs';
 import { businessToday, fiscalYearStart } from './features/fixtures/businessClock.mjs';
+import { reportsAgree } from './full-year-agreement.mjs';
 import { serverIsLost, shopIsSpoiled } from './full-year-recovery.mjs';
+import { addMixedVouchers } from './full-year-vouchers.mjs';
 import { crawlRoute, instrument, menuRoutes } from './features/surface/crawl.mjs';
 
 const scale = Number(process.env.FULL_YEAR_SCALE || 1);
@@ -47,6 +49,8 @@ const COUNTS = Object.fromEntries(
     parties: 2000,
   }).map(([name, n]) => [name, Math.max(2, Math.round(n * scale))]),
 );
+/** How many of each kind full-year-vouchers.mjs makes: enough for some in every month, in the small shop too. */
+const MIXED = Math.max(40, COUNTS.contra);
 const out = resolve(webRoot, 'test-results/full-year');
 mkdirSync(out, { recursive: true });
 const password = `Year-${randomBytes(12).toString('hex')}!`;
@@ -87,8 +91,18 @@ async function columnsOf(table) {
     table,
   );
 }
-/** Copies the rows of voucher `no` in `book` to the numbers after `last`. */
-async function copyVoucher(book, no, count, { tag, last = Number(no) } = {}) {
+/**
+ * Copies the rows of voucher `no` in `book` to the numbers after `last`. `links` names the columns that hold the number
+ * of another voucher which was copied the same way (or 'own', the voucher's number again): copy g points at its copy g.
+ * Each copy of the tag `tag` is a tag of its own, `tags` being its first letter and the serial it counts from.
+ */
+async function copyVoucher(
+  book,
+  no,
+  count,
+  { tag, tags = ['Y', 100000], links = {}, last = Number(no) } = {},
+) {
+  const [letter, serials] = tags;
   const tables = await owner.$queryRawUnsafe(
     `SELECT table_name t FROM information_schema.columns WHERE table_schema='public' AND column_name IN ('tenant_id','CO_BOOK','VCH_NO')
       GROUP BY 1 HAVING count(*)=3 ORDER BY 1`,
@@ -104,19 +118,23 @@ async function copyVoucher(book, no, count, { tag, last = Number(no) } = {}) {
     const cols = (await columnsOf(t)).filter(
       (c) => c.i !== 'YES' && c.g !== 'ALWAYS' && !(c.c === 'row_id' && c.d),
     );
-    const day = `($5::date + ((g * ($6::date - $5::date + 1)) / $4::int))`;
+    // The first copy on the year's first day, the last one no later than today.
+    const day = `($5::date + (((g - 1) * ($6::date - $5::date + 1)) / $4::int))`;
     const nn = `lpad(($7::int + g)::text,5,'0')`;
     const value = ({ c, t: type }) => {
       if (c === 'VCH_NO') return nn;
+      if (links[c] === 'own') return `CASE WHEN s."${c}"=s."VCH_NO" THEN ${nn} ELSE s."${c}" END`;
+      if (links[c])
+        return `CASE WHEN s."${c}"='${links[c]}' THEN lpad((${Number(links[c])} + g)::text,5,'0') ELSE s."${c}" END`;
       if (/KEY$/.test(c)) return `replace(s."${c}", s."VCH_NO", ${nn})`;
       if (c === 'BILL_NO' || c === 'HD_VCH_NO')
         return `CASE WHEN coalesce(s."${c}"::text,'')='' THEN s."${c}" ELSE lpad(($7::int + g)::text, length(s."${c}"::text), '0') END`;
       if (/DATE$/.test(c) && /date|timestamp/.test(type))
         return `CASE WHEN s."${c}" IS NULL THEN NULL ELSE ${day} END`;
       if (tag && c === 'TAG_NO')
-        return `CASE WHEN s."TAG_NO"='${tag}' THEN 'Y'||g ELSE s."TAG_NO" END`;
+        return `CASE WHEN s."TAG_NO"='${tag}' THEN '${letter}'||g ELSE s."TAG_NO" END`;
       if (tag && c === 'VCH_SRNO')
-        return `CASE WHEN coalesce(s."VCH_SRNO"::text,'') IN ('','0') THEN s."VCH_SRNO" ELSE (100000 + g)${/text|character/.test(type) ? '::text' : ''} END`;
+        return `CASE WHEN coalesce(s."VCH_SRNO"::text,'') IN ('','0') THEN s."VCH_SRNO" ELSE (${serials} + g)${/text|character/.test(type) ? '::text' : ''} END`;
       if (/text|character/.test(type))
         return `CASE WHEN s."${c}"='${PARTIES.local.code}' THEN 'P'||(g % ${COUNTS.parties}) ELSE s."${c}" END`;
       return `s."${c}"`;
@@ -146,13 +164,16 @@ try {
   await seedCatalogue(stack, { password });
   const context = await authenticatedContext(stack, { user: USERS.admin.user, password });
   const api = context.request;
-  const post = async (url, data) => {
+  const send = async (url, data) => {
     const r = await api.post(`${stack.target.webOrigin}/api${url}`, {
       data,
       headers: { 'idempotency-key': randomUUID() },
     });
     assert.ok([200, 201].includes(r.status()), `${url}: ${r.status()} ${await r.text()}`);
-    const v = await r.json();
+    return r.json();
+  };
+  const post = async (url, data) => {
+    const v = await send(url, data);
     return String(v.vchNo ?? v.voucherNo ?? '').padStart(5, '0');
   };
   const party = { vchDate: TODAY, acCode: PARTIES.local.code, taxRatePct: 0, interState: false };
@@ -248,7 +269,9 @@ try {
         },
       ],
     }),
-    COUNTS.orders,
+    // The used and the cancelled orders of full-year-vouchers.mjs are among the year's orders (speed.md), not beside them.
+    Math.max(2, COUNTS.orders - 2 * MIXED),
+    { links: { ORD_NO: 'own' } },
   );
   await copyVoucher('PAY', await post('/payments', { coBook: 'PAY', ...cash }), COUNTS.payments);
   const [{ b: recBook }] = await owner.$queryRawUnsafe(
@@ -272,6 +295,12 @@ try {
     }),
     COUNTS.contra,
   );
+  // The next vouchers are saved into the full year: without statistics on the copied rows a save takes over 30 seconds.
+  await owner.$executeRawUnsafe('ANALYZE');
+  await addMixedVouchers({
+    ...{ owner, send, copyVoucher, tenant: TENANT, today: TODAY },
+    count: MIXED,
+  });
   await owner.$executeRawUnsafe('ANALYZE');
   const sizes = await owner.$queryRawUnsafe(
     `SELECT relname t,n_live_tup::int n FROM pg_stat_user_tables WHERE n_live_tup>1000 ORDER BY 2 DESC`,
@@ -489,6 +518,21 @@ try {
     await c.close();
   }
 
+  phase = 'agreement';
+  log('the reports are compared with each other');
+  try {
+    await reportsAgree({
+      ...{ request: api, send, start: START, today: TODAY, log },
+      origin: stack.target.webOrigin,
+      openYear: async (year) =>
+        (await authenticatedContext(stack, { user: USERS.admin.user, password, year })).request,
+    });
+  } catch (error) {
+    // The recovery part is a question of its own: it is asked too, and the run fails at the end.
+    console.error(error);
+    exitCode = 1;
+  }
+
   phase = 'recovery';
   log('the server is lost');
   await serverIsLost(log);
@@ -504,7 +548,7 @@ try {
   exitCode = 1;
 }
 const groups = new Map();
-for (const t of times.filter((x) => !['setup', 'recovery'].includes(x.phase))) {
+for (const t of times.filter((x) => !['setup', 'agreement', 'recovery'].includes(x.phase))) {
   const key = `${t.phase} ${t.method} ${t.url.split('?')[0].replace(/\/\d{3,}/g, '/:no')}`;
   const g = groups.get(key) ?? { key, n: 0, max: 0, bad: 0, size: 0 };
   g.n++;
