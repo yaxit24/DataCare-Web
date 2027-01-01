@@ -3,7 +3,13 @@ import { carryAcBalance } from '../src/modules/ops/balanceTransfer.js';
 import { writesVoucher, YEAR_CARRIED_HEADER } from '../src/modules/ops/carriedYear.js';
 import { routePolicyFor } from '../src/modules/rbac/routePolicy.js';
 import { accountCheck } from '../src/modules/utilities/accountRefresh.js';
-import { DAY, YEAR, openCashBankFixture, type CashBankFixture } from './support/cashBankFixture.js';
+import {
+  CASHIER,
+  DAY,
+  YEAR,
+  openCashBankFixture,
+  type CashBankFixture,
+} from './support/cashBankFixture.js';
 
 /**
  * B326: a voucher of a year that was already carried. The new year keeps the carried figures until Balance TrFr runs
@@ -102,6 +108,46 @@ it('the notice belongs to the routes that save, change or delete a voucher', () 
     expect(gone.headers[HEADER]).toBe(NEXT);
     // The old year closes at the carried figure again, so the carry is right again.
     expect(await refresh()).toEqual(fresh);
+  });
+
+  it('opening the Party Opening form says nothing; a contra opening that moves an amount does (B453)', async () => {
+    await f.exec(
+      `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+       VALUES($1,'01','01',$2,'Master','Party Opening','Y','Y','Y','Y')`,
+      tenantId,
+      CASHIER,
+    );
+    const openForm = async () => {
+      const reply = await f.request('POST', '/ac-opbl/contra-opening', { confirmed: true });
+      expect(reply.statusCode, reply.body).toBe(200);
+      return reply.headers[HEADER];
+    };
+    expect(await openForm()).toBeUndefined();
+    await f.exec(
+      `INSERT INTO "BAL_GR"(tenant_id,"CO_CODE","CLG_AC","OP_AC") VALUES ($1,'01','CUST01','CUST02')`,
+      tenantId,
+    );
+    await f.exec(
+      `INSERT INTO "OP_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","AC_CODE","OP_AMT","DATA_TYPE")
+       VALUES ($1,'01','01',$2,'000','00000','CUST01',100,'A')`,
+      tenantId,
+      YEAR,
+    );
+    expect(await openForm()).toBe(NEXT);
+    expect(await openForm()).toBeUndefined();
+    for (const table of ['BAL_GR', 'OP_DATA'])
+      await f.exec(
+        `DELETE FROM "${table}" WHERE tenant_id=$1 AND btrim("${table === 'BAL_GR' ? 'CLG_AC' : 'AC_CODE'}")='CUST01'`,
+        tenantId,
+      );
+    await f.exec(
+      `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_YEAR"=$2 AND ("LEDR_KEY","VCH_NO","CO_BOOK") IN
+         (SELECT d."LEDR_KEY", d."VCH_NO", d."CO_BOOK" FROM "AC_DATA" d JOIN "CONTRA_DATA" c
+             ON c.tenant_id=d.tenant_id AND c."CO_BOOK"=d."CO_BOOK" AND c."VCH_NO"=d."VCH_NO" WHERE d.tenant_id=$1)`,
+      tenantId,
+      YEAR,
+    );
+    await f.exec(`DELETE FROM "CONTRA_DATA" WHERE tenant_id=$1`, tenantId);
   });
 
   it('a party that had no opening when the year was carried is listed too, and a new carry clears the list', async () => {

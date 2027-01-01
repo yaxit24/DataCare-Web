@@ -2999,7 +2999,8 @@ accounts under names; a company moved over from the desktop keeps the numbers, w
   `X-Year-Carried`), and the page says "The balances of 2026-2027 were already carried to 2027-2028. Run Company > Balance
   TrFr again ..." until it is closed or Balance TrFr is opened. Data Refresh > Account > Party Opening in the new year
   lists each account whose carried opening is no longer the closing of the year before, with both figures, instead of
-  counting it as a match; it never carries by itself (`web/apps/api/src/modules/ops/carriedYear.ts`).
+  counting it as a match; it never carries by itself (`web/apps/api/src/modules/ops/carriedYear.ts`). Party Opening works its
+  location-wise contra opening out each time it opens (`TR_AC_OPBL.cs:2246`); that says so only when an amount moved (B453).
 
 ## Year change: C14
 
