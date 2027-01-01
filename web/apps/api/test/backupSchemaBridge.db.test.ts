@@ -445,7 +445,7 @@ const CHANGES: BridgeChange[] = [
     const withOwn = header.manifest.tables.filter((t) =>
       t.columns.some((c) => c.name === 'custom'),
     );
-    expect(withOwn.length).toBe(16);
+    expect(withOwn.length).toBe(20);
     for (const table of withOwn)
       table.columns = table.columns.filter((column) => column.name !== 'custom');
     header.manifest.fingerprint = schemaFingerprint(header.manifest.tables);

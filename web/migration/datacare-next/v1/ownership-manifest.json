@@ -1603,7 +1603,7 @@
       "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
       "typeChanges": { "CR_DAYS": "integer->Float" },
       "noWebHome": ["RE_TRFR"],
-      "webOnly": ["INT_OS_FINE"],
+      "webOnly": ["INT_OS_FINE", "custom"],
       "validators": [
         "known-columns",
         "key-collision",
@@ -1628,7 +1628,15 @@
         "ITM_PCS": "integer->Decimal"
       },
       "narrower": { "ITM_STYLE": [50, 20] },
-      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900"
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "RATE_CUT_ISU_REC",
@@ -1668,7 +1676,8 @@
         "width",
         "date-1900",
         "no-web-home-empty"
-      ]
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "RATE_MAST",
@@ -1841,7 +1850,8 @@
         "width",
         "date-1900",
         "no-web-home-empty"
-      ]
+      ],
+      "webOnly": ["custom"]
     },
     {
       "table": "SL_IDTL",
