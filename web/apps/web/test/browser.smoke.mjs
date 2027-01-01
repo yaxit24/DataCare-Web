@@ -264,7 +264,9 @@ try {
     if (path === '/context/years') return json(route, 200, [{ year: '2024-2025' }]);
     // GET /settings returns an object. An array from the generic list fallback has a callable
     // `.values` property; the settings hook would receive Array.prototype.values as React state.
-    if (path === '/settings') return json(route, 200, { values: {} });
+    // RATE_MAST_OPEN N: this mock has no rate of the day, and with the setting on or blank the dashboard goes on to Daily Rate
+    // (DailyRateFirst.tsx), at times before its tiles were read.
+    if (path === '/settings') return json(route, 200, { values: { 'CO_SET.RATE_MAST_OPEN': 'N' } });
     if (path === '/context/books')
       return json(route, 200, [
         {
