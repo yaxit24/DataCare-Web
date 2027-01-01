@@ -212,6 +212,30 @@ describe('RP_ALL prints in the desktop layout', () => {
     expect(rule('PurcSumm')).toBe('');
   });
 
+  /** The `<b>` of a band that prints `text` at its start, with its attributes. */
+  const itemOf = (html: string, band: string, start: string): string =>
+    html
+      .split('<tbody>')[1]!
+      .match(new RegExp(`<div class="${band}">.*?</div>`, 'g'))!
+      .flatMap((div) => div.match(new RegExp(`<b [^>]*>${start}[^<]*</b>`, 'g')) ?? [])[0]!;
+
+  it('G396: a long tag of Approval Panding is cut at its box, and does not run into the Design (AprPan.xml:1070)', () => {
+    // Field12 TAG_NO L2055 W945, Arial 9, CanGrow False; Field11 DESIGN_NO starts at L2985 (Z20-aprp-print-web.png: ORG100009VD1).
+    const tag = (tagNo: string, designNo: string, srNo: number) => ({
+      ...{ acCode: 'P1', acName: 'P1 RAMESH', lcCode: '01', coYear: '2026', coBook: 'APR' },
+      ...{ vchGroup: 'APR00005', vchNo: '00005', vchDate: '2026-12-20', prCode: 'ORN' },
+      ...{ productName: 'ORNAMENTS', itemCode: 'ORG', itemName: 'GOLD ORNAMETNS', srNo },
+      ...{ tagNo, designNo, pcs: 1, grossWt: 5.25, netWt: 5, otherAmount: 100, pendingPcs: 1 },
+    });
+    const html = print(layouts.get('AprPan')!, [tag('ORG100009', 'VD1', 1), tag('ORG12', 'D3', 2)]);
+    const tags = bands(html).filter(([name]) => name === 'f3');
+    // Whole letters that fit the box, as the desktop cuts GLURD to GLUR; a short tag prints whole.
+    expect(tags.map((t) => t[3])).toEqual(['ORG10000', 'ORG12']);
+    expect(tags.map((t) => t[4])).toEqual(['VD1', 'D3']);
+    // At its own size, not smaller letters that still run on.
+    expect(itemOf(html, 'f3', 'ORG10000')).not.toContain('font-size');
+  });
+
   it('no digit of a wide amount is cut: numbers stand by their right edge', () => {
     const html = print(layouts.get('PurcReport')!, []);
     // The box starts 200 pt left of the paper, so a wide figure has room there, and nothing clips it.

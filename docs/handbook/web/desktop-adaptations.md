@@ -1545,6 +1545,18 @@ entry on a T book while the bill has a tax. The deliberate differences:
   Section9, Section7). A NULL tag groups with a blank tag and prints a blank Tag No (verify: K04). Weights print 3
   places, pieces 0 and money 2 (D19): the templates carry no number format the extraction can read, so the printed
   decimals stay open as G61 until a desktop run (K04).
+- **Approval Panding: a long tag is cut at its box (G396).** `AprPan.xml:1070` Field12 TAG_NO stands at L2055, W945, Arial 9,
+  CanGrow False, and Field11 DESIGN_NO starts at L2985. The web printed a tag wider than its box whole, in smaller letters
+  (U399), and it still ran into the Design (`ORG100009VD1`, `Z20-aprp-print-web.png`). It is now cut at the box with whole
+  letters, `ORG10000` for ORG100009, as Crystal draws a field that does not grow and as the ledger halves cut a book name
+  (U411); `docs/tools/rpt_print_forms.py` marks the field (`CUT`). The cut is reckoned from an estimate of Arial's widths, so
+  it may end a letter before the desktop's. A short tag prints whole.
+- **Party Purchase beside Party Summ (1 Jan 2027, not a fault).** The eye list set `W13-ps-print-web.png` beside
+  `Q-purch2-party-purc-viewer-desk.png`. The web picture is Party Summ (AcPurcSummRpt, whose lines are hidden, U442) taken
+  before U477 / U478, when the voucher line still printed the party after the book; the desktop picture is Party Purc
+  (AcPurcRpt). On today's main the Party Summ line prints the book alone with its Pcs visible (`W14-ps-print-web.png`), and
+  AcPurcRpt prints the voucher band, then its item line `OG OLD GOLD` with its rule, as the desktop (Ledger → Ac Purc,
+  `W14-lpR-print-web.png`; Purchase Report → Party Purc draws the same file's `vhead` and `line` bands, `web/apps/api/src/modules/reports/rpAll/printForms.ts`).
 
 ## Tag Opening and Only Tag Entry (WP-M2)
 
