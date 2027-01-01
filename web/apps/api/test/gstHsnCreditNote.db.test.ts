@@ -105,11 +105,11 @@ const line = (itCode: string, wt: number, rate = 6000) => ({
 
   it('a note of two HSN codes shares its tax by the value of the lines, to the last paisa', async () => {
     await takeBack(OUTSIDE, '2026-08-05', [line('999', 1, 1001), line('FSL', 1, 2003)]);
-    const [{ tax }] = (await owner.$queryRawUnsafe(
+    const headers = (await owner.$queryRawUnsafe(
       `SELECT "TAX_AMT"::float tax FROM "SL_DATA" WHERE tenant_id=$1 AND "VCH_DATE"='2026-08-05'`,
       TENANT,
     )) as Array<{ tax: number }>;
-    expect(tax).toBe(90.12);
+    expect(headers).toEqual([{ tax: 90.12 }]);
     const rows = await hsn('2026-08');
     // 1,001 x 3 % = 30.03; 2,003 x 3 % = 60.09.
     expect(rows.map((r) => [r[0], r[1], r[3]])).toEqual([
