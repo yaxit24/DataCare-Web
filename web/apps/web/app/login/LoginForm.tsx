@@ -39,7 +39,9 @@ export default function LoginForm({ byName }: { byName: boolean }) {
       setBackupTaken(false); // a session that ended by itself leaves its mark in the tab
       const open = byName && result.scope?.coYear;
       if (open && !result.forcedReset) markCompanyOpened();
-      window.location.assign(result.forcedReset ? '/password-change' : open ? '/' : '/select');
+      window.location.assign(
+        result.forcedReset ? '/password-change' : open ? '/dashboard' : '/select',
+      );
     } catch (e) {
       if (!isCurrent()) return;
       // The code decides, not the error's text (which may already be a sentence, plainErrors.ts).
