@@ -1,4 +1,4 @@
--- G370 / G371 (lead decision, 1 Jan): the Sales Return SRT and the Credit Note 346 get slot 4, the received kasar (KASAR).
+-- G370 / G371 (decided by the Mac, 1 Jan 2027): the Sales Return SRT and the Credit Note 346 get slot 4, the received kasar (KASAR).
 --
 -- SaleReturn_Ledr posts a kasar the customer is let off on the receipt side of an exchange as the pair 26 party Cr /
 -- 27 slot 4 Dr (Ac_Ledr.cs:1377-1379), and SaleReturn_RojMel writes the refund kasar's day-book row 10 on slot 4 Cr

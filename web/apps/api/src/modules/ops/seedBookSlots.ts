@@ -61,7 +61,7 @@ export const SALE_BOOK_SLOTS: Array<{ srNo: number; acCode: string }> = [
 ];
 
 /**
- * G370 / G371 (lead decision 1 Jan): BOOK_DETL of a Sales Return book (SRT, the desktop's 046; the Credit Note 346): 1 sale,
+ * G370 / G371 (decided by the Mac, 1 Jan 2027): BOOK_DETL of a Sales Return book (SRT, the desktop's 046; the Credit Note 346): 1 sale,
  * 2 cash, 3 round-off, 4 the received kasar. SaleReturn_Ledr posts a kasar the customer is let off on the receipt side of
  * an exchange as the pair 26 party Cr / 27 slot 4 Dr (Ac_Ledr.cs:1377-1379), and SaleReturn_RojMel writes the refund
  * kasar's day-book row 10 on slot 4 Cr (Ac_Rojmel.cs:606). The installer's 046 / 346 carry 00042 KASAR AVAK there

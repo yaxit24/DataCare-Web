@@ -421,6 +421,6 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
   {
     // G370 / G371: slot 4 KASAR, the received kasar, on SRT and 346 where the book has none.
     name: '20270101063060_return_books_kasar_slot',
-    checksum: '0abb8ce2aa06bc4b7d1c6cc337eb8c605b9801d1c1c79386c4d8fa20babf09f6',
+    checksum: '38cc84ae08752467d1c51efe4a390cc0364069ed0b5323a7d8f54265face0446',
   },
 ];

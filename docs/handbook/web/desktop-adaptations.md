@@ -3444,7 +3444,7 @@ The web dates the linked purchase on the sale's date (`web/apps/api/src/modules/
 `vchDate: voucherDate(input.vchDate)`), so the closing on the sale bill includes it. A sale on the working date and an
 edited sale work the same on both apps (the purchase is in the closing, or out of it, on both).
 
-## Received kasar on a Sales Return (G370, G371; lead decision, 1 Jan)
+## Received kasar on a Sales Return (G370, G371; decided by the Mac, 1 Jan 2027)
 
 The installer's Sales Return 046 and Credit Note 346 carry slot 4 = 00042 KASAR AVAK (BOOK_DETL.json). SaleReturn_Ledr posts a
 kasar the customer is let off on the receipt side of an exchange as 26 party Cr / 27 slot 4 Dr (`Ac_Ledr.cs:1377-1379`), and

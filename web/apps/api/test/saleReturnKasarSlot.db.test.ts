@@ -12,7 +12,7 @@ import type { VoucherScope } from '../src/modules/vouchers/numbering.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
- * G370 / G371 (SLOT45, lead decision 1 Jan): the Sales Return SRT (the desktop's 046) and the Credit Note 346 of a company
+ * G370 / G371 (SLOT45, decided by the Mac, 1 Jan 2027): the Sales Return SRT (the desktop's 046) and the Credit Note 346 of a company
  * the web provisions carry slot 4, the received kasar, as the installer's books do (BOOK_DETL.json 046 / 346 SR_NO 4
  * 00042 KASAR AVAK; the web's account is KASAR).
  *
