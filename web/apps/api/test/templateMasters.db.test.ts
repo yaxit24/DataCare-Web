@@ -529,17 +529,17 @@ databaseDescribe('new-company desktop template masters', () => {
     const before = await snapshot();
     await seedCompany(owner, TENANT, '02');
     expect(await snapshot()).toEqual(before);
-    // B226: re-running provisioning tops the tenant's STATE_MAST up without duplicating a row (37 installer states).
+    // B226: re-running provisioning tops the tenant's STATE_MAST up without duplicating a row (the installer's 37 states and Ladakh).
     const states = await owner.$queryRawUnsafe<Row[]>(
       `SELECT "STATE_CODE" code FROM "STATE_MAST" WHERE tenant_id=$1`,
       TENANT,
     );
-    expect(states).toHaveLength(37);
+    expect(states).toHaveLength(38);
   });
 
   it('seeds the tenant-wide states once when companies of one tenant are provisioned at the same time', async () => {
     // STATE_MAST has no CO_CODE and no unique key (B226): without the tenant lock around the seed, every concurrent
-    // provisioning transaction sees the table empty and inserts the installer's 37 states again.
+    // provisioning transaction sees the table empty and inserts every state again.
     const RACE = 'template-masters-race';
     const wipe = async () => {
       const tables = (await owner.$queryRawUnsafe(
@@ -555,8 +555,8 @@ databaseDescribe('new-company desktop template masters', () => {
         `SELECT "STATE_CODE" code FROM "STATE_MAST" WHERE tenant_id=$1`,
         RACE,
       );
-      expect(rows).toHaveLength(37);
-      expect(new Set(rows.map((row) => row.code)).size).toBe(37);
+      expect(rows).toHaveLength(38);
+      expect(new Set(rows.map((row) => row.code)).size).toBe(38);
     } finally {
       await wipe();
     }

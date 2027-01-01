@@ -48,6 +48,9 @@ export const DESKTOP_STATES: ReadonlyArray<readonly [string, string, string]> = 
   ['35', 'AN', 'Andaman and Nicobar Islands'],
   ['36', 'TS', 'Telangana'],
   ['37', 'AD', 'Andhra Pradesh (New)'],
+  // Not in the desktop's list, which is older than this union territory; a shop or a party there could not be entered
+  // (WEB-CHANGE, decided by the Mac, 2 Jan 2027; docs/handbook/web/desktop-adaptations.md).
+  ['38', 'LA', 'Ladakh'],
 ] as const;
 
 type Absent = (table: string, where: string, ...parameters: unknown[]) => Promise<boolean>;
