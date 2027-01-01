@@ -550,9 +550,6 @@ export function salesOrderPayload(
       ...Object.fromEntries(Object.entries(prior).filter(([key]) => !readonlyLine.has(key))),
       ...line,
     };
-    // B434: another item brings its own product, or none (TR_SALE_ORD.cs:7796); the save takes it from the item.
-    if (line.itCode !== String(prior.itCode ?? '').trim() && line.prCode === undefined)
-      delete out.prCode;
     for (const key of [...Object.keys(blankTourRow()), 'taxPct'])
       if (
         !readonlyLine.has(key) &&
@@ -562,6 +559,11 @@ export function salesOrderPayload(
         String((row as any)[key] ?? '') === String(prior[key] ?? '')
       )
         out[key] = prior[key];
+    // B434: another item brings its own product, or none (TR_SALE_ORD.cs:7796), and the save takes it from the item. A tag
+    // that was scanned over the row has brought its own (:7685).
+    const text = (value: unknown) => String(value ?? '').trim();
+    if (text(out.itCode) !== text(prior.itCode) && text(out.tagNo) === text(prior.tagNo))
+      delete out.prCode;
     out.components = line.components.map((child: Record<string, any>) => {
       const priorChild = prior.components?.find(
         (saved: any) => String(saved.isrNo) === String(child.isrNo),
