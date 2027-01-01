@@ -11,6 +11,8 @@ import { businessToday } from '../src/modules/shared/businessClock.js';
 import { bigFixture, fixtureBytes, liteFixture } from './fixtures/liteImport.js';
 import { writePartyOpeningTx } from '../src/modules/finance/partyOpening.js';
 import { withTxBudget } from '../src/modules/shared/txBudget.js';
+import { previewRepair } from '../src/modules/utilities/dataRepair.js';
+import '../src/modules/utilities/srnoMastRepair.js';
 import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
 
 /**
@@ -108,7 +110,7 @@ describe.skipIf(!RUN)('Data Import (Lite Soft) write set', () => {
       ['Lite_AcMast', { AC_MAST: 2, AC_MAST_SRNO: 1, CO_SET: 1 }],
       ['Wh_Item', { PRODUCT_MAST: 1, GROUP_MAST: 2, TABLE_MAST: 1, ITEM_MAST: 3 }],
       ['WH_AcOpbl', { OP_DATA: 3, AC_DATA: 5 }],
-      ['Lite_BarData', { BAR_DATA: 2, BAR_DETL: 3, BAR_IDTL: 2, MAIN_STOCK: 3 }],
+      ['Lite_BarData', { BAR_DATA: 2, BAR_DETL: 3, BAR_IDTL: 2, MAIN_STOCK: 3, SRNO_MAST: 3 }],
       ['WH_ItOpbl', { ITM_OPBL: 2, MAIN_STOCK: 2 }],
     ]);
     expect(p.steps[0]!.replaces.AC_MAST).toBe(1); // OLDPTY only; CASH, SALES, … stay
@@ -387,6 +389,32 @@ describe.skipIf(!RUN)('Data Import (Lite Soft) write set', () => {
     expect(diff.added.AC_MAST!.map((r) => r.AC_CODE).sort()).toEqual(['00101', '00102']);
     expect(diff.removed.BOOK_DETL).toBeUndefined();
     expect(diff.added.BOOK_DETL).toBeUndefined();
+  });
+
+  /**
+   * UT_IMPORT writes no SRNO_MAST row for its tags; on the desktop the hidden SrNo Mast Update button of Data Refresh adds
+   * them (MS_UPDATE.cs:32465-32495). The web has no Data Refresh (owner decision, 2 Jan 2027), so the import writes the
+   * rows that button would, and the button finds nothing left to add.
+   */
+  it("gives each imported tag its serial record, as Data Refresh's SrNo Mast Update would", async () => {
+    const p = await previewLiteImport(runtime, scope, file());
+    await applyLiteImport(runtime, scope, file(), p.previewHash, ACK);
+    expect(
+      await rows(
+        `SELECT "LC_CODE" lc,"TAG_NO" t,"VCH_SRNO" v,"TAG_SRNO" s,"IT_CODE" i FROM "SRNO_MAST"
+          WHERE tenant_id=$1 AND "CO_CODE"=$2 AND btrim(coalesce("TAG_NO",''))<>'' ORDER BY "TAG_NO"`,
+        CO,
+      ),
+    ).toEqual(
+      (
+        await rows(
+          `SELECT "LC_CODE" lc,"TAG_NO" t,trunc("VCH_SRNO")::bigint::text v,coalesce("TAG_SRNO"::text,'') s,"IT_CODE" i
+             FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 ORDER BY "TAG_NO"`,
+          CO,
+        )
+      ).map((r) => ({ ...r })),
+    );
+    expect((await previewRepair(runtime, 'serial-master', scope, 'test')).diffs).toEqual([]);
   });
 
   it('refuses a company that already has data, and a second import, writing nothing', async () => {

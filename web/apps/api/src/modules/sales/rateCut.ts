@@ -62,6 +62,7 @@ import {
   storedReceiveLine,
 } from './wholesaleStoredLines.js';
 import { buildStockRows } from './rateCutStock.js';
+import { voucherRemarkWritesTx } from '../shared/voucherRemark.js';
 import {
   insertRowTx,
   postVoucherTx,
@@ -2171,6 +2172,20 @@ export async function writeRateCut(
       VCH_NO: hiddenVoucherNo,
       BOOK_NAME: classification.displayName || classification.bookName,
     });
+    const header = buildHeader({
+      key,
+      input: voucherInput,
+      totals,
+      receivedTotals,
+      figures,
+      headerTotals,
+      vchDate,
+      vchTime,
+      mainUser,
+      rateBasis: behavior.rateBasis,
+      settlement,
+      workflow,
+    });
     await postVoucherTx(tx, tenantId, {
       ledger: { table: 'AC_DATA', lines: ledger },
       bookName: classification.bookName,
@@ -2179,22 +2194,7 @@ export async function writeRateCut(
       writes: [
         {
           table: 'RATE_CUT_DATA',
-          rows: [
-            buildHeader({
-              key,
-              input: voucherInput,
-              totals,
-              receivedTotals,
-              figures,
-              headerTotals,
-              vchDate,
-              vchTime,
-              mainUser,
-              rateBasis: behavior.rateBasis,
-              settlement,
-              workflow,
-            }),
-          ],
+          rows: [header],
         },
         { table: 'RATE_CUT_ISU', rows: issuedRows },
         { table: 'RATE_CUT_REC', rows: receivedRows },
@@ -2202,6 +2202,15 @@ export async function writeRateCut(
         ...(stockRows.length ? [{ table: 'MAIN_STOCK', rows: stockRows }] : []),
         ...(stones.dmData.length ? [{ table: 'DM_DATA', rows: stones.dmData }] : []),
         ...(rojmelRows.length ? [{ table: 'ROJ_MEL_DATA', rows: rojmelRows }] : []),
+        // Vch_Remark (Ac_Tax.cs:534-760): TR_WH_SALE does not call it, so on the desktop only Data Refresh > Account writes
+        // the Account Ledger's remark of a wholesale voucher (MS_UPDATE.cs:2354-2379). The web has no Data Refresh, so the
+        // save writes it (owner decision, 2 Jan 2027).
+        ...(await voucherRemarkWritesTx(
+          tx,
+          { tenantId, coCode: key.CO_CODE },
+          header,
+          classification.bookName,
+        )),
       ],
     });
     if (!quotation) await applyBookingDrawDownTx(tx, tenantId, key, 1);
@@ -2245,6 +2254,7 @@ const RATE_CUT_WRITE_TABLES = [
   'ROJ_MEL_DATA',
   'MAIN_STOCK',
   'DM_DATA',
+  'REMARK_DATA',
 ];
 
 /**

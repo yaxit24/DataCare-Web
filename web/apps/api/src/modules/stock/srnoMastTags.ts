@@ -201,3 +201,58 @@ export async function startTagCounterTx(
     locations,
   );
 }
+
+/**
+ * The BAR_DETL rows of the company, location and (when given) year that have no SRNO_MAST row of their TAG_NO and
+ * VCH_SRNO, with the values SrNo Mast Update inserts (MS_UPDATE.cs:32465-32495; utilities/srnoMastRepair.ts). A blank
+ * TAG_NO is skipped: that row is the web's tag-serial counter.
+ */
+export const missingTagSerialsSql = (scope: {
+  coCode: string;
+  lcCode?: string | null;
+  coYear?: string | null;
+}): { sql: string; params: unknown[] } => {
+  const params: unknown[] = [scope.coCode, scope.lcCode ?? ''];
+  const year = scope.coYear ? ` AND b."CO_YEAR"=$3` : '';
+  if (scope.coYear) params.push(scope.coYear);
+  return {
+    sql: `SELECT b."CO_CODE" co, b."LC_CODE" lc,
+                 coalesce(b."TAG_SRNO"::text,'') tag_srno,
+                 trunc(coalesce(b."VCH_SRNO",0))::bigint::text vch_srno,
+                 b."TAG_NO" tag_no, b."IT_CODE" it_code
+            FROM "BAR_DETL" b
+           WHERE b.tenant_id=current_setting('app.tenant_id', true)
+             AND b."CO_CODE"=$1 AND b."LC_CODE"=$2${year}
+             AND b."TAG_NO"<>'N' AND btrim(b."TAG_NO")<>''
+             AND NOT EXISTS (
+               SELECT 1 FROM "SRNO_MAST" s
+                WHERE s.tenant_id=b.tenant_id AND s."CO_CODE"=b."CO_CODE" AND s."LC_CODE"=b."LC_CODE"
+                  AND s."TAG_NO"=b."TAG_NO"
+                  AND CASE WHEN btrim(s."VCH_SRNO") ~ '^-?[0-9]+([.][0-9]+)?$'
+                           THEN btrim(s."VCH_SRNO")::numeric = coalesce(b."VCH_SRNO",0)::numeric
+                           ELSE false END)
+           ORDER BY b."TAG_NO", b."VCH_SRNO", b.row_id`,
+    params,
+  };
+};
+
+/**
+ * Data Import (Lite Soft) writes its tags with no SRNO_MAST row, as the desktop's UT_IMPORT does (:8447-8692); on the
+ * desktop the hidden SrNo Mast Update button of Data Refresh adds them. The web has no Data Refresh (owner decision,
+ * 2 Jan 2027), so the import adds the rows of its tags itself, with the values that button writes. A company whose type is
+ * neither blank nor P reads the next tag serial from these rows (tagOpeningNumbers.ts, B364). Returns the rows added.
+ */
+export async function insertMissingTagSerialsTx(
+  tx: any,
+  scope: { coCode: string; lcCode?: string | null; coYear?: string | null },
+): Promise<string[]> {
+  const q = missingTagSerialsSql(scope);
+  const rows: Array<{ id: string }> = await tx.$queryRawUnsafe(
+    `INSERT INTO "SRNO_MAST"(tenant_id,"CO_CODE","LC_CODE","TAG_SRNO","VCH_SRNO","TAG_NO","IT_CODE")
+     SELECT current_setting('app.tenant_id', true), c.co, c.lc, c.tag_srno, c.vch_srno, c.tag_no, c.it_code
+       FROM (${q.sql}) c
+     RETURNING row_id::text AS id`,
+    ...q.params,
+  );
+  return rows.map((row) => row.id);
+}

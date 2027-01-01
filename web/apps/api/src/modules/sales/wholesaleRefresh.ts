@@ -35,6 +35,7 @@ export const WHOLESALE_REFRESH_VERSION_TABLES = [
   'ROJ_MEL_DATA',
   'MAIN_STOCK',
   'DM_DATA',
+  'REMARK_DATA',
 ] as const;
 
 /**
