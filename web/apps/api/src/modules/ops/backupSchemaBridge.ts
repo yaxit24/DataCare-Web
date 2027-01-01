@@ -100,6 +100,15 @@ export const SCHEMA_BRIDGE: SchemaBridge = {
         },
       ],
     },
+    {
+      migration: '20270102060000_platform_sign_up',
+      changes: [
+        {
+          kind: 'no-shop-table-change',
+          note: 'schema platform: tables invite and sign_up_address, and the function that puts a new shop in it',
+        },
+      ],
+    },
   ],
 };
 
