@@ -199,6 +199,8 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const numberTouched = useRef(0);
   const [loaded, setLoaded] = useState<SavedVoucherView | null>(null);
   const [showList, setShowList] = useState(false);
+  /** B395: F1 in Vch No before the book's list is in; the help opens when it arrives, if nothing was pressed since. */
+  const earlyHelp = useRef(false);
   const [hiddenShown, setHiddenShown] = useState(false);
   /** U231: the modal helps the cells open: stocked tags (:3866-3935) and the location's counters (:4234-4258). */
   const [tagHelp, setTagHelp] = useState<{
@@ -520,6 +522,15 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     setActive(0);
     setVoucherNo((next ?? listing)?.nextVoucherNo ?? '');
   }
+
+  // B395: the help asked for before the list was in opens with it only while the cursor is still in Vch No and no key
+  // was pressed there since; a key in between is the operator's next step, not a search in a help that was not there.
+  useEffect(() => {
+    if (!listing || !earlyHelp.current) return;
+    earlyHelp.current = false;
+    if (document.activeElement?.id === id('vch-no')) setShowList(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the list's arrival opens it
+  }, [listing]);
 
   const bookShown = useRef('');
   useEffect(() => {
@@ -1142,12 +1153,14 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
                 readOnly
                 style={{ width: 80 }}
                 onKeyDown={(event) => {
+                  if (event.key !== 'F1') earlyHelp.current = false;
                   if (event.key === 'Enter') {
                     event.preventDefault();
                     void enterVoucherNo();
                   } else if (event.key === 'F1') {
                     event.preventDefault();
-                    setShowList(true);
+                    if (listing) setShowList(true);
+                    else earlyHelp.current = true;
                   } else if (event.key === 'ArrowUp') {
                     event.preventDefault();
                     void step('next');
