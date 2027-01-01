@@ -3603,6 +3603,31 @@ Win(2) G391 looked at every Lite print at 1366 x 768 and on A4 and found no page
   Vch Date label and its value stand where the xml puts them (label 6720-7815 twips, value from 7800): the desktop's
   space there comes from its narrower text, which is 83-88 % of the web's width on every text of the page, and is not
   copied here.
+- **The desktop's paper (G394, decided by the Mac, 1 Jan 2027).** Not through the order renderer of G393: the bills already
+  carry their figures, rules and tests in `docChrome.ts` and its children; what differed from the desktop was the paper. One
+  shared framed page in HTML and CSS, "the desktop paper" (`web/apps/api/src/modules/documents/desktopPaper.ts`), takes the
+  existing content: an A4 sheet (`@page{size:A4;margin:0}`) with the layout's page at the xml's margins and size
+  (`PrintOptions`, `PageMargins`), a closed frame (square or rounded), the head repeated on every sheet, the item box
+  filling the page (flex, `min-height`) with the Silver head row and the column rules running from the head row to the
+  totals band, the totals band at the foot of the last sheet only, lines split over sheets as Crystal places them (a full
+  sheet, then at most what leaves room for a group footer printed at the bottom of the page), and the xml's colours
+  (Silver, Navy, Blue, Maroon, Gray). No formula engine, no new data binding. A bill takes it by one switch,
+  `docShell({ paper: 'desktop' })`; the default, `paper: 'web'`, leaves every bill byte for byte as it was
+  (`web/apps/api/test/desktopPaper.test.ts`), and no bill is switched: each waits for the owner's word. Only the two faults
+  of the EYE list print on it now, directly:
+  - TagCanBill (Tag Cancel and Stock Adjust): the half A4 page of TagCanBill.xml (11475 x 8199 twips, the rest of the
+    sheet blank as the desktop prints it), the title and page number over the frame, the company box and the ORIGINAL /
+    Vch Date / Vch No boxes, the party, the grey head row (Box2), the rules Line7-Line15 down to the Total band (Section7,
+    printed at the bottom of the page), the Vch Desc box (Section8) closing the frame, For and the two signatures under
+    it (Section2); 11 lines a sheet and 10 on the last, so 12 lines print on two sheets and 40 on four, the head on every
+    sheet and the Total on the last (`web/apps/api/src/modules/stock/tagCancelBill.ts`). This replaces U501's sheet width.
+  - OrderCancelVch (Order Cancel): one sheet a grid row (the group footer is printed at the bottom of the page), the
+    11476 x 7835 twip page, the title over the rounded frame Box1 with no box of its own, the head and party boxes, the
+    Rs box (Box2), the words under it, the Net Due band at the foot and the page footer with For, the stamp box (Box3)
+    and the two signatures (`web/apps/api/src/modules/sales/orderCancelPrint.ts`). Several rows wait for a desktop
+    picture.
+  Pictures beside the desktop's, with 1, 12 and 40 lines: `orchestration/compare/evidence/G394/`. Not copied: the
+  desktop's narrower text (the same 83-88 % as G393) and the wider gaps it leaves in `Mo :   Ph :`.
 
 ## Gstr 1 credit note sign (G392, decided by the Mac, 1 Jan 2027)
 

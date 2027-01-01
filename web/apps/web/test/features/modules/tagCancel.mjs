@@ -1,5 +1,6 @@
 import { openByHeading, settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { closePrintMenu } from './printMenu.mjs';
+import { assertPaper, measurePaper, shootSheets, withCompanyHead } from './desktopPaperCases.mjs';
 import { newRow, removeRow, stoneGrid } from './gridRows.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { tagCancelRowCases } from './tagFormRows.mjs';
@@ -1522,17 +1523,12 @@ export const tagCancel = {
         await popup.waitForURL(/\/api\/stock\/tag-cancel\/\d+\/print/);
         await popup.waitForLoadState();
         const html = await popup.content();
-        // U501: the sheet is at most TagCanBill's 765 px (PageContentWidth 11475 twips), in the middle of a wide window.
-        const sheet = await popup.evaluate(() => {
-          const r = document.body.getBoundingClientRect();
-          return { left: r.left, width: r.width, right: innerWidth - r.right, window: innerWidth };
-        });
-        assert.ok(
-          sheet.width <= 765,
-          `sheet ${sheet.width} px wide in a ${sheet.window} px window`,
-        );
-        if (sheet.window > 813)
-          assert.ok(Math.abs(sheet.left - sheet.right) <= 1, JSON.stringify(sheet));
+        // G394: the desktop's paper: an A4 sheet, the 765 px page of TagCanBill.xml (11475 twips), the frame closed, the
+        // grey head row, the rules down to the Total band at the foot.
+        const sheets = await measurePaper(popup);
+        assertPaper(sheets, { lines: [1], head: ['Vch No :', 'Party :', 'Vch Desc :'] });
+        assert.equal(sheets[0].pageWidth, 765, 'TagCanBill PageContentWidth 11475 twips');
+        await shootSheets(ctx, popup, 'tag-can-bill-a4');
         await ctx.shot(popup, 'tag-can-bill');
         await popup.close();
         for (const text of [
@@ -1556,10 +1552,79 @@ export const tagCancel = {
           'G387: the Oth Amt total (#RTotal5) has no separator',
         );
         return {
-          observation: `TagCanBill for ${voucherNo}: line Oth Amt 1,200.00, total 1200.00; sheet ${Math.round(sheet.width)} px in a ${sheet.window} px window`,
+          observation: `TagCanBill for ${voucherNo}: line Oth Amt 1,200.00, total 1200.00; one A4 sheet, frame ${sheets[0].frameSides[0]}, head row ${sheets[0].headRow}, Total band ${sheets[0].itemsBottom - sheets[0].tfootBottom} px from the foot`,
           expected: 'the report header, columns, line, total and footer',
           output: Buffer.from(html),
         };
+      },
+    ),
+    C(
+      'print.tag-can-bill-sheets',
+      'T16',
+      'output',
+      'G394 (decided by the Mac, 1 Jan 2027), TagCanBill.xml: the page header (Section1) and page footers (Section8, Section2) on every sheet of the 8199-twip page, 11 lines a sheet and 10 on the last, where the Total section (printed at the bottom of the page) takes its room; the rules reach the Total band.',
+      async (ctx) => {
+        const t = await seedTag(ctx, { gross: 6.4, net: 6.4 });
+        const { page, voucherNo } = await create(ctx, [t], { desc: 'sheets' });
+        const key = [TENANT, voucherNo, YEAR];
+        const where = `tenant_id=$1 AND "CO_YEAR"=$3 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`;
+        // The print reads BAR_CAN_DETL alone: the one saved line is copied to 12 and then 40 lines, and removed after.
+        const columns = (
+          await ctx.rows(
+            `SELECT string_agg(format('%I', column_name), ',' ORDER BY ordinal_position) cols FROM information_schema.columns
+              WHERE table_schema='public' AND table_name='BAR_CAN_DETL' AND column_name NOT IN ('row_id','SR_NO') AND $1<>''`,
+          )
+        )[0].cols;
+        const grow = (to) =>
+          ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "BAR_CAN_DETL" (${columns},"SR_NO") SELECT ${columns
+              .split(',')
+              .map((c) => `d.${c}`)
+              .join(
+                ',',
+              )},g FROM "BAR_CAN_DETL" d, generate_series((SELECT max("SR_NO") FROM "BAR_CAN_DETL" WHERE ${where})::int + 1, ${to}) g
+              WHERE d.${where.replaceAll(' AND ', ' AND d.')} AND d."SR_NO"=1`,
+            ...key,
+          );
+        const url = `/api/stock/tag-cancel/${voucherNo}/print?coBook=${BOOK}&format=html`;
+        const printed = {};
+        const view = await page.context().newPage();
+        try {
+          return await withCompanyHead(ctx, async () => {
+            for (const [count, lines] of [
+              [1, [1]],
+              [12, [11, 1]],
+              [40, [11, 11, 11, 7]],
+            ]) {
+              if (count > 1) await grow(count);
+              await view.setViewportSize({ width: 834, height: 1123 });
+              await view.goto(url);
+              const sheets = await measurePaper(view);
+              assertPaper(sheets, {
+                lines,
+                head: ['Tag Cancel', 'ORIGINAL', `Vch No : ${voucherNo}`, 'Vch Desc :', 'SHEETS'],
+              });
+              assert.ok(
+                sheets.at(-1).text.includes(`Total :${count}`),
+                `${count} lines: the Total of ${count} pcs`,
+              );
+              await shootSheets(ctx, view, `tag-can-bill-${count}-lines`);
+              printed[count] = sheets.map(({ text: _text, ...rest }) => rest);
+            }
+            return {
+              observation: `voucher ${voucherNo}: 1 line on 1 sheet, 12 on ${printed[12].length}, 40 on ${printed[40].length}; the Total band at the foot of the last sheet only`,
+              expected: { 1: [1], 12: [11, 1], 40: [11, 11, 11, 7] },
+              database: { voucherNo, lines: 40 },
+              output: Buffer.from(JSON.stringify(printed, null, 2)),
+            };
+          });
+        } finally {
+          await view.close();
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "BAR_CAN_DETL" WHERE ${where} AND "SR_NO">1`,
+            ...key,
+          );
+        }
       },
     ),
     C(
