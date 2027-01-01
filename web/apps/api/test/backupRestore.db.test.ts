@@ -362,7 +362,7 @@ databaseDescribe('WP-02A company logical backup/restore', () => {
       buildBackupFilename({
         fiscalYear: '2024-2025',
         companyType: await loadBackupCompanyType(runtime, TENANT_A, COMPANY_A),
-        now: new Date(2026, 10, 2, 17, 59, 0),
+        now: new Date('2026-11-02T12:29:00Z'),
       }),
     ).toBe('HemaCloud24_A_021126_17.json.gz');
 

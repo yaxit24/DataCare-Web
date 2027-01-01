@@ -117,6 +117,10 @@ Fastify is used directly rather than NestJS (`project-memory/decisions/ADR-0003-
   company, and the administrator (`web/apps/api/src/modules/platform/signUp.ts`); a refusal leaves nothing behind.
   `SIGNUP_MAX_PER_ADDRESS` and `SIGNUP_MAX_PER_DAY` limit the new shops of a day; of an address only a keyed hash is
   kept, for one day. An invitation is good for one shop, is not counted, and the database keeps only its SHA-256.
+- **A shop in which less is open (saas).** `platform.shop.status`, looked at on every request
+  (`web/apps/api/src/modules/platform/shopState.ts`): `read_only` reads, prints and backs up and saves nothing.
+  `suspended` and `closed` let only an administrator in, and only to take the backup; who is signed in meets it at the
+  next request. One line over every screen says so. A state never deletes anything; `active` opens the shop again.
 - **A difference between shops is a row, never a shop named in the code** (`shopNameInCode.test.ts` checks it). `shop_config`
   holds one row per difference; its kinds and the form of each are in `web/packages/core/src/shopConfig.ts`, and only
   `web/apps/api/src/modules/shopConfig/shopConfig.ts` reads and writes it. No row means the standard program.
@@ -214,6 +218,22 @@ provider has been accepted; unconfigured messaging can report a simulated send (
   atomic audit (G35), PDF renderer isolation (G32), truthful messaging (G33), deployment hardening (G64), tracked
   credentials and secret scanning (G65), runtime advisories (G72).
 - The repository intentionally tracks legacy credentials (`SECURITY-NOTICE.md`): never copy their values.
+- **Isolation of shops (Phase B, S3).** `web/apps/api/test/isolationThreeShops.db.test.ts` proves that three shops in
+  one database see nothing of each other. One retail day is entered through the routes, copied to two more tenants,
+  and each shop's names, narrations and addresses get their own marker (`S3A-`, `S3B-`, `S3C-`); voucher and tag
+  numbers stay the same in all three. Then every route the app registered (read from its router: every GET, and
+  every POST whose policy is a print or a read) is asked as A, then B, then C on one app, in `APP_MODE=single` and
+  `saas`, and every answer (JSON, page, CSV, unzipped sheet, print, gunzipped backup) is searched for the other
+  shops' markers, tenant ids and owner names; asking in turn is also the check that no in-process cache hands one
+  shop's answer to another. Beside it: each shop's database session counts exactly its own rows in every tenant
+  table under forced RLS and cannot change or add another's; the same tag picture key gives each shop its own
+  picture; the backup; the login rate limit (per address, shop and name, so one shop's burst does not stop another);
+  a route above Lite refused to a saas shop. The cases of S1 part 2a (#782: a `read_only` shop, a route outside the
+  Lite menus) are skipped, by name, until it merges. Routes the generator cannot call with sample parameters are
+  listed in the report (`S3_REPORT=<file>`), not skipped silently. Run in `web/apps/api`:
+  `RUN_DB_INTEGRITY_TESTS=1 npx vitest run test/isolationThreeShops.db.test.ts` (`S3_SWEEP_MODES=single` or `saas`
+  for one deployment). `web/apps/api/test/isolationBusyShop.db.test.ts` (only with `RUN_S3_LOAD=1`, not CI)
+  measures two quiet shops' reads and prints beside one shop firing concurrent exports and prints.
 
 ## 13. Running locally
 
@@ -245,6 +265,13 @@ scheduled encrypted off-host backups and tested restore (`web/DEPLOY.md`). The c
 three ports, backups are local and unencrypted, and there is no current production database-restore or
 upgrade/rollback runbook (G64, N80). Phase 2
 replaces this with managed services ([document 14](../../master-parity-plan-2026-09-29/14-phase2-saas-plan.md)).
+
+For many shops in one database (`APP_MODE=saas`) the hosting package is `web/deploy/saas`
+([runbook](../../../web/deploy/saas/RUNBOOK.md)): TLS front (Caddy), migrations as a step of their own before the API
+starts, a `pg_dump` every six hours (missed times caught up, all of 3 days then one a day kept) encrypted with a key whose value never enters git or `.env` and copied off the server, a restore
+drill that compares the rows of every shop, health and alert checks with a pluggable transport, and a separate test
+site. `up.sh --test-site` starts it with one command; the workflow `SaaS stack` proves it in Docker on every change under
+`web/deploy`, the Dockerfiles or the migrations (not a required check).
 
 ## 15. Desktop concepts and their web equivalents
 

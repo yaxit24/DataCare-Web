@@ -1,5 +1,6 @@
 'use client';
 import { BookDataTypeControl } from '../../../../components/DataTypeControls';
+import { MasterButton } from '../MasterButton';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
@@ -55,7 +56,7 @@ import {
  *   Transaction Name Enter rebuilds the grid from the family's template and, for a new book, sets the direction from
  *   its first row (:2922-2970); ReSet Book and Trfr Book Enter go to Vch Serice (:3037, :3058); Vch Serice Enter starts
  *   the grid at row 1 (:2978-2982). F1 goes to the search box; Esc leaves the screen (:2849-2851). Alt+S/P/C/D/X are the
- *   buttons' mnemonics (:1623-1676).
+ *   buttons' mnemonics (:1623-1676; MasterButton).
  * - Save, Delete and Print answer with the desktop texts and rights (:2570-2726). With the Print right the desktop's
  *   Print does nothing; the list's CSV export behind the same right is a web addition (decision D7).
  * Web rules (G252): the server refuses what the screen refuses; a book with vouchers keeps its family (D4); an opened
@@ -318,8 +319,8 @@ export default function BooksPage() {
     searchRef.current?.focus();
   };
 
-  /** MS_BOOK_KeyDown with KeyPreview: Esc leaves the screen (:2849-2851); Alt+S/P/C/D/X press the buttons. */
-  function onScreenKeyDown(event: ScreenKeyEvent & { altKey?: boolean; metaKey?: boolean }) {
+  /** MS_BOOK_KeyDown with KeyPreview: Esc leaves the screen (:2849-2851). */
+  function onScreenKeyDown(event: ScreenKeyEvent & { altKey?: boolean }) {
     if (event.defaultPrevented) return;
     if (event.key === 'Escape') {
       if ((event.target as HTMLElement).closest?.('[data-lookup-open="true"]')) return;
@@ -331,18 +332,6 @@ export default function BooksPage() {
       event.preventDefault();
       return setTypesOpen(true);
     }
-    if (!event.altKey || event.ctrlKey || event.metaKey || busy) return;
-    const actions: Record<string, () => unknown> = {
-      s: save,
-      p: print,
-      c: clear,
-      d: remove,
-      x: () => router.back(),
-    };
-    const action = actions[event.key.toLowerCase()];
-    if (!action) return;
-    event.preventDefault();
-    void action();
   }
   const screenRef = useScreenEscape<HTMLDivElement>(onScreenKeyDown);
 
@@ -536,28 +525,16 @@ export default function BooksPage() {
           </div>
         </div>
         <div className="row" style={{ gridArea: 'buttons', gap: 8, justifyContent: 'flex-end' }}>
-          <button
-            ref={saveRef}
-            type="button"
-            className="primary"
-            data-save-mnemonic
+          <MasterButton
+            action="save"
+            buttonRef={saveRef}
             disabled={busy}
             onClick={() => void save()}
-          >
-            Save
-          </button>
-          <button type="button" className="ghost" disabled={busy} onClick={print}>
-            Print
-          </button>
-          <button type="button" className="ghost" disabled={busy} onClick={() => void clear()}>
-            Cancel
-          </button>
-          <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
-            Delete
-          </button>
-          <button type="button" className="ghost" onClick={() => router.back()}>
-            Exit
-          </button>
+          />
+          <MasterButton action="print" disabled={busy} onClick={print} />
+          <MasterButton action="cancel" disabled={busy} onClick={() => void clear()} />
+          <MasterButton action="delete" disabled={busy} onClick={() => void remove()} />
+          <MasterButton action="exit" onClick={() => router.back()} />
           <button type="button" className="ghost" disabled={busy} onClick={() => void exportCsv()}>
             Export CSV
           </button>

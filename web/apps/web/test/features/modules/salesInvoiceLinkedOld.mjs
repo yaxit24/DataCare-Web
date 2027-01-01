@@ -262,7 +262,14 @@ export function salesInvoiceLinkedOldCases(h) {
           const page = await newSale(ctx, undefined, PARTIES.local.code);
           page.on('dialog', (d) => browserDialogs.push(d.message())); // the harness answers it
 
-          // Escape closes without changes.
+          // Escape closes the untouched window; a typed purchase stays (TR_PURC.cs:13533-13535, B440).
+          await openOldGold(page);
+          await purchaseCell(page, 'itCode').focus();
+          await page.keyboard.press('Escape'); // the tag grid
+          await dialog(page).locator('[aria-label="Tag ItCode row 1"]:focus').waitFor();
+          await page.keyboard.press('Escape'); // Cancel, since Done is disabled
+          await page.keyboard.press('Escape');
+          await dialog(page).waitFor({ state: 'detached' });
           await openOldGold(page);
           await enterOldGold(page);
           // Escape goes on to the tag grid, and from there to Done (TR_PURC.cs:13498-13530).
@@ -270,9 +277,17 @@ export function salesInvoiceLinkedOldCases(h) {
           await dialog(page).locator('[aria-label="Tag ItCode row 1"]:focus').waitFor();
           await page.keyboard.press('Escape');
           assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Done');
-          await page.keyboard.press('Escape'); // closes without changes
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(300);
+          assert.equal(
+            await purchaseCell(page, 'netWt').inputValue(),
+            '2',
+            'Escape leaves a typed purchase open',
+          );
+          await ctx.shot(page, 'linked-old-escape-keeps');
+          await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
           await dialog(page).waitFor({ state: 'detached' });
-          assert.equal(await rowAmount(page), 0, 'Escape keeps nothing');
+          assert.equal(await rowAmount(page), 0, 'Cancel keeps nothing');
           const focused = await page.evaluate(() => ({
             text: document.activeElement?.textContent,
             html: document.activeElement?.outerHTML.slice(0, 160),
@@ -699,7 +714,7 @@ export function salesInvoiceLinkedOldCases(h) {
           await page.keyboard.press('Escape'); // the tag grid
           await dialog(page).locator('[aria-label="Tag ItCode row 1"]:focus').waitFor();
           await page.keyboard.press('Escape'); // Cancel, since Done is disabled
-          await page.keyboard.press('Escape');
+          await page.keyboard.press('Enter');
           await dialog(page).waitFor({ state: 'detached' });
           await page.unroute('**/api/settings*', failSettings);
           // With the settings read (B407: no Utilities/Settings row needed) Done works.

@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { OPERATOR } from '@datacare/core';
+import { OPERATOR, TERMS_DATE } from '@datacare/core';
 import { manyShops } from '../../lib/publicSite';
 import styles from './public.module.css';
 
@@ -17,7 +17,10 @@ export function LegalPage({
     <article className={styles.legal}>
       <h1>{title}</h1>
       <p role="note" className={styles.draft}>
-        This is a draft. It is not in force until it has been checked and dated.
+        This is a draft. It is not in force until it has been checked.
+      </p>
+      <p>
+        Text of <time dateTime={TERMS_DATE}>{TERMS_DATE.split('-').reverse().join('/')}</time>.
       </p>
       {parts.map(([heading, ...paragraphs]) => (
         <section key={heading}>

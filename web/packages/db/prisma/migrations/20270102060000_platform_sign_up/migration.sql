@@ -28,7 +28,7 @@ CREATE INDEX sign_up_address_idx ON platform.sign_up_address (address_hash, at);
 -- SIGNUP_MODE in the API. An invited shop is not counted, we asked for it.
 CREATE FUNCTION platform.sign_up_shop(
   p_shop_name text, p_mobile text, p_email text, p_code_hash text,
-  p_address_hash text, p_most_of_address integer, p_most_in_a_day integer
+  p_address_hash text, p_most_of_address integer, p_most_in_a_day integer, p_terms_date text
 ) RETURNS text
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $function$
 DECLARE
@@ -59,18 +59,18 @@ BEGIN
   END IF;
   INSERT INTO platform.event (tenant_id, actor, action, detail)
   VALUES (v_tenant, 'sign-up', 'shop-signed-up',
-          jsonb_build_object('invited', p_code_hash IS NOT NULL, 'terms', 'accepted'));
+          jsonb_build_object('invited', p_code_hash IS NOT NULL, 'terms', p_terms_date));
   RETURN 'made';
 END
 $function$;
 CREATE INDEX event_action_idx ON platform.event (action, at);
 
 REVOKE ALL ON platform.invite, platform.sign_up_address FROM PUBLIC;
-REVOKE ALL ON FUNCTION platform.sign_up_shop(text, text, text, text, text, integer, integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.sign_up_shop(text, text, text, text, text, integer, integer, text) FROM PUBLIC;
 DO $grant$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'app_user') THEN
-    GRANT EXECUTE ON FUNCTION platform.sign_up_shop(text, text, text, text, text, integer, integer) TO app_user;
+    GRANT EXECUTE ON FUNCTION platform.sign_up_shop(text, text, text, text, text, integer, integer, text) TO app_user;
   END IF;
   IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'platform_user') THEN
     GRANT SELECT, INSERT, UPDATE ON platform.invite TO platform_user;

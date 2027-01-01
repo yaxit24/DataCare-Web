@@ -1,0 +1,5 @@
+# Made by ./up.sh or by hand; never committed (RUNBOOK.md).
+.env
+.env.test
+secrets/
+ci-out/

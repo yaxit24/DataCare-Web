@@ -1,10 +1,17 @@
 import { APP_NAME } from '@datacare/core';
-import { businessToday } from '../shared/businessClock.js';
+import { businessToday, businessWallClock } from '../shared/businessClock.js';
 import {
   loadBackupSchemaManifest,
   stableStringify,
   type BackupEnvelope,
+  type BackupSchemaManifest,
 } from './backupManifest.js';
+import {
+  planSchemaBridge,
+  SCHEMA_BRIDGE,
+  type BridgePlan,
+  type SchemaBridge,
+} from './backupSchemaBridge.js';
 import { BackupRestoreError } from './backupRestoreError.js';
 import { EXPECTED_MIGRATIONS } from './migrationManifest.js';
 
@@ -18,10 +25,10 @@ type Queryable = {
  * role may read it (the runtime role may: `setup_roles.sql` grants it every table of the schema); otherwise it is the
  * last name of `EXPECTED_MIGRATIONS`, which the readiness gate holds the database to.
  *
- * The stamp only chooses the words of a refusal. The restore decides by the schema manifest and fingerprint and by the
- * ledger of checksums, as before: the header is part of the file's checksum, so a file whose stamp was edited is not in
- * the ledger and is refused, and no stamp makes a file of another schema restorable. A file without one (every file
- * made before G375) restores as it did.
+ * The stamp chooses the words of a refusal and, since S7, which entries of the bridge list apply to a file of an earlier
+ * schema (`backupSchemaBridge.ts`). The header is part of the file's checksum, so a file whose stamp was edited is not in
+ * the ledger and is refused; a stamp makes no difference restorable that the list does not name. A file without one
+ * (every file made before G375) restores only onto exactly its own schema, as it did.
  */
 export async function readMigrationStamp(tx: Queryable): Promise<string> {
   const fallback = EXPECTED_MIGRATIONS[EXPECTED_MIGRATIONS.length - 1]!.name;
@@ -46,6 +53,10 @@ const shopDate = (instant: string): string => {
   return `${day}/${month}/${year}`;
 };
 
+/** When a backup was taken by the shop's clock, "01/01/2027 22:05", as the restore shows it (B454). */
+export const shopMoment = (instant: string): string =>
+  `${shopDate(instant)} ${businessWallClock(new Date(instant)).seconds.slice(0, 5)}`;
+
 /**
  * The refusal of a file made on another schema (`409 backup-schema-mismatch`). "Before" only when it is certain: the
  * file's stamp and the live database's are both names this build knows and the file's comes earlier. An unstamped
@@ -61,15 +72,38 @@ export function schemaMismatchError(envelope: BackupEnvelope, live: string): Bac
   );
 }
 
+/** What the live schema check found: the live manifest, and how a file of an earlier schema is bridged into it. */
+export interface LiveSchema {
+  fingerprint: string;
+  manifest: BackupSchemaManifest;
+  /** Null when the file's schema is exactly the live one. */
+  bridge: BridgePlan | null;
+}
+
 /**
- * The live schema must be exactly the archive's (manifest fingerprint and table list), at the preview, and in the
- * engine before staging and after the table locks. Unchanged by G375 except for the words of the refusal.
+ * The live schema must be exactly the archive's (manifest fingerprint and table list), or, since S7, differ from it only
+ * by what the bridge list (`backupSchemaBridge.ts`) names between the file's stamp and the live one. Checked at the
+ * preview, and in the engine before staging and after the table locks. Otherwise refused with the G375 words.
+ *
+ * A file of exactly the live schema restores as before; when its stamp is a known earlier one, the data-only top-ups
+ * of the migrations since then still run (`bridge` is then a plan with no schema difference).
  */
-export async function assertLiveSchema(tx: Queryable, envelope: BackupEnvelope): Promise<void> {
+export async function assertLiveSchema(
+  tx: Queryable,
+  envelope: BackupEnvelope,
+  bridge: SchemaBridge = SCHEMA_BRIDGE,
+): Promise<LiveSchema> {
   const live = await loadBackupSchemaManifest(tx);
-  if (
-    live.fingerprint !== envelope.manifest.fingerprint ||
-    stableStringify(live.tables) !== stableStringify(envelope.manifest.tables)
-  )
-    throw schemaMismatchError(envelope, await readMigrationStamp(tx));
+  const exact =
+    live.fingerprint === envelope.manifest.fingerprint &&
+    stableStringify(live.tables) === stableStringify(envelope.manifest.tables);
+  if (exact && typeof envelope.migration !== 'string')
+    return { fingerprint: live.fingerprint, manifest: live, bridge: null };
+  const stamp = await readMigrationStamp(tx);
+  if (exact && envelope.migration === stamp)
+    return { fingerprint: live.fingerprint, manifest: live, bridge: null };
+  const decision = planSchemaBridge(envelope.manifest, live, envelope.migration, stamp, bridge);
+  if (decision.ok) return { fingerprint: live.fingerprint, manifest: live, bridge: decision.plan };
+  if (exact) return { fingerprint: live.fingerprint, manifest: live, bridge: null };
+  throw schemaMismatchError(envelope, stamp);
 }

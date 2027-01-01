@@ -6,7 +6,8 @@ import { useScreenApi } from '../../../../lib/screenApi';
 /**
  * SAL-451: after the save's "Please Insert Party PanNo in Party mast..." the desktop shows a PAN box with the cursor in it
  * (TR_SALE.cs:14958-14962). Enter with a number writes it to the party, says "Pancard is Update...", hides the box and
- * goes to Save (:20367-20378).
+ * goes to Save (:20367-20378). It stands over the form above the action bar (`desk-saved`): under the form it was out of
+ * sight (B450).
  */
 export function useSalePan(acCode: string, onError: (message: string) => void) {
   const { post } = useScreenApi();
@@ -37,7 +38,10 @@ export function useSalePan(acCode: string, onError: (message: string) => void) {
     },
     hide: () => setPan(null),
     node: shown ? (
-      <div className="field" style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <div
+        className="panel desk-saved field"
+        style={{ width: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6 }}
+      >
         <label htmlFor="sales-party-pan">Pan No</label>
         <input
           id="sales-party-pan"

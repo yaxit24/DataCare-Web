@@ -665,7 +665,7 @@ function LinkedOldPurchaseModal({
     setTagRows((rows) => tagRowsAfterLineRemoved(rows, row));
     return true;
   };
-  /** Done, or Cancel while Done is disabled; Escape on it closes the window. */
+  /** Done, or Cancel while Done is disabled. */
   const toDone = () =>
     (
       box.current?.querySelector<HTMLButtonElement>('button.primary:not([disabled])') ??
@@ -716,18 +716,34 @@ function LinkedOldPurchaseModal({
     else if (book) box.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus();
   }, [book]);
 
-  // Escape closes the dialog wherever focus is (the sale form behind it is inert).
+  // Escape closes the window only while nothing was typed (TR_PURC.cs:13533-13535). The desktop compares the tag totals
+  // alone; the lines, the tags and the boxes count here, as on the Purchase screen (PUR-272). Cancel is its Exit button.
+  const entered = JSON.stringify([
+    signature({
+      ...{ lines, tags: null, taxCode, taxRatePct, discountAmount, roundOff },
+      hallmark: typedHallmark,
+    }),
+    lines.map((line) => line.itCode.trim()).filter(Boolean),
+    tagSignature(tagRows),
+  ]);
+  const opened = useRef(entered);
+  const escape = () => {
+    if (entered === opened.current) onCancel();
+  };
+  const escapeNow = useRef(escape);
+  escapeNow.current = escape;
+  // It works wherever focus is (the sale form behind it is inert).
   useEffect(() => {
     const onDoc = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || box.current?.contains(e.target as Node))
         return;
       if (!box.current?.isConnected) return; // its screen waits (lib/keptScreens.ts)
       e.preventDefault();
-      onCancel();
+      escapeNow.current();
     };
     document.addEventListener('keydown', onDoc);
     return () => document.removeEventListener('keydown', onDoc);
-  }, [onCancel]);
+  }, []);
 
   // Desktop-like Enter: a header field moves to the next one; the grid has its own walk (GridKeyboard).
   // Tab is trapped in the dialog.
@@ -751,7 +767,7 @@ function LinkedOldPurchaseModal({
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      onCancel();
+      escape();
       return;
     }
     const target = e.target as HTMLElement;

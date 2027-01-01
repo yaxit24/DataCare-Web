@@ -29,7 +29,7 @@ describe('Data Backup download orchestration', () => {
     const download = await startBackupDownload('2024-2025', {
       now: () => {
         events.push('clock');
-        return new Date(2026, 10, 2, 17, 59, 59, 999);
+        return new Date('2026-11-02T12:29:59.999Z');
       },
       loadCompanyType: async () => {
         events.push('company-type');
