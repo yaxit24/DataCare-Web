@@ -1,6 +1,7 @@
 import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { loadGstTaxRecords, type GstPrintDoc } from '../src/modules/reports/gstPrintData.js';
+import { loadGstTaxRecords } from '../src/modules/reports/gstPrintData.js';
+import type { GstPrintDoc } from '../src/modules/reports/gstPrintFigures.js';
 import { gstReport, parseGstReportQuery } from '../src/modules/reports/gstReport.js';
 import { gstHsnRowsTx } from '../src/modules/reports/gstReportQueries.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
