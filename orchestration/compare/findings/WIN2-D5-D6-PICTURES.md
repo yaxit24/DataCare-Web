@@ -58,7 +58,7 @@ already recorded and are not repeated below.
 | SalesBillA4Gst | [`D5-SalesBillA4Gst-desk.png`](../evidence/round2/D5-SalesBillA4Gst-desk.png) (026/00040) | [`W12-sl49-print-web.png`](../evidence/round2/W12-sl49-print-web.png) (SL/00049, same content) | **Figures SAME**: 3 lines, totals `3 6.000 6.000 35052.00 3300.00 38352.00`, CGST / SGST 575.28, Total 39503.00, words, Cash 39503.00, Os 0.00, balances `3000.00 Dr`. Layout only: the desktop has a page number, an invoice-side `State :` row and the `Details of Receiver (Billed to)` heading. The web adds a `Book / Vch` row and the HSN table. Titles are each side's book name |
 | SalesBillA4 | [`D5-SalesBillA4-desk.png`](../evidence/round2/D5-SalesBillA4-desk.png) (032/00004) | none (no web A4 print of an estimate) | desktop only: Invoice No blank, the total row prints `1232.00` under Labour, balances `60000.00 Dr` |
 | SalesBillHz | [`D5-SalesBillHz-desk.png`](../evidence/round2/D5-SalesBillHz-desk.png) | [`W11-est4hz-print-web.png`](../evidence/round2/W11-est4hz-print-web.png) (032/00004); re-print [`W15-est4hz-print-web.png`](../evidence/round2/W15-est4hz-print-web.png) | the 1240 / 1232 amount is the known W11 data row. The web print of 28 Dec had a minus before the Dr balance (B372). The W15 re-print shows `60000.00 Dr` / `60008.00 Dr`, the same format as the desktop |
-| SalesBillVr | [`D5-SalesBillVr-desk.png`](../evidence/round2/D5-SalesBillVr-desk.png) | [`W11-est4vr-print-web.png`](../evidence/round2/W11-est4vr-print-web.png); re-print [`W15-est4vr-print-web.png`](../evidence/round2/W15-est4vr-print-web.png) | the minus is kept on both (`Amt Bal : -60000.00 Dr`, `Os Bal`). Words lowercase without "only" on both. The web prints `-60,000.00` with a separator and the desktop does not (U483, below) |
+| SalesBillVr | [`D5-SalesBillVr-desk.png`](../evidence/round2/D5-SalesBillVr-desk.png) | [`W11-est4vr-print-web.png`](../evidence/round2/W11-est4vr-print-web.png); re-print [`W15-est4vr-print-web.png`](../evidence/round2/W15-est4vr-print-web.png) | the minus is kept on both (`Amt Bal : -60000.00 Dr`, `Os Bal`). Words lowercase without "only" on both. The web prints `-60,000.00` with a separator and this export picture does not (U483, taken back by G387 below: the export is no witness for a separator) |
 | PurcBillA4Gst | [`D5-PurcBillA4Gst-desk.png`](../evidence/round2/D5-PurcBillA4Gst-desk.png) (041/00014) | [`W12-pr30-print-web.png`](../evidence/round2/W12-pr30-print-web.png) (041/00030; its line is the desktop's line 2) | rules SAME: line 6300.00 / 173880.00 / Taxable 185880.00, the Other Charg cell blank on the lines with the total under it, `-000nn / Ref No :` invoice no, no ledger balances, CGST / SGST 1.50 %, words "LAKHS", Bill Outstanding = Total |
 | PurcBillA4 | [`D5-PurcBillA4-desk.png`](../evidence/round2/D5-PurcBillA4-desk.png) (035/00001, type F) | none (no web F-book purchase) | desktop only: 1000.00 + 500.00 = 1500.00, Fine 15.000, Opning Bal `1560.00 Dr` to Closing `60.00 Dr`, Gold `5.500 Cr` |
 | PrRtnBill | [`D5-PrRtnBill-desk.png`](../evidence/round2/D5-PrRtnBill-desk.png) (048/00012, type F) | none (the web return is type T, PrRtnBillGst) | desktop only: 7.500 x 6300 + labour 4125 = 51375.00 with no labour column, `317159.00 Cr` to `265784.00 Cr`, Gold `3.000 Cr` |
@@ -66,7 +66,7 @@ already recorded and are not repeated below.
 | OrdVchImg | [`D5-OrdVchImg-desk.png`](../evidence/round2/D5-OrdVchImg-desk.png) | none | same page as OrderBill for this voucher: the lab has no images (IMAGE_DATA 0 rows), so the image area is empty |
 | OrderCancelVch | [`D5-OrderCancelVch-desk.png`](../evidence/round2/D5-OrderCancelVch-desk.png) (081/00010) | [`W12-orc5b-print-web.png`](../evidence/round2/W12-orc5b-print-web.png) (ORC/00005) | **SAME** rules: `Rs : 5000.00` (no separator), `Ruppes : FIVE THOUSAND`, Amt Bal `0.00 Dr` and Net Due `0.00 Cr`, Chq No row, no page number |
 | CashBankBill | [`D5-CashBankBill-desk.png`](../evidence/round2/D5-CashBankBill-desk.png) (001/00010) | [`W12-rct16-print-web.png`](../evidence/round2/W12-rct16-print-web.png) (RCT/00016) | **SAME** rules: Amt Bal without minus plus Dr / Cr, `Rs : 5000.00`, words, Net Due. The desktop's `ACCOUNT COPY` label comes from the newer UT_REPORT View path; the July 2025 OCX View sets none, and the web prints `ORIGINAL`: not a finding |
-| TagCanBill | [`D5-TagCanBill-desk.png`](../evidence/round2/D5-TagCanBill-desk.png) (016/00004) | [`W12-tgc8b-print-web.png`](../evidence/round2/W12-tgc8b-print-web.png) (TGC/00008, same content) | figures SAME (1 / 6.400 / 6.400, Rate and Item Amt `-`, totals `0.00` / `1200.00`, Party blank). Line Oth Amt: desktop `1200.00`, web `1,200.00` (U483, below) |
+| TagCanBill | [`D5-TagCanBill-desk.png`](../evidence/round2/D5-TagCanBill-desk.png) (016/00004) | [`W12-tgc8b-print-web.png`](../evidence/round2/W12-tgc8b-print-web.png) (TGC/00008, same content) | figures SAME (1 / 6.400 / 6.400, Rate and Item Amt `-`, totals `0.00` / `1200.00`, Party blank). Line Oth Amt: export picture `1200.00`, web `1,200.00` (U483, taken back by G387 below) |
 
 ### The Mac's rulings in #480
 
@@ -75,6 +75,30 @@ already recorded and are not repeated below.
   as `D5-SalesBillHz-desk.png` and `D5-OrderBill-desk.png` do.
 - **U483**: the picture wins. The TagCanBill line Oth Amt prints without the comma. The SalesBillVr opening and closing balance
   (`Amt Bal`, `Os Bal`) print without the separator (`W15-est4vr-print-web.png` still has it; `D5-SalesBillVr-desk.png` does not).
+  **Taken back by G387 (the Mac, 1 Jan 2027)**, see the correction below.
+
+### Correction of 1 Jan 2027 (G387): the export route is no witness for a separator
+
+Win(2) Z20 printed one voucher both ways: Sales Return 046/00007, `Os Bal` (`@ClAmt`, a system-default field with the separator
+stored on). The app's own View (the OCX of the July 2025 build) prints `-34,902.00 Dr`; the .NET export route of this page prints
+`-34902.00 Dr`. 046/00006 on the View: `102,707.00 Cr` (groups of three). So the export drops the separator of every
+system-default field, and this page's pictures say nothing about those fields. The Mac decided to follow the app's own View
+(`WIN2-Z20.md`).
+
+Which rows of this page rest on an export picture for a separator, field by field (`extraction_output/rpt_formats.json`, id 17
+"use system defaults" true, separator stored on):
+
+| Bill | System-default fields on the page | What this page decided from the picture | Now |
+|---|---|---|---|
+| SalesBillVr | `@OpAmt` PHa Field7, `@ClAmt` GF1p Field54 | U483: no separator | **taken back**: `-60,000.00 Dr`, as the file and as SalesRtnA4's `Os Bal` on the View |
+| TagCanBill | line Oth Amt GH2a Field13 (`BAR_CAN_DETL.OTH_AMT`) | U483: no separator | **taken back**: `1,200.00`; the total `#RTotal5` (own format, no separator) stays `1200.00` |
+| SalesBillHz | line Lbr Rate / Oth Amt GH2a Field12 / Field13 | nothing (no figure of 1,000 or more on the picture) | the web follows the file (`2,`): no change |
+| OrderBill, OrdVchImg | line Lbr Rate / Oth Amt GH2a Field12 / Field13 | nothing | the web follows the file: no change |
+| PurcBillA4, PrRtnBill | SR_NO, Touch, West, Rate, Net Amt (Da Field8 to Field16) | nothing (figures read, no separator ruling) | the web follows the file (`PLAIN_PURCHASE`): no change |
+| OrderCancelVch `Rs : 5000.00`, CashBankBill, the GST bills, RateCutBill | none printed: their amounts have their own format without a separator | SAME | the export is a good witness for own-format fields: no change |
+
+Only the two U483 fields had been set apart from their file; `billFormats.test.ts` now holds every field of these bills against
+its file with no exception. The web pictures before and after are in `WIN2-Z20.md`.
 - **Page number, invoice-side State row, 'Details of Receiver' heading** on SalesBillA4Gst: web layout (D8), no change.
 - **HSN table** on the web's SalesBillA4Gst and PurcBillA4Gst: the recorded addition (U416).
 

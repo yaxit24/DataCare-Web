@@ -408,6 +408,58 @@ d('company provisioning produces a postable company', () => {
   });
 
   /**
+   * G375 (decided by the Mac, 1 Jan 2027): slot 4 of SRT and 346 is a late slot, as BKR / BKP slot 3 is (B117). A company
+   * whose books lack it (restored from a backup made before migration 20270101063060_return_books_kasar_slot, when the
+   * company did not have it just before either) gets it back from Provision Company; a slot 4 of the company's own stays.
+   */
+  it('G375: provisioning again gives SRT and 346 back the slot 4 they lack and keeps a slot 4 of the company', async () => {
+    const slot4 = () =>
+      withTenant(prisma, tenantId, (tx: any) =>
+        tx.$queryRawUnsafe(
+          `SELECT btrim("CO_BOOK") book, btrim("AC_CODE") ac, "BOOK_NAME" name FROM "BOOK_DETL"
+            WHERE "CO_CODE"=$1 AND btrim("CO_BOOK") IN ('SRT','346') AND coalesce("SR_NO",0)=4 ORDER BY 1`,
+          CO,
+        ),
+      );
+    const drop = (books: string[]) =>
+      withTenant(prisma, tenantId, (tx: any) =>
+        tx.$executeRawUnsafe(
+          `DELETE FROM "BOOK_DETL" WHERE "CO_CODE"=$1 AND btrim("CO_BOOK") = ANY($2::text[]) AND "SR_NO"=4`,
+          CO,
+          books,
+        ),
+      );
+    await drop(['SRT', '346']);
+    expect(await slot4()).toEqual([]);
+    await seedCompany(prisma, tenantId, CO, { coName: 'Provision Test', lcCode: LC });
+    expect(await slot4()).toEqual([
+      { book: '346', ac: 'KASAR', name: 'Credit Note' },
+      { book: 'SRT', ac: 'KASAR', name: 'Sales Return' },
+    ]);
+
+    // The company points SRT slot 4 at an account of its own; 346 has none. Provisioning adds 346's and keeps SRT's.
+    await withTenant(prisma, tenantId, (tx: any) =>
+      tx.$executeRawUnsafe(
+        `UPDATE "BOOK_DETL" SET "AC_CODE"='OWNKSR' WHERE "CO_CODE"=$1 AND btrim("CO_BOOK")='SRT' AND "SR_NO"=4`,
+        CO,
+      ),
+    );
+    await drop(['346']);
+    await seedCompany(prisma, tenantId, CO, { coName: 'Provision Test', lcCode: LC });
+    expect(await slot4()).toEqual([
+      { book: '346', ac: 'KASAR', name: 'Credit Note' },
+      { book: 'SRT', ac: 'OWNKSR', name: 'Sales Return' },
+    ]);
+    expect(await count('BOOK_DETL')).toBe(214);
+    await withTenant(prisma, tenantId, (tx: any) =>
+      tx.$executeRawUnsafe(
+        `UPDATE "BOOK_DETL" SET "AC_CODE"='KASAR' WHERE "CO_CODE"=$1 AND btrim("CO_BOOK")='SRT' AND "SR_NO"=4`,
+        CO,
+      ),
+    );
+  });
+
+  /**
    * G82: a named tax code must resolve on a web-provisioned company.
    *
    * The resolver (`shared/taxPolicy.ts`) and the desktop pin a code by its PARENT row `SR_NO = 0`

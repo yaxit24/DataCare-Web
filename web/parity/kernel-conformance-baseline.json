@@ -7,6 +7,8 @@
     "date-normalization": ["packages/core/dates.ts"]
   },
   "sites": [
+    "book-account:modules/ops/returnKasarSlots.ts#827edd20",
+    "book-account:modules/ops/returnKasarSlots.ts#a2cefe7f",
     "book-account:modules/repair/repairCustomerIssue.ts#098226d2",
     "book-account:modules/repair/repairKarigarReceipt.ts#098226d2",
     "book-account:modules/repair/repairReceipt.ts#098226d2",
@@ -107,5 +109,9 @@
     "rounding:modules/stock/tagOps.ts#r2",
     "rounding:modules/stock/tagOps.ts#r3",
     "rounding:packages/core/finePolicy.ts#round3"
-  ]
+  ],
+  "siteNotes": {
+    "book-account:modules/ops/returnKasarSlots.ts#827edd20": "G374, reviewed by the Mac, 1 Jan 2027: a true exception. The restore rebuilds the SRT/346 slot-4 row itself (as migration 20270101063060 writes it); it does not choose an account to post to, and resolveBookAccountTx cannot answer which books have slot 4.",
+    "book-account:modules/ops/returnKasarSlots.ts#a2cefe7f": "G374, reviewed by the Mac, 1 Jan 2027: a true exception. The restore rebuilds the SRT/346 slot-4 row itself (as migration 20270101063060 writes it); it does not choose an account to post to, and resolveBookAccountTx cannot answer which books have slot 4."
+  }
 }

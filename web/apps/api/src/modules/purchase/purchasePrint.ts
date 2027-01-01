@@ -7,6 +7,7 @@ import {
   joinedParts,
   partyGstLine,
   percentText,
+  seriesVchNo,
 } from '../documents/billFormats.js';
 import { crystalToWords } from '../documents/crystalWords.js';
 import {
@@ -198,8 +199,8 @@ export function purchaseGstBillHtml(d: PurchasePrintData, ctx: { copy?: string }
   const addr1 = ownAddress ? joinedParts(h.ADD1, h.ADD2) : joinedParts(p.AC_ADD1, p.AC_ADD2);
   const addr2 = ownAddress ? joinedParts(h.ADD3, h.CITY) : joinedParts(p.AC_ADD3, p.AC_CITY);
   const refNo = String(h.BILL_NO ?? '').trim()
-    ? `${d.bookSrName}-${h.VCH_NO ?? ''} / Ref No : ${h.BILL_NO}`
-    : `${d.bookSrName}-${h.VCH_NO ?? ''}`;
+    ? `${seriesVchNo(d.bookSrName, h.VCH_NO)} / Ref No : ${h.BILL_NO}`
+    : seriesVchNo(d.bookSrName, h.VCH_NO);
   // @Cashamt: the counter party 00050 is shown as having paid the rest of the bill in cash.
   const cash =
     String(h.AC_CODE ?? '').trim() === '00050'

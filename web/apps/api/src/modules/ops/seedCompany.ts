@@ -391,6 +391,8 @@ const BOOKS: {
     workflow: 'SALES RETURN',
     acCode: GOLD_SALES,
     slots: RETURN_BOOK_SLOTS,
+    // G375: slot 4 came after the first release (G370); Provision Company adds it where the book lacks it.
+    lateSlots: [4],
   },
   // G104: the desktop template's tax purchase books 041 / 042 and URD purchase books 043 / 044 (BOOK_DATA template rows,
   // web/apps/api/test/fixtures/desktop-template/BOOK_DATA.json: MAIN_BOOK PURCHASE, BOOK_TYPE 'T', ITM_TYPE G / S, short

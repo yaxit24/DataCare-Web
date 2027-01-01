@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { APP_NAME } from '@datacare/core';
 import {
   BACKUP_EXCLUDED_SECRETS,
   findSecretValuesInArchive,
@@ -147,6 +148,11 @@ export interface BackupEnvelope {
     companyCode: string;
   };
   manifest: BackupSchemaManifest;
+  /**
+   * G375: the last migration applied where the file was made (`backupSchemaStamp.ts`). Absent on files made before;
+   * it only chooses the words of a schema refusal and is never trusted for anything else.
+   */
+  migration?: string;
   /** D37 NextMain-equivalent tenant configuration (G64/N80), loaded by a restore only into empty tables (X31). */
   tenantConfig?: TenantConfigSection;
 }
@@ -972,7 +978,10 @@ export function assertBackupEnvelope(envelope: BackupEnvelope, version: number):
   )
     throw new CompanyBackupValidationError('company backup document shape is invalid');
   if (envelope.kind !== COMPANY_BACKUP_KIND || envelope.version !== version)
-    throw new CompanyBackupValidationError('unsupported company backup kind or version');
+    throw new CompanyBackupValidationError(
+      // G375: plain words (Z10 table); was 'unsupported company backup kind or version'.
+      `This file is a ${APP_NAME} file of a kind or version this system cannot restore. Nothing was changed. Keep the file and ask support.`,
+    );
   if (envelope.manifest?.kind !== BACKUP_SCHEMA_KIND)
     throw new CompanyBackupValidationError('invalid backup schema manifest');
   assertManifestShape(envelope.manifest);
@@ -994,7 +1003,10 @@ export function assertBackupEnvelope(envelope: BackupEnvelope, version: number):
   }
   const expectedFingerprint = schemaFingerprint(envelope.manifest.tables);
   if (envelope.manifest.fingerprint !== expectedFingerprint)
-    throw new CompanyBackupValidationError('backup schema fingerprint is invalid');
+    throw new CompanyBackupValidationError(
+      // G375: plain words (Z10 table); was 'backup schema fingerprint is invalid'.
+      'This backup file is damaged or was changed after it was made, so it cannot be restored. Nothing was changed. Keep the file and ask support.',
+    );
   if (
     envelope.tenant !== envelope.source?.tenantId ||
     envelope.company !== envelope.source?.companyCode
