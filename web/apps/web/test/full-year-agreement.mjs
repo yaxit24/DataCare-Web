@@ -463,9 +463,12 @@ export function salesFigures(a) {
       left: sum(a.sales, figure('taxAmt')),
       // Total Value is the taxable value with its GST; the CGST and SGST columns are halves of a whole group.
       right: sum(a.outward.HSN, (row) => paisa(row.totalValue) - paisa(row.taxableValue)),
-      // HSN takes the goods of a credit note off but not their GST: it reads RTN_IT_TAX_AMT (RP_GST.cs:2664), a column
-      // that the desktop's Sales Return never writes (salesReturn.ts). So there is no line for the GST of credit notes.
-      named: { 'GST of estimates': sum(estimates, figure('taxAmt')) },
+      // B433 (decided by the Mac, 1 Jan 2027): a credit note's GST comes off with its goods. The desktop reads
+      // RTN_IT_TAX_AMT (RP_GST.cs:2664), which its Sales Return never writes, and leaves that GST in.
+      named: {
+        'GST of estimates': sum(estimates, figure('taxAmt')),
+        'GST of credit notes': sum(credited, figure('taxAmt')),
+      },
     },
   };
 }

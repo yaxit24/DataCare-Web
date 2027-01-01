@@ -98,14 +98,14 @@ const taxRateSql = (closed: boolean): string =>
  * the planner does not take the lines for a few; for the same reason the company and the location, one value in every line,
  * are not joined on but given.
  */
-const linesWithSavedTypeSql = (table: string, tax: string, discount: string, scope: string) =>
+const saleLinesWithSavedTypeSql = (scope: string): string =>
   `SELECT * FROM (
          SELECT u.*,max(u.head_type) OVER (PARTITION BY u."CO_BOOK",u."VCH_NO") AS saved_type
            FROM (
              SELECT TRUE AS is_line,l."CO_BOOK",l."VCH_NO",l."AC_CODE",l."IT_CODE",
                     l."ITM_PCS"::numeric AS "ITM_PCS",l."ITM_NWT"::numeric AS "ITM_NWT",l."NET_AMT"::numeric AS "NET_AMT",
-                    ${tax}::numeric AS tax,${discount}::numeric AS discount,NULL::text AS head_type
-               FROM "${table}" l WHERE ${scope}
+                    l."IT_TAX_AMT"::numeric AS tax,l."IT_DISC_AMT"::numeric AS discount,NULL::text AS head_type
+               FROM "SL_DETL" l WHERE ${scope}
              UNION ALL
              SELECT NULL,h."CO_BOOK",h."VCH_NO",NULL,NULL,NULL,NULL,NULL,NULL,NULL,
                     h."AC_GST_TYPE"::text
@@ -232,6 +232,37 @@ function hsnArmScope(alias: string, input: GstReportInput): string {
 }
 
 /**
+ * B433: a line's part of its credit note's tax. The desktop reads RTN_IT_TAX_AMT (RP_GST.cs:2719), which its Sales Return
+ * never fills, so the goods came off and their GST stayed (WEB-CHANGE, decided by the Mac, 1 Jan 2027). The note's stored tax
+ * is shared by the value of the lines; each takes the difference of two rounded running sums, so they add up to it exactly.
+ *
+ * One sorted pass of lines and heads, as in saleLinesWithSavedTypeSql; the saved Gst Type comes with it.
+ */
+function noteLinesSql(scope: string): string {
+  const note = `PARTITION BY u."CO_BOOK",u."VCH_NO"`;
+  const upTo = (last: string) =>
+    `COALESCE(round(MAX(u.tax) OVER (${note})*SUM(u.net) OVER (${note} ORDER BY u.sr
+       ROWS BETWEEN UNBOUNDED PRECEDING AND ${last})/NULLIF(SUM(u.net) OVER (${note}),0),2),0)`;
+  return `SELECT * FROM (
+         SELECT u.*,bool_or(u.header_igst) OVER (${note}) AS igst,max(u.head_type) OVER (${note}) AS saved_type,
+                CASE WHEN u.own_tax<>0 THEN u.own_tax
+                     ELSE ${upTo('CURRENT ROW')}-${upTo('1 PRECEDING')} END AS note_tax
+           FROM (
+             SELECT TRUE AS is_line,l."SR_NO"::numeric AS sr,l."CO_BOOK",
+                    l."VCH_NO",l."AC_CODE",l."IT_CODE",l."ITM_PCS"::numeric,l."ITM_NWT"::numeric,
+                    COALESCE(l."NET_AMT",0)::numeric AS net,COALESCE(l."RTN_IT_TAX_AMT",0)::numeric AS own_tax,
+                    NULL::numeric AS tax,NULL::boolean AS header_igst,NULL::text AS head_type
+               FROM "SL_DETL_RTN" l WHERE ${scope}
+             UNION ALL
+             SELECT NULL,0,s."CO_BOOK",s."VCH_NO",NULL,NULL,0,0,0,0,
+                    COALESCE(s."TAX_AMT",0)::numeric,COALESCE(s."IGST_TAX",0)<>0,s."AC_GST_TYPE"::text
+               FROM "SL_DATA" s
+              WHERE s.tenant_id=$1 AND s."CO_CODE"=$2 AND s."LC_CODE"=$3 AND s."CO_YEAR"=$4
+           ) u
+       ) n WHERE n.is_line IS NOT NULL`;
+}
+
+/**
  * The five source arms of RP_GST HSN: sale, return, e-credit, labour item and labour service.
  *
  * B430: a party is interstate only when its type is 'I', as its bill was posted (Ac_Tax.cs:229-250). RP_GST.cs:2887 calls
@@ -252,20 +283,17 @@ export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHs
   const scope = (alias: string) => hsnArmScope(alias, input);
   const closed = await gstYearClosedTx(tx, input);
   const savedTypes = closed
-    ? `sale_lines AS MATERIALIZED (${linesWithSavedTypeSql('SL_DETL', 'l."IT_TAX_AMT"', 'l."IT_DISC_AMT"', scope('l'))}),
-     return_lines AS MATERIALIZED (${linesWithSavedTypeSql('SL_DETL_RTN', 'l."RTN_IT_TAX_AMT"', '0', scope('l'))}),
+    ? `sale_lines AS MATERIALIZED (${saleLinesWithSavedTypeSql(scope('l'))}),
      `
     : '';
   const sales = closed
     ? { from: 'sale_lines', where: 'TRUE', tax: 'd.tax', discount: 'd.discount' }
     : { from: '"SL_DETL"', where: scope('d'), tax: 'd."IT_TAX_AMT"', discount: 'd."IT_DISC_AMT"' };
-  const returns = closed
-    ? { from: 'return_lines', where: 'TRUE', tax: 'r.tax' }
-    : { from: '"SL_DETL_RTN"', where: scope('r'), tax: 'r."RTN_IT_TAX_AMT"' };
   const gstType = (line: string) =>
     closed ? `COALESCE(${line}.saved_type,ac."AC_GST_TYPE")` : 'ac."AC_GST_TYPE"';
   return tx.$queryRawUnsafe<RawHsnReportRow[]>(
-    `WITH ${savedTypes}source AS (
+    `WITH ${savedTypes}notes AS MATERIALIZED (${noteLinesSql(scope('l'))}),
+     source AS (
        SELECT i."HSN_CODE" AS hsn,i."RATE_TYPE" AS rate_type,i."IT_TYPE" AS item_type,
               ${gstType('d')} AS gst_type,
               CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(d."ITM_PCS",0) ELSE COALESCE(d."ITM_NWT",0) END::numeric AS qty,
@@ -278,14 +306,16 @@ export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHs
         WHERE ${sales.where} AND bk.tenant_id=$1 AND bk."BOOK_TYPE"='T'
           AND bk."MAIN_BOOK" IN ('SALES','LABOUR WORK','SERVICE INC','E INVOICE')
        UNION ALL
-       SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",${gstType('r')},
+       SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",
+              CASE WHEN r.note_tax=0 OR r.igst IS NULL THEN ${gstType('r')}
+                   WHEN r.igst THEN 'I' ELSE 'L' END,
               -(CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(r."ITM_PCS",0) ELSE COALESCE(r."ITM_NWT",0) END)::numeric,
-              -COALESCE(r."NET_AMT",0)::numeric,-COALESCE(${returns.tax},0)::numeric,0::numeric
-         FROM ${returns.from} r
+              -r.net,-r.note_tax,0::numeric
+         FROM notes r
          JOIN "ITEM_MAST" i ON i.tenant_id=$1 AND i."CO_CODE"=$2 AND i."IT_CODE"=r."IT_CODE"
          JOIN "BOOK_DATA" bk ON bk.tenant_id=$1 AND bk."CO_CODE"=$2 AND bk."LC_CODE"=$3 AND bk."CO_BOOK"=r."CO_BOOK"
          LEFT JOIN "AC_MAST" ac ON ac.tenant_id=$1 AND ac."CO_CODE"=$2 AND ac."LC_CODE"=$3 AND ac."AC_CODE"=r."AC_CODE"
-        WHERE ${returns.where} AND bk.tenant_id=$1 AND bk."BOOK_TYPE"='T'
+        WHERE bk.tenant_id=$1 AND bk."BOOK_TYPE"='T'
        UNION ALL
        SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",${gstType('d')},
               -(CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(d."ITM_PCS",0) ELSE COALESCE(d."ITM_NWT",0) END)::numeric,
