@@ -337,6 +337,8 @@ export const stockAdjust = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/components/TagCancelForm.tsx',
+    'web/apps/web/components/HelpDialog.tsx',
+    'web/apps/web/lib/msHelp.ts',
     'web/apps/web/lib/tagCancelVoucher.ts',
     'web/apps/api/src/modules/stock/tagCancel.ts',
     'web/apps/api/src/modules/stock/tagCancelRows.ts',
@@ -829,6 +831,93 @@ export const stockAdjust = {
           expected: 'no rows left, balance 1, loose stock as before',
           database: { lines: [], stock: [] },
           downstream: { tagBalance: 1 },
+        };
+      },
+    ),
+    C(
+      'reopen.help-keeps-typed-number-over-new-list',
+      'T08',
+      'mutation',
+      'B395: MS_HELP is modal over one fixed list (BtnF1_Click, TR_TAG_CAN.cs:5475-5504), so nothing typed in it is lost; on the web the list read again under the open help (here after a Delete, :5330-5360) keeps the typed number, and Enter opens that voucher, not the last one',
+      async (ctx) => {
+        const { page, voucherNo: typed } = await createMixed(ctx);
+        // Two more vouchers: after the Delete of the newest one the other is the last row, the one a reset would take.
+        const more = [];
+        for (let i = 0; i < 2; i++) {
+          // The Print Menu's Exit puts the cursor back in Vch No; typing starts once it is there.
+          await page.waitForFunction(() => document.activeElement?.id === 'stock-adjust-vch-no');
+          await looseLine(page, 1, { gross: 10.5, less: 0.5, touch: 91.6, sign: '+' });
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          more.push(String((await response.json()).voucherNo));
+        }
+        const [last, gone] = more;
+        await reopen(page, gone);
+        page.removeAllListeners('dialog');
+        page.on('dialog', (d) => void d.accept());
+        let release;
+        const gate = new Promise((resolve) => (release = resolve));
+        let held;
+        const heldSeen = new Promise((resolve) => (held = resolve));
+        const listing = (url) => url.pathname === API;
+        await page.route(
+          (url) => listing(url),
+          async (route) => {
+            if (route.request().method() !== 'GET') return route.continue();
+            held();
+            await gate;
+            return route.continue();
+          },
+        );
+        const help = page.getByRole('dialog', { name: 'Voucher help' });
+        const list = page.getByTestId('stock-adjust-voucher-list');
+        const status = page.getByTestId('stock-adjust-status');
+        let seen;
+        try {
+          await Promise.all([
+            page.waitForResponse(
+              (r) =>
+                r.request().method() === 'DELETE' && new URL(r.url()).pathname === `${API}/${gone}`,
+            ),
+            page.getByTestId('stock-adjust-delete').click(),
+          ]);
+          // The list read after the Delete is held: the help opens over the list it had, the deleted voucher in it.
+          await heldSeen;
+          await openVoucherHelp(page);
+          await list.locator(`tr[data-code="${gone}"]`).waitFor();
+          await page.keyboard.type(typed);
+          await list.locator(`tr[aria-selected="true"][data-code="${typed}"]`).waitFor();
+          const answered = page.waitForResponse(
+            (r) => listing(new URL(r.url())) && r.request().method() === 'GET',
+          );
+          release();
+          await answered;
+          // The screen names the Delete once the new list is in (remove: refreshListing, then the status).
+          await status.filter({ hasText: `Delete Success. Voucher ${gone}` }).waitFor();
+          seen = {
+            text: await help.getByLabel('Help search').inputValue(),
+            current: await list.locator('tr[aria-selected="true"]').getAttribute('data-code'),
+          };
+          assert.deepEqual(seen, { text: typed, current: typed }, 'the typed number stays');
+          await Promise.all([
+            page.waitForResponse((r) => new URL(r.url()).pathname === `${API}/${typed}`),
+            page.keyboard.press('Enter'),
+          ]);
+        } finally {
+          release();
+          await page.unroute((url) => listing(url));
+        }
+        await help.waitFor({ state: 'detached' });
+        await status.filter({ hasText: `Loaded voucher ${typed}` }).waitFor();
+        await waitForVoucherNo(page, typed);
+        const lines = await adjRows(ctx, typed);
+        assert.equal(lines.length, 2, 'the opened voucher has its two lines');
+        assert.deepEqual(await adjRows(ctx, gone), []);
+        return {
+          observation: `typed ${typed} in the voucher help while the list after deleting ${gone} was held; after it answered the help still read ${seen.text} with ${seen.current} current, and Enter opened ${typed} (not the last voucher ${last})`,
+          expected: { text: typed, current: typed, opened: typed },
+          database: { typedLines: lines.length, goneLines: 0 },
+          downstream: { opened: typed, notOpened: last },
         };
       },
     ),

@@ -13,7 +13,7 @@ export const companyMetalRateCases = [
     group: 'T09',
     kind: 'mutation',
     source:
-      'RATE_MAST key CO_CODE, LC_CODE, VCH_DATE, SR_NO (masters/configs.ts); the row the list shows is the row Update and Del act on',
+      'RATE_MAST key CO_CODE, LC_CODE, VCH_DATE, SR_NO (masters/configs.ts); the row the list shows is the row Update and Del act on; the list read again after Update keeps key order and the Del question names the record (B396)',
     applicable: true,
     requiredEvidence: ['browser', 'expected', 'database', 'downstream'],
     run: async (ctx) => {
@@ -32,6 +32,18 @@ export const companyMetalRateCases = [
           .locator('table.grid tbody tr')
           .filter({ hasText: `${day}T` })
           .filter({ has: page.getByRole('cell', { name: String(SR), exact: true }) });
+      // The harness accepts every dialog; this only records what the Del question says.
+      const questions = [];
+      const ask = (dialog) => questions.push(dialog.message());
+      page.on('dialog', ask);
+      /** The dates of this case's rows, in the order the list shows them. */
+      const listedDays = async () =>
+        (
+          await page
+            .locator('table.grid tbody tr')
+            .filter({ has: page.getByRole('cell', { name: String(SR), exact: true }) })
+            .allInnerTexts()
+        ).map((text) => DAYS.find((day) => text.includes(`${day}T`)));
       const write = async (method, button) => {
         const [response] = await Promise.all([
           page.waitForResponse(
@@ -66,19 +78,27 @@ export const companyMetalRateCases = [
           { d: DAYS[0], rate: 6150 },
           { d: DAYS[1], rate: 6100 },
         ]);
+        // The list read again after Update: the edited row keeps its place (before B396 it moved to the end).
+        await row(DAYS[0]).filter({ hasText: '6150' }).waitFor();
+        const order = await listedDays();
+        assert.deepEqual(order, DAYS, 'the list keeps key order after Update');
         await write('DELETE', row(DAYS[0]).getByRole('button', { name: 'Del', exact: true }));
+        const question = questions.at(-1) ?? '';
+        assert.match(question, new RegExp(`VCH_DATE=${DAYS[0]}T.*SR_NO=${SR}`), question);
         await row(DAYS[0]).waitFor({ state: 'detached' });
         const left = await stored();
         assert.deepEqual(left, [{ d: DAYS[1], rate: 6100 }]);
         const listed = { deleted: await row(DAYS[0]).count(), other: await row(DAYS[1]).count() };
         assert.deepEqual(listed, { deleted: 0, other: 1 });
         return {
-          observation: `date box ${date}; Update wrote ${JSON.stringify(updated)}; Del left ${JSON.stringify(left)}`,
-          expected: 'only the listed row of that date is changed and removed',
+          observation: `date box ${date}; Update wrote ${JSON.stringify(updated)}; list order ${JSON.stringify(order)}; Del asked "${question}"; Del left ${JSON.stringify(left)}`,
+          expected:
+            'only the listed row of that date is changed and removed; the list keeps key order and the question names that row',
           database: { updated, left },
-          downstream: { listed },
+          downstream: { listed, order, question },
         };
       } finally {
+        page.off('dialog', ask);
         await clean();
       }
     },

@@ -1017,6 +1017,41 @@ export const sharedLookup = {
       },
     ),
     C(
+      'help.keys-while-page-holds-cursor',
+      'T04',
+      'read-only',
+      'B395: MS_HELP is modal (ShowDialog, TR_PURC.cs:14657), so every key typed while it is open is its own: tSearchText takes the letters (MS_HELP.cs:1354) and Enter takes the found row (HelpClose, :2196-2222). A cursor the page took from the open help (here: no box has it, as when the focused box leaves the page) loses no key: the text goes into the search box and Enter picks the row',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/txn/receipt');
+        const party = page.getByLabel('Line 1 party', { exact: true });
+        await party.waitFor();
+        await party.focus();
+        await party.press('F1');
+        const dialog = page.getByRole('dialog', { name: 'Line 1 party help' });
+        await dialog.waitFor();
+        await waitFocusLabel(page, 'Help search');
+        // The page takes the cursor and no box gets it: no focus event, so nothing brings it back on its own.
+        await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+        await page.waitForTimeout(300);
+        const holder = await page.evaluate(() => document.activeElement?.tagName);
+        assert.equal(holder, 'BODY', 'the cursor is outside the help');
+        await page.keyboard.type(PARTIES.local.name.toLowerCase());
+        const search = page.getByLabel('Help search', { exact: true });
+        assert.equal(await search.inputValue(), PARTIES.local.name, 'no key was lost');
+        await waitFocusLabel(page, 'Help search');
+        await page.keyboard.press('Enter');
+        await dialog.waitFor({ state: 'detached' });
+        const picked = await party.inputValue();
+        assert.equal(picked, PARTIES.local.code, 'Enter picked the row the text found');
+        return {
+          observation: `with the cursor on the page behind the open help, typing "${PARTIES.local.name.toLowerCase()}" filled its search box and Enter put ${picked} in the party box`,
+          expected: { holder: 'BODY', search: PARTIES.local.name, picked: PARTIES.local.code },
+        };
+      },
+    ),
+    C(
       'help.request-failure',
       'T04',
       'read-only',

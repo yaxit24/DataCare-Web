@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, get } from '../lib/api';
 import { LookupPicker } from './LookupPicker';
+import { createTaxProposer, type ProposalBook } from '../lib/bookTaxProposal';
 
 const errorText = (error: unknown): string =>
   error instanceof ApiError
@@ -201,23 +202,31 @@ export function useTaxCodes(basePath: '/purchases' | '/purchase-returns'): TaxCo
 }
 
 /**
- * The tax a new voucher proposes: TAX_MAST code 10 on a tax-invoice book (TR_PURC.cs:12017-12058,
- * TR_KR_ISU.cs:4563-4577), none on any other book or on the URD books 043/044 (TR_PURC.cs:12043).
+ * B397: the tax a NEW voucher proposes follows the book ON THE SCREEN. The screen tells the hook each book it shows and
+ * each voucher it opens at the moment it sets its own state (`showBook`, `showVoucher`); `propose` and the late tax list
+ * then read that, never the book of the render that started them. `touch` marks a tax the operator chose: a late list
+ * leaves it alone (only the proposal follows the book). Before this, the list answering in the render after
+ * a book change, or a Cancel finishing after an `await`, proposed the OLD book's 3 % on a non-tax book (B397).
  */
-export function proposedTaxRow(
-  bookType: unknown,
-  coBook: unknown,
-  rows: readonly TaxCodeRow[],
-): { code: string; pct: string } {
-  const isTax =
-    String(bookType ?? '')
-      .trim()
-      .toUpperCase() === 'T';
-  const urd = ['043', '044'].includes(String(coBook ?? '').trim());
-  if (!isTax || urd) return { code: '', pct: '0' };
-  const row = rows.find((r) => r.code === '10');
-  // No code 10: the desktop leaves the tax row unfilled (TR_PURC.cs:12045-12058, TR_KR_ISU.cs:4563-4577).
-  return row ? { code: row.code, pct: String(row.pct) } : { code: '', pct: '0' };
+export function useBookTaxProposal(
+  basePath: '/purchases' | '/purchase-returns',
+  books: { readonly current: readonly ProposalBook[] },
+  apply: (proposed: { code: string; pct: string }) => void,
+) {
+  const taxCodes = useTaxCodes(basePath);
+  const applyRef = useRef(apply);
+  useEffect(() => {
+    applyRef.current = apply;
+  });
+  const [proposer] = useState(() =>
+    createTaxProposer(
+      () => books.current,
+      (proposed) => applyRef.current(proposed),
+    ),
+  );
+  // The tax list may arrive after the book: propose again for the book shown now, on an untouched new voucher only.
+  useEffect(() => proposer.listArrived(taxCodes), [taxCodes, proposer]);
+  return { taxCodes, ...proposer };
 }
 
 /**

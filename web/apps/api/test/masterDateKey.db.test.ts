@@ -36,8 +36,25 @@ const listed = async (day: string) => {
   const row = rows.find((r) => String(r.VCH_DATE).startsWith(day))!;
   return Object.fromEntries(Object.entries(row).filter(([column]) => own.has(column)));
 };
+/**
+ * The runtime client with index scans off, so the list reads the table in storage order as a large table does: the
+ * primary key leads with tenant_id, and on a small table the planner walks it and hands back key order by luck (B396).
+ */
+const storageOrder = new Proxy(runtime, {
+  get(target, prop, receiver) {
+    if (prop !== '$transaction') return Reflect.get(target, prop, receiver);
+    return (fn: (tx: any) => Promise<unknown>, options?: unknown) =>
+      target.$transaction(async (tx: any) => {
+        await tx.$executeRawUnsafe(
+          "SELECT set_config('enable_indexscan','off',true), set_config('enable_bitmapscan','off',true), set_config('enable_indexonlyscan','off',true)",
+        );
+        return fn(tx);
+      }, options as any);
+  },
+});
 const D1 = '2026-04-01';
 const D2 = '2026-04-02';
+const D3 = '2026-04-03';
 
 databaseDescribe('a master with a date in its key', () => {
   beforeEach(async () => {
@@ -89,6 +106,35 @@ databaseDescribe('a master with a date in its key', () => {
     const row = await listed(D1);
     await expect(createMaster(runtime, scope, RATE_MAST_CONFIG, row)).rejects.toMatchObject({
       name: 'DuplicateKeyError',
+    });
+  });
+
+  it('the list keeps key order after an Update, and its LIMIT cuts the same rows (B396)', async () => {
+    // Saved out of key order, so storage order is not key order.
+    await clean();
+    for (const [day, rate] of [
+      [D3, '6300'],
+      [D1, '6100'],
+      [D2, '6200'],
+    ])
+      await createMaster(runtime, scope, RATE_MAST_CONFIG, {
+        VCH_DATE: day,
+        SR_NO: '1',
+        GR_CODE: 'G22',
+        GR_RATE: rate,
+      });
+    const days = async (limit?: number) =>
+      (await listMaster(storageOrder, scope, RATE_MAST_CONFIG, limit)).map((r) =>
+        JSON.stringify(r.VCH_DATE).slice(1, 11),
+      );
+    expect(await days()).toEqual([D1, D2, D3]);
+    await updateMaster(runtime, scope, RATE_MAST_CONFIG, {
+      ...(await listed(D1)),
+      GR_RATE: '6150',
+    });
+    expect({ all: await days(), firstTwo: await days(2) }).toEqual({
+      all: [D1, D2, D3],
+      firstTwo: [D1, D2],
     });
   });
 
