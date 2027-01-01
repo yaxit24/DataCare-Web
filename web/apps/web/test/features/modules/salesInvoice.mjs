@@ -43,7 +43,7 @@ import { salesInvoiceFx15Cases } from './salesInvoiceFx15.mjs';
 import { salesProofCases } from './salesProofs.mjs';
 import { salesInvoiceFx14Cases } from './salesInvoiceFx14.mjs';
 import { settingsClerkReadCase } from './settingsClerkRead.mjs';
-import { collectQuestions, readablePinnedRefusal } from './pinnedRefusal.mjs';
+import { collectQuestions, readablePinnedRefusal, withoutRights } from './pinnedRefusal.mjs';
 
 /**
  * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -124,8 +124,10 @@ const field = (page, label) =>
     .locator('input,select')
     .first();
 
-async function openSales(page) {
-  await page.goto('/txn/sales');
+/** `viaMenu`: by the Sales menu link from the page already open (a client navigation; the layout stays). */
+async function openSales(page, { viaMenu = false } = {}) {
+  if (viaMenu) await page.locator('nav a[href="/txn/sales"]').click();
+  else await page.goto('/txn/sales');
   await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++) await page.waitForTimeout(100);
@@ -1852,6 +1854,82 @@ export const salesInvoice = {
     ),
 
     C(
+      'rights.granted-bill-deletes-without-right',
+      'T11',
+      'mutation',
+      'B393, TR_SALE.cs:16124-16130 (`UsDelete != Y and UserDelete != Y`): a bill whose own USER_DELETE is \'Y\' is granted to a user without FRM_DELETE. The read returns it, so the screen asks "Are You Sure To Delete This Voucher now?" and the delete goes through, as the route allows it (G22)',
+      async (ctx) => {
+        const admin = await ctx.session();
+        const vchNo = await createOneLine(ctx, admin.page);
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "SL_DATA" SET "USER_DELETE"='Y' WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          ctx.tenantId,
+          vchNo,
+        );
+        const clerk = await ctx.session(as(USERS.clerk.user));
+        await clerk.page.setViewportSize({ width: 1366, height: 768 });
+        const asked = [];
+        clerk.page.removeAllListeners('dialog');
+        clerk.page.on('dialog', (dialog) => {
+          asked.push(dialog.message());
+          void dialog.accept();
+        });
+        await openSales(clerk.page);
+        await loadVoucher(clerk.page, vchNo);
+        const [answer] = await Promise.all([
+          clerk.page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && r.url().includes(`/api/sales/${vchNo}`),
+          ),
+          clerk.page.locator('.voucher-actions [data-mnemonic="delete"]').click(),
+        ]);
+        const status = answer.status();
+        // 'Delete Success.' comes after the route's answer.
+        for (let i = 0; i < 50 && asked.length < 2; i++) await clerk.page.waitForTimeout(100);
+        const after = await header(ctx, vchNo);
+        const observation = `asked ${JSON.stringify(asked)}; delete ${status}; header rows left ${after.length}`;
+        const expected =
+          // The question, then the desktop's 'Delete Success.' (TR_SALE.cs:16201).
+          'asked ["Are You Sure To Delete This Voucher now?","Delete Success."]; delete 200; header rows left 0';
+        assert.equal(observation, expected);
+        return {
+          observation,
+          expected,
+          database: { header: after },
+          downstream: { deleteStatus: status },
+        };
+      },
+    ),
+    C(
+      'rights.unknown-rights-ask',
+      'T11',
+      'refusal',
+      'B393: when the read of the session rights (/me) fails, the screen does not say "You Have No Rights....."; Delete asks its question and leaves the decision to the route. Said No, nothing is deleted',
+      async (ctx) => {
+        const admin = await ctx.session();
+        const vchNo = await createOneLine(ctx, admin.page);
+        const asked = collectQuestions(admin.page);
+        // One lost answer in a session that runs: the layout has read /me already (loadPageSession); the screen is opened
+        // from the menu (a client navigation), so only its own rights read fails.
+        await admin.page.goto('/dashboard');
+        await admin.page.locator('nav a[href="/txn/sales"]').waitFor();
+        await withoutRights(admin.page, async () => {
+          await openSales(admin.page, { viaMenu: true });
+          await loadVoucher(admin.page, vchNo);
+          await admin.page.locator('.voucher-actions [data-mnemonic="delete"]').click();
+          for (let i = 0; i < 20 && !asked.length; i++) await admin.page.waitForTimeout(100);
+        });
+        const refusal = await admin.page
+          .locator('.msg.err', { hasText: 'You Have No Rights.....' })
+          .count();
+        const after = await header(ctx, vchNo);
+        const observation = `asked ${JSON.stringify(asked)}; no-rights shown ${refusal}; header rows ${after.length}`;
+        const expected =
+          'asked ["Are You Sure To Delete This Voucher now?"]; no-rights shown 0; header rows 1';
+        assert.equal(observation, expected);
+        return { observation, expected, database: { header: after } };
+      },
+    ),
+    C(
       'rights.print-needs-frm-print',
       'T11',
       'refusal',
@@ -2455,6 +2533,7 @@ export const salesInvoice = {
 /** The Sales Invoice screen helpers, for modules that observe a sale (settings effects, journeys). */
 export const salesScreen = {
   openSales,
+  loadVoucher,
   pickParty,
   fillLine,
   save,

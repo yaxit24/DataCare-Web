@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { menuRefused } from './menuRefused.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
 import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs';
@@ -715,9 +716,7 @@ export const productMaster = {
             );
             assert.deepEqual(sentinel, [{ name: 'SENTINEL' }]);
             const printer = await ctx.session(as(USERS.printViewer.user));
-            const refused = await openScreen(printer.page);
-            assert.equal(refused.status(), 403);
-            await message(printer.page, 'You Have No Rights.....');
+            const refused = await menuRefused(printer.page, '/masters/products', API);
             return {
               observation: `clerk refused on screen; direct ${direct.join('/')}; clerk created PC; e2eprint refused ${refused.status()}`,
               expected:
