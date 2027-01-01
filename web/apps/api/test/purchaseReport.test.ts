@@ -507,6 +507,20 @@ describe('Purchase Bill → PurcBillA4Gst', () => {
   });
 });
 
+describe('two purchases with one number in two locations (B426)', () => {
+  it.each(['report', 'bill', 'party', 'party-summary'])('%s heads each bill once', (mode) => {
+    const at = joined([V1]);
+    const two = [1, 2].flatMap((srNo) => at.slice(0, 1).map((r) => ({ ...r, srNo })));
+    const out = shapePurchaseResult(parsePurchaseRequest({ mode, ...Q }, SESSION), [
+      ...two,
+      ...two.map((r) => ({ ...r, lcCode: '02' })),
+    ]);
+    const heads = out.rows.filter((row) => row.level === 'voucher').map((row) => row.voucherKey);
+    expect(heads).toHaveLength(2);
+    expect(new Set(heads).size).toBe(2);
+  });
+});
+
 describe('outputs', () => {
   it('CSV carries the same lines as the screen, the voucher totals line included', () => {
     const r = run('register');

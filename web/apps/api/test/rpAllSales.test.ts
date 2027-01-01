@@ -414,6 +414,27 @@ describe('Sales Reg (BtnSalesReg → SalesSumm)', () => {
   });
 });
 
+describe('two bills with one number on one day (B426)', () => {
+  const twoLines = { ...V1, lines: [line(1, {}), line(2, {})] };
+  const bills = (mode: string, records: RpAllRecord[]) =>
+    shapeSalesResult(req({ mode }), records)
+      .rows.filter((row) => row.level === 'voucher')
+      .map((row) => row.voucherKey);
+
+  it.each(['report', 'register', 'employee'])('%s heads each bill once: two locations', (mode) => {
+    const at = joined([twoLines], false);
+    const heads = bills(mode, [...at, ...at.map((r) => ({ ...r, lcCode: '02' }))]);
+    expect(heads).toHaveLength(2);
+    expect(new Set(heads).size).toBe(2);
+  });
+
+  it('the register heads each bill once: two books of one location', () => {
+    const heads = bills('register', joined([twoLines, { ...twoLines, book: 'SX' }], false));
+    expect(heads).toHaveLength(2);
+    expect(new Set(heads).size).toBe(2);
+  });
+});
+
 describe('Item Wise and Group Sales (SalesItem, SalesGroupWise)', () => {
   it('groups by item type then product with header subtotals', () => {
     const result = shapeSalesResult(req({ mode: 'item' }), joined(VOUCHERS, false));
