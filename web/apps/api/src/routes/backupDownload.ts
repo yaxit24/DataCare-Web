@@ -20,7 +20,46 @@ interface BackupDownloadRouteDeps {
 }
 
 /** Each running backup keeps a database connection for as long as its download takes. */
-const MOST_AT_ONCE = 3;
+export const MOST_AT_ONCE = 3;
+/** Backups of one shop at once, inside MOST_AT_ONCE: one shop's backups wait for each other, not for the other shops'. */
+export const MOST_AT_ONCE_PER_SHOP = 1;
+
+/** The backups being made: one per company, MOST_AT_ONCE_PER_SHOP per shop, MOST_AT_ONCE in all. */
+export class BackupDownloadSlots {
+  private readonly running = new Set<string>();
+  private readonly perShop = new Map<string, number>();
+
+  /** A place for this company's backup, or the sentence that refuses it. */
+  take(tenantId: string, coCode: string): { release: () => void } | { refused: string } {
+    const company = JSON.stringify([tenantId, coCode]);
+    const ofShop = this.perShop.get(tenantId) ?? 0;
+    if (this.running.has(company))
+      return {
+        refused:
+          'A backup of this company is already being made. Wait until it has finished, then try again.',
+      };
+    if (ofShop >= MOST_AT_ONCE_PER_SHOP)
+      return {
+        refused:
+          'Another backup of this shop is being made. Wait until it has finished, then try again.',
+      };
+    if (this.running.size >= MOST_AT_ONCE)
+      return { refused: 'Other backups are being made now. Try again in a few minutes.' };
+    this.running.add(company);
+    this.perShop.set(tenantId, ofShop + 1);
+    let released = false;
+    return {
+      release: () => {
+        if (released) return;
+        released = true;
+        this.running.delete(company);
+        const left = (this.perShop.get(tenantId) ?? 1) - 1;
+        if (left > 0) this.perShop.set(tenantId, left);
+        else this.perShop.delete(tenantId);
+      },
+    };
+  }
+}
 
 /**
  * Company → Data Backup, the Backup button (UT_BKP.cs:1198-1251): `GET /backup` hands the signed-in company's archive to
@@ -33,21 +72,15 @@ export function registerBackupDownloadRoute(
   deps: BackupDownloadRouteDeps,
 ): void {
   const { prisma, sess, requireAuth, filenameClock } = deps;
-  const running = new Set<string>();
+  const slots = new BackupDownloadSlots();
   app.get(
     '/backup',
     { preHandler: requireAuth },
     async (req: FastifyRequest, reply: FastifyReply) => {
       const session = sess(req);
-      const company = JSON.stringify([session.tenantId, session.coCode]);
-      if (running.has(company) || running.size >= MOST_AT_ONCE)
-        return reply.code(409).send({
-          error: 'backup-running',
-          message: running.has(company)
-            ? 'A backup of this company is already being made. Wait until it has finished, then try again.'
-            : 'Other backups are being made now. Try again in a few minutes.',
-        });
-      running.add(company);
+      const slot = slots.take(session.tenantId, session.coCode);
+      if ('refused' in slot)
+        return reply.code(409).send({ error: 'backup-running', message: slot.refused });
       let finished: Promise<unknown> | undefined;
       try {
         const filenameTime = filenameClock();
@@ -67,7 +100,7 @@ export function registerBackupDownloadRoute(
           .send(download.stream);
       } finally {
         void (finished ?? Promise.resolve()).then((failure) => {
-          running.delete(company);
+          slot.release();
           if (failure)
             req.log.error({ err: failure }, 'backup download ended before it was complete');
         });

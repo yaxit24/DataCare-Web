@@ -98,6 +98,9 @@ Measured by the weekly long test on 28 December 2026 (run 52315491784). GitHub's
 A page drawn from a Crystal file has no clipped, transformed or absolutely placed text: each would be a layer of its own, and
 Chromium walks every layer for every sheet (the Sales Report took 115 s with them, `crystalPage.ts`).
 
+Heavy work is queued per shop: a shop's prints wait for its own queue and the other shops' prints go on beside them
+(`FairGate`, `web/apps/api/src/modules/reports/render.ts`). A shop whose queue is full is answered "busy, try again".
+
 Tag Stock prints from the browser.
 
 ## Excel files (U495)

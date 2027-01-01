@@ -1,3 +1,4 @@
+import { companyWriteScope } from '../shared/companyWriteScope.js';
 import { splitLongTables } from './longTables.js';
 import type { Register } from './reports.js';
 
@@ -137,8 +138,10 @@ export interface PdfRendererReadiness {
  *    content is set, so a stored `<img src="http://…">` or `<link>` cannot reach the network or the
  *    instance metadata service. Embedded `data:` images (order photographs) still render.
  *  - A long document (a whole year's report) is cut into pieces (longTables.ts) and made one at a time.
- *  - HTML, output size and time are bounded, and at most `maxConcurrent` renders run at once; beyond
- *    `maxQueued` waiting renders the server answers 503 instead of queueing without limit.
+ *  - HTML, output size and time are bounded, and at most `maxConcurrent` renders run at once.
+ *  - Renders are queued per shop (FairGate): one shop runs at most `perShopConcurrent` at once, and the free places
+ *    go to the shops in turn, so one shop's prints wait for its own queue while the other shops go on. Beyond
+ *    `perShopQueued` waiting renders of one shop the server answers that shop 503 instead of queueing without limit.
  *  - Chromium's OS sandbox is opt-in with PDF_RENDERER_SANDBOX=1. It needs kernel support (user namespaces,
  *    or a seccomp profile inside containers) that has not been verified for the deployment image. Without it
  *    Playwright starts Chromium with --no-sandbox, as before.
@@ -149,6 +152,10 @@ export interface PdfRenderLimits {
   timeoutMs: number;
   maxConcurrent: number;
   maxQueued: number;
+  /** Renders of one shop running at once, inside `maxConcurrent`. */
+  perShopConcurrent: number;
+  /** Renders of one shop waiting; its next one is answered busy. */
+  perShopQueued: number;
   /** From this size on a document is a long one (a whole year's report): made one at a time, with its own time limit. */
   longHtmlBytes: number;
   longTimeoutMs: number;
@@ -160,6 +167,8 @@ export const PDF_RENDER_LIMITS: Readonly<PdfRenderLimits> = Object.freeze({
   timeoutMs: 15_000,
   maxConcurrent: 2,
   maxQueued: 8,
+  perShopConcurrent: 1,
+  perShopQueued: 4,
   longHtmlBytes: 2 * 1024 * 1024,
   longTimeoutMs: 120_000,
   maxLongQueued: 3,
@@ -247,30 +256,130 @@ export class FakePdfRenderer implements PdfRenderer {
   }
 }
 
-/** A counting gate: at most `max` holders at once and at most `queue` waiters; beyond that, refuse. */
-class RenderGate {
-  private active = 0;
-  private readonly waiting: Array<() => void> = [];
-  constructor(
-    private readonly limits: () => Pick<PdfRenderLimits, 'maxConcurrent' | 'maxQueued'>,
-  ) {}
+export type FairGateLimits = Pick<
+  PdfRenderLimits,
+  'maxConcurrent' | 'maxQueued' | 'perShopConcurrent' | 'perShopQueued'
+>;
 
-  async acquire(): Promise<() => void> {
-    const { maxConcurrent, maxQueued } = this.limits();
-    if (this.active >= maxConcurrent) {
-      if (this.waiting.length >= maxQueued) throw new PdfRendererBusyError();
-      await new Promise<void>((resolve) => this.waiting.push(resolve));
+interface ShopLine {
+  running: number;
+  waiting: Array<() => void>;
+  /** When the shop last took a place (0: not yet); the free place goes to the shop served longest ago. */
+  served: number;
+}
+
+/**
+ * A counting gate shared by shops: at most `maxConcurrent` holders at once, and at most `perShopConcurrent` of one shop.
+ * A free place goes to the shops in turn (round robin), so a shop with many waiting renders is served once per round like
+ * a shop with one. A shop may keep `perShopQueued` renders waiting; beyond that its next one is refused. When
+ * `maxQueued` renders wait in all, only a shop that already has one running or waiting is refused: a shop with nothing in
+ * the gate always gets its place in the line.
+ */
+export class FairGate {
+  private active = 0;
+  private waitingTotal = 0;
+  /** The shops with a render running or waiting, in the order they came. */
+  private readonly shops = new Map<string, ShopLine>();
+  private tick = 0;
+
+  constructor(private readonly limits: () => FairGateLimits) {}
+
+  async acquire(shop: string): Promise<() => void> {
+    const limits = this.limits();
+    const line = this.line(shop);
+    // A free place with no waiting shop that may take it (dispatch hands every other one out at once).
+    if (this.active < limits.maxConcurrent && line.running < this.perShop(limits)) {
+      this.take(line);
+    } else {
+      const busy = line.running > 0 || line.waiting.length > 0;
+      if (
+        line.waiting.length >= limits.perShopQueued ||
+        (busy && this.waitingTotal >= limits.maxQueued)
+      ) {
+        this.forget(shop);
+        throw new PdfRendererBusyError();
+      }
+      await new Promise<void>((resolve) => {
+        line.waiting.push(resolve);
+        this.waitingTotal += 1;
+        this.dispatch();
+      });
     }
-    this.active += 1;
     let released = false;
     return () => {
       if (released) return;
       released = true;
       this.active -= 1;
-      this.waiting.shift()?.();
+      line.running -= 1;
+      this.forget(shop);
+      this.dispatch();
     };
   }
+
+  /** What the gate holds now, for tests. */
+  snapshot(): {
+    active: number;
+    waiting: number;
+    shops: Record<string, { running: number; waiting: number }>;
+  } {
+    const shops: Record<string, { running: number; waiting: number }> = {};
+    for (const [shop, line] of this.shops)
+      shops[shop] = { running: line.running, waiting: line.waiting.length };
+    return { active: this.active, waiting: this.waitingTotal, shops };
+  }
+
+  private perShop(limits: FairGateLimits): number {
+    return Math.max(1, Math.min(limits.perShopConcurrent, limits.maxConcurrent));
+  }
+
+  private line(shop: string): ShopLine {
+    let line = this.shops.get(shop);
+    if (!line) {
+      line = { running: 0, waiting: [], served: 0 };
+      this.shops.set(shop, line);
+    }
+    return line;
+  }
+
+  /** The shop takes a place; it is now the shop served last. */
+  private take(line: ShopLine): void {
+    this.active += 1;
+    line.running += 1;
+    this.tick += 1;
+    line.served = this.tick;
+  }
+
+  /** A shop with nothing running or waiting leaves the gate. */
+  private forget(shop: string): void {
+    const line = this.shops.get(shop);
+    if (!line || line.running > 0 || line.waiting.length > 0) return;
+    this.shops.delete(shop);
+  }
+
+  /** Give every free place to the shop served longest ago that has a render waiting and room of its own. */
+  private dispatch(): void {
+    const limits = this.limits();
+    const perShop = this.perShop(limits);
+    while (this.active < limits.maxConcurrent && this.waitingTotal > 0) {
+      let next: ShopLine | undefined;
+      for (const line of this.shops.values())
+        if (
+          line.waiting.length > 0 &&
+          line.running < perShop &&
+          (!next || line.served < next.served)
+        )
+          next = line;
+      if (!next) return;
+      const start = next.waiting.shift()!;
+      this.waitingTotal -= 1;
+      this.take(next);
+      start();
+    }
+  }
 }
+
+/** The shop whose request asked for the render (the session's tenant); one shared line outside a request. */
+export const renderShop = (): string => companyWriteScope()?.tenantId ?? '';
 
 /** Observations of one render, for tests that prove the isolation. */
 export interface PdfRenderInspection {
@@ -286,15 +395,8 @@ export interface PdfRenderInspection {
  * it throws PdfRendererUnavailableError.
  */
 export class PlaywrightPdfRenderer implements PdfRenderer {
-  /** The process-wide bound on concurrent renders. */
-  private static readonly sharedGate = new RenderGate(() => PDF_RENDER_LIMITS);
-  /** Long documents take a second, single place, so they cannot fill the memory together. */
-  private static readonly longGate = new RenderGate(() => ({
-    maxConcurrent: 1,
-    maxQueued: PDF_RENDER_LIMITS.maxLongQueued,
-  }));
-  /** A renderer with its own limits (tests) has its own gate; every other renderer shares one. */
-  private readonly gate: RenderGate;
+  /** A renderer with its own limits (tests) has its own gates; every other renderer is gated by `renderToPdf`. */
+  private readonly gates?: { short: FairGate; long: FairGate };
 
   constructor(
     private readonly options: {
@@ -307,9 +409,7 @@ export class PlaywrightPdfRenderer implements PdfRenderer {
       onInspection?: (inspection: PdfRenderInspection) => void;
     } = {},
   ) {
-    this.gate = options.limits
-      ? new RenderGate(() => this.limits)
-      : PlaywrightPdfRenderer.sharedGate;
+    if (options.limits) this.gates = renderGates(() => this.limits);
   }
 
   private get limits(): PdfRenderLimits {
@@ -323,21 +423,9 @@ export class PlaywrightPdfRenderer implements PdfRenderer {
       throw new PdfRenderLimitError('html-too-large', limits.maxHtmlBytes);
     }
     const long = bytes > limits.longHtmlBytes;
-    const releaseLong = long ? await PlaywrightPdfRenderer.longGate.acquire() : undefined;
-    try {
-      const release = await this.gate.acquire();
-      try {
-        return await this.renderIsolated(
-          html,
-          limits,
-          long ? limits.longTimeoutMs : limits.timeoutMs,
-        );
-      } finally {
-        release();
-      }
-    } finally {
-      releaseLong?.();
-    }
+    const work = () =>
+      this.renderIsolated(html, limits, long ? limits.longTimeoutMs : limits.timeoutMs);
+    return this.gates ? throughGates(this.gates, long, work) : work();
   }
 
   private async renderIsolated(
@@ -422,9 +510,54 @@ export function pdfRenderFailure(error: unknown): {
   return { status: 503, body: { error: 'pdf-renderer-unavailable' } };
 }
 
-/** Render HTML through an explicitly selected renderer; production must choose Playwright. */
+/**
+ * The short and the long line of a set of limits. Long documents (a whole year's report) take a second line of their
+ * own, one at a time, so they cannot fill the memory together; a long one holds its long place before its common one.
+ */
+function renderGates(limits: () => PdfRenderLimits): { short: FairGate; long: FairGate } {
+  return {
+    short: new FairGate(limits),
+    long: new FairGate(() => ({
+      maxConcurrent: 1,
+      maxQueued: limits().maxLongQueued,
+      perShopConcurrent: 1,
+      perShopQueued: 1,
+    })),
+  };
+}
+
+async function throughGates<T>(
+  gates: { short: FairGate; long: FairGate },
+  long: boolean,
+  work: () => Promise<T>,
+): Promise<T> {
+  const shop = renderShop();
+  const releaseLong = long ? await gates.long.acquire(shop) : undefined;
+  try {
+    const release = await gates.short.acquire(shop);
+    try {
+      return await work();
+    } finally {
+      release();
+    }
+  } finally {
+    releaseLong?.();
+  }
+}
+
+/** The process's render lines: every render through `renderToPdf`, whichever renderer it uses, queues here. */
+const processGates = renderGates(() => PDF_RENDER_LIMITS);
+
+/**
+ * Render HTML through an explicitly selected renderer; production must choose Playwright. The render waits in the
+ * shop's own queue (`renderShop`, FairGate).
+ */
 export async function renderToPdf(html: string, renderer: PdfRenderer): Promise<Buffer> {
-  return renderer.render(html);
+  const bytes = Buffer.byteLength(html, 'utf8');
+  if (bytes > PDF_RENDER_LIMITS.maxHtmlBytes) return renderer.render(html);
+  return throughGates(processGates, bytes > PDF_RENDER_LIMITS.longHtmlBytes, () =>
+    renderer.render(html),
+  );
 }
 
 /**
