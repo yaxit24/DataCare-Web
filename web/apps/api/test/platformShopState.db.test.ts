@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -112,6 +113,7 @@ const PASSWORD = 'state-of-the-Shop-1';
   });
 
   it('reads and prints but saves nothing when the time has run out, from the next request on', async () => {
+    const restore = { uploadId: randomUUID(), coCode: '01', password: PASSWORD, reason: 'a test' };
     const save = () => call('POST', '/masters/address-master', address('S1'));
     await state('read_only');
     const refused = await save();
@@ -122,7 +124,7 @@ const PASSWORD = 'state-of-the-Shop-1';
     // The rule lets these through; what they answer to an empty request is their own affair.
     for (const url of ['/stock/tag-print-screen/print', '/backup/restore/preview'])
       expect((await call('POST', url, {})).body, url).not.toContain('shop-read-only');
-    expect((await call('POST', '/backup/restore', {})).body).toContain('shop-read-only');
+    expect((await call('POST', '/backup/restore', restore)).body).toContain('shop-read-only');
 
     await state('active');
     expect((await save()).body).not.toContain('shop-read-only');

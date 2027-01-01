@@ -67,7 +67,6 @@ const NOT_REACHED = new Set([
   '/tour/tag-rate',
   '/utilities/data-refresh/stock/:area/vouchers',
   '/utilities/data-refresh/account/:family/vouchers',
-  '/utilities/data-refresh/checks/:id',
 ]);
 
 (enabled ? describe : describe.skip)('a read changes nothing', () => {
@@ -135,6 +134,7 @@ const NOT_REACHED = new Set([
         route.method === 'GET' &&
         route.lite &&
         route.path !== '/backup' &&
+        !route.path.endsWith('/checks/:id') &&
         !NOT_REACHED.has(route.path),
     );
     const before = await snapshotTenant(shop.owner, shop.tenantId);
@@ -174,10 +174,17 @@ const NOT_REACHED = new Set([
       ];
       for (const query of queries) if (!answered.has(path)) await ask(path, `${url}?${query}`);
     }
+    // The two checks of Data Refresh that keep no record of a run.
+    for (const id of ['data-refresh-stock', 'data-refresh-old-field']) {
+      const check = `/utilities/data-refresh/checks/${id}`;
+      await ask(check, check);
+      expect([...answered]).toContain(check);
+    }
     const { added, removed } = diffTenant(before, await snapshotTenant(shop.owner, shop.tenantId));
     const changed = new Set([...Object.keys(added), ...Object.keys(removed)]);
     expect([...changed].filter((table) => !MAY_CHANGE.has(table))).toEqual([]);
     expect(broken).toEqual([]);
-    expect(answered.size).toBeGreaterThan(260);
+    // A new read either answers here or is added to the list above, by somebody who looked at it.
+    expect(routes.filter((route) => !answered.has(route.path)).map((r) => r.path)).toEqual([]);
   }, 300_000);
 });
