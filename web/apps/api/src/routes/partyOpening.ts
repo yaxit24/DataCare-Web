@@ -10,6 +10,7 @@ import {
   type OpeningBalanceType,
 } from '../modules/finance/partyOpening.js';
 import { sentVersion } from '../modules/vouchers/version.js';
+import { postedNothing } from '../modules/ops/carriedYear.js';
 import { postOpeningContra } from '../modules/finance/partyOpeningContra.js';
 
 /** The rights row of the screen (routePolicy 'Cash / Bank/Account Opening Bal', desktop SUB_MENU 'Party Opening'). */
@@ -108,12 +109,15 @@ export function registerPartyOpeningRoutes(
     async (req, reply) => {
       if (!guard(req, reply, 'create')) return;
       const b = body(req);
-      return run(reply, 200, () =>
-        postOpeningContra(prisma, scope(req), {
+      return run(reply, 200, async () => {
+        const out = await postOpeningContra(prisma, scope(req), {
           mainUser: mainUserOf(req),
           confirmed: b.confirmed === true,
-        }),
-      );
+        });
+        // The screen asks for it each time it opens: "Run Balance TrFr again" only after a real change (B453).
+        if (!out.changed) postedNothing(req);
+        return out;
+      });
     },
   );
   app.delete('/ac-opbl/:acCode', auth as any, async (req, reply) => {

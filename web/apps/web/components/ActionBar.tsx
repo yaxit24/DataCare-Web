@@ -1,5 +1,7 @@
 'use client';
-import type { ReactNode, Ref } from 'react';
+import type { MouseEvent, ReactNode, Ref } from 'react';
+import { flushSync } from 'react-dom';
+import { pickInitialFocus } from '../lib/initialFocus';
 
 /**
  * The desktop's one action bar: Print, Save, Cancel, Delete, Exit with the access keys
@@ -22,7 +24,8 @@ export interface ActionBarProps {
   saveRef?: Ref<HTMLButtonElement>;
   saveId?: string;
   saving?: boolean;
-  onCancel?: () => void;
+  /** CLEAR_DATA; `false` when the screen refused to clear. */
+  onCancel?: () => unknown;
   onDelete?: () => void;
   deleteDisabled?: boolean;
   saveTestId?: string;
@@ -33,8 +36,26 @@ export interface ActionBarProps {
   children?: ReactNode;
 }
 
+/**
+ * CLEAR_DATA ends with the cursor in the form's first box, Voucher No (`tVchNo.Focus()`, TR_SALE.cs:13989,
+ * TR_SALE_RTN.cs:10007, TR_SALE_ORD.cs:8521, TR_WH_SALE.cs:12152, TR_TAG_OPBL.cs:10193), for Alt+C as for a click (B445).
+ */
+function cancelThenFirstBox(event: MouseEvent<HTMLButtonElement>, onCancel: () => unknown) {
+  const screen = event.currentTarget.closest('.desk-form, main.content');
+  // The cleared form is drawn first, since a box of the opened voucher may have been locked; and all of it within the
+  // click, so the cursor is never taken from a box entered right after.
+  let done: unknown;
+  flushSync(() => {
+    done = onCancel();
+  });
+  if (done === false || !screen?.isConnected) return;
+  const first = pickInitialFocus((selector) => screen.querySelectorAll<HTMLInputElement>(selector));
+  first?.focus();
+  first?.select?.();
+}
+
 export function ActionBar(props: ActionBarProps) {
-  const { busy } = props;
+  const { busy, onCancel } = props;
   return (
     <div className="toolbar voucher-actions" role="toolbar" aria-label="Voucher actions">
       {props.lead}
@@ -64,13 +85,13 @@ export function ActionBar(props: ActionBarProps) {
       >
         {props.saving ? 'Saving…' : (props.saveLabel ?? 'Save')}
       </button>
-      {props.onCancel && (
+      {onCancel && (
         <button
           type="button"
           className="ghost"
           data-mnemonic="cancel"
           data-testid={props.cancelTestId}
-          onClick={props.onCancel}
+          onClick={(event) => cancelThenFirstBox(event, onCancel)}
           disabled={busy}
         >
           <u>C</u>ancel

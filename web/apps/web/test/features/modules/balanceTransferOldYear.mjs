@@ -106,6 +106,14 @@ export const oldYearCases = [
           assert.equal((await carry(page)).status(), 200);
           await page.getByText(COMPLETE, { exact: true }).waitFor();
           assert.equal(await notice.count(), 0);
+          // B453: Party Opening works its contra opening out again when it opens; nothing moved, so nothing is said.
+          await Promise.all([
+            page.waitForResponse((r) => r.url().endsWith('/ac-opbl/contra-opening') && r.ok()),
+            page.goto('/txn/ac-opbl'),
+          ]);
+          await page.waitForLoadState('networkidle');
+          assert.equal(await notice.count(), 0, 'nothing changed by opening Party Opening');
+          await ctx.shot(page, 'party-opening-no-notice');
 
           saved.push(await postPayment(page, PARTY.code, 200, businessToday()));
           await notice.waitFor();

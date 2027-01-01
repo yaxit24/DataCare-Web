@@ -307,6 +307,31 @@ export const partyOpening = {
       },
     ),
     C(
+      'lookup.party-name',
+      'T04',
+      'read-only',
+      'B447, TR_AC_OPBL.cs:1214-1219, :2968: the party name (tAcName) stands beside the code once the party is taken, and goes with Cancel (CLEAR_DATA)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openScreen(page);
+        const name = page.getByLabel('Party Name', { exact: true });
+        const names = [await name.inputValue()];
+        await pickParty(page, PARTY.code);
+        names.push(await name.inputValue());
+        await ctx.shot(page, 'party-name');
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+        names.push(await name.inputValue());
+        const [{ nm }] = await ctx.rows(
+          `SELECT "AC_NAME" nm FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE"=$2`,
+          PARTY.code,
+        );
+        assert.ok(nm);
+        assert.deepEqual(names, ['', nm, '']);
+        return { observation: names.join(' / '), expected: ['', nm, ''] };
+      },
+    ),
+    C(
       'lookup.switch-party',
       'T04',
       'read-only',
