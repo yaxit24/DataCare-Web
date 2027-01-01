@@ -117,6 +117,13 @@ Fastify is used directly rather than NestJS (`project-memory/decisions/ADR-0003-
   company, and the administrator (`web/apps/api/src/modules/platform/signUp.ts`); a refusal leaves nothing behind.
   `SIGNUP_MAX_PER_ADDRESS` and `SIGNUP_MAX_PER_DAY` limit the new shops of a day; of an address only a keyed hash is
   kept, for one day. An invitation is good for one shop, is not counted, and the database keeps only its SHA-256.
+- **A difference between shops is a row, never a shop named in the code** (`shopNameInCode.test.ts` checks it). `shop_config`
+  holds one row per difference; its kinds and the form of each are in `web/packages/core/src/shopConfig.ts`, and only
+  `web/apps/api/src/modules/shopConfig/shopConfig.ts` reads and writes it. No row means the standard program.
+  `shop_config_log` says who changed what; taking a change back is a change of its own. `print_layout` holds a shop's print as
+  its differences from the standard; the app may change only the state of a version. The column `custom` on party, item, tag and
+  on head and line of the vouchers is for the shop's own fields. Settings and prints go into the backup and stay at a Company
+  Reset; the history is not part of a backup, and a restore leaves it alone.
 - **What a shop has** is said in one place, `web/apps/api/src/modules/platform/shopConfig.ts`, read with the session on
   every request. Never write `if this shop`: a difference between shops is a row that one place reads. A feature
   without a row is what `TENANT_FEATURE_DEFAULTS` says (`web/apps/api/src/modules/rbac/tenantFeatures.ts`).
