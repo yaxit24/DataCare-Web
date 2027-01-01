@@ -1,7 +1,8 @@
 # The proof of the SaaS hosting package (web/deploy/saas/RUNBOOK.md): a GitHub runner is an empty Linux machine with
 # Docker. Builds the images, starts the whole stack with one command and throwaway keys made in the run, waits for /ready
 # through the TLS front with its own local certificate, makes two shops (seeded until the sign-up is in), signs each in by
-# username alone, makes the nightly encrypted backup, restores it into a scratch database, compares the rows per shop,
+# username alone, shows that the API sees the caller's own address (forged X-Forwarded-For braked), makes the encrypted
+# backup, fetches it back and restores it into a scratch database, compares the rows per shop,
 # and prints the times and sizes.
 #
 # Not a required check: it joins the required checks only after it has been steady for a day.
@@ -52,7 +53,10 @@ jobs:
       - name: Docker and Compose versions
         run: docker version --format '{{.Server.Version}}' && docker compose version
 
-      - name: Prove the stack (up, TLS, sign-in, backup, restore drill, alerts)
+      - name: When backups run and which are kept (faked clock)
+        run: ci/test-schedule.sh
+
+      - name: Prove the stack (up, TLS, sign-in, client address, backup, restore drill, alerts)
         run: ci/stack-proof.sh
 
       - name: Logs of the stack

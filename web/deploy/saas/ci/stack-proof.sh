@@ -6,8 +6,9 @@
 # 1. one command: ./up.sh --test-site (throwaway secrets made in the run)
 # 2. /ready through the TLS front, with the local CA trusted, and refused without it
 # 3. two shops (seeded until the sign-up S2 is in), each signs in by username alone through TLS (APP_MODE=saas, S1)
-# 4. the nightly backup, encrypted and copied off; the restore drill into a scratch database, rows compared per shop
-# 5. the alert check: all well, then the API stopped and the fake transport told
+# 4. the client's address through the front: a forged X-Forwarded-For is braked, a second caller is counted apart
+# 5. the backup, encrypted, copied off and marked; the restore drill fetches it back and compares the rows per shop
+# 6. the alert check: all well, then the API stopped and the fake transport told
 # Prints the times and sizes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -94,8 +95,52 @@ CODE="$(sign_in "${LOGIN_A}" "not-the-password" "${OUT}/jar-wrong")"
 echo "a wrong password is refused (401)"
 done_step
 
-step "nightly backup (encrypted, copied off)"
+step "the client's address through the front"
+# The brake on wrong passwords counts per address (and login name). Two things must hold: the API sees the caller's own
+# address, not Caddy's or the web container's (else every caller shares one count), and an X-Forwarded-For the caller
+# sends does not reach it (else a caller rotates the header and is never braked).
+PROBE="xff-probe-$(openssl rand -hex 4)"
+attempt() { # [extra curl args...] -> HTTP code of one wrong-password sign-in of PROBE from this machine
+  curl -sS --cacert "${CA}" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H "Origin: ${BASE}" "$@" \
+    --data "{\"loginName\":\"${PROBE}\",\"password\":\"wrong\"}" "${BASE}/api/auth/login"
+}
+CODES=''
+for i in $(seq 1 12); do CODES="${CODES} $(attempt -H "X-Forwarded-For: 198.51.100.${i}, 203.0.113.${i}" -H "X-Real-IP: 192.0.2.${i}")"; done
+echo "12 wrong passwords, each with another forged X-Forwarded-For:${CODES}"
+case "${CODES}" in
+  *429*) echo "braked: the forged header did not get through" ;;
+  *)
+    echo "a rotating forged X-Forwarded-For escaped the brake" >&2
+    exit 1
+    ;;
+esac
+# This machine is braked now for PROBE. A second caller with its own address (the backup container, inside the stack, going
+# through the same front) must have its own count: were the API to see Caddy's or the web's address, it would be braked too.
+PROJECT_NET="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "${ENV_FILE}" | tail -1)_saas"
+addr() { docker inspect -f "{{(index .NetworkSettings.Networks \"${PROJECT_NET}\").IPAddress}}" "$("${DC[@]}" ps -q "$1")"; }
+echo "addresses: caddy $(addr caddy), web $(addr web), second caller (backup) $(addr backup); this machine reaches the front through the Docker host"
+SECOND="$("${DC[@]}" exec -T backup sh -c 'cat > /tmp/ca.crt && curl -sS --cacert /tmp/ca.crt --resolve "localhost:443:$(getent hosts caddy | cut -d" " -f1)" \
+  -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" -H "Origin: https://localhost" \
+  --data "{\"loginName\":\"'"${PROBE}"'\",\"password\":\"wrong\"}" https://localhost/api/auth/login' < "${CA}")"
+echo "the second caller, same login name: ${SECOND}"
+[ "${SECOND}" = 401 ] || {
+  echo "the second caller was braked with the first (HTTP ${SECOND}): the API does not see the caller's own address" >&2
+  exit 1
+}
+[ "$(attempt)" = 429 ] || {
+  echo "the first caller is no longer braked" >&2
+  exit 1
+}
+echo "the API counts per caller: this machine braked, the second caller not"
+done_step
+
+step "backup (encrypted, copied off, marked)"
 "${DC[@]}" exec -T backup /deploy/backup.sh
+# The copy's own mark, which the alert check reads (a production server has no offsite folder).
+"${DC[@]}" exec -T backup sh -c 'test "$(( $(date -u +%s) - $(cat /backups/.last-copy) ))" -lt 300' || {
+  echo "no fresh copy mark after the backup" >&2
+  exit 1
+}
 done_step
 
 step "restore drill (scratch database, rows per shop)"

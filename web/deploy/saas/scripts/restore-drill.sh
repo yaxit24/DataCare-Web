@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# The restore drill (RUNBOOK.md "Restore drill"). Takes the newest encrypted dump from the OFF-SERVER copy, proves it
+# The restore drill (RUNBOOK.md "Restore drill"). Fetches the newest encrypted dump back from the FAR copy, proves it
 # cannot be opened without the key, restores it into a scratch database on the same server, lets app_user prove there
 # that one shop cannot see another (verify_runtime.sql), and compares the rows of every shop in every table with the live
 # database. The live database is only read. By hand:
 #   docker compose exec backup /deploy/restore-drill.sh
 #
-#   DRILL_SOURCE      folder to take the dump from (default OFFSITE_DIR, i.e. the copy that survives the server)
+#   BACKUP_FETCH_COMMAND  how the newest dump and its .sha256 come back from the far copy: a shell command that gets an
+#                     empty folder as "$1" and puts the two files there. Default: from OFFSITE_DIR (the test site's
+#                     offsite volume). Production: the counterpart of BACKUP_COPY_COMMAND (.env.example); a drill that
+#                     reads the file still on this server proves nothing about the copy that survives it.
 #   DRILL_DATABASE    the scratch database (default datacare_drill; its name must contain "drill"); dropped at the end
 #                     unless DRILL_KEEP=1
 #   DRILL_ALLOW_NEWER 1: a shop may have MORE rows live than in the dump (written since the backup). Default 0: every
@@ -17,7 +20,11 @@ LOG_TAG=drill
 
 PGDATABASE="${PGDATABASE:-datacare}"
 export PGDATABASE
-DRILL_SOURCE="${DRILL_SOURCE:-${OFFSITE_DIR:-/offsite}}"
+OFFSITE_DIR="${OFFSITE_DIR:-/offsite}"
+export OFFSITE_DIR
+# shellcheck disable=SC2016 # expanded by the inner shell, with the folder as $1
+DEFAULT_FETCH='f="$(find "$OFFSITE_DIR" -maxdepth 1 -name "datacare-*.dump.*" ! -name "*.sha256" ! -name "*.partial" -printf "%f\n" | sort | tail -1)" && [ -n "$f" ] && cp "$OFFSITE_DIR/$f" "$OFFSITE_DIR/$f.sha256" "$1/"'
+BACKUP_FETCH_COMMAND="${BACKUP_FETCH_COMMAND:-${DEFAULT_FETCH}}"
 DRILL_DATABASE="${DRILL_DATABASE:-datacare_drill}"
 DRILL_ALLOW_NEWER="${DRILL_ALLOW_NEWER:-0}"
 VERIFY_SQL="${VERIFY_SQL:-$(dirname "$0")/../../../packages/db/test/verify_runtime.sql}"
@@ -41,9 +48,12 @@ cleanup() {
 trap cleanup EXIT
 [ -r "${VERIFY_SQL}" ] || die "verify_runtime.sql not found (VERIFY_SQL)"
 
-DUMP="$(latest_dump "${DRILL_SOURCE}")"
-[ -n "${DUMP}" ] && [ -s "${DUMP}" ] || die "no encrypted dump in ${DRILL_SOURCE}"
-log "file: ${DUMP} ($(human "$(size_of "${DUMP}")"))"
+mkdir -p "${WORK}/far"
+TF="$(now_ms)"
+bash -c "${BACKUP_FETCH_COMMAND}" fetch "${WORK}/far" || die "the newest dump could not be fetched back from the far copy"
+DUMP="$(latest_dump "${WORK}/far")"
+[ -n "${DUMP}" ] && [ -s "${DUMP}" ] || die "the fetch brought no encrypted dump back"
+log "fetched back: $(basename "${DUMP}") ($(human "$(size_of "${DUMP}")")) in $(elapsed "${TF}")"
 
 # 1. The copy is the file that was made.
 if [ -f "${DUMP}.sha256" ]; then

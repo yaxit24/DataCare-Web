@@ -1,27 +1,36 @@
 #!/usr/bin/env bash
-# The nightly backup of the whole database (every shop, the service's own schema, password hashes), encrypted, then copied
-# off the server (RUNBOOK.md "Backup"). The scheduler of the backup container runs it at BACKUP_AT; by hand:
+# The backup of the whole database (every shop, the service's own schema, password hashes), encrypted, then copied off the
+# server (RUNBOOK.md "Backup"). The scheduler of the backup container runs it at the times of BACKUP_AT; by hand:
 #   docker compose exec backup /deploy/backup.sh
 #
 # The dump never touches the disk unencrypted: pg_dump streams into the cipher. A file gets its name only after it was
 # decrypted again and read through to its end by pg_restore, so a full disk, a stopped server or a wrong key never leaves
 # a file that looks like a backup. Old files go only after a good new one. Any failure ends with a status other than 0.
 #
-#   BACKUP_DIR           where the files are made and kept for RETENTION_DAYS (default 14)
+#   BACKUP_DIR           where the files are made and kept: all of KEEP_ALL_DAYS (3), then one a day up to RETENTION_DAYS
+#                        (14) (schedule.sh)
 #   BACKUP_COPY_COMMAND  how one file goes off the server: a shell command that gets the file as "$1". Default: a copy to
-#                        OFFSITE_DIR (in the test site a volume of its own). Production: see .env.example.
+#                        OFFSITE_DIR (in the test site a volume of its own), which is then kept the same way. Production:
+#                        see .env.example; the far side keeps its own retention.
+#
+# Marks, in BACKUP_DIR: .last-copy is the time the copy off the server last succeeded (the alert check reads it, because a
+# production server has no offsite folder to look into); .last-success the time a whole run last succeeded (the scheduler
+# reads it). A run whose copy fails is no success, and is tried again.
 set -euo pipefail
 LOG_TAG=backup
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
+# shellcheck source=schedule.sh
+. "$(dirname "$0")/schedule.sh"
 
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
 OFFSITE_DIR="${OFFSITE_DIR:-/offsite}"
-RETENTION_DAYS="${RETENTION_DAYS:-14}"
 PGDATABASE="${PGDATABASE:-datacare}"
 export PGDATABASE
 # shellcheck disable=SC2016 # expanded by the inner shell, with the file as $1
 DEFAULT_COPY='mkdir -p "$OFFSITE_DIR" && cp "$1" "$OFFSITE_DIR/.copy.partial" && mv "$OFFSITE_DIR/.copy.partial" "$OFFSITE_DIR/$(basename "$1")"'
+COPY_IS_DEFAULT=0
+[ -n "${BACKUP_COPY_COMMAND:-}" ] || COPY_IS_DEFAULT=1
 BACKUP_COPY_COMMAND="${BACKUP_COPY_COMMAND:-${DEFAULT_COPY}}"
 export OFFSITE_DIR
 
@@ -55,9 +64,21 @@ for FILE in "${OUT}" "${OUT}.sha256"; do
   bash -c "${BACKUP_COPY_COMMAND}" copy "${FILE}" || die "the copy off the server failed for $(basename "${FILE}")"
 done
 COPY_TIME="$(elapsed "${T2}")"
+date -u +%s > "${BACKUP_DIR}/.last-copy"
 date -u +%s > "${BACKUP_DIR}/.last-success"
 
-find "${BACKUP_DIR}" -maxdepth 1 -name 'datacare-*.dump.*' -mtime "+${RETENTION_DAYS}" -delete
+# Old files go only now, after a good new one is here and off the server.
+prune() {
+  local dir="$1" victim n=0
+  while IFS= read -r victim; do
+    rm -f "${victim}" "${victim}.sha256"
+    n="$((n + 1))"
+  done < <(find "${dir}" -maxdepth 1 -type f -name 'datacare-*.dump.*' ! -name '*.sha256' ! -name '*.partial' |
+    retention_victims "$(date -u +%s)")
+  log "${dir}: ${n} old file(s) deleted (all of ${KEEP_ALL_DAYS} days kept, then one a day up to ${RETENTION_DAYS})"
+}
+prune "${BACKUP_DIR}"
+[ "${COPY_IS_DEFAULT}" = 0 ] || prune "${OFFSITE_DIR}"
 log "dump+encrypt ${DUMP_TIME}, read back ${CHECK_TIME}, copy off ${COPY_TIME}"
 log "size: dump $(human "${PLAIN_SIZE}"), encrypted $(human "${ENC_SIZE}")"
-log "done; local files older than ${RETENTION_DAYS} days deleted (the off-server target keeps its own retention)"
+log "done"

@@ -3,7 +3,7 @@
 # ALERT_EVERY_MINUTES; by hand: docker compose exec backup /deploy/alert-check.sh
 #
 # Checks: the API is ready (database, a role bound by row security, every shop table forced, the PDF renderer), the front
-# answers over TLS, the last good backup and its off-server copy are younger than BACKUP_MAX_AGE_HOURS, and no disk is
+# answers over TLS, the last good backup and its copy off the server are younger than BACKUP_MAX_AGE_HOURS, and no disk is
 # fuller than DISK_PERCENT. Prints one line, exits 0 when all is well and 1 when not.
 #
 # The alert transport is a port: ALERT_COMMAND gets the message on its standard input (mail, a webhook, a pager). Unset,
@@ -20,8 +20,7 @@ FRONT_CA="${FRONT_CA:-}"
 # host:port:address, when the front must be reached at another address than its name resolves to (curl --resolve).
 FRONT_RESOLVE="${FRONT_RESOLVE:-}"
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
-OFFSITE_DIR="${OFFSITE_DIR:-/offsite}"
-BACKUP_MAX_AGE_HOURS="${BACKUP_MAX_AGE_HOURS:-26}"
+BACKUP_MAX_AGE_HOURS="${BACKUP_MAX_AGE_HOURS:-8}"
 DISK_PERCENT="${DISK_PERCENT:-85}"
 DISK_PATHS="${DISK_PATHS:-/ ${BACKUP_DIR}}"
 REPEAT_HOURS="${REPEAT_HOURS:-6}"
@@ -42,12 +41,16 @@ if [ -n "${FRONT_URL}" ]; then
 fi
 
 MAX_MIN="$((BACKUP_MAX_AGE_HOURS * 60))"
-for DIR in "${BACKUP_DIR}" "${OFFSITE_DIR}"; do
-  [ -z "${DIR}" ] && continue
-  if [ -z "$(find "${DIR}" -maxdepth 1 -name "datacare-*.dump.$(cipher_suffix)" -mmin "-${MAX_MIN}" 2> /dev/null | head -1)" ]; then
-    problem "no backup younger than ${BACKUP_MAX_AGE_HOURS} hours in ${DIR}"
-  fi
-done
+if [ -z "$(find "${BACKUP_DIR}" -maxdepth 1 -name "datacare-*.dump.$(cipher_suffix)" -mmin "-${MAX_MIN}" 2> /dev/null | head -1)" ]; then
+  problem "no backup younger than ${BACKUP_MAX_AGE_HOURS} hours on this server (${BACKUP_DIR})"
+fi
+# The copy off the server is judged by its own mark, written by backup.sh only after BACKUP_COPY_COMMAND succeeded: a
+# production server has no folder of the far copy to look into.
+LAST_COPY="$(head -1 "${BACKUP_DIR}/.last-copy" 2> /dev/null || echo 0)"
+[[ "${LAST_COPY}" =~ ^[0-9]+$ ]] || LAST_COPY=0
+if [ "$(($(date -u +%s) - LAST_COPY))" -ge "$((MAX_MIN * 60))" ]; then
+  problem "no copy off the server in the last ${BACKUP_MAX_AGE_HOURS} hours (${BACKUP_DIR}/.last-copy)"
+fi
 
 for PLACE in ${DISK_PATHS}; do
   USED="$(df -P "${PLACE}" 2> /dev/null | awk 'NR == 2 { sub("%", "", $5); print $5 }')"

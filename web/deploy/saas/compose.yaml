@@ -7,7 +7,7 @@
 #   api            @datacare/api as app_user, APP_MODE=saas; starts only after the migration step succeeded
 #   web            @datacare/web, APP_MODE=saas; the only service the front talks to
 #   caddy          the TLS front: a local CA for the test site, ACME for production (CADDY_TLS)
-#   backup         the nightly encrypted dump copied off the server, the alert check (scheduler.sh)
+#   backup         the encrypted dump every six hours, copied off the server; the alert check (scheduler.sh)
 #
 # No service but caddy publishes a port. Every secret comes from .env (made by ./up.sh --test-site for the test site,
 # by hand for production) or, for the backup key, from a file mounted as a secret: its value is never in this file.
@@ -171,9 +171,14 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       BACKUP_KEY_FILE: /run/secrets/backup_key
       BACKUP_CIPHER: ${BACKUP_CIPHER:-gpg}
-      BACKUP_AT: ${BACKUP_AT:-01:30}
+      # UTC times of the day; a time that passed without a good backup since is caught up (scheduler.sh)
+      BACKUP_AT: ${BACKUP_AT:-00:00,06:00,12:00,18:00}
+      BACKUP_RETRY_MINUTES: ${BACKUP_RETRY_MINUTES:-30}
+      KEEP_ALL_DAYS: ${KEEP_ALL_DAYS:-3}
       RETENTION_DAYS: ${RETENTION_DAYS:-14}
       BACKUP_COPY_COMMAND: ${BACKUP_COPY_COMMAND:-}
+      BACKUP_FETCH_COMMAND: ${BACKUP_FETCH_COMMAND:-}
+      BACKUP_MAX_AGE_HOURS: ${BACKUP_MAX_AGE_HOURS:-8}
       READY_URL: http://api:4000/ready
       ALERT_COMMAND: ${ALERT_COMMAND:-}
       ALERT_EVERY_MINUTES: ${ALERT_EVERY_MINUTES:-5}

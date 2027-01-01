@@ -12,6 +12,12 @@
 	tls {$CADDY_TLS:internal}
 	encode zstd gzip
 	header Strict-Transport-Security "max-age=31536000"
-	# The web app is the only upstream; it proxies /api to the private API. Caddy sets X-Forwarded-For and -Proto.
-	reverse_proxy web:4001
+	# The web app is the only upstream; it proxies /api to the private API. The client's address: Caddy trusts no proxy
+	# in front of it, so it sets X-Forwarded-For to the address the connection came from and drops any the caller sent
+	# (written out below, not left to the default). The web passes it on unchanged and the API trusts only the web
+	# container (TRUST_PROXY), so the login brake counts per real caller. Proven by ci/stack-proof.sh.
+	reverse_proxy web:4001 {
+		header_up X-Forwarded-For {remote_host}
+		header_up -X-Real-IP
+	}
 }
