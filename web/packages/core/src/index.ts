@@ -467,3 +467,4 @@ export { nextGridSort, sortGridRows, type GridSort } from './gridSort.js';
 export * from './masterPrints.js';
 export * from './rightsChoices.js';
 export { NO_PRINT_RIGHTS, NO_RIGHTS, PLAIN_TEXT } from './plainText.js';
+export * from './shopConfig.js';
