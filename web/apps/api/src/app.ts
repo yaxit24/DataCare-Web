@@ -4,6 +4,7 @@ import { outsideCommand } from './modules/shared/idempotencyContext.js';
 import { utilityRefusalText } from './modules/rbac/utilityRefusal.js';
 import { registerDataTypeRoute } from './routes/dataType.js';
 import { registerSignUpRoutes } from './routes/signUp.js';
+import { SIGN_UP_LIMITS, type SignUpLimits } from './modules/ops/runtimeConfig.js';
 import {
   assertBooksMatchSessionType,
   BOOK_DATA_TYPE_MISMATCH_BODY,
@@ -151,6 +152,7 @@ export interface BuildOpts {
   mode?: 'single' | 'saas';
   /** Who may make a new shop on the page; closed when absent. */
   signUp?: SignUpMode;
+  signUpLimits?: SignUpLimits;
   /** Only the forms of the Lite menus answer. Absent = where many shops share the service. */
   menusOnly?: boolean;
   /** Enable only when x-tenant-id is supplied by a trusted gateway (enabled by default in tests). */
@@ -957,7 +959,12 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     },
   );
 
-  registerSignUpRoutes(app, { prisma, mode: saas ? (opts.signUp ?? 'closed') : null });
+  registerSignUpRoutes(app, {
+    prisma,
+    secret,
+    mode: saas ? (opts.signUp ?? 'closed') : null,
+    limits: opts.signUpLimits ?? SIGN_UP_LIMITS,
+  });
   registerDataTypeRoute(app, {
     prisma,
     requireAuth,

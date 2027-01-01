@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { APP_NAME, isSignUpMode, OFFER } from '@datacare/core';
+import { APP_NAME, isSignUpMode } from '@datacare/core';
 import { manyShops } from '../../../lib/publicSite';
 import styles from '../public.module.css';
 import { SignUpForm } from './SignUpForm';
@@ -24,11 +24,7 @@ export default async function SignUp({
             <p>New shops cannot be created yet. Opening soon.</p>
           </>
         ) : (
-          <SignUpForm
-            invited={mode === 'invite'}
-            code={typeof code === 'string' ? code : ''}
-            trialDays={OFFER.trialDays}
-          />
+          <SignUpForm invited={mode === 'invite'} code={typeof code === 'string' ? code : ''} />
         )}
       </div>
     </section>

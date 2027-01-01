@@ -441,7 +441,7 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
   {
     // Phase B, S2: invitations and the function that enters a new shop.
     name: '20270102060000_platform_sign_up',
-    checksum: '0e9b7fb02cd4e938f94787d58b12be497e9c8e37891365f4eaca78da9b9111d7',
+    checksum: '890986e7e94e351c1041580f4bbc8b61e22cfea5b669a23de52e3b49a76b7f99',
   },
   {
     // Phase B, S9a: what a shop has its own way, its history, its prints, and the column of its own fields.

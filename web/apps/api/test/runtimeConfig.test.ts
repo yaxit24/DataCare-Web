@@ -174,6 +174,24 @@ describe('business time zone (B37, WP-X3)', () => {
     }
   });
 
+  it('makes no new shop unless SIGNUP_MODE says so, and only so many in a day', () => {
+    expect(resolveRuntimeConfig({})).toMatchObject({
+      signUp: 'closed',
+      signUpLimits: { perAddress: 10, perDay: 200 },
+    });
+    expect(
+      resolveRuntimeConfig({
+        SIGNUP_MODE: 'open',
+        SIGNUP_MAX_PER_ADDRESS: '3',
+        SIGNUP_MAX_PER_DAY: '50',
+      }),
+    ).toMatchObject({ signUp: 'open', signUpLimits: { perAddress: 3, perDay: 50 } });
+    expect(() => resolveRuntimeConfig({ SIGNUP_MODE: 'yes' })).toThrow('SIGNUP_MODE');
+    expect(() => resolveRuntimeConfig({ SIGNUP_MAX_PER_DAY: 'many' })).toThrow(
+      'SIGNUP_MAX_PER_DAY',
+    );
+  });
+
   it('serves one shop unless APP_MODE=saas, and then takes no shop from a request', () => {
     expect(resolveRuntimeConfig({}).mode).toBe('single');
     const saas = resolveRuntimeConfig({ APP_MODE: 'saas', ALLOW_TENANT_HEADER: '1' });

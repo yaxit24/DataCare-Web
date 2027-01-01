@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { OFFER, signUpProblem, type SignUpInput, type SignUpMode } from '@datacare/core';
+import { signUpProblem, type SignUpInput, type SignUpMode } from '@datacare/core';
 import { CompanyIdentityError, saveCompanyIdentityTx } from '../masters/companyIdentity.js';
 import { DESKTOP_STATES } from '../ops/desktopStates.js';
+import type { SignUpLimits } from '../ops/runtimeConfig.js';
 import {
   checkedUser,
   createDesktopUserTx,
@@ -11,8 +12,6 @@ import {
 import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget, type TxBudgetPrisma } from '../shared/txBudget.js';
 
-/** Shops that may be made in one hour without an invitation, over all addresses. */
-const MOST_IN_AN_HOUR = 30;
 /** A new company is a few thousand rows; this many are written at once and the rest waits for its turn by asking again. */
 const MOST_AT_ONCE = 3;
 let running = 0;
@@ -39,13 +38,12 @@ export function signUpYears(today = businessToday()): string[] {
 /** What the page offers to choose from. */
 export const signUpOptions = (mode: SignUpMode) => ({
   mode,
-  trialDays: OFFER.trialDays,
   years: signUpYears(),
   states: [...STATES].map(([code, name]) => ({ code, name })),
 });
 
 /**
- * Makes a shop (APP_MODE=saas): the shop on trial, its first company with the financial year, books, taxes and masters of
+ * Makes a shop (APP_MODE=saas): the shop, active at once, its first company with the financial year, books, taxes and masters of
  * every new company, and the administrator, in one transaction. So either all of it is there or nothing, and the name of
  * the user is free again when something else is refused.
  */
@@ -53,6 +51,9 @@ export async function signUpShop(
   prisma: TxBudgetPrisma,
   mode: SignUpMode,
   input: SignUpInput,
+  /** A keyed hash of the address the request came from. */
+  address: string,
+  limits: SignUpLimits,
 ): Promise<{ loginName: string }> {
   if (mode === 'closed') throw new SignUpError('New shops cannot be created yet.', null, 403);
   const code = input.inviteCode.trim().toUpperCase();
@@ -86,13 +87,14 @@ export async function signUpShop(
     const user = await checkedUser(scope.coCode, person);
     return await withTxBudget(prisma, tenantId, 'heavy', async (tx) => {
       const [{ answer }] = await tx.$queryRawUnsafe<[{ answer: 'made' | 'invite' | 'busy' }]>(
-        `SELECT platform.sign_up_shop($1,$2::int,$3,$4,$5,$6::int) AS answer`,
+        `SELECT platform.sign_up_shop($1,$2,$3,$4,$5,$6::int,$7::int) AS answer`,
         input.shopName.trim(),
-        OFFER.trialDays,
         input.mobile.replace(/[\s-]/g, ''),
         input.email.trim(),
         mode === 'invite' ? createHash('sha256').update(code).digest('hex') : null,
-        MOST_IN_AN_HOUR,
+        address,
+        limits.perAddress,
+        limits.perDay,
       );
       if (answer === 'invite')
         throw new SignUpError(
@@ -102,7 +104,7 @@ export async function signUpShop(
         );
       if (answer === 'busy')
         throw new SignUpError(
-          'Many shops are being created just now. Please try again in an hour.',
+          'Too many shops were created today. Please try again tomorrow.',
           null,
           429,
         );

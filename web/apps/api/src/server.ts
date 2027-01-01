@@ -20,6 +20,7 @@ async function main() {
     edition: config.edition,
     mode: config.mode,
     signUp: config.signUp,
+    signUpLimits: config.signUpLimits,
     trustProxy: process.env.TRUST_PROXY?.trim() || undefined,
   });
   // One catalog query now, so no posting or numbering transaction queries information_schema (N53). If the
