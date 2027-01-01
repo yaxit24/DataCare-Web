@@ -63,6 +63,21 @@ the square of the year. `gstReportQueries.ts` and `gstPrintData.ts` read the hea
 The API's connections run without PostgreSQL's compiler (`-c jit=off`, `web/packages/db/src/client.ts`): 72 questions of the
 screens over a busy shop's whole year took 55.4 s with it and 42.4 s without (run 53123158153, 1 January 2027).
 
+**Choosing the hosting:** the app switches JIT off with the startup parameter `options` (`web/packages/db/src/client.ts`). A
+connection pooler such as PgBouncer refuses that parameter unless it is told to ignore it; then JIT is switched off on the
+role instead (`ALTER ROLE ... SET jit = off`).
+
+## The sizes PostgreSQL works with (B437)
+
+PostgreSQL plans a report by the sizes it has counted. Right after a restore or an import it has counted nothing of the new
+rows. It counts by itself after about a minute (34 s in the mock shop); until then a report can take a slow plan. So Restore
+Data, the Lite import and Data Refresh have the tables counted at once. Only the tables' owner may do it: `ANALYZE` as
+`app_user` is skipped with a warning and no error. `refreshStatistics.ts` therefore calls the owner's function
+`datacare_refresh_statistics()` (migration `20270101130000`). Data Refresh says "tables counted" only when some were.
+
+**Phase B, many shops on one server:** the function counts the tables of every shop in the database. Then it must not run at
+every click of Data Refresh: at most once in ten minutes, or only after a restore or an import.
+
 ## A year on paper
 
 Chromium's print of one long table grows much faster than its length: 5,000 rows take a second, 20,000 up to 39 seconds, and

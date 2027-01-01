@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
+import { refreshStatistics } from '../ops/refreshStatistics.js';
 import {
   type ImportIssue,
   type LitePlan,
@@ -547,7 +548,7 @@ export async function applyLiteImport(
   const fileSha = sha256(file.bytes);
   const year = await readYear(prisma, s);
   const plan = planOf(source, s, year);
-  return withTxBudget(prisma, s.tenantId, 'heavy', async (tx: any) => {
+  const done = await withTxBudget(prisma, s.tenantId, 'heavy', async (tx: any) => {
     // One import per company at a time; a second request waits here and then finds the company no longer new.
     await tx.$executeRawUnsafe(
       'SELECT pg_advisory_xact_lock(hashtext($1))',
@@ -633,4 +634,6 @@ export async function applyLiteImport(
     );
     return { ...preview, applied: true as const, message: DATA_IMPORT_MESSAGES.COMPLETE };
   });
+  await refreshStatistics(prisma, s.tenantId); // B437: reports know the new sizes at once
+  return done;
 }
