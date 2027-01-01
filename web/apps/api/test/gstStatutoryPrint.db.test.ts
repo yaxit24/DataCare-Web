@@ -69,7 +69,10 @@ class CapturingRenderer implements PdfRenderer {
       url: `/reports/gst-report/print?${query}&fromDate=${FROM}&toDate=${TO}`,
       headers: { cookie: cookies[user]! },
     });
-  /** The cells of one row, in order, whatever their attributes: amounts are in the en-IN grouping the print uses. */
+  /**
+   * The cells of one row, in order, whatever their attributes. Gstr 1 and Gstr 2 print their figures without a thousand
+   * separator (rpt_formats.json, G502); Gstr 3 keeps its own grouping.
+   */
   const cells = (...values: string[]) =>
     new RegExp(
       values
@@ -405,7 +408,7 @@ class CapturingRenderer implements PdfRenderer {
         '14.85',
         '1.50',
         '14.85',
-        '1,019.70',
+        '1019.70',
         'GJ',
       ),
     );
@@ -430,14 +433,14 @@ class CapturingRenderer implements PdfRenderer {
     expect(body).toMatch(
       cells(
         'Grand Total :',
-        '2,51,690.00',
+        '251690.00',
         '',
         '15.00',
         '',
-        '3,767.85',
+        '3767.85',
         '',
-        '3,767.85',
-        '2,59,240.70',
+        '3767.85',
+        '259240.70',
         '',
       ),
     );
@@ -522,7 +525,7 @@ class CapturingRenderer implements PdfRenderer {
     expect(body).not.toContain('S-00001');
     // B224: the Value grand total is the sum of NET_AMT (1,200.00), no longer equal to the Total column (1,236.00).
     expect(body).toMatch(
-      cells('Grand Total :', '1,200.00', '', '20.00', '', '6.00', '', '6.00', '1,236.00', ''),
+      cells('Grand Total :', '1200.00', '', '20.00', '', '6.00', '', '6.00', '1236.00', ''),
     );
   });
 
