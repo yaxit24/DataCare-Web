@@ -16,6 +16,7 @@ import {
 import { seedLitePurchaseBooks } from './seedLitePurchaseBooks.js';
 import { seedLiteSalesBooks } from './seedLiteSalesBooks.js';
 import { applyOldFieldProvisionTx, oldFieldMarksTx } from './oldFieldProvision.js';
+import { INSTALLER_ACCOUNTS } from '../utilities/dataImportLite.js';
 
 /**
  * Company provisioning seed. A brand-new web company needs the system accounts that the posting engine
@@ -25,6 +26,13 @@ import { applyOldFieldProvisionTx, oldFieldMarksTx } from './oldFieldProvision.j
  * NOT a numeric chart — so no posting default changes and the existing test suite is untouched.
  * Idempotent: every row is insert-if-absent, so re-provisioning is safe.
  */
+
+/**
+ * B430: the web codes of the accounts the installer has too. All 89 of its accounts are `AC_GST_TYPE` 'L' (AC_MAST.json), so
+ * a new company's CASH and BANK are as well, and a cash bill says 'L' in SL_DATA. An account that exists is not touched: a
+ * closed year reads the type its bills were saved with, and Data Refresh compares bill and account.
+ */
+const INSTALLER_TWINS: ReadonlySet<string> = new Set(Object.values(INSTALLER_ACCOUNTS));
 
 /**
  * System accounts keyed by the literal AC_CODE the posting falls back to.
@@ -60,6 +68,7 @@ const SYSTEM_ACCOUNTS: {
   code: string;
   name: string;
   gr: string;
+  /** AC_GST_TYPE; without it 'L' for an account the installer has too (INSTALLER_TWINS), none for the web's own. */
   gstType?: string;
   /** Further AC_MAST columns, when the desktop statement that creates the account sets them. */
   columns?: Record<string, string>;
@@ -132,7 +141,7 @@ const SYSTEM_ACCOUNTS: {
   { code: 'KASAR', name: 'KASAR / WRITE-OFF', gr: '45' },
   // B117: slot 3 of the BANK REC / BANK PAY books, which Bank_Ledr debits with a row's bank charges (Ac_Ledr.cs:597,
   // :609). The installer's 00048 BANK CHARGES A/C (BOOK_IDTL SR_NO 3), in group 45 with the kasar write-offs.
-  { code: 'BANKCHRG', name: 'BANK CHARGES A/C', gr: '45' },
+  { code: 'BANKCHRG', name: 'BANK CHARGES A/C', gr: '45', gstType: 'L' },
   { code: 'TCS', name: 'TCS PAYABLE', gr: '12' },
   // The TDS a customer deducts, a current asset as the template's TDS ledger (group 18); the sale's 13/14 pair posts
   // to it when the TDS code's TAX_MAST.TAX_AC is unset (Ac_Ledr.cs:112-114).
@@ -988,7 +997,7 @@ export async function provisionCompanyTx(
         a.code,
         a.name,
         a.gr,
-        a.gstType ?? null,
+        a.gstType ?? (INSTALLER_TWINS.has(a.code) ? 'L' : null),
         ...extra.map(([, v]) => v),
       );
       accounts += 1;
