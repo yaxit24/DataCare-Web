@@ -117,6 +117,10 @@ Fastify is used directly rather than NestJS (`project-memory/decisions/ADR-0003-
   company, and the administrator (`web/apps/api/src/modules/platform/signUp.ts`); a refusal leaves nothing behind.
   `SIGNUP_MAX_PER_ADDRESS` and `SIGNUP_MAX_PER_DAY` limit the new shops of a day; of an address only a keyed hash is
   kept, for one day. An invitation is good for one shop, is not counted, and the database keeps only its SHA-256.
+- **A shop in which less is open (saas).** `platform.shop.status`, looked at on every request
+  (`web/apps/api/src/modules/platform/shopState.ts`): `read_only` reads, prints and backs up and saves nothing.
+  `suspended` and `closed` let only an administrator in, and only to take the backup; who is signed in meets it at the
+  next request. One line over every screen says so. A state never deletes anything; `active` opens the shop again.
 - **What a shop has** is said in one place, `web/apps/api/src/modules/platform/shopConfig.ts`, read with the session on
   every request. Never write `if this shop`: a difference between shops is a row that one place reads. A feature
   without a row is what `TENANT_FEATURE_DEFAULTS` says (`web/apps/api/src/modules/rbac/tenantFeatures.ts`).

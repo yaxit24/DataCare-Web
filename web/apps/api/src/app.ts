@@ -17,7 +17,7 @@ import { sessionDataType } from './modules/auth/dataTypeAccess.js';
 import { CASH_BANK_CARD_UPI, tenantFeatureEnabledTx } from './modules/rbac/tenantFeatures.js';
 import { withTxBudget } from './modules/shared/txBudget.js';
 import { sessionReportQuery } from './modules/auth/dataTypePolicy.js';
-import type { EditionPolicy, SignUpMode } from '@datacare/core';
+import { isLimitedShopState, type EditionPolicy, type SignUpMode } from '@datacare/core';
 import {
   assertFormClassified,
   EDITION_EXEMPT_ROUTES,
@@ -130,7 +130,7 @@ import { finePrintRefusalText } from './modules/reports/ledgerFinePrints.js';
 import { tagOpeningRefusalText } from './modules/stock/tagOpeningPrint.js';
 import { loginRateLimitKey } from './modules/auth/loginRateLimitKey.js';
 import type { ShopConfig } from './modules/platform/shopConfig.js';
-import { shopStateRefusal } from './modules/platform/shopState.js';
+import { ShopNotOpenError, shopStateRefusal } from './modules/platform/shopState.js';
 import { TOO_MANY, tooMany } from './modules/platform/tooMany.js';
 import { signInByName } from './modules/platform/signIn.js';
 import { runWithCompanyWriteScope } from './modules/shared/companyWriteScope.js';
@@ -702,7 +702,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
       return reply.code(403).send({ error: 'password-reset-required' });
     }
     const routeKey = `${req.method} ${req.routeOptions.url}`;
-    const closed = shopStateRefusal(state.shop?.status, routeKey);
+    const closed = shopStateRefusal(state.shop?.status, routeKey, principal.isAdmin);
     if (closed) return reply.code(403).send(closed);
     // N171: a route of a higher desktop edition is refused before any rights or scope check.
     const edition = editionOf(req);
@@ -885,6 +885,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         }
         if (error instanceof LastDayLockConfigurationError)
           return reply.code(409).send({ error: 'last-day-lock-invalid' });
+        if (error instanceof ShopNotOpenError) return reply.code(403).send(error.refusal);
         throw error;
       }
     },
@@ -976,6 +977,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     reply.header('Cache-Control', 'no-store');
     const s = sess(req);
     const principal = principalOf(req);
+    const shopStatus = (req as RequestState).shop?.status;
     const allowedForms = await resolveAllowedForms(
       prisma,
       { tenantId: s.tenantId, coCode: s.coCode, lcCode: s.lcCode },
@@ -1021,6 +1023,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
             s.sub,
           ),
       edition: editionDescriptor(editionOf(req)),
+      ...(isLimitedShopState(shopStatus) ? { shopState: shopStatus } : {}),
     };
   });
 

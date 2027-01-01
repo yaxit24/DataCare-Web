@@ -5,7 +5,10 @@ import {
   LOGIN_BACKOFF_THRESHOLD,
   loginSessionContext,
 } from '../auth/sessionContextLogin.js';
+import { revokeSession } from '../auth/session.js';
 import { withTxBudget, type TxBudgetPrisma } from '../shared/txBudget.js';
+import type { ShopStatus } from './shopConfig.js';
+import { ShopNotOpenError, shopStateRefusal } from './shopState.js';
 
 /** No shop can be called this (platform.shop, shop_tenant_form), so nothing is ever found in it. */
 const NO_SHOP = { tenant_id: '-', login_co_code: '-', login_name: '-' };
@@ -71,5 +74,14 @@ export async function signInByName(
     dependencies,
   );
   await ofBrowser(`SELECT platform.browser_signed_in($1,$2)`);
+  const { tenantId, sessionId } = signedIn.session;
+  const [state] = await withTxBudget(prisma, tenantId, 'read', (tx) =>
+    tx.$queryRawUnsafe<Array<{ status: ShopStatus }>>(`SELECT status FROM platform.this_shop()`),
+  );
+  const refusal = shopStateRefusal(state?.status, 'GET /me', signedIn.principal.isAdmin);
+  if (refusal) {
+    await revokeSession(prisma, tenantId, sessionId, 'logout');
+    throw new ShopNotOpenError(refusal);
+  }
   return { ...signedIn, browser };
 }

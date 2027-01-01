@@ -237,6 +237,40 @@ try {
     companies.map((company) => company.CO_NAME),
     ['KESAR GOLD'],
   );
+
+  // --- S6: a shop set to another state by hand. One line says it, and nothing else of the shop is open but the backup
+  const setState = (state) =>
+    owner.$executeRawUnsafe(`UPDATE platform.shop SET status=$2 WHERE tenant_id=$1`, tenant, state);
+  const line = page.getByTestId('shop-state');
+  await page.goto('/dashboard');
+  await page.locator('nav.sidebar a').first().waitFor();
+  assert.equal(await line.count(), 0, 'no line in a shop where everything is open');
+  await setState('read_only');
+  await page.reload();
+  await line.getByText('can only be read now').waitFor();
+  assert.ok((await page.locator('nav.sidebar a').count()) > 20, 'the whole menu');
+  await shot(page, '8-read-only');
+  await setState('suspended');
+  await page.reload();
+  await line.getByText('This shop is paused').waitFor();
+  assert.deepEqual(await page.locator('nav.sidebar a').allInnerTexts(), ['Data Backup']);
+  await shot(page, '9-paused');
+  await page.goto('/txn/sales');
+  await line.waitFor();
+  assert.equal(await page.locator('main.content form, main.content table').count(), 0);
+  await line.getByRole('link', { name: 'Data Backup' }).click();
+  await page.waitForURL('**/backup');
+  const asked = await page.request.get('/api/backup?coCode=01');
+  assert.equal(asked.status(), 200, 'the backup of a paused shop');
+  await page
+    .getByRole('button', { name: /select|browse|\.\.\./i })
+    .first()
+    .waitFor();
+  await shot(page, '10-paused-backup');
+  await setState('active');
+  await page.goto('/dashboard');
+  await page.locator('nav.sidebar a').nth(20).waitFor();
+  assert.equal(await line.count(), 0);
   console.log('SIGN_UP_REAL_STACK: PASS');
 } catch (error) {
   await last
