@@ -1,4 +1,4 @@
-import { dateWhere } from './reports.js';
+import { coParams, dateWhere, salesBooksSql } from './reports.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { ReportScope, ListReport } from './reports.js';
 
@@ -16,12 +16,6 @@ const num = (v: unknown): number => Number(v ?? 0);
 
 /** Desktop amount columns are text; coalesce empty/non-numeric to 0 before casting to numeric. */
 const NN = (c: string): string => `coalesce(NULLIF(${c}::text,'')::numeric,0)`;
-
-/** Optional financial-year scope: adds "CO_YEAR"=$2 when s.coYear is set (mirrors reports.ts coParams). */
-const coParams = (s: ReportScope): { yr: string; params: unknown[] } =>
-  s.coYear
-    ? { yr: ' AND "CO_YEAR"=$2', params: [s.coCode, s.coYear] }
-    : { yr: '', params: [s.coCode] };
 
 /**
  * Daily sales summary (SL_DATA grouped by VCH_DATE, SALES books only (returns/quotations/credit-notes are other MAIN_BOOKs)): one row per
@@ -62,11 +56,13 @@ export async function dailySalesSummary(prisma: any, s: ReportScope): Promise<Li
  */
 export async function topItems(prisma: any, s: ReportScope): Promise<ListReport> {
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
+    const { yr, params } = coParams(s);
+    const dt = dateWhere(s, '"VCH_DATE"', params);
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT "IT_CODE" AS item, count(*)::int AS lines, sum(${NN('"ITM_NWT"')}) AS "netWt",
               sum(${NN('"ITM_FINE"')}) AS fine, sum(${NN('"NET_AMT"')}) AS amount
-       FROM "SL_DETL" WHERE "CO_CODE"=$1 GROUP BY "IT_CODE" ORDER BY amount DESC NULLS LAST LIMIT 50`,
-      s.coCode,
+       FROM "SL_DETL" WHERE "CO_CODE"=$1${yr}${dt}${salesBooksSql('"SL_DETL"')} GROUP BY "IT_CODE" ORDER BY amount DESC NULLS LAST LIMIT 50`,
+      ...params,
     );
     const out = rows.map((r) => ({
       item: r.item,

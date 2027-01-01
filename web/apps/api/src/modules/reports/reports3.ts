@@ -1,6 +1,6 @@
 import { carriedOpeningFilter } from '../shared/carriedOpening.js';
 import { bookDataTypeSql } from './reportDataType.js';
-import { dateWhere } from './reports.js';
+import { dateWhere, purchaseReturnSql } from './reports.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { ReportScope, ListReport } from './reports.js';
 import { applyFilters } from './reportFilters.js';
@@ -27,7 +27,7 @@ const coParams = (s: ReportScope): { yr: string; params: unknown[] } =>
 /**
  * Monthly purchase MIS (PR_DATA grouped by YYYY-MM of VCH_DATE): bill count, taxable (Σ NET_AMT),
  * tax (Σ TAX_AMT) and gross (Σ TOT_AMT) per month. NULL voucher dates are excluded so the month
- * buckets stay clean (matching monthlySales in reports.ts).
+ * buckets stay clean (matching monthlySales in reports.ts). A purchase return is no purchase (B438).
  */
 export async function monthlyPurchase(prisma: any, s: ReportScope): Promise<ListReport> {
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
@@ -36,7 +36,7 @@ export async function monthlyPurchase(prisma: any, s: ReportScope): Promise<List
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT to_char("VCH_DATE"::timestamp,'YYYY-MM') AS month, count(*)::int AS bills,
               sum(${NN('"NET_AMT"')}) AS taxable, sum(${NN('"TAX_AMT"')}) AS tax, sum(${NN('"TOT_AMT"')}) AS total
-       FROM "PR_DATA" WHERE "CO_CODE"=$1${yr}${dt} AND "VCH_DATE" IS NOT NULL
+       FROM "PR_DATA" WHERE "CO_CODE"=$1${yr}${dt} AND NOT ${purchaseReturnSql('"PR_DATA"')} AND "VCH_DATE" IS NOT NULL
        GROUP BY 1 ORDER BY 1`,
       ...params,
     );
@@ -56,7 +56,7 @@ export async function monthlyPurchase(prisma: any, s: ReportScope): Promise<List
 
 /**
  * Purchase by party (PR_DATA grouped by supplier AC_CODE, with AC_NAME): bill count and gross spend
- * (Σ TOT_AMT) per supplier, ordered by spend descending.
+ * (Σ TOT_AMT) per supplier, ordered by spend descending. Purchase returns are not counted (B438).
  */
 export async function purchaseByParty(prisma: any, s: ReportScope): Promise<ListReport> {
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
@@ -67,7 +67,7 @@ export async function purchaseByParty(prisma: any, s: ReportScope): Promise<List
     const fl = applyFilters('purchase-by-party', s.filters, params);
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT "AC_CODE" AS "acCode", max("AC_NAME") AS party, count(*)::int AS bills, sum(${NN('"TOT_AMT"')}) AS total
-       FROM "PR_DATA" WHERE "CO_CODE"=$1${yr}${dt}${fl} GROUP BY "AC_CODE" ORDER BY total DESC NULLS LAST`,
+       FROM "PR_DATA" WHERE "CO_CODE"=$1${yr}${dt}${fl} AND NOT ${purchaseReturnSql('"PR_DATA"')} GROUP BY "AC_CODE" ORDER BY total DESC NULLS LAST`,
       ...params,
     );
     const out = rows.map((r) => ({
@@ -126,17 +126,19 @@ export async function groupSummary(prisma: any, s: ReportScope): Promise<ListRep
 /**
  * GSTR-2 inward-supply (ITC) summary (PR_DATA): single-row totals of taxable (Σ NET_AMT) and tax
  * (Σ TAX_AMT) with the CGST/SGST/IGST split. Computed like gstr3b in reports.ts but for the inward
- * (purchase) side, and returned as a one-row ListReport — { rows: [summary], totals: summary } — to
- * keep the uniform return type for this reporting surface.
+ * (purchase) side, a purchase return taken off (B438), and returned as a one-row ListReport to keep the uniform
+ * return type for this reporting surface.
  */
 export async function gstr2Purchase(prisma: any, s: ReportScope): Promise<ListReport> {
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const { yr, params } = coParams(s);
     const dt = dateWhere(s, '"VCH_DATE"', params);
+    const sum = (c: string): string =>
+      `coalesce(sum(CASE WHEN ${purchaseReturnSql('"PR_DATA"')} THEN -${NN(c)} ELSE ${NN(c)} END),0)`;
     const r: any[] = await tx.$queryRawUnsafe(
-      `SELECT coalesce(sum(${NN('"NET_AMT"')}),0) AS taxable, coalesce(sum(${NN('"TAX_AMT"')}),0) AS tax,
-              coalesce(sum(${NN('"CGST_TAX"')}),0) AS cgst, coalesce(sum(${NN('"SGST_TAX"')}),0) AS sgst,
-              coalesce(sum(${NN('"IGST_TAX"')}),0) AS igst
+      `SELECT ${sum('"NET_AMT"')} AS taxable, ${sum('"TAX_AMT"')} AS tax,
+              ${sum('"CGST_TAX"')} AS cgst, ${sum('"SGST_TAX"')} AS sgst,
+              ${sum('"IGST_TAX"')} AS igst
        FROM "PR_DATA" WHERE "CO_CODE"=$1${yr}${dt}${bookDataTypeSql(s.dataType, '"PR_DATA"')}`,
       ...params,
     );

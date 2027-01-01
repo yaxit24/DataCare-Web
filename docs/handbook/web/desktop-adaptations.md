@@ -3876,3 +3876,19 @@ Decided by the Mac, 1 Jan 2027. None is on the desktop; each only says something
 - **Balance TrFr, Ac Balence (U494).** After the run one line names the accounts left behind, with their balance: those
   that have a sale, a purchase or an order in the closing year and a group that is no party group (`BtmSchm.cs:2709`).
   What is carried stays as it is.
+
+## The web's own lists: one year, one period, returns apart (B438, decided by the Mac, 1 Jan 2027)
+
+The lists under `/reports/<name>` that no desktop menu has (`web/apps/api/src/modules/reports/reports.ts` to
+`web/apps/api/src/modules/reports/reports8.ts`) read the signed-in year and the typed period. No Lite menu opens them; a typed
+address does. Wrong before, adding up every year of the company: HSN Tax Summary, Sales by Item, Sales by Group, Top Items,
+Purchase by Item, Cash Day Summary, Item Stock Ledger and Scheme / Member Adjustments. The simple GSTR-1 and the Party Statement
+did not read the period.
+
+- **Which bills.** The sales lists count the bills of the SALES books, as the Sales Register does. Purchase by Item, Purchase by
+  Party and Monthly Purchase leave purchase returns out; GSTR-2 (Purchase) takes them off.
+- **Every year on purpose.** The Cash Book and the Party Statement bring the balance forward from the first entry. The karigar
+  lists show the metal still out. The tag lists (group, location, valuation, physical stock, size movement, old stock) show the
+  tags on hand, one row a tag.
+
+`web/apps/api/test/reportsOfOneYear.db.test.ts` asks every list of a shop with two years and of the same shop with one.

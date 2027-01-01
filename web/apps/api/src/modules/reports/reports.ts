@@ -225,10 +225,21 @@ export interface ListReport {
   rows: Record<string, any>[];
   totals?: Record<string, number>;
 }
-const coParams = (s: ReportScope): { yr: string; params: unknown[] } =>
+export const coParams = (s: ReportScope, alias = ''): { yr: string; params: unknown[] } =>
   s.coYear
-    ? { yr: ' AND "CO_YEAR"=$2', params: [s.coCode, s.coYear] }
+    ? { yr: ` AND ${alias && `${alias}.`}"CO_YEAR"=$2`, params: [s.coCode, s.coYear] }
     : { yr: '', params: [s.coCode] };
+
+/**
+ * The bills of the SALES books, as the registers and the other sales lists read them: returns, credit notes and
+ * quotations keep their lines in the same tables under another `MAIN_BOOK`. `alias` is a table name or an alias.
+ */
+export const salesBooksSql = (alias: string): string =>
+  ` AND ${alias}."CO_BOOK" IN (SELECT b."CO_BOOK" FROM "BOOK_DATA" b WHERE b."CO_CODE"=$1 AND b."MAIN_BOOK"='SALES')`;
+
+/** True for a voucher of a purchase return book; `PR_DATA` and `PR_DETL` hold purchases and returns alike, unsigned. */
+export const purchaseReturnSql = (alias: string): string =>
+  `${alias}."CO_BOOK" IN (SELECT b."CO_BOOK" FROM "BOOK_DATA" b WHERE b."CO_CODE"=$1 AND b."MAIN_BOOK"='PURC RETURN')`;
 
 /** Open pledge loans = principal − Σ receipts, per issue (outstanding > 0). */
 /**
@@ -519,10 +530,12 @@ export async function salesByParty(prisma: any, s: ReportScope): Promise<ListRep
 /** Sales by item (SL_DETL grouped by item code). */
 export async function salesByItem(prisma: any, s: ReportScope): Promise<ListReport> {
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
+    const { yr, params } = coParams(s);
+    const dt = dateWhere(s, '"VCH_DATE"', params);
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT "IT_CODE" AS item, count(*)::int AS lines, sum(${NN('"ITM_NWT"')}) AS "netWt", sum(${NN('"NET_AMT"')}) AS amount
-       FROM "SL_DETL" WHERE "CO_CODE"=$1 GROUP BY "IT_CODE" ORDER BY amount DESC NULLS LAST`,
-      s.coCode,
+       FROM "SL_DETL" WHERE "CO_CODE"=$1${yr}${dt}${salesBooksSql('"SL_DETL"')} GROUP BY "IT_CODE" ORDER BY amount DESC NULLS LAST`,
+      ...params,
     );
     const out = rows.map((r) => ({
       item: r.item,

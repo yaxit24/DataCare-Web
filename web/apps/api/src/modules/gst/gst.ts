@@ -148,6 +148,9 @@ export interface GstScope {
   coYear?: string;
   /** Session data type; 'A'/'B' keep that type's books (RP_TAX.cs:1941-1947, {BOOK_DATA.DATA_TYPE}). */
   dataType?: string;
+  /** The typed period (YYYY-MM-DD), the voucher date from and to. */
+  fromDate?: string;
+  toDate?: string;
 }
 
 function scopeSql(
@@ -166,6 +169,14 @@ function scopeSql(
     parts.push(`${alias}."CO_YEAR"=$${i++}`);
     params.push(s.coYear);
   }
+  for (const [sign, date] of [
+    ['>=', s.fromDate],
+    ['<=', s.toDate],
+  ])
+    if (date) {
+      parts.push(`${alias}."VCH_DATE" ${sign} $${i++}::date`);
+      params.push(date);
+    }
   return { sql: parts.join(' AND ') + bookDataTypeSql(s.dataType, alias), params };
 }
 

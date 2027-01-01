@@ -4468,6 +4468,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     if (!guard(req, reply, 'view')) return;
     const s = scopeOf(req);
     const q = (req.query ?? {}) as Record<string, string | undefined>;
+    if (!String(q.entityKey ?? q.tagNo ?? '').trim())
+      return reply.code(400).send({ error: 'missing-tag', message: 'Name the tag of the image.' });
     const rec = await getEntityImage(prisma, {
       tenantId: s.tenantId,
       coCode: s.coCode,
