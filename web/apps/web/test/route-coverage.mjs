@@ -150,7 +150,14 @@ const server = spawn(
   {
     cwd: REPO_WEB,
     // No API, on purpose: this checks that pages RENDER, and the smoke uses the same convention.
-    env: { ...process.env, API_ORIGIN: 'http://127.0.0.1:49999' },
+    // As the service for many shops: only there do all pages exist (the public ones are 404 in a shop of its own, which
+    // companyOpen.mjs checks). The feature suites sign in and work as a shop of its own.
+    env: {
+      ...process.env,
+      API_ORIGIN: 'http://127.0.0.1:49999',
+      APP_MODE: 'saas',
+      SIGNUP_MODE: 'open',
+    },
     detached: !IS_WIN,
     shell: IS_WIN,
     stdio: ['ignore', 'pipe', 'pipe'],
