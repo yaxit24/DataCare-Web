@@ -30,8 +30,9 @@ RUN pnpm install --frozen-lockfile
 ARG API_ORIGIN=http://localhost:4000
 ENV API_ORIGIN=${API_ORIGIN}
 
-# @datacare/web has no @datacare/* workspace deps, so build it directly.
-RUN pnpm --filter @datacare/web run build
+# @datacare/web depends on @datacare/core (workspace:*), whose package entry is its
+# built dist/, so build core first, then the web app.
+RUN pnpm --filter @datacare/core run build && pnpm --filter @datacare/web run build
 
 # ---- Stage 2: runtime --------------------------------------------------------
 FROM node:24-alpine AS runtime
