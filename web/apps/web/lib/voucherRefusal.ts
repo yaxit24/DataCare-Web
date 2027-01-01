@@ -68,6 +68,21 @@ export function deleteFactsFor(
 export const NO_DELETE_FACTS = { lockDate: '', userDelete: false } as const;
 
 /**
+ * U493 (decided by the Mac, 1 Jan 2027): the delete question of an order whose advance is in a bill names the bill and the
+ * amount. The desktop asks the plain question (TR_SALE_ORD.cs:9696) and deletes; so does the web.
+ */
+export function orderDeleteQuestion(view: unknown): string {
+  const bills = (view as { advanceInBills?: Array<{ bill: string; amount: number }> } | null)
+    ?.advanceInBills;
+  if (!bills?.length) return DELETE_QUESTION;
+  const named = bills.map(
+    (b) =>
+      `${b.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} in bill ${b.bill}`,
+  );
+  return `The advance of this order is used: ${named.join(', ')}.\n\n${DELETE_QUESTION}`;
+}
+
+/**
  * The Delete's first step: a refusal goes to `refuse` and nothing is asked; otherwise the desktop's question is asked
  * (`ask`, window.confirm by default) and its answer returned.
  */
