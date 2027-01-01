@@ -342,114 +342,136 @@ export default function UserCreatePage() {
     </div>
   );
 
+  // U469: in Lite the rights table stands beside the boxes, not under them, so that it has the height of the window.
+  const beside = isAdmin && edition === 'L';
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>User Create</h1>
-      <div className="panel" style={{ display: 'flex', gap: 32, flexWrap: 'wrap' }}>
-        <div>
-          {showDataTypes && (
-            <UserDataTypeControls
-              allowed={access.allowed}
-              defaultType={access.defaultType}
-              onChange={(allowed, defaultType) => setAccess({ allowed, defaultType })}
-            />
-          )}
-          {row(
-            'name',
-            <input
-              id="user-name"
-              ref={(el) => {
-                boxes.current.name = el;
-              }}
-              value={values.name}
-              autoComplete="off"
+      <div
+        style={
+          beside ? { display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' } : {}
+        }
+      >
+        <div
+          className="panel"
+          style={{
+            display: 'flex',
+            gap: beside ? 8 : 32,
+            flexWrap: 'wrap',
+            ...(beside && { width: 384 }),
+          }}
+        >
+          <div>
+            {showDataTypes && (
+              <UserDataTypeControls
+                allowed={access.allowed}
+                defaultType={access.defaultType}
+                onChange={(allowed, defaultType) => setAccess({ allowed, defaultType })}
+              />
+            )}
+            {row(
+              'name',
+              <input
+                id="user-name"
+                ref={(el) => {
+                  boxes.current.name = el;
+                }}
+                value={values.name}
+                autoComplete="off"
+                style={{ width: 200 }}
+                onChange={(e) => {
+                  nameRefused.current = false;
+                  // No maxLength attribute: the desktop refuses the apostrophe in KeyPress, before it counts towards
+                  // MaxLength 15, so typedUserName drops it first and then keeps 15 characters.
+                  set('name', typedUserName(e.target.value));
+                }}
+                onBlur={leaveName}
+                onKeyDown={(e) => onBoxKeyDown(e, 'name')}
+              />,
+            )}
+            {row('oldPassword', password('oldPassword', leaveOldPassword))}
+            {row(
+              'newPassword',
+              password('newPassword', () => {}),
+            )}
+            {row('confirmPassword', password('confirmPassword', leaveConfirm))}
+            {row(
+              'userType',
+              <select
+                id="user-userType"
+                ref={(el) => {
+                  boxes.current.userType = el;
+                }}
+                value={userType}
+                style={{ width: 200 }}
+                onChange={(e) => setUserType(e.target.value as UserType)}
+                onKeyDown={(e) => onBoxKeyDown(e, 'userType')}
+              >
+                {USER_TYPES.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>,
+            )}
+            {choosing && (
+              <div className="row" style={{ alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                <label htmlFor="user-permissions" style={{ width: 140 }}>
+                  Permissions
+                </label>
+                {userType === 'User' ? (
+                  <NewUserPermissions
+                    cells={rights}
+                    onChange={setRights}
+                    selectRef={permissionsRef}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter') return;
+                      event.preventDefault();
+                      saveRef.current?.focus();
+                    }}
+                  />
+                ) : (
+                  <span>An Admin has every right.</span>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="row" style={{ alignItems: 'center', gap: 8, alignSelf: 'flex-start' }}>
+            <label htmlFor="user-pick" style={beside ? { width: 140 } : {}}>
+              User Name
+            </label>
+            {/* cboUser (AddCboItem :1507-1532): a blank entry, then the company's users by name. Picking one is the
+              desktop's DISPLAY_DATA: edit mode, boxes cleared, and outside Lite the user's rights grid. */}
+            <select
+              id="user-pick"
+              value={picked}
               style={{ width: 200 }}
               onChange={(e) => {
+                setPicked(e.target.value);
+                setValues({ name: '', oldPassword: '', newPassword: '', confirmPassword: '' });
                 nameRefused.current = false;
-                // No maxLength attribute: the desktop refuses the apostrophe in KeyPress, before it counts towards
-                // MaxLength 15, so typedUserName drops it first and then keeps 15 characters.
-                set('name', typedUserName(e.target.value));
+                setEntryMode('E');
               }}
-              onBlur={leaveName}
-              onKeyDown={(e) => onBoxKeyDown(e, 'name')}
-            />,
-          )}
-          {row('oldPassword', password('oldPassword', leaveOldPassword))}
-          {row(
-            'newPassword',
-            password('newPassword', () => {}),
-          )}
-          {row('confirmPassword', password('confirmPassword', leaveConfirm))}
-          {row(
-            'userType',
-            <select
-              id="user-userType"
-              ref={(el) => {
-                boxes.current.userType = el;
-              }}
-              value={userType}
-              style={{ width: 200 }}
-              onChange={(e) => setUserType(e.target.value as UserType)}
-              onKeyDown={(e) => onBoxKeyDown(e, 'userType')}
             >
-              {USER_TYPES.map((t) => (
-                <option key={t}>{t}</option>
+              <option value="" />
+              {users.map((u) => (
+                <option key={u.loginName}>{u.loginName}</option>
               ))}
-            </select>,
-          )}
-          {choosing && (
-            <div className="row" style={{ alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <label htmlFor="user-permissions" style={{ width: 140 }}>
-                Permissions
-              </label>
-              {userType === 'User' ? (
-                <NewUserPermissions
-                  cells={rights}
-                  onChange={setRights}
-                  selectRef={permissionsRef}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter') return;
-                    event.preventDefault();
-                    saveRef.current?.focus();
-                  }}
-                />
-              ) : (
-                <span>An Admin has every right.</span>
-              )}
-            </div>
-          )}
+            </select>
+          </div>
         </div>
-        <div className="row" style={{ alignItems: 'center', gap: 8, alignSelf: 'flex-start' }}>
-          <label htmlFor="user-pick">User Name</label>
-          {/* cboUser (AddCboItem :1507-1532): a blank entry, then the company's users by name. Picking one is the
-              desktop's DISPLAY_DATA: edit mode, boxes cleared, and outside Lite the user's rights grid. */}
-          <select
-            id="user-pick"
-            value={picked}
-            style={{ width: 200 }}
-            onChange={(e) => {
-              setPicked(e.target.value);
-              setValues({ name: '', oldPassword: '', newPassword: '', confirmPassword: '' });
-              nameRefused.current = false;
-              setEntryMode('E');
-            }}
-          >
-            <option value="" />
-            {users.map((u) => (
-              <option key={u.loginName}>{u.loginName}</option>
-            ))}
-          </select>
+        <div style={beside ? { flex: '1 1 600px', minWidth: 0 } : {}}>
+          <UserRightsPanel
+            user={picked}
+            edition={edition}
+            isAdmin={isAdmin}
+            onMessage={say}
+            fresh={
+              choosing
+                ? { cells: userType === 'User' ? rights : null, onChange: setRights }
+                : undefined
+            }
+          />
         </div>
       </div>
-      <UserRightsPanel
-        user={picked}
-        edition={edition}
-        isAdmin={isAdmin}
-        onMessage={say}
-        fresh={
-          choosing ? { cells: userType === 'User' ? rights : null, onChange: setRights } : undefined
-        }
-      />
       <div className="toolbar">
         <button ref={saveRef} className="primary" disabled={busy} onClick={() => void save()}>
           Save
