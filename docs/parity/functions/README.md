@@ -137,10 +137,10 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Purchase Rtn](purchase-return.md) | 243 | 17 | 0 | 0 | 0 | 0 | 260 |
 | [Purchase Rpt](purchase-rpt.md) | 27 | 3 | 0 | 0 | 0 | 0 | 30 |
 | [Purchase](purchase.md) | 269 | 28 | 0 | 0 | 0 | 0 | 297 |
-| [Sales Order](sales-order.md) | 264 | 10 | 0 | 1 | 0 | 0 | 275 |
+| [Sales Order](sales-order.md) | 264 | 11 | 0 | 1 | 0 | 0 | 276 |
 | [Sales Report](sales-report.md) | 52 | 6 | 0 | 0 | 0 | 0 | 58 |
 | [Sales Return](sales-return.md) | 256 | 25 | 0 | 0 | 0 | 0 | 281 |
-| [Sales](sales.md) | 470 | 41 | 0 | 0 | 0 | 0 | 511 |
+| [Sales](sales.md) | 470 | 42 | 0 | 0 | 0 | 0 | 512 |
 | [Stock Adjust](stock-adjust.md) | 42 | 4 | 0 | 0 | 0 | 0 | 46 |
 | [Stock Report](stock-report.md) | 81 | 3 | 0 | 0 | 0 | 0 | 84 |
 | [Tag Cancel](tag-cancel.md) | 73 | 6 | 0 | 0 | 0 | 0 | 79 |
@@ -151,6 +151,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 20 | 13 | 0 | 0 | 0 | 0 | 33 |
 | [Wh Sales](wh-sales.md) | 394 | 26 | 0 | 0 | 0 | 0 | 420 |
 | [Year Create](year-create.md) | 18 | 9 | 0 | 0 | 0 | 0 | 27 |
-| **Total** | 3902 | 447 | 0 | 2 | 1 | 0 | 4352 |
+| **Total** | 3902 | 449 | 0 | 2 | 1 | 0 | 4354 |
 
 <!-- totals:end -->

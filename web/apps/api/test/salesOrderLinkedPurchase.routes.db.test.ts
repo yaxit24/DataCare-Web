@@ -13,7 +13,8 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  *   with the order's own right (TR_PURC.cs:12439-12441 asks Edit only in edit mode); changing a stored one needs
  *   Purchase Edit and removing one Purchase Delete, each refused 403 naming the Purchase form.
  * - GET returns `linkedOldPurchases`, with the purchase reopen view only for a user who may view Purchase.
- * - An edit that no longer carries a metal deletes that purchase and the advance drops by its amount.
+ * - B394: an edit that leaves a metal out keeps its purchase; one named in `remove` is deleted and the advance drops by its
+ *   amount. A reopened order edits its linked purchase under its number; without Purchase Edit "You Have No Rights.....".
  * - An edit that keeps the purchase but changes the party is refused (the purchase is on the old party).
  * - A rate-cut order with a linked purchase: OLD_GL = purchase net weight + RCUT_FINE (:9143), ADV_AMT 0 and RCUT_AMT
  *   the tender total (:9124-9133), and leg 11's debit CASH_AMT + OLD_GL_AMT (Ac_Ledr.cs:53).
@@ -31,6 +32,7 @@ const PASSWORD = 'G06-Order-Urd-Routes!2026';
 const SECRET = 'g06-order-urd-routes-signing-secret-over-thirty-two';
 const ADMIN = 'g06admin';
 const CLERK = 'g06clerk';
+const PVIEW = 'g06pview'; // B394: Sales Order, and Purchase View without Edit or Delete
 
 const goldPurchase = (amount = 20000) => ({
   taxRatePct: 0,
@@ -186,10 +188,18 @@ d('Sales Order linked URD purchase through the routes (G06)', () => {
     const hash = await hashPassword(PASSWORD);
     await exec(
       `INSERT INTO "LOGIN_MAST"(tenant_id,"CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG","USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED")
-       VALUES ($1,'01',$2,$3,'ADMIN','Y','Y','Y','N'),($1,'01',$4,$3,'USER','Y','Y','Y','N')`,
+       VALUES ($1,'01',$2,$3,'ADMIN','Y','Y','Y','N'),($1,'01',$4,$3,'USER','Y','Y','Y','N'),
+              ($1,'01',$5,$3,'USER','Y','Y','Y','N')`,
       ADMIN,
       hash,
       CLERK,
+      PVIEW,
+    );
+    await exec(
+      `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+       VALUES ($1,'01','01',$2,'Sales','Sales Order','Y','Y','Y','Y'),
+              ($1,'01','01',$2,'Transaction','Purchase','Y','N','N','Y')`,
+      PVIEW,
     );
     // The clerk has the Sales Order form, not Purchase.
     await exec(
@@ -198,7 +208,7 @@ d('Sales Order linked URD purchase through the routes (G06)', () => {
       CLERK,
     );
     app = await buildApp({ prisma: runtime, secret: SECRET, secureCookies: false });
-    for (const name of [ADMIN, CLERK]) {
+    for (const name of [ADMIN, CLERK, PVIEW]) {
       const response = await app.inject({
         method: 'POST',
         url: '/auth/login',
@@ -236,6 +246,17 @@ d('Sales Order linked URD purchase through the routes (G06)', () => {
       vchNo,
     ),
   });
+  /** Every row of one 043 purchase with its xmin and row id, so a rewrite shows. */
+  const stampOf = async (prNo: string) => {
+    const out: Record<string, unknown> = {};
+    for (const table of ['PR_DATA', 'PR_DETL', 'AC_DATA', 'MAIN_STOCK'])
+      out[table] = await rows(
+        `SELECT xmin::text x,row_id::text id FROM "${table}"
+          WHERE tenant_id=$1 AND "CO_BOOK"='043' AND "VCH_NO"=$2 ORDER BY row_id`,
+        prNo,
+      );
+    return out;
+  };
   const purchaseOf = async (vchNo: string) =>
     (
       await rows(
@@ -308,16 +329,16 @@ d('Sales Order linked URD purchase through the routes (G06)', () => {
       error: 'forbidden',
       form: 'Purchase/Purchase Invoice',
       action: 'update',
-      message: 'You need the Purchase Edit right to change the Old Gold purchase of this bill',
+      message: 'You Have No Rights.....',
     });
     const removed = await call(CLERK, 'PUT', path(`/${vchNo}`), {
-      ...order({ linkedOldPurchase: {} }),
+      ...order({ linkedOldPurchase: { remove: [{ coBook: '043', vchNo: prNo }] } }),
       expectedVersion: version,
     });
     expect(removed.statusCode, removed.body).toBe(403);
     expect(removed.json()).toMatchObject({
       action: 'delete',
-      message: 'You need the Purchase Delete right to remove the Old Gold purchase of this bill',
+      message: 'You Have No Rights.....',
     });
     expect(await stamp()).toEqual(before);
     expect(await header(vchNo)).toMatchObject({ gl_amt: 20000, adv: 21500 });
@@ -385,7 +406,7 @@ d('Sales Order linked URD purchase through the routes (G06)', () => {
     ]);
   });
 
-  it('an edit that drops silver deletes its purchase and the advance drops by its amount', async () => {
+  it('B394: an edit that leaves silver out keeps it; named in remove, it is deleted and the advance drops by its amount', async () => {
     const created = await call(
       ADMIN,
       'POST',
@@ -394,14 +415,81 @@ d('Sales Order linked URD purchase through the routes (G06)', () => {
     );
     const vchNo = no(created);
     expect(await header(vchNo)).toMatchObject({ adv: 24000, gl_amt: 20000, sl_amt: 3000 });
-    const saved = (await call(ADMIN, 'GET', path(`/${vchNo}`))).json();
-    const put = await call(ADMIN, 'PUT', path(`/${vchNo}`), {
+    let saved = (await call(ADMIN, 'GET', path(`/${vchNo}`))).json();
+    const kept = await call(ADMIN, 'PUT', path(`/${vchNo}`), {
       ...order({ linkedOldPurchase: { gold: goldPurchase() } }),
+      expectedVersion: saved.version,
+    });
+    expect(kept.statusCode, kept.body).toBe(200);
+    expect((await linked(vchNo)).map((r) => r.book)).toEqual(['043', '044']);
+    expect(await header(vchNo)).toMatchObject({ adv: 24000, gl_amt: 20000, sl_amt: 3000 });
+    saved = (await call(ADMIN, 'GET', path(`/${vchNo}`))).json();
+    const silverNo = saved.linkedOldPurchases.find((p: any) => p.coBook === '044').vchNo;
+    const put = await call(ADMIN, 'PUT', path(`/${vchNo}`), {
+      ...order({ linkedOldPurchase: { remove: [{ coBook: '044', vchNo: silverNo }] } }),
       expectedVersion: saved.version,
     });
     expect(put.statusCode, put.body).toBe(200);
     expect(await linked(vchNo)).toEqual([{ book: '043', ac: 'OGCUST' }]);
     expect(await header(vchNo)).toMatchObject({ adv: 21000, gl_amt: 20000, sl_amt: 0 });
+  });
+
+  it('B394: a reopened order edits its linked purchase under its number; without Purchase Edit "You Have No Rights....." and nothing changes; {} removes nothing', async () => {
+    const created = await call(
+      ADMIN,
+      'POST',
+      path(),
+      order({ linkedOldPurchase: { gold: goldPurchase() } }),
+    );
+    expect(created.statusCode, created.body).toBe(201);
+    const vchNo = no(created);
+    const prNo = await purchaseOf(vchNo);
+    const before = { stamp: await stampOf(prNo), header: await header(vchNo) };
+    const version = async () => (await call(ADMIN, 'GET', path(`/${vchNo}`))).json().version;
+    // View without Edit: the change is refused in TR_PURC's words (:12439-12441); the order and its purchase stay.
+    expect(
+      (await call(PVIEW, 'GET', path(`/${vchNo}`))).json().linkedOldPurchases[0].purchase,
+    ).toBeTruthy();
+    const refused = await call(PVIEW, 'PUT', path(`/${vchNo}`), {
+      ...order({ linkedOldPurchase: { gold: goldPurchase(5000) } }),
+      expectedVersion: await version(),
+    });
+    expect(refused.statusCode, refused.body).toBe(403);
+    expect(refused.json()).toMatchObject({ action: 'update', message: 'You Have No Rights.....' });
+    expect({ stamp: await stampOf(prNo), header: await header(vchNo) }).toEqual(before);
+    // Saved unchanged by that user: 200, the administrator's purchase not rewritten.
+    const same = await call(PVIEW, 'PUT', path(`/${vchNo}`), {
+      ...order({ advanceAmount: 1500, linkedOldPurchase: { gold: goldPurchase() } }),
+      expectedVersion: await version(),
+    });
+    expect(same.statusCode, same.body).toBe(200);
+    expect(await stampOf(prNo)).toEqual(before.stamp);
+    // `{}` removes nothing; removing needs Purchase Delete.
+    const empty = await call(CLERK, 'PUT', path(`/${vchNo}`), {
+      ...order({ linkedOldPurchase: {} }),
+      expectedVersion: await version(),
+    });
+    expect(empty.statusCode, empty.body).toBe(200);
+    expect(await stampOf(prNo)).toEqual(before.stamp);
+    const noDelete = await call(PVIEW, 'PUT', path(`/${vchNo}`), {
+      ...order({ linkedOldPurchase: { remove: [{ coBook: '043', vchNo: prNo }] } }),
+      expectedVersion: await version(),
+    });
+    expect(noDelete.statusCode, noDelete.body).toBe(403);
+    expect(noDelete.json()).toMatchObject({ action: 'delete', message: 'You Have No Rights.....' });
+    // The administrator changes it: the same number, rewritten to 5,000; the order's Old Gold and advance follow.
+    const edited = await call(ADMIN, 'PUT', path(`/${vchNo}`), {
+      ...order({ linkedOldPurchase: { gold: goldPurchase(5000) } }),
+      expectedVersion: await version(),
+    });
+    expect(edited.statusCode, edited.body).toBe(200);
+    expect(
+      await rows(
+        `SELECT "VCH_NO" v,"BILL_OS"::float os FROM "PR_DATA" WHERE tenant_id=$1 AND "SL_BILL_DBCD"='OBK' AND "SL_BILL_NO"=$2`,
+        vchNo,
+      ),
+    ).toEqual([{ v: prNo, os: 5000 }]);
+    expect(await header(vchNo)).toMatchObject({ gl_amt: 5000, adv: 6000 });
   });
 
   it('an edit that keeps the purchase but changes the party is refused', async () => {

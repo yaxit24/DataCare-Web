@@ -1,5 +1,6 @@
 import { settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { closePrintMenu } from './printMenu.mjs';
+import { acceptQuestions, withoutRights } from './pinnedRefusal.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { newRow, withTagColumns } from './gridRows.mjs';
 import { tagOpeningC5Cases } from './tagScreensC5.mjs';
@@ -1119,6 +1120,66 @@ export const tagOpening = {
             expected: 'the desktop texts and 403s; gross stays 10.5',
             database: { detail: rows, stock: posted },
           };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Tag Opening'`,
+            TENANT,
+            USERS.clerk.user,
+          );
+          await removeVoucher(admin, saved.vchNo);
+        }
+      },
+    ),
+    C(
+      'delete.unknown-rights-ask',
+      'T11',
+      'refusal',
+      'B394 (as B393 on the voucher screens): when the read of the session rights (/me) fails, Delete does not say "You Have No Rights....." on its own; it asks "Are You Sure To Delete This Voucher now?" (TR_TAG_OPBL.cs:11387) and the route decides (:11374 is checked again there): for a clerk without FRM_DELETE it refuses 403 and the voucher and its stock stay',
+      async (ctx) => {
+        const admin = (await ctx.session()).page;
+        const saved = await enter(admin, [{ gross: '10.5', net: '10', touch: '91.6' }]);
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+           VALUES ($1,'01','01',$2,'Inventory','Tag Opening','Y','Y','N','Y')`,
+          TENANT,
+          USERS.clerk.user,
+        );
+        try {
+          const before = {
+            detail: await detl(ctx, OPEN_BOOK, saved.vchNo),
+            stock: await stock(ctx, OPEN_BOOK, saved.vchNo),
+          };
+          const { page } = await ctx.session(as(USERS.clerk.user));
+          // The layout reads /me first; the screen opens by its menu link while its own rights read fails.
+          await page.goto('/dashboard');
+          const link = page.locator('nav a[href="/txn/tag-opening"]');
+          await link.waitFor();
+          const answer = await withoutRights(page, async () => {
+            await link.click();
+            await page.getByRole('heading', { name: /^Tag Opening/ }).waitFor();
+            const box = page.getByLabel('Voucher No', { exact: true });
+            await fillVoucherNo(page, saved.vchNo);
+            await Promise.all([
+              page.waitForResponse((r) => isApi(r, 'GET', `/stock/tag-opening/${saved.vchNo}`)),
+              box.press('Enter'),
+            ]);
+            await page.getByTestId('tag-opening-loaded').waitFor();
+            const asked = acceptQuestions(page);
+            const [response] = await Promise.all([
+              page.waitForResponse((r) => isApi(r, 'DELETE', `/stock/tag-opening/${saved.vchNo}`)),
+              deleteButton(page).click(),
+            ]);
+            return { asked, status: response.status() };
+          });
+          const after = {
+            detail: await detl(ctx, OPEN_BOOK, saved.vchNo),
+            stock: await stock(ctx, OPEN_BOOK, saved.vchNo),
+          };
+          const observation = `asked ${JSON.stringify(answer.asked.slice(0, 1))}; route ${answer.status}; rows ${before.detail.length}/${before.stock.length} -> ${after.detail.length}/${after.stock.length}`;
+          const expected = `asked ["Are You Sure To Delete This Voucher now?"]; route 403; rows ${before.detail.length}/${before.stock.length} -> ${before.detail.length}/${before.stock.length}`;
+          assert.equal(observation, expected);
+          assert.deepEqual(after, before);
+          return { observation, expected, database: { before, after } };
         } finally {
           await ctx.owner.$executeRawUnsafe(
             `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Tag Opening'`,

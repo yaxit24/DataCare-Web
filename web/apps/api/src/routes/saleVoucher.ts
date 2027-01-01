@@ -44,8 +44,9 @@ import {
  * it in the body and a delete in the query as `expectedVersion`, and a stale one is `409 voucher-version-conflict`
  * (N51, D17, G170). Moved out of routes/txn.ts with the version token, to keep that file within its size budget.
  *
- * Owner decision 2B: POST and PUT take `linkedOldPurchase: { gold?, silver? }` and write the URD purchase in the
- * sale's transaction (linkedOldPurchaseSale.ts); the operator also needs the Purchase right, refused 403 naming it.
+ * Owner decision 2B: POST and PUT take `linkedOldPurchase: { gold?, silver?, remove? }` and write the
+ * URD purchase in the sale's transaction (linkedOldPurchaseSale.ts); changing a stored one needs Purchase Edit, removing
+ * one (named in `remove`, B394) Purchase Delete, refused 403 naming it.
  */
 export function registerSaleVoucherRoutes(
   app: FastifyInstance,

@@ -1,6 +1,7 @@
 'use client';
 import { ApiError, get } from './api';
-import { DELETE_QUESTION, DELETE_RIGHTS_MESSAGE, deleteRefusal } from './cashBankEntry';
+import { DELETE_QUESTION, DELETE_RIGHTS_MESSAGE } from './cashBankEntry';
+import { voucherDeleteRefusal } from './voucherRefusal';
 import { useFormRights } from './formRights';
 import type { VoucherIdentity } from '../components/VoucherList';
 
@@ -12,11 +13,15 @@ import type { VoucherIdentity } from '../components/VoucherList';
  *
  * On any form whose delete reads these three facts; Contra Entry: TR_CONTRA.cs:2951-2959. */
 export function useVoucherDelete(form: string, endpoint: string, book: string) {
-  const { canDelete } = useFormRights(form);
+  const { canDelete, known: rightsKnown } = useFormRights(form);
 
-  /** What a delete shows for a voucher whose facts are known, or null when it may go on to the question. */
+  /**
+   * What a delete shows for a voucher whose facts are known, or null when it may go on to the question. B394 (as B393 on
+   * the six voucher screens): while the rights are not known (a lost /me answer) the right is not checked: the question
+   * is asked and the route decides.
+   */
   const refusal = (voucher: { lockDate: string; vchDate: string; userDelete: boolean }) =>
-    deleteRefusal({ ...voucher, canDelete });
+    voucherDeleteRefusal({ ...voucher, canDelete, rightsKnown });
 
   /** What the screen shows for a delete the route refused: the desktop's text, never an error class name. */
   const errorText = (e: unknown): string => {
@@ -47,5 +52,5 @@ export function useVoucherDelete(form: string, endpoint: string, book: string) {
     return window.confirm(DELETE_QUESTION) ? true : '';
   };
 
-  return { canDelete, refusal, errorText, confirmListDelete };
+  return { canDelete, rightsKnown, refusal, errorText, confirmListDelete };
 }
