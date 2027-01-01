@@ -57,7 +57,7 @@ const notApplicable = (name, group, reason) => ({
 const NO_RECORD =
   'The code box and the focus rules own no record: they read and fill the boxes of the screen that hosts them, and that screen saves.';
 
-/** The account the Opening Balance cases look up, in AC_MAST only. */
+/** The account the Party Opening cases look up, in AC_MAST only. */
 const PARTY = { code: '199991', name: 'E2EF FOCUS PARTY' };
 const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
 async function cleanParty(ctx) {
@@ -65,7 +65,6 @@ async function cleanParty(ctx) {
     await exec(ctx, `DELETE FROM "${table}" WHERE tenant_id=$1 AND "AC_CODE"=$2`, PARTY.code);
 }
 async function withParty(ctx, run) {
-  ctx.shopOfItsOwn(); // Opening Balance (/masters/opening-balance) is no Lite menu
   await cleanParty(ctx);
   await exec(
     ctx,
@@ -92,7 +91,8 @@ export const lookupFocus = {
     'web/apps/web/components/HelpDialog.tsx',
     'web/apps/web/lib/selectOnFocus.ts',
     'web/apps/web/components/KeyboardNav.tsx',
-    'web/apps/web/app/(app)/masters/opening-balance/page.tsx',
+    'web/apps/web/app/(app)/txn/ac-opbl/page.tsx',
+    'web/apps/web/app/(app)/txn/ac-opbl/PartyCodeBox.tsx',
     'web/apps/web/app/(app)/masters/items/page.tsx',
     'web/apps/web/app/(app)/masters/products/page.tsx',
     'web/apps/web/app/(app)/txn/sales/page.tsx',

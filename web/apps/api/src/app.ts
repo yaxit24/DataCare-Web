@@ -179,6 +179,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
   const { prisma, secret } = opts;
   const startedAt = Date.now();
   const saas = opts.mode === 'saas';
+  const menusOnly = opts.menusOnly ?? saas;
   const metrics = new MetricsRegistry();
   const app = Fastify({
     logger: opts.logger ?? false,
@@ -704,7 +705,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
       const form = resolvePolicyForm(policy, req.params as Record<string, unknown>);
       const refusal = form
         ? (editionRefusal(form, edition) ??
-          ((opts.menusOnly ?? saas) ? outsideMenusRefusal(form, routeKey, edition) : null) ??
+          (menusOnly ? outsideMenusRefusal(form, routeKey, edition) : null) ??
           ledgerAgeingRefusal(req.routeOptions.url, req.query, edition))
         : null;
       if (refusal) return reply.code(403).send(refusal);
