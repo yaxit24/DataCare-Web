@@ -137,18 +137,16 @@ export async function startStack({ artifacts }) {
   if (editionCode && !'LBSUPAE'.includes(editionCode)) {
     throw new Error(`FEATURE_E2E_EDITION must be one of L, B, S, U, P, A, E (got ${editionCode})`);
   }
-  const appOptions = {
+  const app = await buildApp({
     ...(editionCode ? { edition: { code: editionCode, beta: false } } : {}),
     // As a shop of the service: every Lite screen must do with the forms of the Lite menus.
-    // A case about an older web page outside those menus, which a shop of its own keeps, says so with `ctx.shopOfItsOwn()`.
     menusOnly: editionCode === 'L',
     prisma: runtime,
     secret: randomBytes(32).toString('hex'),
     secureCookies: false,
     defaultTenantId: TENANT,
     allowTenantHeader: false,
-  };
-  const app = await buildApp(appOptions);
+  });
   await assertPortsFree(target);
   const served = watchServer(app.server);
   await app.listen({ port: target.apiPort, host: '127.0.0.1' });
@@ -203,7 +201,6 @@ export async function startStack({ artifacts }) {
     owner,
     runtime,
     app,
-    menusOnly: (on) => (appOptions.menusOnly = on && editionCode === 'L'),
     server,
     served,
     browser,
@@ -554,10 +551,7 @@ export async function runModule(stack, module, { onlyCases } = {}) {
         shots.push(relative(caseDir, path));
       },
       rows: (sql, ...params) => stack.owner.$queryRawUnsafe(sql, TENANT, ...params),
-      /** For this case the server is a single shop's, which also answers the older web pages outside the Lite menus. */
-      shopOfItsOwn: () => stack.menusOnly(false),
     };
-    stack.menusOnly(true);
     const begun = Date.now();
     let outcome;
     const assertedBefore = assertionCalls();

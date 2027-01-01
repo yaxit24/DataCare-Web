@@ -361,7 +361,6 @@ export const sharedLookup = {
       'B32: a blank Enter in an optional code box moves on and fills nothing (MS_HELP fills only from a pick). U30: the banner writes 0.00 with no side for a zero balance (LOpAmt, TR_SALE.cs:14469-14479) and reads the ledger again after a save that posts to the party: the opening of 0.20 Cr writes its AcOp_Ledr legs to AC_DATA (TR_AC_OPBL.cs, modules/finance/partyOpening.ts), and the banner then says 0.20 Cr without the party being chosen again',
       async (ctx) =>
         withParty(ctx, async () => {
-          ctx.shopOfItsOwn(); // Opening Balance (/masters/opening-balance) is no Lite menu
           const { page } = await ctx.session();
           await page.setViewportSize({ width: 1366, height: 768 });
           await page.goto('/masters/opening-balance');
