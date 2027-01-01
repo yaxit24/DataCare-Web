@@ -1,5 +1,6 @@
 import { openByHeading, settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { closePrintMenu, leavePrintMenuByEnter } from './printMenu.mjs';
+import { assertPaper, measurePaper, shootSheets, withCompanyHead } from './desktopPaperCases.mjs';
 import { newRow } from './gridRows.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { cancelNumberCase } from './returnFormProofs.mjs';
@@ -1582,6 +1583,13 @@ export const orderCancel = {
         assert.ok(!html.includes('counter(page)'), 'no page number');
         const printPage = await page.context().newPage();
         await printPage.goto(`/api/order-cancel/${vchNo}/print?coBook=${BOOK}&format=html`);
+        // G394: each grid row on its own A4 sheet of the desktop's paper, in the rounded frame (Box1).
+        assertPaper(await measurePaper(printPage), {
+          lines: [0, 0],
+          rounded: true,
+          pageNumbers: false,
+          head: ['ORIGINAL', 'Chq No :', 'Rs :', 'Net Due Amount :'],
+        });
         await ctx.shot(printPage, 'print');
         await printPage.close();
         return {
@@ -1589,6 +1597,82 @@ export const orderCancel = {
           expected: 'OrderCancelVch regions and captions',
           output: Buffer.from(html),
         };
+      },
+    ),
+    C(
+      'output.order-cancel-voucher-sheet',
+      'T16',
+      'output',
+      'G394 (decided by the Mac, 1 Jan 2027), OrderCancelVch.xml: one row on the 11476 x 7835 twip page of an A4 sheet; the title over the rounded frame Box1 (no box of its own), the Rs box Box2 (2760 x 555 twips), the Net Due band (Section7, printed at the bottom of the page) at the foot over the page footer, the stamp box Box3 (1155 x 870) beside For.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const ordNo = await createOrder(page, { advance: 5000 });
+        const vchNo = await create(page, [{ ordNo }]);
+        const view = await page.context().newPage();
+        try {
+          return await withCompanyHead(ctx, async () => {
+            await view.setViewportSize({ width: 834, height: 1123 });
+            await view.goto(`/api/order-cancel/${vchNo}/print?coBook=${BOOK}&format=html`);
+            const sheets = await measurePaper(view);
+            assertPaper(sheets, {
+              lines: [0],
+              rounded: true,
+              pageNumbers: false,
+              head: ['Party Name :', 'Rs :'],
+            });
+            const boxes = await view.evaluate(() => {
+              const at = (selector) => {
+                const el = document.querySelector(selector);
+                const r = el.getBoundingClientRect();
+                const s = getComputedStyle(el);
+                return {
+                  top: Math.round(r.top),
+                  bottom: Math.round(r.bottom),
+                  width: Math.round(r.width),
+                  height: Math.round(r.height),
+                  border: s.borderTopWidth,
+                };
+              };
+              return {
+                title: getComputedStyle(document.querySelector('.dp-title')).borderTopWidth,
+                rs: at('.occ-rs'),
+                stamp: at('.occ-stamp'),
+                due: at('.occ-due'),
+                foot: at('.occ-foot'),
+                frame: at('.dp-frame'),
+              };
+            });
+            assert.equal(boxes.title, '0px', 'the title has no box of its own');
+            assert.deepEqual(
+              [boxes.rs.width, boxes.rs.height, boxes.rs.border],
+              [184, 37, '1px'],
+              'the Rs box, 2760 x 555 twips',
+            );
+            assert.deepEqual(
+              [boxes.stamp.width, boxes.stamp.height],
+              [77, 58],
+              'the stamp box, 1155 x 870 twips',
+            );
+            assert.ok(
+              Math.abs(boxes.due.bottom - boxes.foot.top) <= 1,
+              'the Net Due band sits on the page footer',
+            );
+            assert.ok(
+              Math.abs(boxes.foot.bottom - (boxes.frame.bottom - 2)) <= 1,
+              'the page footer closes the frame',
+            );
+            await shootSheets(ctx, view, 'order-cancel-one-row');
+            return {
+              observation: `voucher ${vchNo}: one A4 sheet, rounded frame ${sheets[0].frameRadius}, Rs box ${boxes.rs.width}x${boxes.rs.height}, stamp ${boxes.stamp.width}x${boxes.stamp.height}, Net Due band at the foot`,
+              expected: { rs: [184, 37], stamp: [77, 58], sheets: 1 },
+              output: Buffer.from(
+                JSON.stringify({ sheets: sheets.map(({ text: _t, ...r }) => r), boxes }, null, 2),
+              ),
+            };
+          });
+        } finally {
+          await view.close();
+        }
       },
     ),
     C(
