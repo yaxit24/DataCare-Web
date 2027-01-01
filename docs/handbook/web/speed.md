@@ -84,3 +84,11 @@ A page drawn from a Crystal file has no clipped, transformed or absolutely place
 Chromium walks every layer for every sheet (the Sales Report took 115 s with them, `crystalPage.ts`).
 
 Tag Stock prints from the browser.
+
+## Excel files (U495)
+
+`web/apps/api/src/modules/reports/xlsxFile.ts` writes every Excel export, without a package. The package before it made the
+whole file in one go on the server's only thread: with 30,000 tags nobody else was served for three seconds. Now the rows are
+written in blocks, compressed outside that thread and dropped, and the server answers others in between: 0.7 s for such a file,
+and a small question during it waits 10 ms (laptop, 1 January 2027). The files say the same as before, cell for cell
+(`web/apps/api/test/fixtures/xlsx`, recorded from the old writer for every kind of export).

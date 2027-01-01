@@ -1,4 +1,4 @@
-import writeXlsxFile from 'write-excel-file/node';
+import { xlsxFile, type FileCell } from './xlsxFile.js';
 
 /**
  * Shared XLSX writer.
@@ -14,14 +14,11 @@ import writeXlsxFile from 'write-excel-file/node';
  * value written from data is emitted as a STRING cell and never as a formula. There is no code path here that
  * produces a formula cell, which is why the test can assert the output XML contains no `<f>` element.
  *
- * PACKAGE CHOICE
- * --------------
- * `write-excel-file@4.1.1` (MIT, one dependency, no native build). SheetJS `xlsx` was rejected on supply
- * chain rather than on the well-known CVE: `GHSA-4r6h-8v6p-xvw6` is a READ-path prototype-pollution bug and
- * the advisory explicitly says write-only workflows are unaffected — but the fix is 0.19.3+ while public npm
- * stops at 0.18.5 and current builds ship from the vendor's own CDN. Adding a non-registry download path is
- * not justified for a write-only need. If a future legacy IMPORT needs SheetJS for reading, that decision
- * must be revisited with the CVE fully in scope.
+ * NO PACKAGE
+ * ----------
+ * The file is written by `xlsxFile.ts` (U495, decided by the Mac, 1 Jan 2027). `write-excel-file` wrote it before, all at once
+ * on the server's only thread: nobody else was served for three seconds while one person exported a busy shop's year. SheetJS
+ * `xlsx` was rejected earlier: its fixed versions are not on public npm.
  */
 
 export type XlsxCellType = 'text' | 'number' | 'date' | 'boolean';
@@ -79,48 +76,42 @@ export function safeFileName(name: string): string {
 /** True when a spreadsheet would treat this text as a formula. */
 export const looksLikeFormula = (s: string): boolean => /^[=+\-@]/.test(s);
 
-function cellFor(value: unknown, col: XlsxColumn): Record<string, unknown> {
-  if (value == null || value === '') return { value: null };
+function cellFor(value: unknown, col: XlsxColumn, bold?: boolean): FileCell | undefined {
+  if (value == null || value === '') return undefined;
+  const asText = (): FileCell => ({ type: 'text', value: String(value), bold });
   const type = col.type ?? 'text';
   if (type === 'number') {
     const n = typeof value === 'number' ? value : Number(String(value));
     // A non-numeric value in a numeric column is written as text rather than silently becoming 0.
-    if (!Number.isFinite(n)) return { type: String, value: String(value) };
-    return { type: Number, value: n, format: col.format };
+    return Number.isFinite(n) ? { type, value: n, format: col.format, bold } : asText();
   }
-  if (type === 'boolean') return { type: Boolean, value: Boolean(value) };
+  if (type === 'boolean') return { type, value: Boolean(value), bold };
   if (type === 'date') {
     const d = value instanceof Date ? value : new Date(String(value));
-    if (Number.isNaN(d.getTime())) return { type: String, value: String(value) };
-    return { type: Date, value: d, format: col.format ?? 'dd/mm/yyyy' };
+    if (Number.isNaN(d.getTime())) return asText();
+    // Excel counts days; 1 January 1970 is day 25,569.
+    return {
+      type,
+      value: d.getTime() / 86_400_000 + 25_569,
+      format: col.format ?? 'dd/mm/yyyy',
+      bold,
+    };
   }
   // Text: always a string cell, so a leading = + - @ can never be evaluated as a formula.
-  return { type: String, value: String(value) };
+  return asText();
 }
 
-/** Build the sheet matrix write-excel-file expects. */
-function sheetMatrix(sheet: XlsxSheet): Record<string, unknown>[][] {
-  const header = sheet.columns.map((c) => ({
-    value: c.header,
-    fontWeight: 'bold' as const,
-    type: String,
-  }));
-  const body = sheet.rows
-    .slice(0, MAX_ROWS)
-    .map((row) => sheet.columns.map((c) => cellFor(row[c.key], c)));
-  const out = [header, ...body];
-  if (sheet.totals) {
-    out.push(
-      sheet.columns.map((c) => {
-        const v = sheet.totals?.[c.key];
-        if (v == null || v === '') return { value: null };
-        // Totals are written as VALUES; a formula would recompute in the client and could disagree
-        // with the figure the report actually produced.
-        return { ...cellFor(v, c), fontWeight: 'bold' as const };
-      }),
-    );
+/** The rows of a sheet: the header, the data, and the totals as VALUES. */
+function* sheetRows(sheet: XlsxSheet): Generator<(FileCell | undefined)[]> {
+  yield sheet.columns.map((c) => ({ type: 'text', value: c.header, bold: true }));
+  const last = Math.min(sheet.rows.length, MAX_ROWS);
+  for (let i = 0; i < last; i++) {
+    const row = sheet.rows[i]!;
+    yield sheet.columns.map((c) => cellFor(row[c.key], c));
   }
-  return out;
+  // A formula would recompute in the client and could disagree with the figure the report actually produced.
+  const { totals } = sheet;
+  if (totals) yield sheet.columns.map((c) => cellFor(totals[c.key], c, true));
 }
 
 export interface XlsxResult {
@@ -136,14 +127,13 @@ export const XLSX_CONTENT_TYPE =
 export async function renderXlsx(sheets: XlsxSheet[], fileName: string): Promise<XlsxResult> {
   if (!sheets.length) throw new Error('xlsx export requires at least one sheet');
   const taken = new Set<string>();
-  // Multi-sheet form: one object per sheet carrying its own name, column widths and data.
-  const spec = sheets.map((s) => ({
-    sheet: safeSheetName(s.name, taken),
-    data: sheetMatrix(s),
-    columns: s.columns.map((c) => ({ width: Math.min(Math.max(c.width ?? 14, 6), 60) })),
-    stickyRowsCount: 1, // keep headers visible when scrolling a long report
-  }));
-  const buffer = await (await writeXlsxFile(spec as never)).toBuffer();
+  const buffer = await xlsxFile(
+    sheets.map((s) => ({
+      name: safeSheetName(s.name, taken),
+      widths: s.columns.map((c) => Math.min(Math.max(c.width ?? 14, 6), 60)),
+      rows: sheetRows(s), // the first row stays visible when scrolling a long report
+    })),
+  );
   return {
     buffer,
     fileName: `${safeFileName(fileName)}.xlsx`,
