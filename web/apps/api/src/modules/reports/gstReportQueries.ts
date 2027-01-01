@@ -95,18 +95,19 @@ const taxRateSql = (closed: boolean): string =>
  * B334, B436: the lines of a closed year, each with the Gst Type its bill was saved with. Heads and lines go through one
  * sorted pass: the heads have no index on the voucher, and a search for every line took 35 s on a busy shop's year. A join
  * would do only as long as the planner knows the sizes. `is_line` is true on a line and NULL, not false, on a head, so that
- * the planner does not take the lines for a few.
+ * the planner does not take the lines for a few; for the same reason the company and the location, one value in every line,
+ * are not joined on but given.
  */
 const linesWithSavedTypeSql = (table: string, tax: string, discount: string, scope: string) =>
   `SELECT * FROM (
          SELECT u.*,max(u.head_type) OVER (PARTITION BY u."CO_BOOK",u."VCH_NO") AS saved_type
            FROM (
-             SELECT TRUE AS is_line,l.tenant_id,l."CO_CODE",l."LC_CODE",l."CO_BOOK",l."VCH_NO",l."AC_CODE",l."IT_CODE",
+             SELECT TRUE AS is_line,l."CO_BOOK",l."VCH_NO",l."AC_CODE",l."IT_CODE",
                     l."ITM_PCS"::numeric AS "ITM_PCS",l."ITM_NWT"::numeric AS "ITM_NWT",l."NET_AMT"::numeric AS "NET_AMT",
                     ${tax}::numeric AS tax,${discount}::numeric AS discount,NULL::text AS head_type
                FROM "${table}" l WHERE ${scope}
              UNION ALL
-             SELECT NULL,h.tenant_id,h."CO_CODE",h."LC_CODE",h."CO_BOOK",h."VCH_NO",NULL,NULL,NULL,NULL,NULL,NULL,NULL,
+             SELECT NULL,h."CO_BOOK",h."VCH_NO",NULL,NULL,NULL,NULL,NULL,NULL,NULL,
                     h."AC_GST_TYPE"::text
                FROM "SL_DATA" h
               WHERE h.tenant_id=$1 AND h."CO_CODE"=$2 AND h."LC_CODE"=$3 AND h."CO_YEAR"=$4
@@ -271,9 +272,9 @@ export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHs
               COALESCE(d."NET_AMT",0)::numeric AS item_amount,COALESCE(${sales.tax},0)::numeric AS item_tax,
               COALESCE(${sales.discount},0)::numeric AS item_discount
          FROM ${sales.from} d
-         JOIN "ITEM_MAST" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE"
-         JOIN "BOOK_DATA" bk ON bk.tenant_id=d.tenant_id AND bk."CO_CODE"=d."CO_CODE" AND bk."LC_CODE"=d."LC_CODE" AND bk."CO_BOOK"=d."CO_BOOK"
-         LEFT JOIN "AC_MAST" ac ON ac.tenant_id=d.tenant_id AND ac."CO_CODE"=d."CO_CODE" AND ac."LC_CODE"=d."LC_CODE" AND ac."AC_CODE"=d."AC_CODE"
+         JOIN "ITEM_MAST" i ON i.tenant_id=$1 AND i."CO_CODE"=$2 AND i."IT_CODE"=d."IT_CODE"
+         JOIN "BOOK_DATA" bk ON bk.tenant_id=$1 AND bk."CO_CODE"=$2 AND bk."LC_CODE"=$3 AND bk."CO_BOOK"=d."CO_BOOK"
+         LEFT JOIN "AC_MAST" ac ON ac.tenant_id=$1 AND ac."CO_CODE"=$2 AND ac."LC_CODE"=$3 AND ac."AC_CODE"=d."AC_CODE"
         WHERE ${sales.where} AND bk.tenant_id=$1 AND bk."BOOK_TYPE"='T'
           AND bk."MAIN_BOOK" IN ('SALES','LABOUR WORK','SERVICE INC','E INVOICE')
        UNION ALL
@@ -281,18 +282,18 @@ export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHs
               -(CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(r."ITM_PCS",0) ELSE COALESCE(r."ITM_NWT",0) END)::numeric,
               -COALESCE(r."NET_AMT",0)::numeric,-COALESCE(${returns.tax},0)::numeric,0::numeric
          FROM ${returns.from} r
-         JOIN "ITEM_MAST" i ON i.tenant_id=r.tenant_id AND i."CO_CODE"=r."CO_CODE" AND i."IT_CODE"=r."IT_CODE"
-         JOIN "BOOK_DATA" bk ON bk.tenant_id=r.tenant_id AND bk."CO_CODE"=r."CO_CODE" AND bk."LC_CODE"=r."LC_CODE" AND bk."CO_BOOK"=r."CO_BOOK"
-         LEFT JOIN "AC_MAST" ac ON ac.tenant_id=r.tenant_id AND ac."CO_CODE"=r."CO_CODE" AND ac."LC_CODE"=r."LC_CODE" AND ac."AC_CODE"=r."AC_CODE"
+         JOIN "ITEM_MAST" i ON i.tenant_id=$1 AND i."CO_CODE"=$2 AND i."IT_CODE"=r."IT_CODE"
+         JOIN "BOOK_DATA" bk ON bk.tenant_id=$1 AND bk."CO_CODE"=$2 AND bk."LC_CODE"=$3 AND bk."CO_BOOK"=r."CO_BOOK"
+         LEFT JOIN "AC_MAST" ac ON ac.tenant_id=$1 AND ac."CO_CODE"=$2 AND ac."LC_CODE"=$3 AND ac."AC_CODE"=r."AC_CODE"
         WHERE ${returns.where} AND bk.tenant_id=$1 AND bk."BOOK_TYPE"='T'
        UNION ALL
        SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",${gstType('d')},
               -(CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(d."ITM_PCS",0) ELSE COALESCE(d."ITM_NWT",0) END)::numeric,
               -COALESCE(d."NET_AMT",0)::numeric,-COALESCE(${sales.tax},0)::numeric,-COALESCE(${sales.discount},0)::numeric
          FROM ${sales.from} d
-         JOIN "ITEM_MAST" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE"
-         JOIN "BOOK_DATA" bk ON bk.tenant_id=d.tenant_id AND bk."CO_CODE"=d."CO_CODE" AND bk."LC_CODE"=d."LC_CODE" AND bk."CO_BOOK"=d."CO_BOOK"
-         LEFT JOIN "AC_MAST" ac ON ac.tenant_id=d.tenant_id AND ac."CO_CODE"=d."CO_CODE" AND ac."LC_CODE"=d."LC_CODE" AND ac."AC_CODE"=d."AC_CODE"
+         JOIN "ITEM_MAST" i ON i.tenant_id=$1 AND i."CO_CODE"=$2 AND i."IT_CODE"=d."IT_CODE"
+         JOIN "BOOK_DATA" bk ON bk.tenant_id=$1 AND bk."CO_CODE"=$2 AND bk."LC_CODE"=$3 AND bk."CO_BOOK"=d."CO_BOOK"
+         LEFT JOIN "AC_MAST" ac ON ac.tenant_id=$1 AND ac."CO_CODE"=$2 AND ac."LC_CODE"=$3 AND ac."AC_CODE"=d."AC_CODE"
         WHERE ${sales.where} AND bk.tenant_id=$1 AND bk."BOOK_TYPE"='T' AND bk."MAIN_BOOK"='E CRNT'
        UNION ALL
        SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",ac."AC_GST_TYPE",
