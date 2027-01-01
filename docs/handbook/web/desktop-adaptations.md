@@ -2266,6 +2266,14 @@ for the same content in a web layout. What the web does and where it differs:
   (`TR_CASH.cs:3099-3101`), and "Chq No :" only for a receipt with a cheque number (`{CASH_DATA.CHQ_NO} = ''`
   suppresses it); the group header, with Vch Date and Vch No, repeats per receipt on the desktop, the web prints the
   company block once.
+- **"E.&O.E." on the web's footers (noted for G395).** No desktop layout prints it: no file in
+  `extraction_output/rpt_xml/` has the words. It is a web addition: the default declaration of `billFooter`
+  (`docChrome.ts`, "Certified that the particulars given above are true and correct. Subject to local jurisdiction.
+  E.&O.E.") came with the first import of the web application (`f0d9b00ec`), and the documents' own declarations that end in
+  it came with their prints (#84, #86, #87, #88 and later). The GST voucher bills (SalesBillA4Gst, SalesBillA4,
+  SalesRtnA4Gst, PurcBillA4Gst, PrRtnBillGst) print `saleBillFooter` instead, the file's "Terms & conditions :" and
+  "Certified that the particulars given above are true and correct" with no "E.&O.E." (B132). The words are left as they
+  are.
 - **Sales Return print (G10).** TR_SALE_RTN prints SalesRtnA4Gst on a T book and SalesRtnA4 on any other
   (`TR_SALE_RTN.cs:15198-15205`). The desktop first stages the sold and received lines into the shared table
   RATE_CUT_ISU_REC (`:15192-15196`); the web reads SL_DETL and SL_DETL_RTN directly and stages nothing. SalesRtnA4's
@@ -2278,6 +2286,14 @@ for the same content in a web layout. What the web does and where it differs:
   prints 0.00 and no words; the web prints the return's own figures (U331). Its HSN summary
   is a web addition (the layout has none): each group takes its share of `SL_DATA.DISC_AMT`, the return's own discount
   (`TR_SALE_RTN.cs:12631` stores 0 for a desktop return), so the column adds up to the value taxed.
+- **The Credit Note's company head (G395).** SalesRtnA4Gst prints the seller from CO_MAST: CO_NAME, CO_ADD1, `@CoAdd2`
+  (CO_ADD2 ' , ' CO_ADD3), `@CoCity` (CO_CITY, Mo : CO_MOBILE, Ph : CO_PHONE), `@GstNo` ('GSTIN : ' CO_GST_NO) and
+  CO_STATE (`SalesRtnA4Gst.xml:622-710`, `:1200`); SalesRtnA4 the same without `@GstNo` (`SalesRtnA4.xml:547-939`). The
+  web prints these lines from the company master (`headLines` in `billFormats.ts`), as every other voucher bill does. A
+  company whose master holds only its name, as the demo and test companies `seedCompany` provisions, prints the captions
+  with empty values (`,`, `Mo : Ph :`, `GSTIN :`), as the desktop does for an empty master; the Company Master screen fills
+  them. `web/apps/api/test/saleReturnPrint.test.ts` and the browser case `exchange.kasar-let-off-credit-note-book` check the
+  head with a filled master.
 
 ## Approval Isu and Approval Rtn helps (WP-V3)
 
