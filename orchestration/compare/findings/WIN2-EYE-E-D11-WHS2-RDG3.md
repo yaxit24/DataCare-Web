@@ -16,9 +16,9 @@ EYE read pairs of pictures only: no browser, no code, no SQL. It found two kinds
 |---|---|---|---|
 | Broken copy of the desktop page | Order forms | Totals under the last line, open frame | G393, #756 (merged) |
 | Broken copy | TagCanBill, OrderCancelVch | Open frame, no column rules; no Rs box, no stamp box | G394, #759 (merged) |
-| Broken copy | Tag numbers and HUIDs on the Crystal prints | Cut or shrunk | G397, #769 (open) |
+| Broken copy | Tag numbers and HUIDs on the Crystal prints | Cut or shrunk | G397, #769 (approved; merges after #770) |
 | Broken copy | Ledger Gold No and Silver No; long party name in the Sales Report; WhSalesBill balance captions | Frame stops under Net Fine; name shrunk to a tiny font; captions wrap | G398a-c, #770 (merged) |
-| Broken copy | GSTR 1 (and GSTR 2) | Grand Total on every page; loose head | G502, #772 (open) |
+| Broken copy | GSTR 1 (and GSTR 2) | Grand Total on every page; loose head | G502, #772 (merged) |
 | Web design, not a copy | The `docChrome` voucher bills: SalesBillA4 / A4Gst / Hz / Vr, PurcBillA4Gst, PrRtnBillGst, SalesRtnA4, Credit Note, CashBankBill, RateCutBill, WhSalesBill | Blue head row, no outer frame, totals under the lines, footer in dashed rules | The owner's decision: these bills keep the web design. G396, #767 (merged) keeps their colours on paper without Background graphics |
 
 The reports (ledgers, stock, HUID, cash and bank, order report, GSTR 3) looked the same as the desktop to the eye. The small
@@ -43,7 +43,7 @@ All prints were made as real A4 PDF pages, not cut from a wide window.
 
 | Print | Finding | Sev | What became of it |
 |---|---|---|---|
-| GSTR 1 | Grand Total on every page; head block not boxed; flat IGST / CGST / SGST head; invoice over 2 lines; Indian separators ([`E-gstr1-a4-p1-web.png`](win2-eye-e-d11/E-gstr1-a4-p1-web.png)) | B | G502, #772 (open), by the March `Gstr_1.xml` |
+| GSTR 1 | Grand Total on every page; head block not boxed; flat IGST / CGST / SGST head; invoice over 2 lines; Indian separators ([`E-gstr1-a4-p1-web.png`](win2-eye-e-d11/E-gstr1-a4-p1-web.png)) | B | G502, #772 (merged), by the March `Gstr_1.xml` |
 | OrderCancelVch (before #759) | Boxed title bar, square frame, no Rs box, no stamp box ([`E-orc5-a4-p1-web.png`](win2-eye-e-d11/E-orc5-a4-p1-web.png)) | B | G394, #759 (merged) |
 | Silver ledger No | Frame and column rules stop under Net Fine / Closing, as Gold No | C | G398a, #770 (merged) |
 | WhSalesBill WHS/00004 | Vch Desc missing; only Gr Wt totalled; Bill Total 1,000 under Outstanding 57,100 ([`E-whs4-a4-p1-web.png`](win2-eye-e-d11/E-whs4-a4-p1-web.png)) | B (to check) | Checked by WHS2 (below) |
