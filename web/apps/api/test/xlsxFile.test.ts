@@ -50,7 +50,10 @@ const readBack = async (values: string[]) =>
 describe('the file of an Excel export', () => {
   const recorded = readdirSync(FIXTURES).filter((name) => name.endsWith('.json'));
   it.each(recorded)('says the same as the writer before it: %s', async (name) => {
-    const { fileName, sheets, before } = JSON.parse(readFileSync(new URL(name, FIXTURES), 'utf8'), revive);
+    const { fileName, sheets, before } = JSON.parse(
+      readFileSync(new URL(name, FIXTURES), 'utf8'),
+      revive,
+    );
     const made = await renderXlsx(sheets, fileName);
     expect(said(made.buffer)).toEqual(said(Buffer.from(before, 'base64')));
   });
