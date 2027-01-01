@@ -198,6 +198,7 @@ function hsnArmScope(alias: string, input: GstReportInput): string {
  * B433: a line's part of its credit note's tax. The desktop reads RTN_IT_TAX_AMT (RP_GST.cs:2719), which its Sales Return
  * never fills, so the goods came off and their GST stayed (WEB-CHANGE, decided by the Mac, 1 Jan 2027). The note's stored tax
  * is shared by the value of the lines; each takes the difference of two rounded running sums, so they add up to it exactly.
+ * SL_DATA has no index on the voucher key: the headers of the notes' books are read once, never a line at a time.
  */
 function noteLinesSql(scope: string): string {
   const note = `PARTITION BY l.tenant_id,l."LC_CODE",l."CO_BOOK",l."VCH_NO"`;
@@ -210,12 +211,14 @@ function noteLinesSql(scope: string): string {
                 CASE WHEN COALESCE(l."RTN_IT_TAX_AMT",0)<>0 THEN l."RTN_IT_TAX_AMT"::numeric
                      ELSE ${upTo('CURRENT ROW')}-${upTo('1 PRECEDING')} END AS note_tax
            FROM "SL_DETL_RTN" l
-           LEFT JOIN LATERAL (
-             SELECT COALESCE(s."TAX_AMT",0)::numeric AS tax,COALESCE(s."IGST_TAX",0)<>0 AS igst
+           LEFT JOIN (
+             SELECT DISTINCT ON (s."CO_BOOK",s."VCH_NO") s."CO_BOOK",s."VCH_NO",
+                    COALESCE(s."TAX_AMT",0)::numeric AS tax,COALESCE(s."IGST_TAX",0)<>0 AS igst
                FROM "SL_DATA" s
-              WHERE s.tenant_id=l.tenant_id AND s."CO_CODE"=l."CO_CODE" AND s."LC_CODE"=l."LC_CODE"
-                AND s."CO_YEAR"=l."CO_YEAR" AND s."CO_BOOK"=l."CO_BOOK" AND s."VCH_NO"=l."VCH_NO" LIMIT 1
-           ) h ON TRUE
+              WHERE s.tenant_id=$1 AND s."CO_CODE"=$2 AND s."LC_CODE"=$3 AND s."CO_YEAR"=$4
+                AND s."CO_BOOK" IN (SELECT l."CO_BOOK" FROM "SL_DETL_RTN" l WHERE ${scope})
+              ORDER BY s."CO_BOOK",s."VCH_NO",s.row_id
+           ) h ON h."CO_BOOK"=l."CO_BOOK" AND h."VCH_NO"=l."VCH_NO"
           WHERE ${scope}`;
 }
 
