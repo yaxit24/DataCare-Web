@@ -31,6 +31,7 @@ import {
   type WholesaleLineResult,
   type WholesaleLineSettings,
 } from '@datacare/core';
+import { openingDay } from './localDate';
 import { savedFigure } from './savedFigure';
 import { settleAnchor, type SettleAnchor } from './wholesaleSettle';
 import { companyFlag, companySetting, type CompanySettingValues } from './companySettings';
@@ -474,7 +475,7 @@ const blankHeader = (vchDate: string): VoucherHeader => ({
   ksrFineCr: '',
 });
 
-export const blankVoucher = (vchDate = todayLocal()): VoucherState => ({
+export const blankVoucher = (vchDate = openingDay()): VoucherState => ({
   header: blankHeader(vchDate),
   settle: settleAnchor(blankHeader(vchDate)),
   vchTime: '',

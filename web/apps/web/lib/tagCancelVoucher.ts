@@ -24,6 +24,7 @@ import {
   type TagCancelSettings,
   type TagCancelTotals,
 } from '@datacare/core';
+import { openingDay } from './localDate';
 import { companyFlag, companySetting, type CompanySettingValues } from './companySettings';
 
 export type TagCancelMode = 'cancel' | 'transfer' | 'adjust';
@@ -785,7 +786,7 @@ export interface VoucherHeaderDraft {
   vchDesc: string;
 }
 
-export const blankHeader = (vchDate = todayLocal()): VoucherHeaderDraft => ({
+export const blankHeader = (vchDate = openingDay()): VoucherHeaderDraft => ({
   vchDate,
   empCode: '',
   empName: '',

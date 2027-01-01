@@ -19,7 +19,7 @@ import { LookupPicker } from '../../../../components/LookupPicker';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { useVoucherPrint, VoucherPrintPanel } from '../../../../components/VoucherPrintPanel';
-import { todayLocal } from '../../../../lib/localDate';
+import { openingDay } from '../../../../lib/localDate';
 import { focusLabel, focusLater, rowOfFocus } from '../../../../lib/gridFocus';
 import { contraTyped, fineEnter, plainEnter, type FineColumn } from '../../../../lib/contraKeys';
 import { DELETE_QUESTION, DELETE_SUCCESS, numberAfterSave } from '../../../../lib/cashBankEntry';
@@ -71,7 +71,7 @@ function FineJvPage() {
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const [coBook, setCoBook] = useState('');
-  const [vchDate, setVchDate] = useState(todayLocal());
+  const [vchDate, setVchDate] = useState(openingDay());
   const [metal, setMetal] = useState<'G' | 'S'>('G');
   const [empCode, setEmpCode] = useState('');
   const [empName, setEmpName] = useState('');
@@ -243,8 +243,8 @@ function FineJvPage() {
     setFacts(NO_FACTS);
     setBlankForm((count) => count + 1);
     setRows([blankRow('DR')]); // Rows = 2, the heading and row 1 (:1417, :1467)
-    setVchDate(todayLocal());
-    setDayDate(todayLocal());
+    setVchDate(openingDay());
+    setDayDate(openingDay());
     setNumberOpen(false);
     setEmpCode('');
     setEmpName('');
@@ -299,7 +299,7 @@ function FineJvPage() {
       setMetal(String(d.metal ?? 'G') === 'S' ? 'S' : 'G');
       setEmpCode(String(d.empCode ?? ''));
       setEmpName(String(d.empName ?? ''));
-      const savedDate = toIsoDate(d.vchDate ?? todayLocal());
+      const savedDate = toIsoDate(d.vchDate ?? openingDay());
       setVchDate(savedDate);
       setDayDate(savedDate);
       setNumberOpen(false);
@@ -539,6 +539,7 @@ function FineJvPage() {
               <label>Book</label>
               <BookSelect
                 value={coBook}
+                disabled={!!loadedVch}
                 onChange={setCoBook}
                 preferred="FJV"
                 mainBooks={FINE_JV_MAIN_BOOKS}

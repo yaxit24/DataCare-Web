@@ -64,7 +64,7 @@ import {
 } from '../../../../lib/purchaseReturnForm';
 import { useVoucherDelete } from '../../../../lib/cashBankDelete';
 import { renumberNotice } from '../../../../lib/voucherRenumber';
-import { todayLocal } from '../../../../lib/localDate';
+import { openingDay } from '../../../../lib/localDate';
 import { billTotals, purchaseReturnRoundingPolicy } from '@datacare/core';
 import { closeZoomed, openedByZoom } from '../../../../lib/voucherZoom';
 import { ActionBar } from '../../../../components/ActionBar';
@@ -74,7 +74,7 @@ import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { isInterStateType } from '../../../../lib/interState';
 
 const n = (v: string) => Number(v) || 0;
-const today = () => todayLocal();
+const today = () => openingDay();
 const failure = (e: unknown, fallback: string) =>
   e instanceof ApiError ? e.body?.message || e.body?.error || e.message : fallback;
 
@@ -564,6 +564,7 @@ function PurchaseReturnPage() {
               <BookSelect
                 askOnOpen
                 value={coBook}
+                disabled={!!loadedVchNo}
                 onChange={chooseBook}
                 onBooks={(rows) => {
                   booksRef.current = rows;

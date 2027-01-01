@@ -3501,3 +3501,17 @@ took it: a purchase edit that changes its item, pieces or weights, or drops its 
 already sold or issued, so its weight, pieces and item cannot be changed and its line cannot be removed. Nothing was saved.
 …", `web/apps/api/src/modules/purchase/purchaseDesktopRows.ts` `soldTagKeptMessage`). The rest of such a purchase (rate,
 party, another line) stays changeable, as on the desktop.
+
+## The Book of a loaded voucher, and the date in a year that is over (U491, U492; decided by the Mac, 1 Jan 2027)
+
+- **A loaded voucher keeps its Book (U491).** The desktop opens one form for one book (`CurBookHelp`,
+  `DC_Main.cs:1541-1562`), so a voucher on the screen cannot be taken into another book. The web has a Book box on the
+  form; while a saved voucher is loaded the box is locked, and Cancel frees it. Before, the screen kept "Loaded #" under the
+  other book, Save answered "changed by someone else" and Delete "not found". Sales Order, Tag Cancel and Stock Adjust
+  clear the form on another book instead, as before.
+- **A new voucher opens inside the open year (U492).** WEB-CHANGE. The desktop proposes today in every year
+  (`MDI_FORM.cs:11138`, `TR_SALE.cs:14012`) and refuses the save when today is outside the year
+  (`TR_SALE.cs:15060`, "Voucher Date Not In Current Year"). The web proposes the year's last day in a year that is over and
+  its first day in a year that has not begun (`openingDay` in `web/apps/web/lib/localDate.ts`; the two days come with
+  `/me`, from `YEAR_MAST`, as the save guard reads them). The same for the dates of the Sales, Purchase, Tag Stock and
+  HuId reports. Daily Rate keeps today. The refusal stays for a typed date.

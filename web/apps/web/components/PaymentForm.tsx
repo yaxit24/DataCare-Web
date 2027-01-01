@@ -17,7 +17,7 @@ import { EmployeeField } from './PurchaseVoucherHelps';
 import { PartyBalance } from './PartyBalance';
 import { RateTicker } from './RateTicker';
 import { useGridKeyboard } from './GridKeyboard';
-import { todayLocal } from '../lib/localDate';
+import { openingDay } from '../lib/localDate';
 import { useBusinessScope, useTenantFeature } from './BusinessScope';
 import { DesktopDateInput } from './DesktopDateInput';
 import { CashBankGrid, blankLine, mblank, type MLine } from './CashBankGrid';
@@ -101,7 +101,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   }, [books, coBook, ownFamily]);
   // TR_CASH saves the operator's voucher date (mVchDate, TR_CASH.cs:3021). The form had no date field,
   // so every receipt and payment was dated the moment it was saved.
-  const [vchDate, setVchDate] = useState(() => todayLocal());
+  const [vchDate, setVchDate] = useState(() => openingDay());
   const mainBooks = financeMainBooks(kind, mode);
   useEffect(() => {
     setMode(initialFinanceMode(window.location.search));
@@ -270,15 +270,15 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     ])
       clear('');
     employee.show(entry.employee);
-    setDayDate(todayLocal());
-    setMlines([blankLine(todayLocal())]);
+    setDayDate(openingDay());
+    setMlines([blankLine(openingDay())]);
     setActiveRow(0);
     setGridBalanceAc('');
     setLoadedVch('');
     setLockDate('');
     setUserDelete(false);
     setHiddenNo('');
-    setVchDate(todayLocal());
+    setVchDate(openingDay());
     entry.restart();
   }
 
@@ -303,7 +303,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       setLoadedVch(vchNo);
       // TR_CASH DISPLAY_DATA refills the grid from every CASH_DATA row (TR_CASH.cs:2742-2834).
       const rows: any[] = Array.isArray(d.lines) ? d.lines : [];
-      const savedDate = toIsoDate(d.vchDate ?? todayLocal());
+      const savedDate = toIsoDate(d.vchDate ?? openingDay());
       const savedMode = String(d.mode ?? 'cash');
       const grid = linesFromVoucher(rows, savedDate);
       if (grid.length) setMlines(grid);
@@ -611,6 +611,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             <label>Book</label>
             <BookSelect
               value={coBook}
+              disabled={!!loadedVch}
               onChange={setCoBook}
               mainBooks={mainBooks}
               onBooks={setBooks}

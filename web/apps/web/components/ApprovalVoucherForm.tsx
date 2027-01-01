@@ -6,7 +6,7 @@ import { formatDesktopDate, round, toIsoDate } from '@datacare/core';
 import { ApiError, get } from '../lib/api';
 import { useScreenApi } from '../lib/screenApi';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
-import { todayLocal } from '../lib/localDate';
+import { openingDay } from '../lib/localDate';
 import { useBusinessScope } from './BusinessScope';
 import { BookSelect } from './BookSelect';
 import { DesktopDateInput } from './DesktopDateInput';
@@ -117,7 +117,7 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
   const [loadedNo, setLoadedNo] = useState('');
   const [savedNo, setSavedNo] = useState<number | undefined>();
   const [version, setVersion] = useState('');
-  const [vchDate, setVchDate] = useState(todayLocal());
+  const [vchDate, setVchDate] = useState(openingDay());
   const [vchTime, setVchTime] = useState(() =>
     new Date().toLocaleTimeString('en-GB', { hour12: false }),
   );
@@ -182,7 +182,7 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
     next.reset(loadedNo ? '' : next.nextNo);
     setLoadedNo('');
     setVersion('');
-    setVchDate(todayLocal());
+    setVchDate(openingDay());
     setVchTime(new Date().toLocaleTimeString('en-GB', { hour12: false }));
     setPartyAc('');
     setPartyName('');
@@ -199,7 +199,7 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
     setVoucherNo(view.voucherNo);
     setLoadedNo(view.voucherNo);
     setVersion(view.version);
-    setVchDate(toIsoDate(view.vchDate || todayLocal()));
+    setVchDate(toIsoDate(view.vchDate || openingDay()));
     setVchTime(String(view.vchTime || '').slice(0, 8));
     setPartyAc(String(view.partyAc || ''));
     setPartyName(String(view.partyName || ''));

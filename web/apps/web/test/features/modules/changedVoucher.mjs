@@ -5,7 +5,7 @@ import { changedPurchaseCases } from './changedPurchase.mjs';
 import { changedScreenCases } from './changedScreens.mjs';
 import { changedOtherCases } from './changedOther.mjs';
 import { changedSaleCases } from './changedSale.mjs';
-import { enterFillsToday } from './voucherDateEnter.mjs';
+import { enterFillsToday, oldYearOpensOnItsLastDay } from './voucherDateEnter.mjs';
 
 /** E9: every voucher screen of Lite, one box changed after the save against the same voucher typed new. */
 const caseOf = (feature) => (id, compare) => ({
@@ -102,6 +102,15 @@ export const changedVoucherOther = moduleOf(
         'DC_Main.cs:1561-1600 SetDate case 1, from mVchDate_KeyDown (TR_KR_ISU.cs:5687-5694) (B352)',
       requiredEvidence: ['browser', 'expected'],
       run: enterFillsToday,
+    },
+    {
+      ...C('date.old-year-opens-on-its-last-day'),
+      group: 'T02',
+      kind: 'read-only',
+      source:
+        'U492: TR_SALE.cs:15060 refuses a date outside the year; MDI_FORM.cs:11138 and TR_SALE.cs:14012 propose today (decided by the Mac, 1 Jan 2027)',
+      requiredEvidence: ['browser', 'expected'],
+      run: oldYearOpensOnItsLastDay,
     },
   ],
 );

@@ -154,6 +154,14 @@ export const salesReturnKasarCases = ({ C, ...s }) =>
 
         await openBook();
         await s.openSaved(page, vchNo);
+        // U491: the Book of a loaded return is locked, and Cancel frees it.
+        const bookBox = page
+          .getByRole('combobox', { name: 'Configured book', exact: true })
+          .first();
+        assert.equal(await bookBox.isDisabled(), true, 'the Book of a loaded return');
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await page.waitForFunction((el) => !el.disabled, await bookBox.elementHandle());
+        await s.openSaved(page, vchNo);
         // The harness accepts "Are You Sure To Delete This Voucher now?" and "Delete Success.".
         const [gone] = await Promise.all([
           page.waitForResponse(

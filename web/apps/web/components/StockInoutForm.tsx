@@ -8,7 +8,7 @@ import { LookupPicker } from './LookupPicker';
 import { useGridKeyboard } from './GridKeyboard';
 import { ExtendedBodyCells, ExtendedHeaderCells, GridModeToggle } from './ExtendedGrid';
 import { fineFor } from '@datacare/core';
-import { todayLocal } from '../lib/localDate';
+import { openingDay } from '../lib/localDate';
 import { DesktopDateInput } from './DesktopDateInput';
 import { ActionBar } from './ActionBar';
 import { useRouter } from 'next/navigation';
@@ -190,7 +190,7 @@ const blank = (): Line => ({
 
 const n = (value: string) => Number(value || 0);
 const str = (value: unknown) => (value == null || Number(value) === 0 ? '' : String(value));
-const currentDate = () => todayLocal();
+const currentDate = () => openingDay();
 const errorText = (error: unknown) =>
   error instanceof ApiError
     ? error.body?.detail || error.body?.message || error.body?.error || error.message
@@ -423,7 +423,12 @@ export function StockInoutForm({ direction }: { direction: Direction }) {
           <div className="row">
             <div className="field">
               <label>Book</label>
-              <BookSelect value={coBook} onChange={setCoBook} mainBooks={[mainBook]} />
+              <BookSelect
+                value={coBook}
+                disabled={!!loadedVchNo}
+                onChange={setCoBook}
+                mainBooks={[mainBook]}
+              />
             </div>
             <div className="field">
               <DesktopDateInput

@@ -26,7 +26,7 @@ import { useBusinessScope } from '../../../../components/BusinessScope';
 import { focusAfterRender, useGridKeyboard } from '../../../../components/GridKeyboard';
 import { ParityContainmentFieldset } from '../../../../components/ParityContainmentNotice';
 import { parityContainmentMessage, parityContainmentRule } from '@datacare/core/containment';
-import { todayLocal } from '../../../../lib/localDate';
+import { openingDay } from '../../../../lib/localDate';
 import { closeZoomed, openedByZoom, useVoucherZoom } from '../../../../lib/voucherZoom';
 import SubDetailGrid, {
   blankSubDetailRow,
@@ -166,7 +166,7 @@ interface SavedOpening {
   notice?: string;
 }
 const n = (v: string) => vbVal(v); // Val(cell.Text), B338
-const currentDate = () => todayLocal();
+const currentDate = () => openingDay();
 const gridCell = (row: number, column: number) => ({
   'data-grid-row': row,
   'data-grid-column': column,
@@ -1101,6 +1101,7 @@ function TagOpeningPage() {
               >
                 <BookSelect
                   value={coBook}
+                  disabled={!!loadedVchNo}
                   onChange={setCoBook}
                   preferred={tagGen ? 'TGN' : 'TOP'}
                   mainBooks={tagGen ? ['TAG GEN'] : ['OPSTK', 'TAG OPENING']}

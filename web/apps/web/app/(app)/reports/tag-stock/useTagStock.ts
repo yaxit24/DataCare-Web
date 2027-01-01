@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { nextGridSort, type GridSort } from '@datacare/core';
 import { ApiError, get, getDownload, post } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
-import { todayLocal } from '../../../../lib/localDate';
+import { openingDay, todayLocal } from '../../../../lib/localDate';
 import { isoToDesktop, parseDesktopDate } from './dateText';
 import type {
   TagStockAdjusted,
@@ -22,7 +22,7 @@ export const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
 export const COUNTER_QUESTION = "'Yes' Then Counter Wise Summ Report?";
 
 const blankFilters = (): TagStockFilters => {
-  const today = isoToDesktop(todayLocal());
+  const today = isoToDesktop(openingDay());
   return {
     rptType: 'tag',
     from: today,
