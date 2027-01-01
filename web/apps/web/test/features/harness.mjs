@@ -372,6 +372,8 @@ export async function openSession(stack, credentials) {
   const open = new Map();
   const sent = [];
   page.on('request', (request) => {
+    // Another page is asked for: nobody waits for the answers of the one that is left.
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) open.clear();
     const path = new URL(request.url()).pathname;
     if (!path.startsWith('/api/')) return;
     open.set(request, Date.now());
