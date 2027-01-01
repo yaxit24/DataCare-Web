@@ -78,10 +78,11 @@ export async function seedDemo(
         WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE" IN ('GOLD','SILVR') AND coalesce(btrim("UNIT_NAME"),'')=''`,
       config.demoTenant,
     );
-    // A local (intra-state) customer, so GST splits into CGST/SGST as it would in the shop.
+    // A local (intra-state) customer, so GST splits into CGST/SGST as it would in the shop. Group 20 SUNDRY DEBTORS: in
+    // 30 PURCHASE the customer is no party, and Balance TrFr leaves the balance behind (BtmSchm.cs:2709; B431).
     await tx.$executeRawUnsafe(
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR")
-       SELECT $1,'01','01','CUST01','DEMO CUSTOMER','L','30'
+       SELECT $1,'01','01','CUST01','DEMO CUSTOMER','L','20'
         WHERE NOT EXISTS (SELECT 1 FROM "AC_MAST" WHERE "CO_CODE"='01' AND "AC_CODE"='CUST01')`,
       config.demoTenant,
     );

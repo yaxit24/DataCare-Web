@@ -16,6 +16,7 @@ import {
 import { seedLitePurchaseBooks } from './seedLitePurchaseBooks.js';
 import { seedLiteSalesBooks } from './seedLiteSalesBooks.js';
 import { applyOldFieldProvisionTx, oldFieldMarksTx } from './oldFieldProvision.js';
+import { INSTALLER_ACCOUNTS } from '../utilities/dataImportLite.js';
 
 /**
  * Company provisioning seed. A brand-new web company needs the system accounts that the posting engine
@@ -25,6 +26,13 @@ import { applyOldFieldProvisionTx, oldFieldMarksTx } from './oldFieldProvision.j
  * NOT a numeric chart — so no posting default changes and the existing test suite is untouched.
  * Idempotent: every row is insert-if-absent, so re-provisioning is safe.
  */
+
+/**
+ * B430: the web codes of the accounts the installer has too. All 89 of its accounts are `AC_GST_TYPE` 'L' (AC_MAST.json), so
+ * a new company's CASH and BANK are as well, and a cash bill says 'L' in SL_DATA. An account that exists is not touched: a
+ * closed year reads the type its bills were saved with, and Data Refresh compares bill and account.
+ */
+const INSTALLER_TWINS: ReadonlySet<string> = new Set(Object.values(INSTALLER_ACCOUNTS));
 
 /**
  * System accounts keyed by the literal AC_CODE the posting falls back to.
@@ -60,6 +68,7 @@ const SYSTEM_ACCOUNTS: {
   code: string;
   name: string;
   gr: string;
+  /** AC_GST_TYPE; without it 'L' for an account the installer has too (INSTALLER_TWINS), none for the web's own. */
   gstType?: string;
   /** Further AC_MAST columns, when the desktop statement that creates the account sets them. */
   columns?: Record<string, string>;
@@ -132,7 +141,7 @@ const SYSTEM_ACCOUNTS: {
   { code: 'KASAR', name: 'KASAR / WRITE-OFF', gr: '45' },
   // B117: slot 3 of the BANK REC / BANK PAY books, which Bank_Ledr debits with a row's bank charges (Ac_Ledr.cs:597,
   // :609). The installer's 00048 BANK CHARGES A/C (BOOK_IDTL SR_NO 3), in group 45 with the kasar write-offs.
-  { code: 'BANKCHRG', name: 'BANK CHARGES A/C', gr: '45' },
+  { code: 'BANKCHRG', name: 'BANK CHARGES A/C', gr: '45', gstType: 'L' },
   { code: 'TCS', name: 'TCS PAYABLE', gr: '12' },
   // The TDS a customer deducts, a current asset as the template's TDS ledger (group 18); the sale's 13/14 pair posts
   // to it when the TDS code's TAX_MAST.TAX_AC is unset (Ac_Ledr.cs:112-114).
@@ -213,8 +222,10 @@ const SYSTEM_ACCOUNTS: {
  */
 /**
  * WP-D6 (G48): TCS 20 and TDS 25 carry the desktop's header group, 'G' and 'D', and TDS 25 is provisioned at all, as the
- * desktop's Old Field adds them (MS_UPDATE.cs:22219 TCS 0.1%, :26709 TDS 0.1%) and the installer TAX_MAST holds code 25
- * (desktop-template/TAX_MAST.json). The desktop's TDS help lists exactly codes 25 and 00 (TR_SALE.cs:18563) and the
+ * desktop's Old Field adds them (MS_UPDATE.cs:26709 TDS 0.1%) and the installer TAX_MAST holds code 25
+ * (desktop-template/TAX_MAST.json). TCS 20 at 0.1 % is a WEB-CHANGE (G380, decided by the Mac, 1 Jan 2027): the
+ * installer ships `TCS 0.075%` (TAX_MAST.json), which a new desktop company copies; the Old Field adds `TCS 0.1%` only
+ * where code 20 is missing (NextDm MS_UPDATE.cs:21652-21667, unified :22203-22219), so a desktop company keeps 0.075 %. The desktop's TDS help lists exactly codes 25 and 00 (TR_SALE.cs:18563) and the
  * purchase reads code 25 (TR_PURC.cs:14302). TDS 25 shares TCS 20's rate; that matters only to a by-rate lookup without a
  * code (taxPolicy.ts), which the desktop never makes, since its bills store the code.
  */
@@ -986,7 +997,7 @@ export async function provisionCompanyTx(
         a.code,
         a.name,
         a.gr,
-        a.gstType ?? null,
+        a.gstType ?? (INSTALLER_TWINS.has(a.code) ? 'L' : null),
         ...extra.map(([, v]) => v),
       );
       accounts += 1;

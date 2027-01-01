@@ -109,6 +109,15 @@ databaseDescribe('provisioning leaves a company able to trade', () => {
     expect(
       await count('AC_MAST', `AND "AC_CODE"='WALKIN' AND upper(btrim("AC_GST_TYPE"::text))='L'`),
     ).toBe(1);
+    // B430: every account the installer has too carries its Gst Type L (AC_MAST.json), CASH and BANK first; the web's own
+    // posting accounts have no account of the installer beside them and stay without one.
+    const without = (await owner.$queryRawUnsafe(
+      `SELECT "AC_CODE" code FROM "AC_MAST" WHERE tenant_id=$1 AND coalesce("AC_GST_TYPE",'')<>'L' ORDER BY 1`,
+      TENANT,
+    )) as Array<{ code: string }>;
+    expect(without.map((a) => a.code)).toEqual(
+      'BRANCH BULLION DHRN FINEPURC FINESALE GST GSTINPUT PURCHASE ROUNDOFF SALES TCS'.split(' '),
+    );
     expect(await count('TAX_MAST')).toBeGreaterThan(0);
     // Voucher numbering reads SRNO_MAST; without it the first voucher cannot be numbered.
     expect(await count('SRNO_MAST')).toBeGreaterThan(0);

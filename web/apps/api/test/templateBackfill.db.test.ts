@@ -203,6 +203,16 @@ const PRINT_FILES = [
         ).map((r: any) => [r.IT_CODE, r.unit]);
       expect((await units()).filter(([, unit]: string[]) => unit === '')).toEqual([]);
       expect(Object.fromEntries(await units())).toMatchObject({ GOLD: 'GMS', SILVR: 'GMS' });
+      // B431: the demo customer is a party (main group below 3), so Balance TrFr carries the balance.
+      const party = (await withTenant(owner, DEMO, (tx: any) =>
+        tx.$queryRawUnsafe(
+          `SELECT g."AC_GR" gr, g."AC_MAIN_GR" main FROM "AC_MAST" m
+             JOIN "AC_GROUP" g ON g.tenant_id=m.tenant_id AND g."CO_CODE"=m."CO_CODE" AND g."AC_GR"=m."AC_GR"
+            WHERE m.tenant_id=$1 AND m."CO_CODE"='01' AND m."AC_CODE"='CUST01'`,
+          DEMO,
+        ),
+      )) as any[];
+      expect(party).toEqual([{ gr: '20', main: '2' }]);
       const demoScope = { tenantId: DEMO, coCode: '01', lcCode: '01', coYear: `${y}-${y + 1}` };
       // AddCboItem lists the distinct units ORDER BY UNIT_NAME and CLEAR_DATA selects index 0 (MS_ITEM.cs:3634, :2861).
       expect((await listItems(runtime, demoScope)).combos.units).toEqual(['GMS', 'PCS']);

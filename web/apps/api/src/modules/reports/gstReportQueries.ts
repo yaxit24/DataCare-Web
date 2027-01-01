@@ -194,7 +194,13 @@ function hsnArmScope(alias: string, input: GstReportInput): string {
   return sql;
 }
 
-/** The five source arms of RP_GST HSN: sale, return, e-credit, labour item and labour service. */
+/**
+ * The five source arms of RP_GST HSN: sale, return, e-credit, labour item and labour service.
+ *
+ * B430: a party is interstate only when its type is 'I', as its bill was posted (Ac_Tax.cs:229-250). RP_GST.cs:2887 calls
+ * everything but 'L' interstate, which is the same thing on the desktop, where no account has a blank type; a company the
+ * web creates has CASH ON HAND without one, and the tax of its cash bills stood under IGST.
+ */
 export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHsnReportRow[]> {
   const params: unknown[] = [
     input.tenantId,
@@ -258,12 +264,16 @@ export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHs
          JOIN "BOOK_DATA" bk ON bk.tenant_id=l.tenant_id AND bk."CO_CODE"=l."CO_CODE" AND bk."LC_CODE"=l."LC_CODE" AND bk."CO_BOOK"=l."CO_BOOK"
          LEFT JOIN "AC_MAST" ac ON ac.tenant_id=l.tenant_id AND ac."CO_CODE"=l."CO_CODE" AND ac."LC_CODE"=l."LC_CODE" AND ac."AC_CODE"=l."AC_CODE"
         WHERE ${scope('l')} AND bk.tenant_id=$1 AND bk."BOOK_TYPE"='T' AND bk."MAIN_BOOK"='LABOUR WORK'
+     ), typed AS (
+       SELECT hsn,rate_type,item_type,qty,item_amount,item_tax,item_discount,
+              CASE WHEN upper(btrim(gst_type))='I' THEN 'I' ELSE 'L' END AS gst_type
+         FROM source
      )
      SELECT COALESCE(hsn,'') AS hsn,COALESCE(rate_type,'') AS "rateType",COALESCE(item_type,'') AS "itemType",
-            COALESCE(gst_type,'') AS "gstType",COALESCE(SUM(qty),0)::text AS quantity,
+            gst_type AS "gstType",COALESCE(SUM(qty),0)::text AS quantity,
             COALESCE(SUM(item_amount),0)::text AS "itemAmount",COALESCE(SUM(item_tax),0)::text AS "itemTax",
             COALESCE(SUM(item_discount),0)::text AS "itemDiscount"
-       FROM source
+       FROM typed
       GROUP BY hsn,rate_type,item_type,gst_type
       ORDER BY hsn,rate_type,item_type,gst_type`,
     ...params,
