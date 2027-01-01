@@ -42,13 +42,14 @@ const PRINT_PAGES: Record<string, Kind> = {
   'modules/reports/reportPdf.ts': 'coloured',
   'modules/reports/reports4.ts': 'coloured',
   'modules/reports/rpAll/reportHtml.ts': 'coloured',
-  'modules/stock/tagLabelSheet.ts': 'coloured',
   'modules/finance/cashBankCheque.ts': 'colourless',
   'modules/finance/chequePrint.ts': 'colourless',
   'modules/masters/dailyRate.ts': 'colourless',
   'modules/reports/tagStockPrint.ts': 'colourless',
   'modules/sales/orderCancelPrint.ts': 'colourless',
   'modules/stock/tagCancelBill.ts': 'colourless',
+  // The tag labels: a background on the screen only (`@media screen`), none on the paper.
+  'modules/stock/tagLabelSheet.ts': 'colourless',
   // The refusal page of a browser request and the error line of the tag print screen: not prints.
   'modules/shared/refusalPage.ts': 'not-a-print',
   'routes/tagPrintScreen.ts': 'not-a-print',
@@ -70,6 +71,9 @@ const SCREEN_PRINTS = [
 const WEBKIT = /-webkit-print-color-adjust:\s*exact/;
 const PLAIN = /(?<!-webkit-)print-color-adjust:\s*exact/;
 const BACKGROUND = /background(-color)?\s*:|bgcolor\s*=/i;
+/** A background that reaches the paper: one inside `@media screen{...}` only shows on the screen. */
+const paints = (text: string) =>
+  BACKGROUND.test(text.replace(/@media screen\{(?:[^{}]|\{[^{}]*\})*\}/g, ''));
 
 function walk(dir: string, ext: RegExp, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -126,9 +130,7 @@ describe('G396: every print keeps its colours without "Background graphics"', ()
     const missing: string[] = [];
     for (const s of pages) {
       if (PRINT_PAGES[s.file] !== 'coloured') continue;
-      expect(BACKGROUND.test(s.text), `${s.file} is listed coloured but has no background`).toBe(
-        true,
-      );
+      expect(paints(s.text), `${s.file} is listed coloured but has no background`).toBe(true);
       heads(s.text).forEach((head, i) => {
         if (!carries(expand(head, s.text))) missing.push(`${s.file} page ${i + 1}`);
       });
@@ -138,14 +140,14 @@ describe('G396: every print keeps its colours without "Background graphics"', ()
 
   it('a colourless print has no background (give it the line and list it coloured the day it gets one)', () => {
     const coloured = pages
-      .filter((s) => PRINT_PAGES[s.file] === 'colourless' && BACKGROUND.test(s.text))
+      .filter((s) => PRINT_PAGES[s.file] === 'colourless' && paints(s.text))
       .map((s) => s.file);
     expect(coloured).toEqual([]);
   });
 
   it('a file with a background and no page of its own names the coloured page that wraps it', () => {
     const loose = sources
-      .filter((s) => BACKGROUND.test(s.text) && !/<!doctype html/i.test(s.text))
+      .filter((s) => paints(s.text) && !/<!doctype html/i.test(s.text))
       .map((s) => s.file)
       .filter((f) => PRINT_PAGES[WRAPPED[f] ?? ''] !== 'coloured');
     expect(loose).toEqual([]);

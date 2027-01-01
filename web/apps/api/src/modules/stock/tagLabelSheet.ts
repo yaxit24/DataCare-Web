@@ -421,7 +421,7 @@ function sheetHtml(pages: string, count: number, roll: LabelRoll | null): string
     <style>
       *{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}
       @page{size:${roll ? `${roll.width}mm ${roll.height}mm` : 'A4'};margin:0}
-      body{margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      body{margin:0}
       .page{width:210mm;height:296mm;overflow:hidden;break-after:page}
       .page:last-child{break-after:auto}
       .lbl,.note{position:relative;break-inside:avoid}
