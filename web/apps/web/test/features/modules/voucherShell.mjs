@@ -643,7 +643,7 @@ const salesStateFitCases = [
       await ctx.shot(page, 'fits-sales-no-book');
       const observation = `book none; vertical scroll ${facts.vScroll <= 2 ? 'none' : facts.vScroll + 'px'}`;
       const expected = 'book none; vertical scroll none';
-      assert.equal(observation, expected, await blockHeights(page));
+      assert.equal(observation, expected, `${observation}; ${await blockHeights(page)}`);
       return { observation, expected };
     },
   ),
@@ -687,7 +687,7 @@ const salesStateFitCases = [
       const after = await footprint(ctx);
       const observation = `saved 201; note whole ${whole}; vertical scroll ${facts.vScroll <= 2 ? 'none' : facts.vScroll + 'px'}`;
       const expected = 'saved 201; note whole true; vertical scroll none';
-      assert.equal(observation, expected, await blockHeights(page));
+      assert.equal(observation, expected, `${observation}; ${await blockHeights(page)}`);
       return {
         observation,
         expected,
@@ -728,7 +728,7 @@ const wholesaleStateFitCases = [
       const scroll = (f) => (f.vScroll <= 2 ? 'none' : f.vScroll + 'px');
       const observation = `saved 201; scroll before ${scroll(before)}; menu whole ${whole}; vertical scroll ${scroll(facts)}`;
       const expected = 'saved 201; scroll before none; menu whole true; vertical scroll none';
-      assert.equal(observation, expected, await blockHeights(page));
+      assert.equal(observation, expected, `${observation}; ${await blockHeights(page)}`);
       return {
         observation,
         expected,
@@ -811,7 +811,7 @@ const wholesaleStateFitCases = [
       const observation = `scroll before ${before}; after Save ${saved}; line whole ${lineWhole}; after Close ${closed}; after Load ${loaded}`;
       const expected =
         'scroll before 0; after Save 0; line whole true; after Close 0; after Load 0';
-      assert.equal(observation, expected, await blockHeights(page));
+      assert.equal(observation, expected, `${observation}; ${await blockHeights(page)}`);
       return {
         observation,
         expected,
