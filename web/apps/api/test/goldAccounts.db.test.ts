@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { groupAccounts } from '../src/modules/masters/groupMaster.js';
+import { goldAccountsOfTx, keepGoldAccountsTx } from '../src/modules/ops/goldAccounts.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
@@ -22,21 +23,23 @@ const INSTALLER = {
 };
 const COMMON = { AC_SHORT: '', AC_GST_TYPE: 'L', AC_TYPE: 'A', DATA_TRFR: 'N' };
 const COMMON_MORE = { VISIT_TRAN: 'AC', APP_TRFR: 'N' };
-const migration = readFileSync(
-  new URL(
-    '../../../packages/db/prisma/migrations/20261231174860_gold_accounts/migration.sql',
-    import.meta.url,
-  ),
-  'utf8',
-);
-const migrationInsert = (() => {
-  const body = migration
+const migrationFile = (name: string) =>
+  readFileSync(
+    new URL(`../../../packages/db/prisma/migrations/${name}/migration.sql`, import.meta.url),
+    'utf8',
+  );
+const statementOf = (sql: string, first: string) => {
+  const body = sql
     .split('\n')
     .filter((l) => !/^\s*--/.test(l))
     .join('\n');
-  const start = body.indexOf('INSERT INTO "AC_MAST"');
+  const start = body.indexOf(first);
   return body.slice(start, body.indexOf(';', start));
-})();
+};
+const migration = migrationFile('20261231174860_gold_accounts');
+const migrationInsert = statementOf(migration, 'INSERT INTO "AC_MAST"');
+const moveMigration = migrationFile('20270101060000_gold_accounts_location');
+const migrationMove = statementOf(moveMigration, 'UPDATE "AC_MAST"');
 
 (enabled ? describe : describe.skip)('O7 gold sale and purchase accounts 00003 / 00008', () => {
   let owner: PrismaClient;
@@ -214,5 +217,98 @@ const migrationInsert = (() => {
     ).toEqual(before);
     expect(migration).toContain('rolsuper OR rolbypassrls');
     expect(migration).toContain('SET LOCAL row_security=off;');
+  });
+
+  describe('B420: the gold accounts stand where SALES and PURCHASE stand', () => {
+    const PLACE = 'b420-gold-place';
+    const MOVED = '81'; // made on the Company page of an older version: CO_MAST at 00, its accounts at 01
+    const OWN = '82'; // the same, with a 00003 of its own at 00
+    const NORMAL = '83';
+    const POSTED = '84'; // the same as 81, but something is already posted on 00003
+    const places = async () =>
+      Object.fromEntries(
+        (
+          await query(
+            PLACE,
+            `SELECT "CO_CODE" co, string_agg(btrim("AC_CODE")||' '||btrim("LC_CODE"), ', ' ORDER BY "AC_CODE") at
+               FROM "AC_MAST" WHERE tenant_id=$1 AND btrim("AC_CODE") IN ('00003','00008') GROUP BY 1`,
+          )
+        ).map((r) => [r.co, r.at]),
+      );
+    const run = async (sql: string) =>
+      Number(await withTenant(runtime, PLACE, (tx: any) => tx.$executeRawUnsafe(sql)));
+    const dropGold = (co: string) =>
+      exec(
+        PLACE,
+        `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND btrim("AC_CODE") IN ('00003','00008')`,
+        co,
+      );
+
+    beforeAll(async () => {
+      await wipe(PLACE);
+      for (const co of [MOVED, OWN, NORMAL, POSTED]) await seedCompany(runtime, PLACE, co);
+      for (const co of [MOVED, OWN, POSTED]) {
+        await dropGold(co);
+        await exec(
+          PLACE,
+          `UPDATE "CO_MAST" SET "LC_CODE"='00' WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+          co,
+        );
+      }
+      await exec(
+        PLACE,
+        `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_MAIN_GR")
+         VALUES ($1,$2,'00','00003','MOCK PARTY OF THREE','09','1')`,
+        OWN,
+      );
+      await run(migrationInsert);
+      await exec(
+        PLACE,
+        `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","LEDR_KEY","AC_CODE","LD_CODE","CR_AMT","DR_AMT")
+         VALUES ($1,$2,'01','2026-2027','SL','00001','2026-12-20','b420-k1','00003','CASH',10,0)`,
+        POSTED,
+      );
+    });
+    afterAll(() => wipe(PLACE));
+
+    it('the migration moves only the untouched accounts of the first one, once', async () => {
+      expect(await places()).toEqual({
+        [MOVED]: '00003 00, 00008 00',
+        [OWN]: '00003 00, 00008 00',
+        [NORMAL]: '00003 01, 00008 01',
+        [POSTED]: '00003 00, 00008 00',
+      });
+      expect(await run(migrationMove)).toBe(4);
+      const after = {
+        [MOVED]: '00003 01, 00008 01',
+        [OWN]: '00003 00, 00008 01',
+        [NORMAL]: '00003 01, 00008 01',
+        [POSTED]: '00003 00, 00008 01',
+      };
+      expect(await places()).toEqual(after);
+      expect(await run(migrationMove)).toBe(0);
+      expect(await places()).toEqual(after);
+      expect(moveMigration).toContain('rolsuper OR rolbypassrls');
+      expect(moveMigration).toContain('SET LOCAL row_security=off;');
+    });
+
+    it('a restore puts them there too, from a backup without them and from one with the old location', async () => {
+      const company = { tenantId: PLACE, coCode: MOVED };
+      const restore = (bring: string) =>
+        withTenant(runtime, PLACE, async (tx: any) => {
+          const had = await goldAccountsOfTx(tx, company);
+          await tx.$executeRawUnsafe(bring, PLACE, MOVED);
+          await keepGoldAccountsTx(tx, company, had);
+        });
+      const gold = `WHERE tenant_id=$1 AND "CO_CODE"=$2 AND btrim("AC_CODE") IN ('00003','00008')`;
+      await restore(`DELETE FROM "AC_MAST" ${gold}`);
+      expect((await places())[MOVED]).toBe('00003 01, 00008 01');
+      await restore(`UPDATE "AC_MAST" SET "LC_CODE"='00' ${gold}`);
+      expect((await places())[MOVED]).toBe('00003 01, 00008 01');
+      await withTenant(runtime, PLACE, (tx: any) =>
+        keepGoldAccountsTx(tx, { tenantId: PLACE, coCode: OWN }, ['00003', '00008']),
+      );
+      expect((await places())[OWN]).toBe('00003 00, 00008 01');
+    });
   });
 });

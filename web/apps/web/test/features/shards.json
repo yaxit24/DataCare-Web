@@ -1,5 +1,5 @@
 {
-  "_comment": "Feature E2E modules split into balanced groups for parallel CI jobs and scripts/ci-local.mjs (FEATURE_E2E_SHARD=<name>). Every module of run-features.mjs MODULES must appear in exactly one shard, in the suite's order; the runner refuses to start a shard otherwise. Balanced on 27 Dec 2026 from CI timings (about 15 minutes of cases each; the job limit is 25 minutes); rebalance when one shard runs 3 minutes longer than the others.",
+  "_comment": "Feature E2E modules split into balanced groups for parallel CI jobs and scripts/ci-local.mjs (FEATURE_E2E_SHARD=<name>). Every module of run-features.mjs MODULES must appear in exactly one shard, in the suite's order; the runner refuses to start a shard otherwise. Balanced on 27 Dec 2026 from CI timings, web-conditions moved to f6 on 1 Jan 2027 (about 15 minutes of cases each; the job limit is 25 minutes); rebalance when one shard runs 3 minutes longer than the others.",
   "shards": {
     "f1": [
       "sales-invoice",
@@ -59,10 +59,9 @@
       "data-import",
       "shared-lookup",
       "hallmark-sale",
-      "old-item-sales",
-      "web-conditions"
+      "old-item-sales"
     ],
     "f5": ["changed-voucher"],
-    "f6": ["changed-voucher-other"]
+    "f6": ["web-conditions", "changed-voucher-other"]
   }
 }

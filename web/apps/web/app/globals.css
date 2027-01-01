@@ -181,10 +181,22 @@ table.grid td {
   text-align: left;
   font-size: 12.5px;
 }
+/* Z8: without it the browser sorts the text of every box of the page into layers at each key, and in a bill of 60 lines
+   that alone took 74 ms. A box holds only its own text, so nothing can be cut off; a cell holds help lists and stays out. */
+table input {
+  contain: paint;
+}
+/* Each table's heading and boxes stay together: two tables on one screen (Wh Sales) cost the whole gain otherwise. Not
+   while a help list or a window is open in it: those carry a z-index of their own and must stand over the other table. */
+.desk-items:not(:has([style*='z-index'])) {
+  isolation: isolate;
+}
 table.grid th {
   background: #f0f3f7;
   position: sticky;
   top: 0;
+  /* over the boxes of the rows that scroll under it: contain gives each a level of its own */
+  z-index: 1;
 }
 table.grid tr:nth-child(even) td {
   background: #fafbfc;

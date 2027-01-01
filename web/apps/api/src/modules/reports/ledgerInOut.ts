@@ -251,7 +251,8 @@ async function stockRows(
        LEFT JOIN "ITEM_MAST" b ON b."CO_CODE"=a."CO_CODE" AND b."IT_CODE"=a."IT_CODE"
        LEFT JOIN "BOOK_DATA" c ON c."CO_CODE"=a."CO_CODE" AND c."LC_CODE"=a."LC_CODE" AND c."CO_BOOK"=a."CO_BOOK"
       WHERE a."CO_CODE"=$1 AND a."AC_CODE"=$2 AND a."ITM_SIGN"=$3 AND a."CO_BOOK" <> ALL($4::text[])
-        AND ${upToYear('a', '$5')} AND ${where}`,
+        AND ${upToYear('a', '$5')} AND ${where}
+      ORDER BY a."SR_NO", a."ISR_NO"`,
     ...params,
   );
   return raw
@@ -284,7 +285,8 @@ async function purchaseRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise
        LEFT JOIN "ITEM_MAST" b ON b."CO_CODE"=d."CO_CODE" AND b."IT_CODE"=d."IT_CODE"
        LEFT JOIN "BOOK_DATA" c ON c."CO_CODE"=h."CO_CODE" AND c."LC_CODE"=h."LC_CODE" AND c."CO_BOOK"=h."CO_BOOK"
       WHERE h."CO_CODE"=$1 AND ($2::text='' OR h."AC_CODE"=$2)
-        AND ${upToYear('h', '$3')} AND ${where}`,
+        AND ${upToYear('h', '$3')} AND ${where}
+      ORDER BY h."LC_CODE", d."SR_NO"`,
     ...params,
   );
   return raw
@@ -362,7 +364,11 @@ async function chargeSlots(tx: any, s: LedgerScope): Promise<Map<string, 'lbrAmt
   return slots;
 }
 
-/** Retail In Out: the FINE_DATA rows, sorted date, voucher, counter account, item/touch/west (LedrInOut groups). */
+/**
+ * Retail In Out: the FINE_DATA rows, sorted date, voucher, counter account, item/touch/west (LedrInOut groups). The desktop
+ * leaves rows equal in all of these as the database gives them, so a restore changed the page; here the query's order (place,
+ * book, number, line) decides between them (B421).
+ */
 async function ledgerRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise<InOutRow[]> {
   const params: unknown[] = [s.coCode, q.acCode, s.coYear ?? ''];
   const where = outer(s, q, params, {
@@ -371,7 +377,8 @@ async function ledgerRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise<I
     dataType: 'f.data_type',
   });
   const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT f.* FROM (SELECT ${IN_OUT_COLUMNS} FROM (${IN_OUT_SOURCES.join('\n UNION ALL \n')}) u) f WHERE ${where}`,
+    `SELECT f.* FROM (SELECT ${IN_OUT_COLUMNS} FROM (${IN_OUT_SOURCES.join('\n UNION ALL \n')}) u) f WHERE ${where}
+      ORDER BY f.lc_code, f.co_book, f.vch_no, length(f.line), f.line`,
     ...params,
   );
   const tch = (r: InOutRow) => `${r.itCode ?? ''}${r.touch}${r.west}`;
