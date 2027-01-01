@@ -1,6 +1,6 @@
 /**
- * The web's own book families, as the Stock check reads them next to the desktop's (findings Z21 G384 and G383; owner
- * decision of 1 Jan 2027, docs/handbook/web/desktop-adaptations.md "Book families the web names its own way").
+ * The web's own book families, as the Stock check reads them next to the desktop's (findings Z21 G384 and G383; decided
+ * by the Mac, 1 Jan 2027, docs/handbook/web/desktop-adaptations.md, section "Company template" (Z21)).
  *
  * `stockRefreshSpecs.ts` and `stockRefreshDerivedSpecs.ts` keep the desktop's WHERE as the desktop writes it, and
  * `stockRefreshCoverage.test.ts` proves them against `Ac_Stock.cs`. The reader (`stockRefresh.ts`) widens them here, so
