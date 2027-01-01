@@ -1516,6 +1516,17 @@ export const tagCancel = {
         await popup.waitForURL(/\/api\/stock\/tag-cancel\/\d+\/print/);
         await popup.waitForLoadState();
         const html = await popup.content();
+        // U501: the sheet is at most TagCanBill's 765 px (PageContentWidth 11475 twips), in the middle of a wide window.
+        const sheet = await popup.evaluate(() => {
+          const r = document.body.getBoundingClientRect();
+          return { left: r.left, width: r.width, right: innerWidth - r.right, window: innerWidth };
+        });
+        assert.ok(
+          sheet.width <= 765,
+          `sheet ${sheet.width} px wide in a ${sheet.window} px window`,
+        );
+        if (sheet.window > 813)
+          assert.ok(Math.abs(sheet.left - sheet.right) <= 1, JSON.stringify(sheet));
         await ctx.shot(popup, 'tag-can-bill');
         await popup.close();
         for (const text of [
@@ -1534,7 +1545,7 @@ export const tagCancel = {
         ])
           assert(html.includes(text), `TagCanBill shows ${text}`);
         return {
-          observation: `TagCanBill for ${voucherNo}`,
+          observation: `TagCanBill for ${voucherNo}; sheet ${Math.round(sheet.width)} px in a ${sheet.window} px window`,
           expected: 'the report header, columns, line, total and footer',
           output: Buffer.from(html),
         };
