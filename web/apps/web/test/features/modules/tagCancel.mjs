@@ -1504,10 +1504,16 @@ export const tagCancel = {
       'print.tag-can-bill',
       'T16',
       'output',
-      'TR_TAG_CAN.cs:5386-5440, TagCanBill.spec.json: book name, ORIGINAL, columns, TAG - item, Total, Vch Desc, signatures.',
+      'TR_TAG_CAN.cs:5386-5440, TagCanBill.spec.json: book name, ORIGINAL, columns, TAG - item, Total, Vch Desc, signatures; G387: the line Oth Amt (system default) grouped in threes, the total (#RTotal5, own format) not.',
       async (ctx) => {
         const t = await seedTag(ctx, { gross: 7.5, net: 7.25 });
         const { page, voucherNo } = await create(ctx, [t], { desc: 'loose stone' });
+        // The line's Oth Amt as a stone of 1,200 gives it (D5: 016/00004); the print reads BAR_CAN_DETL.OTH_AMT.
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "BAR_CAN_DETL" SET "OTH_AMT"=1200 WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          TENANT,
+          voucherNo,
+        );
         await reopen(page, voucherNo);
         const [popup] = await Promise.all([
           page.waitForEvent('popup'),
@@ -1544,8 +1550,13 @@ export const tagCancel = {
           'Party signature.',
         ])
           assert(html.includes(text), `TagCanBill shows ${text}`);
+        assert(html.includes('>1,200.00</td>'), 'G387: the line Oth Amt is grouped: 1,200.00');
+        assert(
+          html.includes('>1200.00</td>'),
+          'G387: the Oth Amt total (#RTotal5) has no separator',
+        );
         return {
-          observation: `TagCanBill for ${voucherNo}; sheet ${Math.round(sheet.width)} px in a ${sheet.window} px window`,
+          observation: `TagCanBill for ${voucherNo}: line Oth Amt 1,200.00, total 1200.00; sheet ${Math.round(sheet.width)} px in a ${sheet.window} px window`,
           expected: 'the report header, columns, line, total and footer',
           output: Buffer.from(html),
         };

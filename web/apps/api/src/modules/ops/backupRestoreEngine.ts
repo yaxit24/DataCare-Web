@@ -4,16 +4,14 @@ import {
   CompanyBackupValidationError,
   checksumBackupRows,
   decodeBackupCell,
-  loadBackupSchemaManifest,
   orderedCompanyTables,
-  stableStringify,
   type BackupColumnManifest,
-  type BackupSchemaManifest,
   type BackupTableManifest,
   type BackupEnvelope,
   type EncodedCell,
 } from './backupManifest.js';
 import { TableChecksum, type ArchiveTableSeal } from './backupArchiveFormat.js';
+import { assertLiveSchema } from './backupSchemaStamp.js';
 import { ArchiveFacts, type ArchiveSummary, type RestoreSource } from './backupSource.js';
 import {
   keepPendingPasswordChanges,
@@ -217,17 +215,6 @@ const loadTenantConfigIntoEmptyTables = async (
   return result;
 };
 
-const assertLiveManifest = async (tx: Tx, manifest: BackupSchemaManifest): Promise<void> => {
-  const live = await loadBackupSchemaManifest(tx);
-  if (
-    live.fingerprint !== manifest.fingerprint ||
-    stableStringify(live.tables) !== stableStringify(manifest.tables)
-  )
-    throw new CompanyBackupValidationError(
-      'live database schema does not exactly match the backup manifest',
-    );
-};
-
 /**
  * The restore inside a transaction its caller opened (`restoreCompany`, or the guarded restore of
  * `backupRestoreOps.ts`, which writes its ledger row in the same transaction).
@@ -254,12 +241,12 @@ export async function restoreCompanyTx(
   );
   await tx.$executeRawUnsafe(`SELECT set_config('lock_timeout', '0', true)`);
   // The archive's table and column names go into statements, so they must be the live ones before the first is built.
-  await assertLiveManifest(tx, manifest);
+  await assertLiveSchema(tx, source.envelope);
   const { summary, staged } = await stageArchive(tx, target, source, tables);
   await options.accept?.(summary);
   // The table locks stop every company's writers: they are taken once the file is in, not while it is read.
   await lockRestoreTables(tx, target, tables);
-  await assertLiveManifest(tx, manifest);
+  await assertLiveSchema(tx, source.envelope);
 
   const liveSecrets = await readLiveSecrets(tx, restoreSecretPlan(manifest.tables), target);
   const pendingChanges = await readPendingPasswordChanges(tx, target);

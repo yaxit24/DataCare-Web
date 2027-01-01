@@ -238,3 +238,9 @@ describe('G10: Sales Return print variants', () => {
     ]);
   });
 });
+
+it('G388: SalesRtnA4Gst of a book without a series prints the number alone', () => {
+  const html = saleReturnPrintHtml({ ...data('T'), bookSrName: '' });
+  expect(html).toMatch(/Invoice No :<\/td><td[^>]*>00002</);
+  expect(html).not.toContain('-00002');
+});

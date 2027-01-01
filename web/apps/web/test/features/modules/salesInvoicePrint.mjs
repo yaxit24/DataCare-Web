@@ -277,7 +277,7 @@ export function salesInvoicePrintCases(h) {
       'print.estimate-hz-and-vr',
       'T16',
       'output',
-      'W9 (B356), TR_SALE.cs:13780-13817, :16288-16315: a type M book offers SalesBillA4, SalesBillHz and SalesBillVr; the chosen one prints its own columns: Hz Lbr Rate and Oth Amt, Vr Lbr Rate alone, both without HSN and, as the book has no tax, without a Tax row',
+      'W9 (B356), TR_SALE.cs:13780-13817, :16288-16315: a type M book offers SalesBillA4, SalesBillHz and SalesBillVr; the chosen one prints its own columns: Hz Lbr Rate and Oth Amt, Vr Lbr Rate alone, both without HSN and, as the book has no tax, without a Tax row; G387: Vr Os Bal (system default) grouped in threes; G388: SalesBillA4 of a book without a series prints the number alone',
       async (ctx) => {
         const { page } = await ctx.session();
         const type = (value) =>
@@ -285,7 +285,16 @@ export function salesInvoicePrintCases(h) {
             `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}' RETURNING btrim("MAIN_BOOK"::text) m`,
             value,
           );
+        const series = (value) =>
+          ctx.rows(
+            `UPDATE "BOOK_DATA" b SET "BOOK_SR_NAME"=$2 FROM "BOOK_DATA" o
+              WHERE b.row_id=o.row_id AND b.tenant_id=$1 AND b."CO_CODE"='01' AND b."CO_BOOK"='${BOOK}'
+              RETURNING o."BOOK_SR_NAME" was`,
+            value,
+          );
         const [book] = await type('M');
+        // G388: the estimate books of the installer have no series (BOOK_DATA 032 BOOK_SR_NAME NULL).
+        const [kept] = await series(null);
         try {
           await ctx.rows(
             `INSERT INTO "PRINT_MAST"(tenant_id,"CO_CODE","PRINT_TYPE","BOOK_TYPE","PRINT_FILE","PRINT_SET_A")
@@ -338,14 +347,21 @@ export function salesInvoicePrintCases(h) {
             cells: [money(line.rate), money(line.net)],
             ...{ totals, hsn: 0 },
           });
+          await read('SalesBillA4');
+          // G387: `@ClAmt` is a system-default field, grouped in threes as the View prints SalesRtnA4's Os Bal.
+          const osBal = /<b>Os Bal :<\/b>\s*([^<]*)</.exec(pages[1])?.[1].trim();
+          assert.match(osBal ?? '', /^-?\d{1,3}(,\d{3})+\.\d{2} (Dr|Cr)$/, `Vr Os Bal ${osBal}`);
+          const invoiceNo = /Invoice No<\/td><td>([^<]*)</.exec(pages[2])?.[1];
+          assert.equal(invoiceNo, vchNo, 'G388: the number alone, no leading dash');
           return {
-            observation: `voucher ${vchNo}: Hz ${hz.cells.join(' / ')}; Vr ${vr.cells.join(' / ')}`,
+            observation: `voucher ${vchNo}: Hz ${hz.cells.join(' / ')}; Vr ${vr.cells.join(' / ')}; Vr Os Bal ${osBal}; A4 Invoice No ${invoiceNo}`,
             expected: { totals },
             output: Buffer.from(pages.join('\n')),
           };
         } finally {
           await ctx.rows(`DELETE FROM "PRINT_MAST" WHERE tenant_id=$1`);
           await type('T');
+          await series(kept?.was ?? null);
         }
       },
     ),
