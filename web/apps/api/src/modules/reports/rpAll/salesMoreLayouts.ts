@@ -202,7 +202,13 @@ const billLayout = (template: string, titlePrefix: string, amountCaption: string
   template,
   titlePrefix,
   groups: [],
-  sort: [{ key: 'vchDate' }, { key: 'coBook' }, { key: 'vchNo' }, { key: 'srNo' }],
+  sort: [
+    { key: 'vchDate' },
+    { key: 'coBook' },
+    { key: 'vchNo' },
+    { key: 'lcCode' },
+    { key: 'srNo' },
+  ],
   keys: { voucher: ['lcCode', 'coYear', 'coBook', 'vchNo', 'srNo'] },
   rowLevels: ['voucher'],
   columns: [

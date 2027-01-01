@@ -19,6 +19,7 @@ export type GstPrintDoc = 'gstr1' | 'gstr2' | 'gstr3';
 export interface GstTaxRecord {
   /** The row's place in the table, which breaks ties the way the desktop's unsorted table does. */
   order: number;
+  lcCode: string;
   coYear: string;
   coBook: string;
   vchNo: string;
@@ -96,10 +97,16 @@ interface Signs {
   positive: string;
 }
 
+/** @VchGroup of the layouts. */
+const vchGroup = (r: GstTaxRecord): string =>
+  `${r.coYear}${r.coBook}${r.vchNo}${r.taxCode}${r.netAmt}${r.isrNo}`;
+
 /**
  * Gstr_1 and Gstr_2: one printed line per bill group, the group being @VchGroup
  * (CO_YEAR + CO_BOOK + VCH_NO + TAX_CODE + NET_AMT + ISR_NO), the groups ordered by VCH_DATE then @VchGroup and the
- * records inside a group by VCH_NO.
+ * records inside a group by VCH_NO. B425: the location is part of a bill here, which @VchGroup leaves out, so two
+ * bills of two locations with one number, tax code and amount stay two lines (the desktop prints one, with the value of
+ * the first and the tax of both). They stand in the order of their locations.
  *
  *   @CGST/@SGST/@IGST  the row's TAX_AMT when TAX_TYPE matches, negated unless TAX_SIGN is the positive sign
  *   @GrossVal          Gstr 1: NET_AMT - DISC_AMT on '+' rows, negated otherwise. Gstr 2: NET_AMT (B224: the taxable
@@ -127,19 +134,21 @@ export function assembleBills(
 
   const groups = new Map<string, GstTaxRecord[]>();
   for (const record of records) {
-    const key = `${record.coYear}${record.coBook}${record.vchNo}${record.taxCode}${record.netAmt}${record.isrNo}`;
+    const key = `${vchGroup(record)}|${record.lcCode}`;
     const group = groups.get(key);
     if (group) group.push(record);
     else groups.set(key, [record]);
   }
-  const ordered = [...groups.entries()]
-    .map(([key, group]) => ({
-      key,
+  const ordered = [...groups.values()]
+    .map((group) => ({
+      key: vchGroup(first(group)),
       group: [...group].sort((a, b) => compareText(a.vchNo, b.vchNo) || a.order - b.order),
     }))
     .sort(
       (a, b) =>
-        compareText(first(a.group).vchDate, first(b.group).vchDate) || compareText(a.key, b.key),
+        compareText(first(a.group).vchDate, first(b.group).vchDate) ||
+        compareText(a.key, b.key) ||
+        compareText(first(a.group).lcCode, first(b.group).lcCode),
     );
 
   const totals = { goods: 0, igst: 0, cgst: 0, sgst: 0, total: 0 };

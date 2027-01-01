@@ -414,6 +414,41 @@ describe('Sales Reg (BtnSalesReg → SalesSumm)', () => {
   });
 });
 
+describe('two bills with one number on one day (B426)', () => {
+  const twoLines = { ...V1, lines: [line(1, {}), line(2, {})] };
+  const bills = (mode: string, records: RpAllRecord[]) =>
+    shapeSalesResult(req({ mode }), records)
+      .rows.filter((row) => row.level === 'voucher')
+      .map((row) => row.voucherKey);
+
+  it.each(['report', 'register', 'employee'])('%s heads each bill once: two locations', (mode) => {
+    const at = joined([twoLines], false);
+    const heads = bills(mode, [...at, ...at.map((r) => ({ ...r, lcCode: '02' }))]);
+    expect(heads).toHaveLength(2);
+    expect(new Set(heads).size).toBe(2);
+  });
+
+  // True before B426 too: a bill's amounts are added once for its location, book and number, whatever the order of the rows.
+  it.each([
+    ['report', 'vchAmt'],
+    ['register', 'totAmt'],
+    ['employee', 'totAmt'],
+  ])('%s totals both bills once: 1,000.50 and 250.25', (mode, column) => {
+    const at = joined([{ ...twoLines, tot: 1000.5, kasar: 0 }], false);
+    const other = at.map((r) => ({ ...r, lcCode: '02', totAmt: 250.25 }));
+    const out = shapeSalesResult(req({ mode }), [...at, ...other]);
+    const bands = out.groups.filter((g) => g.subtotal !== 'none' && column in g.totals);
+    if (mode !== 'employee') expect(out.totals[column]).toBe(1250.75);
+    if (mode !== 'report') expect(bands.map((g) => g.totals[column])).toContain(1250.75);
+  });
+
+  it('the register heads each bill once: two books of one location', () => {
+    const heads = bills('register', joined([twoLines, { ...twoLines, book: 'SX' }], false));
+    expect(heads).toHaveLength(2);
+    expect(new Set(heads).size).toBe(2);
+  });
+});
+
 describe('Item Wise and Group Sales (SalesItem, SalesGroupWise)', () => {
   it('groups by item type then product with header subtotals', () => {
     const result = shapeSalesResult(req({ mode: 'item' }), joined(VOUCHERS, false));

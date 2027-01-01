@@ -98,7 +98,7 @@ const reportLayout: RpAllLayout = {
   template: 'PurcReport',
   titlePrefix: 'Purchase Report',
   groups: [{ key: 'coBook', labelKeys: ['coBook', 'bookName'], subtotal: 'none' }],
-  sort: [{ key: 'vchGroup' }, { key: 'srNo' }],
+  sort: [{ key: 'vchGroup' }, { key: 'lcCode' }, { key: 'srNo' }],
   keys: { voucher: VOUCHER_KEY, line: ['srNo'], sub: ['subSrNo'] },
   rowLevels: ['voucher', 'line', 'sub'],
   columns: [
@@ -212,7 +212,7 @@ const billLayout: RpAllLayout = {
   titlePrefix: 'Purchase Bill',
   // The template groups on @VchGroup and SR_NO and prints no group sums; one voucher is one bill page.
   groups: [],
-  sort: [{ key: 'coBook' }, { key: 'vchNo' }, { key: 'srNo' }],
+  sort: [{ key: 'coBook' }, { key: 'vchNo' }, { key: 'lcCode' }, { key: 'srNo' }],
   keys: { voucher: VOUCHER_KEY, line: ['srNo'] },
   rowLevels: ['voucher', 'line'],
   voucherRowAfter: true,
@@ -310,7 +310,7 @@ const partyLayout = (template: string, voucherAfter: boolean): RpAllLayout => ({
       labelDefault: '',
     },
   ],
-  sort: [{ key: 'vchGroup' }, { key: 'srNo' }],
+  sort: [{ key: 'vchGroup' }, { key: 'lcCode' }, { key: 'srNo' }],
   keys: { voucher: VOUCHER_KEY, line: ['srNo'] },
   rowLevels: ['voucher', 'line'],
   voucherRowAfter: voucherAfter,

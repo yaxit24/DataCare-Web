@@ -136,7 +136,8 @@ const saleReportLayout = (ret: boolean): RpAllLayout => ({
   template: ret ? 'SaleRtnReport' : 'SaleReport',
   titlePrefix: ret ? 'Sales Return Report' : 'Sales Report',
   groups: [{ key: 'coBook', labelKeys: ['coBook', 'bookName'], subtotal: 'none' }],
-  sort: [{ key: 'vchGroup' }, { key: 'srNo' }],
+  // B426: the book and the location before the line, so the rows of a bill stay together and it is headed once.
+  sort: [{ key: 'vchGroup' }, { key: 'lcCode' }, { key: 'srNo' }],
   keys: { voucher: VOUCHER_KEY, line: ['srNo'], sub: ['subSrNo'] },
   rowLevels: ['voucher', 'line', 'sub'],
   columns: [
@@ -182,7 +183,7 @@ const salesSummLayout: RpAllLayout = {
       subtotalCaption: 'DATE TOTAL :',
     },
   ],
-  sort: [{ key: 'vchNo' }, { key: 'srNo' }, { key: 'coBook' }],
+  sort: [{ key: 'vchNo' }, { key: 'coBook' }, { key: 'lcCode' }, { key: 'srNo' }],
   keys: { voucher: VOUCHER_KEY, line: ['srNo'] },
   rowLevels: ['voucher', 'line'],
   columns: [
@@ -318,7 +319,7 @@ const empLayout: RpAllLayout = {
     },
   ],
   // Groups 2-4 of the template (VCH_DATE, @VchGroup, @SrNo) print no subtotal, so they are sort keys here.
-  sort: [{ key: 'vchDate' }, { key: 'vchGroup' }, { key: 'srNo' }],
+  sort: [{ key: 'vchDate' }, { key: 'vchGroup' }, { key: 'lcCode' }, { key: 'srNo' }],
   keys: { voucher: VOUCHER_KEY, line: ['srNo'], sub: ['subSrNo'] },
   rowLevels: ['voucher', 'sub'],
   columns: [

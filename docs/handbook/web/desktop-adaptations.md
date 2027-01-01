@@ -1531,6 +1531,10 @@ entry on a T book while the bill has a tax. The deliberate differences:
   with two items stands there as 20,600. That is a desktop defect; the web counts each bill once (architect decision,
   22 December 2026). The same layout groups on `VCH_NO` without the book, so two books with one bill number on one day
   print as one line, though both are in the totals; the web prints a line for each bill.
+- **Bills that share a number stay whole (B426).** The Sales and Purchase reports order the rows of two bills with one
+  number by book and location before the line number. Ordered by the line first, two bills of more than one item mixed,
+  and each was headed, with its amounts, once for every item; the totals were right. It touched Sales Reg with two books
+  in one shop, and every bill report run by the head office ("00") over all locations.
 - **Employ (RSL-011).** The desktop takes the first three characters of the box as the code (`RP_ALL.cs:7843`); the web
   compares the whole code. The result is the same for the three-digit codes the Employee master gives; a longer imported
   code never matches on the desktop.
@@ -2054,6 +2058,13 @@ B2CS(7)` (`:2025`), runs only with `CRYSTAL_RPT` = N, which a Lite company does 
   company and year, whatever the location of the session; the Book and Party boxes narrow them as in the desktop. The
   grids keep reading the session's location (WP-19). GSTR_3.RPT links the book on company and book alone, which repeats
   a row for each location that has the book; the web links it on the row's own location, else company-wide.
+- **Two locations, one bill number (B425, decided by the Mac, 1 Jan 2027).** `@VchGroup` (`Gstr_1.xml:309`,
+  `Gstr_2.xml:310`) is year, book, number, tax code, `NET_AMT` and `ISR_NO`, without the location, and the prints cover
+  the whole company. Two bills of two locations with one number and amount print there as one line: the value of the
+  first, the tax of both. In the mock shop bill 00006 stood with 44,285.00 and 1,326.79 + 1,326.79 for two bills of
+  44,285.00 (664.28 + 664.28) and 44,167.65 (662.52 + 662.52); with 00007 the Grand Total of the goods was 88,335.30 too
+  low. The web makes the location part of a bill: two lines with the same number, no new column, the order as before and
+  then by location. The grids and csv files do the same and count both bills. A shop of one location prints as before.
 - **Parties without a master row.** The layouts join the party master with a left outer join (`Gstr_1.xml`), so a
   bill whose party has no `AC_MAST` row has a null `AC_GSTNO`, which fails both `<> ''` and `= ''` (`RP_GST.cs:2043`,
   `:2056`, `:2069`): the web leaves it out of the GSTIN sections (B2B, B2CL, B2CS, CDNR, CDNUR), and keeps it in Gstr 1

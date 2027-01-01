@@ -103,6 +103,7 @@ export function gstr1Selection(section: string | undefined): Gstr1Selection {
 
 interface RawRecord {
   order: string;
+  lcCode: string | null;
   coYear: string | null;
   coBook: string | null;
   vchNo: string | null;
@@ -158,7 +159,7 @@ export async function loadGstTaxRecords(
   }
   if (doc === 'gstr1') where += gstr1Selection(section).where(params);
   const rows = await tx.$queryRawUnsafe<RawRecord[]>(
-    `SELECT a.row_id::text AS "order", a."CO_YEAR" AS "coYear", a."CO_BOOK" AS "coBook", a."VCH_NO" AS "vchNo",
+    `SELECT a.row_id::text AS "order", btrim(a."LC_CODE") AS "lcCode", a."CO_YEAR" AS "coYear", a."CO_BOOK" AS "coBook", a."VCH_NO" AS "vchNo",
             to_char(a."VCH_DATE",'YYYY-MM-DD') AS "vchDate", a."TAX_CODE" AS "taxCode", a."TAX_TYPE" AS "taxType",
             a."TAX_SIGN" AS "taxSign", a."TAX_PRC"::text AS "taxPrc", a."NET_AMT"::text AS "netAmt",
             a."TAX_AMT"::text AS "taxAmt", a."DISC_AMT"::text AS "discAmt", a."TOT_AMT"::text AS "totAmt",
@@ -189,6 +190,7 @@ export async function loadGstTaxRecords(
   const text = (value: string | null): string => value ?? '';
   return rows.map((row): GstTaxRecord => ({
     order: Number(row.order),
+    lcCode: text(row.lcCode),
     coYear: text(row.coYear),
     coBook: text(row.coBook),
     vchNo: text(row.vchNo),

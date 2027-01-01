@@ -14,6 +14,7 @@ import {
 import { serializeGstCsv } from '../src/modules/reports/gstReportCsv.js';
 
 const tax = (overrides: Record<string, unknown> = {}) => ({
+  lcCode: '01',
   coBook: 'SL',
   bookName: 'SALES',
   bookPrefix: 'S',
@@ -42,6 +43,18 @@ describe('RP_GST source-settled pure sections', () => {
     expect(classifyB2c('', '250000.01')).toBe('B2CL');
     expect(classifyB2c('24ABCDE1234F1Z5', '900000.00')).toBe('B2B');
   });
+
+  it.each([
+    ['B2B', 'invoiceCount'],
+    ['CDNR', 'noteCount'],
+  ] as const)(
+    '%s lists the bills of two locations with one number and amount (B425)',
+    (section, count) => {
+      const out = presentTaxSection('gstr1', section, [tax(), tax(), tax({ lcCode: '02' })]);
+      expect(out.rows).toHaveLength(2);
+      expect(out.totals).toMatchObject({ [count]: '2', taxableValue: '2000.00' });
+    },
+  );
 
   it('groups B2CS by place and rate and totals displayed two-decimal rows', () => {
     const out = presentTaxSection('gstr1', 'B2CS', [

@@ -121,7 +121,8 @@ export async function gstTaxRowsTx(tx: Tx, input: GstReportInput): Promise<RawTa
   }
   const optional = optionalScope(input, 'a', params);
   return tx.$queryRawUnsafe<RawTaxReportRow[]>(
-    `SELECT COALESCE(a."CO_BOOK",'') AS "coBook",
+    `SELECT COALESCE(btrim(a."LC_CODE"),'') AS "lcCode",
+            COALESCE(a."CO_BOOK",'') AS "coBook",
             COALESCE(a."BOOK_NAME",'') AS "bookName",
             COALESCE(e."BOOK_SR_NAME",'') AS "bookPrefix",
             COALESCE(a."AC_CODE",'') AS "acCode",
