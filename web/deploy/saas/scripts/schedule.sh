@@ -85,3 +85,49 @@ retention_victims() {
       print
     }'
 }
+
+# What the scheduler does at NOW: dump, resend, wait or done. LAST_DUMP is the time of the last good local dump, LAST_TRY
+# the last attempt of either kind, WAITING 1 when a dump waits for its copy off the server (waiting_file).
+# A new dump is made only when a time of BACKUP_AT has passed since the last good dump (backup_due). A copy that failed is
+# not answered with a new dump: after BACKUP_RETRY_MINUTES the waiting file is sent again, so a far side that is down for
+# a day costs one file per time of BACKUP_AT, not one every retry.
+backup_action() {
+  local now="$1" last_dump="${2:-0}" last_try="${3:-0}" waiting="${4:-0}" due
+  due="$(backup_due "${now}" "${last_dump}" "${last_try}")" || return 1
+  case "${due}" in
+    due) echo dump ;;
+    wait) echo wait ;;
+    *)
+      if [ "${waiting}" = 1 ]; then
+        if [ "$((now - last_try))" -ge "$((BACKUP_RETRY_MINUTES * 60))" ]; then echo resend; else echo wait; fi
+      else
+        echo "done"
+      fi
+      ;;
+  esac
+}
+
+# The dumps of DIR (not their .sha256, .copied or .partial), oldest first. A file's name holds its time, so the order of
+# the names is the order of time.
+local_dumps() {
+  find "$1" -maxdepth 1 -type f -name 'datacare-*.dump.*' ! -name '*.sha256' ! -name '*.copied' ! -name '*.partial' \
+    2> /dev/null | LC_ALL=C sort
+}
+
+# The dumps not yet copied off the server that are newer than the newest copied one, oldest first. backup.sh marks a
+# copied dump with an empty <file>.copied. A dump older than the newest copied one is covered by that copy and is no
+# longer waiting.
+waiting_files() {
+  local dir="$1" f newest=''
+  while IFS= read -r f; do
+    [ -e "${f}.copied" ] && newest="${f}"
+  done < <(local_dumps "${dir}")
+  local_dumps "${dir}" | while IFS= read -r f; do
+    [ -e "${f}.copied" ] && continue
+    [[ -n "${newest}" && ! "${f}" > "${newest}" ]] && continue
+    echo "${f}"
+  done
+}
+
+# The one file a resend sends: the newest waiting dump, or nothing.
+waiting_file() { waiting_files "$1" | tail -1; }

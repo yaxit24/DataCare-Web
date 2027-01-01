@@ -34,13 +34,25 @@ export const quoteIdentifier = (identifier: string): string => {
 
 export const companyFilter = `"tenant_id"=$1 AND "CO_CODE"::text=$2::text`;
 
+/**
+ * Per column, the type a restored row is read back as (S7: a column the live schema widened since the file was made is
+ * read as the file's type, so its checksum is the file's). The types come from the bridge list in the code.
+ */
+export type ReadBackCasts = ReadonlyMap<string, string>;
+
 export const losslessColumnExpression = (
   column: BackupColumnManifest,
   tableName: string,
+  castTo?: string,
 ): string => {
   const identifier = quoteIdentifier(column.name);
   // D37: an excluded secret never leaves the database; the archive carries null in its place.
   if (isExcludedSecretColumn(tableName, column.name)) return `NULL::text AS ${identifier}`;
+  if (castTo) {
+    const inner = losslessColumnExpression(column, tableName);
+    const source = `(${identifier}::${castTo})`;
+    return inner === identifier ? `${source} AS ${identifier}` : inner.replace(identifier, source);
+  }
   // encode() breaks its base64 into lines of 76 characters; the archive holds one unbroken text (validBase64).
   if (column.dataType === 'bytea')
     return `translate(encode(${identifier},'base64'),E'\\n','') AS ${identifier}`;
@@ -65,12 +77,13 @@ export const readEncodedCompanyRows = async (
   tx: Tx,
   table: BackupTableManifest,
   target: RestoreCompanyTarget,
+  casts?: ReadBackCasts,
 ): Promise<EncodedBackupRow[]> => {
   const orderBy = table.primaryKey.length
     ? ` ORDER BY ${table.primaryKey.map(quoteIdentifier).join(',')}`
     : '';
   const rows = await tx.$queryRawUnsafe<Array<Record<string, unknown>>>(
-    `SELECT ${table.columns.map((column) => losslessColumnExpression(column, table.name)).join(',')}
+    `SELECT ${table.columns.map((column) => losslessColumnExpression(column, table.name, casts?.get(column.name))).join(',')}
        FROM ${quoteIdentifier(table.name)}
       WHERE ${companyFilter}${orderBy}`,
     target.tenantId,
@@ -112,6 +125,7 @@ export async function* readCompanyRowBatches(
   tx: Tx,
   table: BackupTableManifest,
   target: RestoreCompanyTarget,
+  casts?: ReadBackCasts,
 ): AsyncGenerator<EncodedBackupRow[]> {
   if (!table.primaryKey.length)
     throw new CompanyBackupValidationError(`${table.name} has no primary key to order its rows by`);
@@ -120,7 +134,9 @@ export async function* readCompanyRowBatches(
     .map((name) => `${quoteIdentifier(name)}${isText(columns.get(name)!) ? ' COLLATE "C"' : ''}`)
     .join(',');
   const from = quoteIdentifier(table.name);
-  const cells = table.columns.map((column) => losslessColumnExpression(column, table.name));
+  const cells = table.columns.map((column) =>
+    losslessColumnExpression(column, table.name, casts?.get(column.name)),
+  );
   const read = async (ids: string[]): Promise<EncodedBackupRow[]> => {
     const rows = await tx.$queryRawUnsafe<Array<Record<string, unknown>>>(
       `SELECT ctid::text AS "dc_row_address",${cells.join(',')} FROM ${from} WHERE ctid = ANY($1::text[]::tid[])`,

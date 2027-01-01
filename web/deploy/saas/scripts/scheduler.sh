@@ -2,9 +2,11 @@
 # The clock of the backup container: the backups at the times of BACKUP_AT and the alert check every ALERT_EVERY_MINUTES.
 # No cron daemon, so the container runs as the unprivileged postgres user; the loop itself never stops.
 #
-# A backup is started when a time of BACKUP_AT has passed and no good backup was made since (BACKUP_DIR/.last-success,
-# written by backup.sh), so a long round or a restart at that minute does not skip it; a failed one is tried again after
-# BACKUP_RETRY_MINUTES (schedule.sh, tested by ci/test-schedule.sh on a faked clock).
+# A dump is started when a time of BACKUP_AT has passed and no good dump was made since (BACKUP_DIR/.last-dump, written
+# by backup.sh), so a long round or a restart at that minute does not skip it; a failed dump is tried again after
+# BACKUP_RETRY_MINUTES. A dump whose copy off the server failed waits: after BACKUP_RETRY_MINUTES it is sent again
+# (backup.sh --resend), and a new dump comes only at the next time of BACKUP_AT (schedule.sh backup_action, tested by
+# ci/test-schedule.sh on a faked clock).
 #
 # For the tests only: SCHEDULER_NOW fakes the clock (epoch seconds), SCHEDULER_ONCE=1 runs one round, BACKUP_SCRIPT and
 # ALERT_SCRIPT replace the two scripts.
@@ -28,12 +30,24 @@ LAST_ALERT=0
 while true; do
   touch "${BACKUP_DIR}/.scheduler-alive"
   NOW="$(clock)"
-  STATE="$(backup_due "${NOW}" "$(read_mark "${BACKUP_DIR}/.last-success")" "$(read_mark "${BACKUP_DIR}/.last-attempt")")"
-  if [ "${STATE}" = due ]; then
-    echo "${NOW}" > "${BACKUP_DIR}/.last-attempt"
-    echo "[scheduler] backup due (the time of $(date -u -d "@$(latest_slot "${NOW}")" '+%F %H:%M' 2> /dev/null || latest_slot "${NOW}") has passed)"
-    "${BACKUP_SCRIPT}" || echo "[scheduler] the backup failed; tried again in ${BACKUP_RETRY_MINUTES} min" >&2
-  fi
+  # A server upgraded from the first version has .last-success and no .last-dump yet.
+  LAST_DUMP="$(read_mark "${BACKUP_DIR}/.last-dump")"
+  [ "${LAST_DUMP}" != 0 ] || LAST_DUMP="$(read_mark "${BACKUP_DIR}/.last-success")"
+  WAITING=0
+  [ -z "$(waiting_file "${BACKUP_DIR}")" ] || WAITING=1
+  ACTION="$(backup_action "${NOW}" "${LAST_DUMP}" "$(read_mark "${BACKUP_DIR}/.last-attempt")" "${WAITING}")"
+  case "${ACTION}" in
+    dump)
+      echo "${NOW}" > "${BACKUP_DIR}/.last-attempt"
+      echo "[scheduler] dump due (the time of $(date -u -d "@$(latest_slot "${NOW}")" '+%F %H:%M' 2> /dev/null || latest_slot "${NOW}") has passed)"
+      "${BACKUP_SCRIPT}" || echo "[scheduler] the backup failed; tried again in ${BACKUP_RETRY_MINUTES} min" >&2
+      ;;
+    resend)
+      echo "${NOW}" > "${BACKUP_DIR}/.last-attempt"
+      echo "[scheduler] a dump waits for its copy: sending it again"
+      "${BACKUP_SCRIPT}" --resend || echo "[scheduler] the copy failed again; tried again in ${BACKUP_RETRY_MINUTES} min" >&2
+      ;;
+  esac
   if [ "$((NOW - LAST_ALERT))" -ge "$((ALERT_EVERY_MINUTES * 60))" ]; then
     LAST_ALERT="${NOW}"
     "${ALERT_SCRIPT}" || true
