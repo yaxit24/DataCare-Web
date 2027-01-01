@@ -164,7 +164,12 @@
       ]
     },
     "companyOpen": {
-      "covers": ["web/apps/web/app/select/page.tsx", "web/apps/web/lib/contextSelection.ts"]
+      "covers": [
+        "web/apps/web/app/select/page.tsx",
+        "web/apps/web/lib/contextSelection.ts",
+        "web/apps/web/app/(public)/",
+        "web/apps/web/lib/publicSite.ts"
+      ]
     },
     "purchaseReturn": {
       "covers": [
