@@ -99,3 +99,10 @@ export function confirmVoucherDelete(
   }
   return ask(question);
 }
+
+/** The first step of a Sales Order's Delete, with the order's own question (U493). */
+export const confirmOrderDelete = (
+  facts: DeleteFacts,
+  view: unknown,
+  refuse: (message: string) => void,
+): boolean => confirmVoucherDelete(facts, refuse, undefined, orderDeleteQuestion(view));
