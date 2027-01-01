@@ -2,6 +2,7 @@ import { validateDataTypeAccess } from '../auth/dataTypePolicy.js';
 import { withTxBudget, type Tx } from '../shared/txBudget.js';
 import { assertStrongPassword, hashPassword, verifyPassword } from '../auth/password.js';
 import { startTagCounterTx } from '../stock/srnoMastTags.js';
+import { lockCompanyLogins } from './companyLoginsLock.js';
 import { FORM_CATALOG, formKey } from './formCatalog.js';
 import { rightsByForm, seededLocations, type MenuRight } from './menuRights.js';
 import { isAdminRole, LastAdministratorValidationError } from './users.js';
@@ -86,15 +87,6 @@ function assertName(loginName: string): void {
   if (!loginName) throw new UserMasterValidationError(USER_TEXT.NAME_REQUIRED, 'loginName');
   if (loginName.length > USER_NAME_MAX || loginName.includes("'"))
     throw new UserMasterValidationError(USER_TEXT.NAME_REQUIRED, 'loginName');
-}
-
-/** Serialise every writer of one company's logins, so a duplicate check and its insert cannot interleave (T12). */
-async function lockCompanyLogins(tx: Tx, scope: UserMasterScope): Promise<void> {
-  await tx.$executeRawUnsafe(
-    `SELECT pg_advisory_xact_lock(hashtextextended('LOGIN_MAST:' || $1 || ':' || $2, 0))`,
-    scope.tenantId,
-    scope.coCode,
-  );
 }
 
 interface LoginRow {

@@ -35,6 +35,19 @@ const failure = (error: unknown): string => {
   return [body?.message || body?.error || 'The settings could not be saved', ...reasons].join(': ');
 };
 
+/** The page's data with what was just saved. */
+const withSaved = (
+  { settings, grids }: ShopSettings,
+  values: Record<string, string>,
+  ticks: Record<string, Record<string, boolean>>,
+): ShopSettings => ({
+  settings: settings.map((s) => ({ ...s, value: values[s.id] ?? s.value })),
+  grids: grids.map((g) => ({
+    ...g,
+    columns: g.columns.map((c) => ({ ...c, shown: ticks[g.book]?.[c.name] ?? c.shown })),
+  })),
+});
+
 export default function ShopSettingsPage() {
   const [data, setData] = useState<ShopSettings | null>(null);
   /** What was changed and not saved: a setting by its id, a column by its grid and name. */
@@ -73,14 +86,18 @@ export default function ShopSettingsPage() {
     try {
       if (Object.keys(values).length) {
         await post('/shop-settings', values);
+        // The columns go in a request of their own. What is saved stays on the screen when that one fails (Z4).
+        setData((all) => all && withSaved(all, values, {}));
         setValues({});
         forgetCompanySettings();
       }
       if (columns.length) {
         await post('/shop-settings/columns', { columns });
+        setData((all) => all && withSaved(all, {}, ticks));
         setTicks({});
       }
-      await load();
+      // Everything is saved and shown by now: a list that cannot be read again is no failed save.
+      await load().catch(() => undefined);
       setMessage({ kind: 'ok', text: 'Settings saved' });
     } catch (error) {
       setMessage({ kind: 'err', text: failure(error) });

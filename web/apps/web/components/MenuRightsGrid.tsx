@@ -118,7 +118,8 @@ export function MenuRightsGrid({
         'err',
         error instanceof ApiError && error.status === 403
           ? USER_TEXT.NO_RIGHTS
-          : 'Failed to update rights',
+          : // A lost answer says so: the rights may be saved already (Z4).
+            String((error instanceof ApiError && error.body?.message) || 'Failed to update rights'),
       );
     } finally {
       setBusy(false);
