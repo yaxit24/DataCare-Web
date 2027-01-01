@@ -48,6 +48,8 @@ services:
       # The web service below must have the same value.
       APP_MODE: ${APP_MODE:-single}
       SIGNUP_MODE: ${SIGNUP_MODE:-closed}
+      SIGNUP_MAX_PER_ADDRESS: ${SIGNUP_MAX_PER_ADDRESS:-10}
+      SIGNUP_MAX_PER_DAY: ${SIGNUP_MAX_PER_DAY:-200}
       APP_TENANT_ID: ${APP_TENANT_ID:-default}
       DEMO_TENANT: ${DEMO_TENANT:-default}
       SEED_DEMO: ${SEED_DEMO:-0}

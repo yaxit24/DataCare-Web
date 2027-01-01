@@ -1,6 +1,16 @@
 import { isEditionCode, isSignUpMode, type EditionPolicy, type SignUpMode } from '@datacare/core';
 import { businessTimeZone, businessTimeZoneProblems } from '../shared/businessClock.js';
 
+export interface SignUpLimits {
+  perAddress: number;
+  perDay: number;
+}
+/** Many shops can share one address (a mobile network, a market's Wi-Fi), so it is not as small as one shop needs. */
+export const SIGN_UP_LIMITS: Readonly<SignUpLimits> = Object.freeze({
+  perAddress: 10,
+  perDay: 200,
+});
+
 export interface RuntimeConfig {
   /**
    * `single`: one shop, whose tenant is APP_TENANT_ID, signing in with its company code. `saas`: many shops in one
@@ -9,6 +19,8 @@ export interface RuntimeConfig {
   mode: 'single' | 'saas';
   /** Who may make a new shop on the page (APP_MODE=saas): nobody, somebody with an invitation, anybody. */
   signUp: SignUpMode;
+  /** How many shops may be made in a day without an invitation: from one address, and over all. */
+  signUpLimits: SignUpLimits;
   isProduction: boolean;
   /** Whether a request may name its tenant (x-tenant-id) at sign-in: only a development server that asks for it. */
   allowTenantHeader: boolean;
@@ -69,6 +81,17 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runt
   if (mode !== 'single' && mode !== 'saas') problems.push('APP_MODE must be single or saas');
   if (!isSignUpMode(signUp)) problems.push('SIGNUP_MODE must be closed, invite or open');
 
+  const limit = (name: string, standard: number) => {
+    const given = env[name]?.trim();
+    if (!given) return standard;
+    if (!/^\d{1,6}$/.test(given)) problems.push(`${name} must be a whole number`);
+    return Number(given);
+  };
+  const signUpLimits = {
+    perAddress: limit('SIGNUP_MAX_PER_ADDRESS', SIGN_UP_LIMITS.perAddress),
+    perDay: limit('SIGNUP_MAX_PER_DAY', SIGN_UP_LIMITS.perDay),
+  };
+
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,23}$/.test(tenantId)) {
     problems.push('APP_TENANT_ID must be 1-24 letters, numbers, underscores or hyphens');
   }
@@ -105,6 +128,7 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runt
   return {
     mode: mode === 'saas' ? 'saas' : 'single',
     signUp: isSignUpMode(signUp) ? signUp : 'closed',
+    signUpLimits,
     isProduction,
     allowTenantHeader: mode !== 'saas' && !isProduction && isEnabled(env.ALLOW_TENANT_HEADER),
     port,

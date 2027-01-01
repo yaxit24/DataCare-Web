@@ -113,9 +113,10 @@ Fastify is used directly rather than NestJS (`project-memory/decisions/ADR-0003-
   cookie with a random number, of which `platform.browser` holds the SHA-256, and has its own count; all other browsers
   share the count on `LOGIN_MAST`. A pause keeps both out. One address may try 60 sign-ins a minute.
 - **The sign-up (saas)**, `/signup`. `SIGNUP_MODE` is `closed` (the default), `invite` or `open`. One transaction makes the
-  shop on trial, its first company and year with the books, taxes and masters of every new company, and the
-  administrator (`web/apps/api/src/modules/platform/signUp.ts`); a refusal leaves nothing behind. The trial length is that
-  of `web/packages/core/src/offer.ts`. An invitation is good for one shop, and the database keeps only its SHA-256.
+  shop, active at once and without an end date, its first company and year with the books, taxes and masters of every new
+  company, and the administrator (`web/apps/api/src/modules/platform/signUp.ts`); a refusal leaves nothing behind.
+  `SIGNUP_MAX_PER_ADDRESS` and `SIGNUP_MAX_PER_DAY` limit the new shops of a day; of an address only a keyed hash is
+  kept, for one day. An invitation is good for one shop, is not counted, and the database keeps only its SHA-256.
 - **What a shop has** is said in one place, `web/apps/api/src/modules/platform/shopConfig.ts`, read with the session on
   every request. Never write `if this shop`: a difference between shops is a row that one place reads. A feature
   without a row is what `TENANT_FEATURE_DEFAULTS` says (`web/apps/api/src/modules/rbac/tenantFeatures.ts`).

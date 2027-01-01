@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { OFFER, type SignUpInput, type SignUpMode } from '@datacare/core';
+import type { SignUpInput, SignUpMode } from '@datacare/core';
 import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -25,7 +25,7 @@ describe('signUpYears', () => {
 (enabled ? describe : describe.skip)('the sign-up of a shop (APP_MODE=saas)', () => {
   let owner: PrismaClient;
   let runtime: PrismaClient;
-  const apps: Partial<Record<SignUpMode | 'single', FastifyInstance>> = {};
+  const apps: Partial<Record<SignUpMode | 'single' | 'few', FastifyInstance>> = {};
   const rows = (sql: string, ...values: unknown[]) => owner.$queryRawUnsafe<any[]>(sql, ...values);
 
   const input = (loginName: string, more: Partial<SignUpInput> = {}): SignUpInput => ({
@@ -90,6 +90,12 @@ describe('signUpYears', () => {
     };
     for (const mode of ['closed', 'invite', 'open'] as const)
       apps[mode] = await buildApp({ ...common, mode: 'saas', signUp: mode });
+    apps.few = await buildApp({
+      ...common,
+      mode: 'saas',
+      signUp: 'open',
+      signUpLimits: { perAddress: 1, perDay: 1000 },
+    });
     apps.single = await buildApp({ ...common, signUp: 'open' });
   }, 120_000);
   afterAll(async () => {
@@ -99,7 +105,7 @@ describe('signUpYears', () => {
     await owner?.$disconnect();
   });
 
-  it('makes a shop on trial that saves and shows its first bill, and no other shop sees it', async () => {
+  it('makes a shop that saves and shows its first bill, and no other shop sees it', async () => {
     const name = `red${run}`;
     const made = await signUp(
       'open',
@@ -109,17 +115,14 @@ describe('signUpYears', () => {
     expect(made.json()).toEqual({ loginName: name });
     const tenant = await tenantOf(name);
     expect(tenant).toMatch(/^s[0-9a-f]{23}$/);
-    const [shop] = await rows(
-      `SELECT shop_name,status,plan,round(extract(epoch FROM trial_ends_at-created_at)/86400)::int AS days
-         FROM platform.shop WHERE tenant_id=$1`,
-      tenant,
-    );
-    expect(shop).toEqual({
-      shop_name: `Lotus ${name}`,
-      status: 'trialing',
-      plan: 'trial',
-      days: OFFER.trialDays,
-    });
+    expect(
+      await rows(
+        `SELECT shop_name,status,trial_ends_at,paid_until FROM platform.shop WHERE tenant_id=$1`,
+        tenant,
+      ),
+    ).toEqual([
+      { shop_name: `Lotus ${name}`, status: 'active', trial_ends_at: null, paid_until: null },
+    ]);
     expect(
       await rows(
         `SELECT kind,value FROM platform.contact WHERE tenant_id=$1 ORDER BY kind`,
@@ -266,7 +269,7 @@ describe('signUpYears', () => {
         runtime.$executeRawUnsafe(`SELECT set_config('app.tenant_id',$1,true)`, tenant),
         runtime.$queryRawUnsafe(sql),
       ]);
-    const make = `SELECT platform.sign_up_shop('X',14,'9825012345','',NULL,1000)`;
+    const make = `SELECT platform.sign_up_shop('X','9825012345','',NULL,repeat('a',64),1000,1000)`;
     await expect(as('default', make)).rejects.toThrow('not a tenant of the sign-up');
     await expect(as(await tenantOf(`green${run}`), make)).rejects.toThrow();
     await expect(as('default', 'SELECT * FROM platform.invite')).rejects.toThrow(
@@ -274,12 +277,39 @@ describe('signUpYears', () => {
     );
   });
 
-  it('stops for an hour when very many shops were made', async () => {
-    await owner.$executeRawUnsafe(
-      `INSERT INTO platform.event(actor,action) SELECT 'test','shop-signed-up' FROM generate_series(1,30)`,
+  it('makes only so many shops in a day from one address, and keeps no address', async () => {
+    const from = (remoteAddress: string, name: string) =>
+      apps.few!.inject({
+        method: 'POST',
+        url: '/signup',
+        payload: input(name) as never,
+        remoteAddress,
+      });
+    expect((await from('10.8.8.8', `one${run}`)).statusCode).toBe(201);
+    const second = await from('10.8.8.8', `two${run}`);
+    expect(second.statusCode).toBe(429);
+    expect(second.json().message).toBe(
+      'Too many shops were created today. Please try again tomorrow.',
     );
-    const answer = await signUp('open', input(`late${run}`));
-    expect(answer.statusCode).toBe(429);
+    expect(await tenantOf(`two${run}`)).toBeUndefined();
+    expect((await from('10.8.8.9', `two${run}`)).statusCode).toBe(201);
+    const kept = await rows(`SELECT address_hash FROM platform.sign_up_address`);
+    expect(JSON.stringify(kept)).not.toContain('10.8.8');
+    // A day later the address is free again, and its row is gone.
+    await owner.$executeRawUnsafe(`UPDATE platform.sign_up_address SET at=at-interval '25 hours'`);
+    expect((await from('10.8.8.8', `three${run}`)).statusCode).toBe(201);
+    expect(await rows(`SELECT 1 FROM platform.sign_up_address`)).toHaveLength(1);
+  }, 60_000);
+
+  it('makes only so many shops in a day over all; an invited one is not held up', async () => {
+    await owner.$executeRawUnsafe(
+      `INSERT INTO platform.event(actor,action,detail)
+       SELECT 'test','shop-signed-up','{"invited":false}' FROM generate_series(1,200)`,
+    );
+    expect((await signUp('open', input(`late${run}`))).statusCode).toBe(429);
     expect(await tenantOf(`late${run}`)).toBeUndefined();
-  });
+    await invite(`DAY-${run}`.toUpperCase());
+    const asked = await signUp('invite', input(`late${run}`, { inviteCode: `day-${run}` }));
+    expect(asked.statusCode, asked.body).toBe(201);
+  }, 60_000);
 });

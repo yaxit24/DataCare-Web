@@ -34,15 +34,7 @@ const FIRST_STEPS: ReadonlyArray<readonly [href: string, title: string, why: str
 ];
 
 /** One page, one button. The same check runs here and on the server, which has the last word. */
-export function SignUpForm({
-  invited,
-  code,
-  trialDays,
-}: {
-  invited: boolean;
-  code: string;
-  trialDays: number;
-}) {
+export function SignUpForm({ invited, code }: { invited: boolean; code: string }) {
   const [form, setForm] = useState<SignUpInput>({ ...EMPTY, inviteCode: code });
   const [options, setOptions] = useState<Options | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -109,7 +101,7 @@ export function SignUpForm({
           {form.shopName.trim()} is ready
         </h1>
         <p>
-          Your user name is <b>{form.loginName}</b>. You have {trialDays} days free.
+          Your user name is <b>{form.loginName}</b>.
         </p>
         {ready === 'signed-in' ? (
           <ol className={styles.steps}>
@@ -193,7 +185,7 @@ export function SignUpForm({
   return (
     <form ref={box} className={styles.page} onSubmit={submit} noValidate>
       <h1>Create your shop</h1>
-      <p>{trialDays} days free. You can make your first bill right after this.</p>
+      <p>You can make your first bill right after this.</p>
       {invited && text('inviteCode', 'Invitation code', { autoComplete: 'off' })}
       <fieldset>
         <legend>Your shop</legend>
