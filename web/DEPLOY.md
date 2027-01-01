@@ -239,3 +239,11 @@ docker compose build && docker compose up -d
   pnpm's symlinked `node_modules` (and the generated Prisma client) intact — a deliberate
   simplicity/correctness trade-off for a right-sized deploy.
 - No app source was modified to produce these files.
+
+## 12. Many shops (`APP_MODE=saas`)
+
+The hosting package for many shops in one database is `deploy/saas/` (its [RUNBOOK](deploy/saas/RUNBOOK.md)): a TLS
+front (Caddy; a local CA for the test site, ACME for production), the migration step as services of its own, a
+`pg_dump` every six hours (missed times caught up) encrypted and copied off the server, the restore drill by script, the health and alert checks, and a separate
+test site. One command on an empty Linux machine: `deploy/saas/up.sh --test-site`. The CI workflow `SaaS stack` proves
+it in Docker. This file's single-shop stack is unchanged.

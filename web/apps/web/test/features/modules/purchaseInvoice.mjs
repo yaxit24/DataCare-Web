@@ -345,6 +345,19 @@ async function registerRow(page, vchNo) {
   return row.innerText();
 }
 
+/** The bill on the Lite Purchase Rpt, Purc Reg (RP_ALL.cs:5021-5130), over the year the form opens with. */
+async function reportRow(page, vchNo) {
+  await page.goto('/reports/purchase-report');
+  await page.waitForFunction(() =>
+    /\d{2}\/\d{2}\/\d{4}/.test(document.querySelector('#purchase-report-from')?.value ?? ''),
+  );
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: 'Purc Reg', exact: true }).click();
+  const row = page.locator('table.grid tbody tr').filter({ hasText: vchNo }).first();
+  await row.waitFor();
+  return row.innerText();
+}
+
 async function withPurchaseSettings(ctx, { amountType, totalRounding, taxRounding }, run) {
   const [beforeCoSet] = await ctx.rows(
     `SELECT "PR_AMT_TYPE" amount_type,"TAX_ROF" tax_rounding
@@ -1097,7 +1110,7 @@ export const purchaseInvoice = {
             ),
             JSON.stringify(rojmel),
           );
-          const reg = await registerRow(page, vchNo);
+          const reg = await reportRow(page, vchNo);
           return {
             observation: `preview and voucher ${vchNo}: item ${line.amt}, labour ${line.lbr}, net ${h.net}, tax ${h.tax}, round ${h.rof}, total ${h.tot}`,
             expected: EXPECT_ROUND,
@@ -1210,7 +1223,7 @@ export const purchaseInvoice = {
         );
         assert.deepEqual(s, [{ it: ITEMS.gold.code, sign: '+', nwt: 20 }]);
         assert.deepEqual(await sentinelSnapshot(ctx.owner), before);
-        const reg = await registerRow(page, vchNo);
+        const reg = await reportRow(page, vchNo);
         return {
           observation: `voucher ${vchNo}: net ${h.net} tax ${h.tax} total ${h.tot}; stock +20; ${g.length} balanced legs; register row present`,
           expected: { line: EXPECT_G, totals: ONE },

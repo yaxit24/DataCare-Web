@@ -3080,7 +3080,7 @@ export const salesReturn = {
       'journey.sale-then-return',
       'T18',
       'mutation',
-      "J07: a sale and its full return put the stock back, move the customer by the sale total less the return's line net and tax (SaleReturn_Ledr, B43), and the return reaches the sales-return register",
+      "J07: a sale and its full return put the stock back, move the customer by the sale total less the return's line net and tax (SaleReturn_Ledr, B43), and the return reaches the register of the sales returns (Sales Report, Sales Reg)",
       async (ctx) => {
         const { page } = await ctx.session();
         const goldStock = async () =>
@@ -3122,9 +3122,24 @@ export const salesReturn = {
           Math.round((saleTot - retTot) * 100) / 100,
           `customer moved by ${bal1 - bal0}; sale ${saleTot} − return ${retTot}`,
         );
-        await page.goto('/reports/sales-return-register');
-        await page.getByRole('button', { name: 'Run', exact: true }).click();
-        await page.locator('table.grid tbody tr').filter({ hasText: ret }).first().waitFor();
+        // Sales Report > Sales Reg, whose question "Sales Return (Creditnote) Report" is answered with Yes (RP_ALL.cs:7584).
+        await page.goto('/reports/sales-report');
+        await page.waitForLoadState('networkidle');
+        await page.getByRole('button', { name: 'Sales Reg', exact: true }).click();
+        const question = page
+          .getByRole('dialog')
+          .filter({ hasText: 'Sales Return (Creditnote) Report' });
+        const [register] = await Promise.all([
+          page.waitForResponse((r) => new URL(r.url()).pathname === '/api/reports/sales-report'),
+          question.getByRole('button', { name: 'Yes', exact: true }).click(),
+        ]);
+        const listed = (await register.json()).rows.map((row) => row.voucherKey);
+        assert.ok(listed.includes(`01|${BOOK}|${ret}`), JSON.stringify(listed));
+        assert.ok(
+          !listed.includes(`01|SL|${sale}`),
+          'the register of the returns, not of the sales',
+        );
+        await page.getByRole('cell', { name: ret, exact: true }).first().waitFor();
         return {
           observation: `sale ${sale} + return ${ret}: stock Δ ${stock1 - stock0}, customer Δ ${bal1 - bal0}; return in the register`,
           expected: { stockDelta: 0, customerDelta: 'sale total − (return net + tax)' },

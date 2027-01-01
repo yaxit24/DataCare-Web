@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+###############################################################################
+# DataCare SaaS hosting — the tools image (RUNBOOK.md).
+#
+# One small image for the work around the application: the second half of the migration step (rls.sql, the roles,
+# the proof that app_user cannot see across shops), the nightly encrypted backup, the restore drill and the alert
+# check. The same PostgreSQL major version as the database, so pg_dump and pg_restore always match it.
+#
+#   build context: the `web/` folder (the SQL files come from packages/db)
+###############################################################################
+FROM postgres:16-alpine
+
+# bash for the scripts, gnupg (default) or openssl for the encryption, curl for the checks, coreutils for sha256sum/df.
+RUN apk add --no-cache bash gnupg openssl curl coreutils findutils
+
+COPY packages/db/prisma/rls.sql /deploy/sql/rls.sql
+COPY packages/db/setup_roles.sql /deploy/sql/setup_roles.sql
+COPY packages/db/test/verify_runtime.sql /deploy/sql/verify_runtime.sql
+COPY deploy/saas/scripts/ /deploy/
+RUN chmod 0755 /deploy/*.sh && mkdir -p /backups /offsite && chown postgres:postgres /backups /offsite
+
+ENV VERIFY_SQL=/deploy/sql/verify_runtime.sql \
+    BACKUP_DIR=/backups \
+    OFFSITE_DIR=/offsite
+
+# The postgres user of the image (uid 70), never root.
+USER postgres
+WORKDIR /deploy
+CMD ["/deploy/scheduler.sh"]
