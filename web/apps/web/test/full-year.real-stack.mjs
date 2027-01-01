@@ -24,6 +24,7 @@ import {
 } from './features/harness.mjs';
 import { ITEMS, PARTIES, USERS, seedCatalogue } from './features/fixtures/catalogue.mjs';
 import { businessToday, fiscalYearStart } from './features/fixtures/businessClock.mjs';
+import { gstTimes, jitTimes } from './gst-times.mjs';
 import { reportsAgree } from './full-year-agreement.mjs';
 import { serverIsLost, shopIsSpoiled } from './full-year-recovery.mjs';
 import { addMixedVouchers } from './full-year-vouchers.mjs';
@@ -519,6 +520,18 @@ try {
   }
 
   phase = 'agreement';
+  await gstTimes({ owner, app: stack.runtime, tenant: TENANT, start: START, today: TODAY, log }).catch((e) =>
+    console.error(e),
+  );
+  {
+    const c = await authenticatedContext(stack, { user: USERS.admin.user, password });
+    await jitTimes({
+      ...{ owner, asked, log },
+      get: async (url) =>
+        (await c.request.get(`${stack.target.webOrigin}/api${url}`, { timeout: 120000 })).status(),
+    }).catch((e) => console.error(e));
+    await c.close();
+  }
   log('the reports are compared with each other');
   try {
     await reportsAgree({
