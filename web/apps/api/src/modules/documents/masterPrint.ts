@@ -44,7 +44,7 @@ export function masterPrintHtml(
     .join('');
   return (
     `<!doctype html><html><head><meta charset="utf-8"><title>${esc(spec.title)}</title><style>` +
-    `body{font-family:Arial,sans-serif;font-size:10.5px;color:#111;margin:18px}h1{font-size:16px;margin:0}` +
+    `body{font-family:Arial,sans-serif;font-size:10.5px;color:#111;margin:18px;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:16px;margin:0}` +
     `h2{font-size:13px;margin:4px 0 2px}.sub{font-size:10px;color:#444;margin-bottom:10px}` +
     `table{border-collapse:collapse;width:100%}th,td{padding:3px 6px;text-align:left;border-bottom:1px solid #ddd}` +
     `th{border-bottom:1px solid #333;background:#f1f5f9}td.r,th.r{text-align:right}tfoot td{font-weight:700;border-top:1px solid #333}` +

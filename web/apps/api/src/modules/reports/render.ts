@@ -28,7 +28,7 @@ const fmtDate = (d: Date | string | null): string => {
   return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}/${dt.getFullYear()}`;
 };
 
-const PAGE_CSS = `body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#111}
+const PAGE_CSS = `body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:4px 6px}
 th{background:#eee;text-align:left}td.r,th.r{text-align:right}tfoot td{font-weight:bold;background:#f5f5f5}
 h1{font-size:16px;margin:0 0 8px}.muted{color:#666}`;
