@@ -1545,12 +1545,18 @@ entry on a T book while the bill has a tax. The deliberate differences:
   Section9, Section7). A NULL tag groups with a blank tag and prints a blank Tag No (verify: K04). Weights print 3
   places, pieces 0 and money 2 (D19): the templates carry no number format the extraction can read, so the printed
   decimals stay open as G61 until a desktop run (K04).
-- **Approval Panding: a long tag is cut at its box (G397).** `AprPan.xml:1070` Field12 TAG_NO stands at L2055, W945, Arial 9,
-  CanGrow False, and Field11 DESIGN_NO starts at L2985. The web printed a tag wider than its box whole, in smaller letters
-  (U399), and it still ran into the Design (`ORG100009VD1`, `Z20-aprp-print-web.png`). It is now cut at the box with whole
-  letters, `ORG10000` for ORG100009, as Crystal draws a field that does not grow and as the ledger halves cut a book name
-  (U411); `docs/tools/rpt_print_forms.py` marks the field (`CUT`). The cut is reckoned from an estimate of Arial's widths, so
-  it may end a letter before the desktop's. A short tag prints whole.
+- **A tag number or a HUID prints whole (G397; WEB-CHANGE, decided by the Mac, 1 Jan 2027).** On the desktop a field that
+  cannot grow is cut at its box, and the web printed a text too wide for its box in smaller letters up to the next column
+  (U399), reckoned from an estimate that left it a little too wide: on Approval Panding the tag ran into the Design
+  (`AprPan.xml:1070` Field12 TAG_NO L2055 W945, Arial 9; Field11 DESIGN_NO at L2985; `ORG100009VD1`,
+  `Z20-aprp-print-web.png`). A cut tag would be the number of another tag, and the clerk looks for pieces with these lists, so
+  every tag number and HUID of the Crystal prints stands whole in its own box, in smaller letters measured with Arial's own
+  widths (`desktopPaper.ts` `textWidth`) until it fits, and at 6 pt on a second line of the box when it does not fit even there
+  (`ORG100009` prints at 8.4 pt on AprPan, 8.2 pt on AprInOut). `docs/tools/rpt_print_forms.py` marks these fields (`~`):
+  the Tag No of SaleReport, SaleRtnReport, PurcReport, SalesWithOrder, CounterSale, AprPartyWise, AprInOut, AprPan, TagStkRpt,
+  CntrTagStkRpt and TagHuIdRpt, and the four HUIDs of TagHuIdRpt. A long tag ran on over the next column on SalesWithOrder,
+  CounterSale, AprInOut, AprPan and TagHuIdRpt; the HUIDs fit. The voucher bills put the tag in a table cell, which wraps and
+  cuts nothing; the order prints print no tag.
 - **Party Purchase beside Party Summ (1 Jan 2027, not a fault).** The eye list set `W13-ps-print-web.png` beside
   `Q-purch2-party-purc-viewer-desk.png`. The web picture is Party Summ (AcPurcSummRpt, whose lines are hidden, U442) taken
   before U477 / U478, when the voucher line still printed the party after the book; the desktop picture is Party Purc

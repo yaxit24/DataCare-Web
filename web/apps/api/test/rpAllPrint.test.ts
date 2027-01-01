@@ -219,7 +219,7 @@ describe('RP_ALL prints in the desktop layout', () => {
       .match(new RegExp(`<div class="${band}">.*?</div>`, 'g'))!
       .flatMap((div) => div.match(new RegExp(`<b [^>]*>${start}[^<]*</b>`, 'g')) ?? [])[0]!;
 
-  it('G397: a long tag of Approval Panding is cut at its box, and does not run into the Design (AprPan.xml:1070)', () => {
+  it('G397: a tag of Approval Panding prints whole in its own box, smaller until it fits (WEB-CHANGE, decided by the Mac, 1 Jan 2027)', () => {
     // Field12 TAG_NO L2055 W945, Arial 9, CanGrow False; Field11 DESIGN_NO starts at L2985 (Z20-aprp-print-web.png: ORG100009VD1).
     const tag = (tagNo: string, designNo: string, srNo: number) => ({
       ...{ acCode: 'P1', acName: 'P1 RAMESH', lcCode: '01', coYear: '2026', coBook: 'APR' },
@@ -229,11 +229,12 @@ describe('RP_ALL prints in the desktop layout', () => {
     });
     const html = print(layouts.get('AprPan')!, [tag('ORG100009', 'VD1', 1), tag('ORG12', 'D3', 2)]);
     const tags = bands(html).filter(([name]) => name === 'f3');
-    // Whole letters that fit the box, as the desktop cuts GLURD to GLUR; a short tag prints whole.
-    expect(tags.map((t) => t[3])).toEqual(['ORG10000', 'ORG12']);
+    // The whole number: a cut one would be the number of another tag.
+    expect(tags.map((t) => t[3])).toEqual(['ORG100009', 'ORG12']);
     expect(tags.map((t) => t[4])).toEqual(['VD1', 'D3']);
-    // At its own size, not smaller letters that still run on.
-    expect(itemOf(html, 'f3', 'ORG10000')).not.toContain('font-size');
+    // ORG100009 in Arial 9 is 1011 twips (Arial's own widths): 9 x 945 / 1011 = 8.41, so 8.4 pt in its own 945-twip box.
+    expect(itemOf(html, 'f3', 'ORG100009')).toContain('font-size:8.4pt');
+    expect(itemOf(html, 'f3', 'ORG12')).not.toContain('font-size');
   });
 
   it('no digit of a wide amount is cut: numbers stand by their right edge', () => {
