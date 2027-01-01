@@ -233,8 +233,8 @@ describe('RP_ALL prints in the desktop layout', () => {
     expect(tags.map((t) => t[3])).toEqual(['ORG100009', 'ORG12']);
     expect(tags.map((t) => t[4])).toEqual(['VD1', 'D3']);
     // ORG100009 in Arial 9 is 1011 twips (Arial's own widths). Its box (945) overlaps the Design's (L2985), so it fits
-    // 900 twips, 30 short of the Design: 9 x 900 / 1011 = 8.01, so 8.0 pt.
-    expect(itemOf(html, 'f3', 'ORG100009')).toContain('font-size:8.0pt');
+    // 840 twips, 90 (6 px) short of the Design: 9 x 840 / 1011 = 7.48, so 7.4 pt (decided by the Mac, 1 Jan 2027).
+    expect(itemOf(html, 'f3', 'ORG100009')).toContain('font-size:7.4pt');
     expect(itemOf(html, 'f3', 'ORG12')).not.toContain('font-size');
   });
 

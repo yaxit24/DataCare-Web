@@ -92,14 +92,23 @@ describe('G397: a tag number or a HUID prints whole in its own box', () => {
         const printed = Number(b.match(/font-size:([\d.]+)pt/)?.[1] ?? f.size * scale) / scale;
         const width = textWidth(text, { sizePt: printed, bold: f.bold }) * 15;
         expect(width).toBeLessThanOrEqual(f.width);
-        // Short of the next text of its line, also where the file lets the two boxes overlap (AprPan).
-        expect(width).toBeLessThanOrEqual(f.next - 30);
+        // 90 twips (6 px) short of the next text of its line, also where the file lets the two boxes overlap (AprPan).
+        expect(width).toBeLessThanOrEqual(f.next - 90);
         expect(printed).toBeGreaterThanOrEqual(5.95);
         // Its own box: no wider room up to the next column.
         expect(b).not.toMatch(/width:/);
       }
     },
   );
+
+  it('AprPan keeps 90 twips before the Design (7.4 pt); AprInOut, whose next text is 120 twips behind its box, fits its box (8.2 pt)', () => {
+    const size = (report: string) => {
+      const f = fields.find((x) => x.report === report)!;
+      return drawn(f.form, f.band, f.i, 'ORG100009').match(/font-size:([\d.]+)pt/)![1];
+    };
+    expect(size('AprPan')).toBe('7.4');
+    expect(size('AprInOut')).toBe('8.2');
+  });
 
   it('a number too long for its box even at 6 pt takes a second line of it (AprPan)', () => {
     const f = fields.find((x) => x.report === 'AprPan')!;

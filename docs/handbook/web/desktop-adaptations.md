@@ -1560,8 +1560,9 @@ entry on a T book while the bill has a tax. The deliberate differences:
   every tag number and HUID of the Crystal prints stands whole in its own box, in smaller letters measured with Arial's own
   widths (`desktopPaper.ts` `textWidth`) until it fits, and at 6 pt on a second line of the box when it does not fit even there
   (`ORG100009` prints at 8.2 pt on AprInOut). Where the file lets the box overlap the next column (AprPan's Tag No ends at
-  L3000, its Design starts at L2985), the number also stops 30 twips short of it, the gap U399 keeps: 8.0 pt on AprPan
-  (`orchestration/compare/evidence/G397/`, A4 before and after). `docs/tools/rpt_print_forms.py` marks these fields (`~`):
+  L3000, its Design starts at L2985), the number also stops 90 twips (6 px) short of it, so the eye sees two values
+  (decided by the Mac, 1 Jan 2027; the other fields keep U399's 30): 7.4 pt on AprPan
+  (`orchestration/compare/evidence/G397/`, A4 before and after). A next text 90 twips or more behind the box changes nothing. `docs/tools/rpt_print_forms.py` marks these fields (`~`):
   the Tag No of SaleReport, SaleRtnReport, PurcReport, SalesWithOrder, CounterSale, AprPartyWise, AprInOut, AprPan, TagStkRpt,
   CntrTagStkRpt and TagHuIdRpt, and the four HUIDs of TagHuIdRpt. A long tag ran on over the next column on SalesWithOrder,
   CounterSale, AprInOut, AprPan and TagHuIdRpt; the HUIDs fit. The voucher bills put the tag in a table cell, which wraps and

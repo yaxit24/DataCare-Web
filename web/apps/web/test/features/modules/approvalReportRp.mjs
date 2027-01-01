@@ -1774,8 +1774,8 @@ export const approvalReportRp = {
     ...[
       [
         'pending',
-        'AprPan.xml:1070 Field12 TAG_NO L2055 W945, Field11 DESIGN_NO at L2985 (30 twips kept before it)',
-        '8.0',
+        'AprPan.xml:1070 Field12 TAG_NO L2055 W945, Field11 DESIGN_NO at L2985 (90 twips kept before it)',
+        '7.4',
         'DSN1',
       ],
       [
@@ -1814,6 +1814,25 @@ export const approvalReportRp = {
             );
             assert.equal(paper.includes('>ORG10000<'), false, `${mode}: no cut tag`);
             assert(paper.includes(`>${beside}<`), `${mode}: ${beside} stands beside it`);
+            // The eye sees two values: at least 6 px (90 twips) between the tag's last letter and the next text.
+            const sheet = await page.context().newPage();
+            await sheet.setContent(paper);
+            const gap = await sheet.evaluate(
+              ([tagText, next]) => {
+                const edge = (text, side) => {
+                  const b = [...document.querySelectorAll('tbody b')].find(
+                    (e) => e.textContent === text,
+                  );
+                  const range = document.createRange();
+                  range.selectNodeContents(b);
+                  return range.getBoundingClientRect()[side];
+                };
+                return edge(next, 'left') - edge(tagText, 'right');
+              },
+              ['ORG100009', beside],
+            );
+            await sheet.close();
+            assert(gap >= 6, `${mode}: a visible gap before ${beside} (${gap.toFixed(1)} px)`);
             const response = await page.request.get(`${API_PATH}/export.pdf?${query}`);
             assert.equal(response.status(), 200);
             pdf = await response.body();
