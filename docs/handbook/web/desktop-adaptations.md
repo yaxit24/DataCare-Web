@@ -3494,6 +3494,9 @@ The owner tried the web app with a jeweller who knows the desktop, and decided:
 - **Book list on opening.** Purchase, Purchase Rtn, Sales, Sales Rtn and Sales Order ask for the book by name when the company
   has several, as `CurBookHelp` does (`DC_Main.cs:1541-1562`). After Esc the web keeps the screen open with the Book box blank;
   the desktop does not open it.
+- **Sales below the stock not allowed.** With the setting on No the web refuses at the save, the desktop on the row
+  (`TR_SALE.cs:10286-10311`). Both compare the loose gross weight with the open year's stock up to the voucher's date (`:13057`);
+  the web also compares the net weight, and adds up the lines of one item.
 
 ## More than one company in Lite (O5)
 
