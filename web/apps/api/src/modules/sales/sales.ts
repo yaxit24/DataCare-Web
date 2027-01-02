@@ -22,6 +22,7 @@ import {
   persistedVoucherHeaderTx,
   voucherTimestamp,
 } from '../vouchers/lifecycle.js';
+import { storedOwnValuesTx, writeOwnValuesTx, type WithOwn } from '../shop/ownValues.js';
 import { tagWithoutId } from './saleTagScan.js';
 import { issueTagTx, restoreTagTx } from '../stock/stock.js';
 import {
@@ -162,6 +163,7 @@ const SALE_LABOUR_TYPES: ReadonlySet<string> = new Set<LabourType>([
 ]);
 
 export interface SaleLineInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   /** WP-26: the line's stone rows (SL_IDTL) as `getSale` returned them; written back unchanged. */
   stones?: Record<string, unknown>[];
   /**
@@ -259,7 +261,7 @@ export interface SaleLineInput {
   hallmarkCharge?: number; // SL_DETL.HM_AMT, the line's HmAmt cell (TR_SALE_HM.cs:11264)
 }
 
-export interface SaleInput extends SaleResidualInput {
+export interface SaleInput extends SaleResidualInput, WithOwn {
   scope: VoucherScope; // tenantId, coCode, lcCode, coYear, coBook
   mainUser?: string; // authenticated user; persisted and preserved by edit
   entryRights?: SaleEntryRights; // the sale routes' own: the checks of a typed bill (saleEntryGuards.ts)
@@ -2057,6 +2059,7 @@ export async function createSale(
       isEdit: false,
       linkedOldMetal: linked,
     });
+    await writeOwnValuesTx(tx, 'sale', scope, no, input, lines);
     return {
       ...saved,
       ...(linked ? { linkedOldPurchases: linked.purchases } : {}),
@@ -2374,6 +2377,7 @@ export async function editSale(
     assertSaleRowsKept(savedLines, lines.length, input.entryRights);
     const ref = { ...scope, voucherNo };
     (await linkedReturnGuardTx(tx, 'sale', ref, SaleValidationError))(lines);
+    const own = await storedOwnValuesTx(tx, 'sale', scope, voucherNo);
     const legacyRestores = await releaseSaleReferencesTx(tx, scope, voucherNo);
     // TR_SALE.cs:15167-15172 replaces the write set and TEMP_BOOK_DATA without DELETE_DATA.
     await deleteVoucherWriteSetTx(tx, {
@@ -2400,6 +2404,7 @@ export async function editSale(
       savedLines,
     });
     await restoreSaleClearingTx(tx, scope.tenantId, keyOf(scope, voucherNo), clearedLegs);
+    await writeOwnValuesTx(tx, 'sale', scope, voucherNo, input, lines, own);
     // N51: the screen keeps the new version for its next save or delete.
     return {
       ...saved,

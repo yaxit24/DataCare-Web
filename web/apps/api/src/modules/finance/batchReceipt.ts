@@ -9,6 +9,12 @@ import {
 } from '../posting/posting.js';
 import { type PayMode, kasarAccountTx } from './finance.js';
 import { assertFinanceVoucherDateTx } from './lifecycle.js';
+import {
+  storedOwnValuesTx,
+  withOwnValuesTx,
+  writeOwnValuesTx,
+  type StoredOwnValues,
+} from '../shop/ownValues.js';
 import { requirePostingAccount, resolveBookSlotAccountTx } from '../shared/postingAccounts.js';
 
 export class BatchReceiptValidationError extends Error {
@@ -54,6 +60,7 @@ const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 1
  * party so their balance clears in full.
  */
 export interface BatchReceiptLineInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   partyAc: string; // who paid us
   partyName?: string;
   amount: number; // money actually received into cash/bank
@@ -70,6 +77,7 @@ export interface BatchReceiptLineInput {
 }
 
 export interface BatchReceiptInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   vchDate?: Date | string;
   lines: BatchReceiptLineInput[];
@@ -111,7 +119,7 @@ export interface BatchReceiptResult {
 export async function postBatchReceipt(
   prisma: any,
   input: BatchReceiptInput,
-  context?: { tx?: any },
+  context?: { tx?: any; savedOwn?: StoredOwnValues },
 ): Promise<BatchReceiptResult> {
   const rawLines = input.lines ?? [];
   if (rawLines.length < 1)
@@ -222,6 +230,8 @@ export async function postBatchReceipt(
       writes: [{ table: 'CASH_DATA', rows: cashRows }],
       bookName: RCT_BOOK_NAME,
     });
+    const own = { ...input.scope, coBook: key.CO_BOOK };
+    await writeOwnValuesTx(tx, 'cash', own, key.VCH_NO, input, rawLines, context?.savedOwn);
     return { vchNo, total: round2(total) };
   };
 
@@ -365,7 +375,11 @@ export async function getBatchReceipt(
         itemDescriptionCode: num(r.IT_DESC),
       };
     });
-    return { voucherNo: key.VCH_NO, vchDate: isoDate(rows[0]!.VCH_DATE), lines };
+    return withOwnValuesTx(tx, 'cash', { ...scope, coBook: key.CO_BOOK }, key.VCH_NO, {
+      voucherNo: key.VCH_NO,
+      vchDate: isoDate(rows[0]!.VCH_DATE),
+      lines,
+    });
   });
 }
 
@@ -391,7 +405,9 @@ export async function editBatchReceipt(
   const key = keyOf(input.scope, Number(input.vchNo), input.book ?? RCT_BOOK);
   return withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     await assertFinanceVoucherDateTx(tx, input.scope, requestedDate);
+    const book = { ...input.scope, coBook: key.CO_BOOK };
+    const savedOwn = await storedOwnValuesTx(tx, 'cash', book, key.VCH_NO);
     await reverseBatchReceiptTx(tx, tenantId, key, input.deleteUser ?? 'system');
-    return postBatchReceipt(prisma, { ...input, forceVchNo: input.vchNo }, { tx });
+    return postBatchReceipt(prisma, { ...input, forceVchNo: input.vchNo }, { tx, savedOwn });
   });
 }

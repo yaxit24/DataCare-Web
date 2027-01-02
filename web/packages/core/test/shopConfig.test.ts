@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shopConfigProblem } from '../src/index.js';
+import { ownValueProblem, shopConfigProblem, type OwnField } from '../src/index.js';
 
 const FIELD = { label: 'Anniversary', type: 'date', order: 1, show: ['screen', 'print'] };
 
@@ -47,5 +47,32 @@ describe('shopConfigProblem', () => {
     ['a view with a second slash', 'report-view', 'stock/a/b', { columns: ['it'] }],
   ])('refuses %s', (_why, kind, key, value) => {
     expect(shopConfigProblem(kind, key, value)).not.toBeNull();
+  });
+});
+
+describe('ownValueProblem', () => {
+  const field = (type: OwnField['type']): OwnField => ({
+    label: 'Finish',
+    type,
+    order: 1,
+    show: [],
+    ...(type === 'list' ? { choices: ['Matt', 'Shiny'] } : {}),
+  });
+  it.each([
+    ['text', 'anything', true],
+    ['text', 5, false],
+    ['text', 'x'.repeat(201), false],
+    ['number', 0, true],
+    ['number', '5', false],
+    ['number', NaN, false],
+    ['date', '2026-02-28', true],
+    ['date', '2026-02-30', false],
+    ['date', '28/02/2026', false],
+    ['list', 'Matt', true],
+    ['list', 'matt', false],
+    ['list', '', true],
+    ['date', null, true],
+  ] as const)('%s: %s is right: %s', (type, value, right) => {
+    expect(ownValueProblem(field(type), value) === null).toBe(right);
   });
 });

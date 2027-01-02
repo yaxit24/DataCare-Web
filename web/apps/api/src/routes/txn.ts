@@ -1167,6 +1167,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     return String(company?.CO_NAME ?? '').trim();
   };
   const salesOrderInput = (req: FastifyRequest, b = body(req)) => ({
+    own: b.own,
     scope: scopeOf(req),
     requireDesignSelection: true,
     expectedVersion: b.expectedVersion,
@@ -1219,6 +1220,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     itType: b.itType,
     lines: b.lines ?? [],
     receivedLines: b.receivedLines ?? [],
+    own: b.own,
     pay: b.pay,
     receivedPay: b.receivedPay,
     accounts: b.accounts,
@@ -2428,6 +2430,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   });
 
   const purchaseInput = (req: FastifyRequest, b: Record<string, any>) => ({
+    own: b.own,
     scope: scopeOf(req),
     mainUser: sess(req).sub,
     acCode: b.acCode,
@@ -2667,6 +2670,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     clrDate: b.clrDate,
     chqPrintName: b.chqPrintName,
     vchTime: b.vchTime,
+    ...{ own: b.own, lineOwn: b.lineOwn },
   });
   const receiptInput = (req: FastifyRequest, b: Record<string, any>) => ({
     scope: scopeOf(req),
@@ -2746,6 +2750,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         mainUser: sess(req).sub,
         chqPrintName: b.chqPrintName,
         bankName: b.bankName,
+        own: b.own,
         lines: b.lines ?? [],
       }),
     );
@@ -2791,6 +2796,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         mainUser: sess(req).sub,
         chqPrintName: b.chqPrintName,
         bankName: b.bankName,
+        own: b.own,
         lines: b.lines ?? [],
       }),
     );
@@ -4770,6 +4776,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   });
   // The lot header fields the karigar block draws from (TR_TAG_OPBL.cs:10990-10996).
   const tagOpeningInput = (req: FastifyRequest, b: any) => ({
+    own: b.own,
     scope: scopeOf(req),
     mainUser: sess(req).sub,
     vchDate: b.vchDate,
@@ -5036,6 +5043,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   // Tag Cancel (X19), Tag Transfer (X18), Stock Adjust: TR_TAG_CAN on a TAG CANCEL / TAG TRFR / STOCK ADJUST book.
   // One writer (modules/stock/tagCancel.ts), one route family per menu, so each keeps its own form right.
   const tagCancelInput = (req: FastifyRequest, b = body(req)) => ({
+    own: b.own,
     scope: scopeOf(req),
     vchDate: b.vchDate,
     empCode: b.empCode,
@@ -5354,6 +5362,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankAccount: b.bankAccount,
         cardAccount: b.cardAccount,
         lines: b.lines ?? [],
+        own: b.own,
         mainUser: sess(req).sub,
       }),
     );
@@ -5384,6 +5393,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
           bankAccount: b.bankAccount,
           cardAccount: b.cardAccount,
           lines: b.lines ?? [],
+          own: b.own,
           mainUser: sess(req).sub,
         },
         String((req.params as any).vchNo),
@@ -6626,6 +6636,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         vchDate: b.vchDate,
         lines: b.lines ?? [],
         kasarAc: b.kasarAc,
+        own: b.own,
       }),
     );
   });
@@ -6643,6 +6654,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         vchDate: b.vchDate,
         lines: b.lines ?? [],
         kasarAc: b.kasarAc,
+        own: b.own,
         deleteUser: sess(req).sub,
       }),
     );
@@ -7231,6 +7243,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         scope: scopeOf(req),
         vchDate: b.vchDate,
         narration: b.narration,
+        own: b.own,
         lines: b.lines ?? [],
       }),
     );

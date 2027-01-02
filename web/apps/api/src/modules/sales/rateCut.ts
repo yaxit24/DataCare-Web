@@ -62,6 +62,7 @@ import {
   storedReceiveLine,
 } from './wholesaleStoredLines.js';
 import { buildStockRows } from './rateCutStock.js';
+import * as own from '../shop/ownValues.js';
 import { voucherRemarkWritesTx } from '../shared/voucherRemark.js';
 import {
   insertRowTx,
@@ -415,6 +416,7 @@ export function netAmt(totalAmt: number, taxPct: number): number {
 // ────────────────────────────────────────────────────────────────────────────
 
 export interface RateCutLine extends CopiedLineFields {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   // ---- Full rate-cut basis (RATE_CUT_ISU / RATE_CUT_REC) ----------------------------------------
   lessWt?: number; // LESS_WT
   adjustWt?: number; // ADJ_WT
@@ -529,6 +531,7 @@ export interface RateCutAccounts {
 }
 
 export interface RateCutInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   canDeleteRows?: boolean; // server-resolved delete right, never from the request body
   // ---- Party contact snapshot (RATE_CUT_DATA) ----------------------------------------------------
   add1?: string;
@@ -1686,7 +1689,8 @@ export async function readRateCut(
     const version =
       extra?.version ??
       (await voucherVersionTx(tx, RATE_CUT_WRITE_TABLES, wholesaleVersionKey(scope.tenantId, key)));
-    return {
+    const ownScope = { ...scope, coBook: key.CO_BOOK };
+    return own.withOwnValuesTx(tx, 'wholesale', ownScope, voucherNo, {
       ...(extra ? extra.ksr : {}),
       version,
       voucherNo: t(h.VCH_NO),
@@ -1759,7 +1763,7 @@ export async function readRateCut(
         ...storedIssueLine(l),
       })),
       receivedLines: receivedLines.map(storedReceiveLine),
-    };
+    });
   });
 }
 
@@ -1875,6 +1879,8 @@ export async function writeRateCut(
     let persistedUser: string | undefined;
     let hiddenVoucherNo = '';
     let carried: Record<string, unknown> = {};
+    const ownScope = { ...input.scope, coBook: key.CO_BOOK };
+    let savedOwn: own.StoredOwnValues | undefined;
     if (options.vchNo != null) {
       const prior = await persistedHeaderTx(tx, tenantId, key);
       persistedClock = prior?.VCH_CLOCK ? String(prior.VCH_CLOCK) : undefined;
@@ -1895,6 +1901,7 @@ export async function writeRateCut(
         if (input.ksrFineCr === undefined) ksrFineCr = num(prior?.KSR_FINE_CR);
         await assertDetailsSent(tx, { tenantId, ...key }, issuedInput, input);
       }
+      savedOwn = await own.storedOwnValuesTx(tx, 'wholesale', ownScope, key.VCH_NO);
       const restores = quotation ? [] : await releaseRateCutTagsTx(tx, tenantId, key, issuedInput);
       // TR_WH_SALE.cs:13571-13577 on the voucher being replaced: its order and approval links are given back.
       if (links) await releaseWholesaleLinksTx(tx, tenantId, key, links, 'edit', issuedInput);
@@ -2218,6 +2225,20 @@ export async function writeRateCut(
     if (links) await consumeWholesaleLinksTx(tx, tenantId, key, links);
     if (options.bookGuard === 'wholesale-sale' && options.vchNo == null && input.quotation)
       await consumeWholesaleQuotationTx(tx, tenantId, key, input.quotation, RateCutValidationError);
+    const [given, taken] = [
+      own.ownLinesAt(issuedInput.map((line, i) => [rowNos.issued[i]!, line] as const)),
+      own.ownLinesAt(receivedInput.map((line, i) => [rowNos.received[i]!, line] as const)),
+    ];
+    await own.writeOwnValuesTx(
+      tx,
+      'wholesale',
+      ownScope,
+      key.VCH_NO,
+      input,
+      given,
+      savedOwn,
+      taken,
+    );
     return {
       vchNo: no,
       // The metal on the voucher, issued plus received, priced or not.

@@ -151,7 +151,10 @@ export function registerLoanInterestRoutes(app: FastifyInstance, h: CrmRouteHelp
     return run(reply, 200, () =>
       editJournal(
         prisma,
-        { scope: scopeOf(req), vchDate: b.vchDate, narration: b.narration, lines: b.lines ?? [] },
+        {
+          ...{ scope: scopeOf(req), vchDate: b.vchDate, narration: b.narration },
+          ...{ own: b.own, lines: b.lines ?? [] },
+        },
         (req.params as any).vchNo,
       ),
     );
