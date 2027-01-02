@@ -284,7 +284,9 @@ export function SaleReturnReceivedGrid({
             testId={RECEIVED_STONES}
             recalc={recalcReturnStone}
             stones={lines[at].stones}
-            onChange={(stones) => change(at, (now) => applyReceivedStones(now, stones, rules))}
+            onChange={(edit) =>
+              change(at, (now) => applyReceivedStones(now, edit(now.stones), rules))
+            }
             onExit={() => void focusReceivedCell(at, 'netWt')}
           />
         </div>
