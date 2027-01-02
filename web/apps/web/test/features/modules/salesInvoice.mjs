@@ -1507,6 +1507,7 @@ export const salesInvoice = {
           observation: `tag ${stockTag.tag} sold on ${vchNo} (balance ${sold.balance}), bill deleted: back in stock, APR_ISU ${after.apr}`,
           expected: { apr: 'N', balance: 1 },
           database: { sold, after },
+          downstream: { sellableAgain: after.balance === 1 && after.apr === 'N' },
         };
       },
     ),

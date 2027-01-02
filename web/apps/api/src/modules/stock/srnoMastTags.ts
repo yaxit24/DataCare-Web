@@ -143,6 +143,33 @@ export async function deleteVoucherTagSerialsTx(
 }
 
 /**
+ * The SRNO_MAST rows of a voucher's own BAR_DETL tags, by VCH_SRNO + TAG_NO, and nothing else (no photograph): the rows a
+ * Sales Return's save wrote for the tags it took back, removed with the voucher on its delete and edit.
+ */
+export async function deleteVoucherBarSerialsTx(
+  tx: any,
+  scope: VoucherScope & { coYear: string; coBook: string },
+  voucherNo: string,
+): Promise<void> {
+  const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT "TAG_NO","VCH_SRNO" FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
+        AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 AND btrim(coalesce("TAG_NO",'')) NOT IN ('','N')
+      ORDER BY "SR_NO"`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coYear,
+    scope.coBook,
+    voucherNo,
+  );
+  await deleteSrnoMastTagRowsTx(
+    tx,
+    scope,
+    rows.map((row) => ({ vchSrno: row.VCH_SRNO, tagNo: row.TAG_NO })),
+  );
+}
+
+/**
  * A voucher delete that loops its grid and removes each line's SRNO_MAST row by VCH_SRNO + TAG_NO (B235 follow-up):
  * - Sales Return, the issued grid MSG = SL_DETL of the voucher (NextDm TR_SALE_RTN.cs:14959 cols 29 and 1; the grid
  *   is filled from SL_DETL at :10159-10220, a TAG_NO 'N' shown blank at :10175-10178);

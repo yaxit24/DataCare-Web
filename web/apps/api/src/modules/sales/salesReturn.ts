@@ -102,7 +102,11 @@ import {
   savedReturnTagsTx,
   type SavedReturnTags,
 } from './saleReturnTags.js';
-import { deleteDetailTagSerialsTx, writeBarTagSerialsTx } from '../stock/srnoMastTags.js';
+import {
+  deleteDetailTagSerialsTx,
+  deleteVoucherBarSerialsTx,
+  writeBarTagSerialsTx,
+} from '../stock/srnoMastTags.js';
 
 export interface SaleReturnInput {
   scope: VoucherScope;
@@ -1151,6 +1155,8 @@ export async function editSaleReturn(
     (await linkedReturnGuardTx(tx, 'sale', own, SaleValidationError))(input.issuedLines ?? []);
     const hiddenVoucherNo = formatVoucherNo(text(persisted.HD_VCH_NO));
     const savedTags = await savedReturnTagsTx(tx, scope, voucherNo);
+    // The serial records this return's save wrote for the tags it took back go with the rows; the save writes them again.
+    await deleteVoucherBarSerialsTx(tx, scope, voucherNo);
     await deleteVoucherWriteSetTx(tx, {
       tables: SALE_RETURN_WRITE_TABLES,
       key: { scope, voucherNo },
@@ -1257,6 +1263,8 @@ export async function deleteSaleReturn(
     if (books.length !== 1)
       throw new SaleValidationError('sales return book configuration not found');
     await deleteDetailTagSerialsTx(tx, scope, 'SL_DETL', voucherNo); // NextDm TR_SALE_RTN.cs:14959
+    // And the serial records the web's save wrote for the tags this return took back (owner decision, 2 Jan 2027).
+    await deleteVoucherBarSerialsTx(tx, scope, voucherNo);
     await reverseVoucherTx(tx, tenantId, { tables: [...SALE_RETURN_WRITE_TABLES], key });
     await tx.$executeRawUnsafe(
       `DELETE FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5`,

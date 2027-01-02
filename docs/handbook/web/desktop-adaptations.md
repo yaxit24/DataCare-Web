@@ -3949,7 +3949,8 @@ writer and asking the refresh step, which then finds nothing.
   that button would, and its preview counts them (`srnoMastTags.ts` `insertMissingTagSerialsTx`). Test: `dataImport.db.test.ts`.
 - **Sales Return tags and SRNO_MAST.** TR_SALE_RTN writes no SRNO_MAST row for a tag it takes back (its delete removes
   one, `:14959`); SrNo Mast Update adds it on the desktop. The web's save writes the returned tags' rows as Purchase and Tag
-  Opening do (`salesReturn.ts`, `writeBarTagSerialsTx`).
+  Opening do (`salesReturn.ts`, `writeBarTagSerialsTx`); the return's edit and delete remove those rows with the voucher
+  (`deleteVoucherBarSerialsTx`), as Purchase's delete removes its tags' rows (`TR_PURC.cs:13462`).
 - **WEB-CHANGE: the approval mark after a deleted bill.** The desktop's Sales and Wh Sales delete mark every tag of the
   bill out on approval (`BAR_DETL.APR_ISU = 'Y'`, `TR_SALE.cs:16326-16330`, `TR_WH_SALE.cs:13571-13577`), also a tag sold
   straight from stock, and leave the mark to Approval Adj (`MS_UPDATE.cs:8818-8820`), which sets `Y` only for a tag an open

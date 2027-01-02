@@ -84,7 +84,7 @@ const tagStockCases = [
         `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","STK_DATE","VCH_TYPE",
            "BOOK_NAME","IT_CODE","TAG_NO","TBL_CODE","ITM_PCS","ITM_GWT","ITM_NWT","VCH_SRNO","EMP_ISU")
          SELECT $1::text,'01','01',$2::text,'TOP','0000',$3::date,$3::text,'TO','TAG OPENING',"IT_CODE",$4::text,'',1,1,1,
-                990000001,'N' FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY row_id LIMIT 1`,
+                990000001,'N' FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY "IT_CODE" LIMIT 1`,
         TENANT,
         YEAR,
         day,
