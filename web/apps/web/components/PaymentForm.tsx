@@ -41,6 +41,7 @@ import { useCashBankPrint } from '../lib/cashBankPrint';
 import { useVoucherDelete } from '../lib/cashBankDelete';
 import { useEmployeeBox } from '../lib/useEmployeeBox';
 import { useCashBankEntryState } from '../lib/cashBankEntryState';
+import { useKnownBook } from '../lib/useKnownBook';
 import { useNextVoucherNo } from '../lib/cashBankNextNumber';
 import { useVoucherNoBox } from '../lib/voucherNoBox';
 import { focusLabel } from '../lib/gridFocus';
@@ -85,6 +86,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   // opens (CurBookHelp by MAIN_BOOK). Without it every save was refused with HTTP 400
   // (PARITY-EVALUATION-2026-09-28 D1).
   const [coBook, setCoBook] = useState('');
+  const knownBook = useKnownBook(coBook);
   const [books, setBooks] = useState<ScopeBook[]>([]);
   // With both a desktop book of the menu's family and the generic web book on offer, the desktop book is the menu's
   // (MDI_FORM.cs:8052-8099 CurBookHelp by MAIN_BOOK). Runs after BookSelect's own pick, which leaves two books unpicked.
@@ -300,9 +302,10 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     setErr('');
     setRes(null);
     const asked = (entryNo.current += 1);
+    const book = coBook || (await knownBook());
     try {
       const d = await get<any>(
-        `${ep}/${encodeURIComponent(vchNo)}?coBook=${encodeURIComponent(coBook)}`,
+        `${ep}/${encodeURIComponent(vchNo)}?coBook=${encodeURIComponent(book)}`,
       );
       if (asked !== entryNo.current) return false; // U498: cleared, or another voucher asked for, meanwhile
       setLoadedVch(vchNo);

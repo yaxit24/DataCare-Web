@@ -62,6 +62,7 @@ import {
   saleTagOpensRow,
 } from '../../../../lib/saleLiteMrp';
 import { useNumberAfterSave } from '../../../../lib/useNumberAfterSave';
+import { useKnownBook } from '../../../../lib/useKnownBook';
 import { isMissingVoucher, useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import {
   derivedNetWt,
@@ -175,6 +176,7 @@ function SalesEntryPage() {
   const router = useRouter();
   const formKeys = desktopGlobalFormKeyActions((href) => router.push(href));
   const [coBook, setCoBook] = useState('');
+  const knownBook = useKnownBook(coBook);
   const [bookTypes, setBookTypes] = useState<Record<string, string>>({}); // BOOK_DATA.BOOK_TYPE by book
   const [itemTypes, setItemTypes] = useState<Record<string, string>>({}); // BOOK_DATA.ITM_TYPE by book
   const [vchDate, setVchDate] = useState(() => todayLocal());
@@ -670,11 +672,13 @@ function SalesEntryPage() {
    * book happens to be selected.
    */
   async function openSale(
-    identity: Pick<VoucherIdentity, 'coBook' | 'coYear' | 'lcCode' | 'vchNo'>,
+    of: Pick<VoucherIdentity, 'coBook' | 'coYear' | 'lcCode' | 'vchNo'>,
     typed = false,
   ): Promise<boolean> {
-    const vchNo = identity.vchNo.trim();
-    if (!vchNo || !identity.coBook) return false;
+    const vchNo = of.vchNo.trim();
+    if (!vchNo) return false;
+    const identity = { ...of, coBook: of.coBook || (await knownBook()) };
+    if (!identity.coBook) return false;
     if (identity.coBook !== coBook) setCoBook(identity.coBook);
     const asked = (entryNo.current += 1);
     setBusy(true);

@@ -92,7 +92,7 @@ export const lateAnswerCases = [
             { click: 'Line 1 party', text: A },
             {
               walk: {
-                'It Desc': 'BY CHEQUE',
+                'Row it desc': 'BY CHEQUE',
                 'Row bank name': 'STATE BANK',
                 'Line 1 chq no': '004411',
                 'Line 1 amount': '8000',

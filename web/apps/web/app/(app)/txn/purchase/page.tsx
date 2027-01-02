@@ -80,6 +80,7 @@ import { useVoucherZoom } from '../../../../lib/voucherZoom';
 import { useFormEscape } from '../../../../components/useFormEscape';
 import { VoucherDayTime } from '../../../../components/VoucherDayTime';
 import { BANK_HELP_PATH, CARD_HELP_PATH } from '../../../../lib/lookupHelp';
+import { useKnownBook } from '../../../../lib/useKnownBook';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { isInterStateType } from '../../../../lib/interState';
 
@@ -154,6 +155,7 @@ function PlainPurchasePage() {
   const [interState, setInterState] = useState(false);
   const [urd, setUrd] = useState(false);
   const [lines, setLines] = useState<Line[]>([blank()]);
+  const knownBook = useKnownBook(coBook);
   const [books, setBooks] = useState<ScopeBook[]>([]);
   const book = books.find((b) => b.CO_BOOK === coBook);
   const itmType = String(book?.ITM_TYPE ?? '').trim();
@@ -555,9 +557,11 @@ function PlainPurchasePage() {
   }
 
   /** Open a saved purchase of the selected book; resolves whether it loaded. */
-  async function openPurchase(requested: string, book = coBook): Promise<boolean> {
+  async function openPurchase(requested: string, ofBook = coBook): Promise<boolean> {
     const vchNo = requested.trim();
-    if (!vchNo || !book) return false;
+    if (!vchNo) return false;
+    const book = ofBook || (await knownBook());
+    if (!book) return false;
     if (book === coBook && next.isNext(vchNo)) return true; // the book's next number is the new entry (B38)
     if (book !== coBook) setCoBook(book);
     const asked = (entry.current += 1);

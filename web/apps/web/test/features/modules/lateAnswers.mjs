@@ -57,10 +57,11 @@ export function watchLookups(page) {
   page.on('request', begin);
   page.on('requestfinished', end);
   page.on('requestfailed', end);
-  return async function quiet() {
-    last = Math.max(last, Date.now() - 150); // the cursor moves a frame after the key
+  /** `still`: how long nothing may have been asked. */
+  return async function quiet(still = 300) {
+    if (still >= 300) last = Math.max(last, Date.now() - 150); // the cursor moves a frame after the key
     for (let i = 0; i < 400; i++) {
-      if (!open.size && Date.now() - last > 300) return;
+      if (!open.size && Date.now() - last > still) return;
       await page.waitForTimeout(50);
     }
     throw new Error(`still open: ${[...open].map((r) => r.url()).join(', ')}`);
@@ -80,7 +81,7 @@ const cursorIn = (page) =>
 
 /**
  * Enters one voucher with quick answers and writes the keys down. A part of the entry is either
- * - `{ click, text, key }`: a click on the box, its text instead of what stood there, and the key that leaves it; or
+ * - `{ click, text, key }`: a click on the box (without `click`, where the cursor is), its text instead of what stood there, and the key that leaves it; or
  * - `{ walk, until }`: Enter after Enter from where the cursor is; `walk` names the text of a box at its first visit, and
  *   the walk ends with the cursor in box `until`.
  */
@@ -95,7 +96,7 @@ async function record(page, parts) {
     await quiet();
   };
   for (const part of parts) {
-    if (part.click) {
+    if (!part.walk) {
       await press({ key: 'Enter', ...part });
       continue;
     }

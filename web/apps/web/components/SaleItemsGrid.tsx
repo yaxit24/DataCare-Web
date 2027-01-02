@@ -1,5 +1,6 @@
 'use client';
 import { useState, type KeyboardEvent } from 'react';
+import { retryFrames } from '../lib/retryFrames';
 import { round } from '@datacare/core';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 import { atTextEnd, atTextStart } from '../lib/gridCaret';
@@ -451,16 +452,14 @@ export function SaleItemsGrid<T extends SaleGridLine>({
     }
     onAppendRow();
     const first = walk[0] as number;
-    let tries = 0;
-    const retry = () => {
+    retryFrames(() => {
       // The operator moved on before the new row mounted: a deliberate move wins over the pending append focus.
       const active = document.activeElement;
-      if (active && active !== target && active !== document.body) return;
+      if (active && active !== target && active !== document.body) return true;
       const el = control(root, plan.row, first);
       if (el) focusControl(el);
-      else if (tries++ < 10) window.requestAnimationFrame(retry);
-    };
-    window.requestAnimationFrame(retry);
+      return !!el;
+    });
   };
   const cell = (row: number, key: Key) => ({
     'data-grid-row': row,

@@ -3,6 +3,7 @@
 import { type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { atTextEnd, atTextStart } from '../lib/gridCaret';
 import { focusableElements } from './focus';
+import { retryFrames } from '../lib/retryFrames';
 
 export type GridKeyAction =
   | { type: 'move'; row: number; column: number }
@@ -241,15 +242,10 @@ export function focusAfterRender(
   // remains on the element that requested the append. A deliberate move within or outside the grid
   // must cancel the retry so it cannot steal focus back.
   const origin = document.activeElement;
-  let attempts = 0;
-  const attempt = (): void => {
+  retryFrames(() => {
     const active = document.activeElement;
-    if (active != null && active !== document.body && active !== origin) return;
-    if (place()) return;
-    if (attempts++ >= 10) return;
-    window.requestAnimationFrame(attempt);
-  };
-  window.requestAnimationFrame(attempt);
+    return (active != null && active !== document.body && active !== origin) || place();
+  });
 }
 
 export interface GridKeyboardOptions {
