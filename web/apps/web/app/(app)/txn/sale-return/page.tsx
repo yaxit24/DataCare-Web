@@ -1001,6 +1001,8 @@ function LegacySaleReturnForm() {
                 value={empCode}
                 onChange={setEmpCode}
                 required
+                // :15625-15660: Enter on a known code shows its name and goes on (Tab to Vch Desc); an unknown one opens the help.
+                resolveTypedCode
               />
               <small className="muted" data-testid="sale-return-employee-name">
                 {empName}

@@ -414,6 +414,7 @@ export const dailyRate = {
     'web/apps/web/app/(app)/txn/daily-rate/page.tsx',
     'web/apps/web/app/(app)/txn/daily-rate/dailyRateCells.ts',
     'web/apps/api/src/modules/masters/dailyRate.ts',
+    'web/apps/api/src/modules/sales/saleDayRates.ts',
     'web/apps/api/src/routes/dailyRate.ts',
     'web/packages/core/src/dailyRate.ts',
     'web/apps/web/components/DailyRateLabels.tsx',
@@ -566,6 +567,47 @@ export const dailyRate = {
         const grid = await gridOf(page);
         assert.deepEqual(grid, DERIVED);
         return { observation: JSON.stringify(grid), expected: DERIVED };
+      },
+    ),
+    C(
+      'g505.sale-day-rate-of-a-saved-day',
+      'T07',
+      'mutation',
+      "G505 (WEB-CHANGE, decided by the Mac 2 Jan 2027): the Sales save question reads the day's rate per group from GET /rate?items= (apps/api/src/modules/sales/saleDayRates.ts): a group the saved day prices answers its GR_RATE, a group made after the day's Daily Rate answers 0 (TR_SALE.cs:12719-12756; MS_RATE.cs:2314-2368 does not fill a new group)",
+      async (ctx) => {
+        const date = nextDay();
+        for (const [code, group] of [
+          ['G5R22', 'R22'],
+          ['G5NEW', 'G5N'],
+        ])
+          await ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","RATE_TYPE","OTH_DETL_POSTING")
+             SELECT 'feature-e2e','01',$1::text,$2::text,'G',$3::text,'G','N'
+              WHERE NOT EXISTS (SELECT 1 FROM "ITEM_MAST" WHERE tenant_id='feature-e2e' AND "CO_CODE"='01' AND "IT_CODE"=$4::text)`,
+            code,
+            `G505 ${code}`,
+            group,
+            code,
+          );
+        const page = await open(ctx, date);
+        await priceDay(page);
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const rows = await savedRows(ctx, date);
+        const r22 = Number(rows.find((r) => r.gr === 'R22')?.rate);
+        const answer = await page.evaluate(
+          async (url) => (await fetch(url, { credentials: 'include' })).json(),
+          `/api/rate?items=G5R22,G5NEW&date=${date}`,
+        );
+        const rateOf = (code) => answer.items.find((i) => i.itCode === code)?.rate;
+        assert.equal(rateOf('G5R22'), r22, "the saved day's R22 rate");
+        assert.equal(rateOf('G5NEW'), 0, 'a group the day does not price');
+        return {
+          observation: JSON.stringify(answer.items),
+          expected: { G5R22: r22, G5NEW: 0 },
+          database: { rows },
+          downstream: { answer: answer.items },
+        };
       },
     ),
     C(

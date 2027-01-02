@@ -25,4 +25,8 @@ describe('settlement amount Enter', () => {
     expect(settlementAmountEnter({ amount: '20000', taken: true, account: 'CARD' })).toBe('next');
     expect(settlementAmountEnter({ amount: '25000', taken: true, account: 'CARD' })).toBe('next');
   });
+  it('an empty account always opens the help, even with a taken flag left by the last bill (review of #816)', () => {
+    expect(settlementAmountEnter({ amount: '20000', taken: true, account: '' })).toBe('help');
+    expect(settlementAmountEnter({ amount: '20000', taken: true, account: ' ' })).toBe('help');
+  });
 });

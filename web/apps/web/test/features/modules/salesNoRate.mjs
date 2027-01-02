@@ -44,10 +44,19 @@ export function salesNoRateCases(h) {
   async function seed(ctx) {
     await exec(
       ctx,
-      `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","GR_NAME","GR_TYPE")
-       SELECT $1::text,'01',$2::text,'G505 NEW GROUP','G'
-        WHERE NOT EXISTS (SELECT 1 FROM "GROUP_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "GR_CODE"=$2::text)`,
+      `DELETE FROM "GROUP_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "GR_CODE"=$2`,
       GROUP,
+    );
+    await exec(
+      ctx,
+      // A copy of the fixture gold group's accounts (the sale posts to GROUP_MAST.SALE_AC), under its own code.
+      `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","GR_NAME","GR_TYPE","TRAD_TYPE","HSN_CODE","SALE_AC","PURC_AC")
+       SELECT $1::text,'01',$2::text,'G505 NEW GROUP',g."GR_TYPE",g."TRAD_TYPE",g."HSN_CODE",g."SALE_AC",g."PURC_AC"
+         FROM "GROUP_MAST" g
+        WHERE g.tenant_id=$1::text AND g."CO_CODE"='01' AND g."GR_CODE"=$3::text
+          AND NOT EXISTS (SELECT 1 FROM "GROUP_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "GR_CODE"=$2::text)`,
+      GROUP,
+      ITEMS.gold.group,
     );
     await exec(
       ctx,
