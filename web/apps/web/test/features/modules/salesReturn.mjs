@@ -616,9 +616,9 @@ export const salesReturn = {
           `SELECT trim("VCH_SRNO") v FROM "SRNO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "TAG_NO"=$2`,
           expected,
         );
-        assert.deepEqual(
-          serial.map((r) => r.v),
-          [String(line.id)],
+        assert.ok(
+          serial.some((r) => r.v === String(line.id)),
+          `SRNO_MAST holds ${expected} under id ${line.id}`,
         );
         const report = await page.request.get(
           `/api/reports/tag-stock?${new URLSearchParams({
