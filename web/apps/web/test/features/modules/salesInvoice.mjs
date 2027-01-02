@@ -532,6 +532,31 @@ export const salesInvoice = {
           assert.equal(await page.getByTestId('book-list').locator('tr').count(), 3, 'none hidden');
         }
         await ctx.shot(page, 'book-list-search');
+        // The form behind is drawn again with each answer that comes: no letter typed meanwhile is lost.
+        const search = page.getByLabel('Help search', { exact: true });
+        const typed = 'SL'.repeat(150);
+        let n = 0;
+        await page.route(
+          (url) => url.pathname.startsWith('/api/') && !url.pathname.endsWith('/context/books'),
+          async (route) => {
+            await new Promise((done) => setTimeout(done, (n += 1) * 37));
+            await route.continue().catch(() => undefined);
+          },
+        );
+        for (let i = 0; i < 4; i++) {
+          n = 0;
+          await page.reload();
+          await current.waitFor();
+          await page.keyboard.type(typed, { delay: 4 });
+          assert.equal(await search.inputValue(), typed, 'every letter typed');
+        }
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+        await search.fill('');
+        await page.keyboard.type(real.CO_BOOK);
+        await page
+          .getByTestId('book-list')
+          .locator(`tr[aria-selected="true"][data-code="${real.CO_BOOK}"]`)
+          .waitFor();
         await page.keyboard.press('Enter');
         await page.getByTestId('book-list').waitFor({ state: 'detached' });
         assert.equal(await page.getByLabel('Configured book').inputValue(), real.CO_BOOK);

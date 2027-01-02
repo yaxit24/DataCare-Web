@@ -120,7 +120,8 @@ export function HelpDialog<T extends Record<string, unknown>>({
     ? Math.min(shown.length, Math.ceil((view.top + view.height) / rowHeight) + OVERSCAN)
     : shown.length;
 
-  useEffect(() => {
+  // With the drawing itself, not after it: a letter typed in between would be overwritten by the text drawn before it.
+  useLayoutEffect(() => {
     if (opening.current) {
       opening.current = false;
       setShown(rows);

@@ -75,6 +75,14 @@ export function BookSelect({
   /** The box the screen wanted the cursor in when the list came over it. */
   const cursorRef = useRef<HTMLElement | null>(null);
   const [books, setBooks] = useState<ScopeBook[]>([]);
+  /** The same list until the books change: new rows at every drawing would start the help's search again. */
+  const rows = useMemo(
+    () =>
+      books
+        .map((book) => ({ BOOK_NAME: String(book.BOOK_NAME ?? ''), CO_BOOK: book.CO_BOOK }))
+        .sort((a, b) => a.BOOK_NAME.localeCompare(b.BOOK_NAME)),
+    [books],
+  );
   const [loaded, setLoaded] = useState(false);
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
@@ -183,9 +191,6 @@ export function BookSelect({
   );
   // A book that came another way (a loaded voucher, a kept entry) answers the question.
   if (!asking || value) return box;
-  const rows = books
-    .map((book) => ({ BOOK_NAME: String(book.BOOK_NAME ?? ''), CO_BOOK: book.CO_BOOK }))
-    .sort((a, b) => a.BOOK_NAME.localeCompare(b.BOOK_NAME));
   return (
     <>
       {box}
