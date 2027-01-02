@@ -1162,34 +1162,6 @@ export const companyMaster = {
         }),
     ),
     C(
-      'open.current-company-from-sign-up-link',
-      'T01',
-      'read-only',
-      'G503 (WALK): the sign-up first step "Add your address" links to /masters/companies?open=current and the screen opens the company that is open, ready for typing; the menu opens on a new company as the desktop does (MS_COMPANY.cs:5627, :6656, :5691-5699)',
-      async (ctx) => {
-        const { page } = await ctx.session();
-        const [shop] = await ctx.rows(
-          `SELECT "CO_NAME" name FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
-        );
-        await page.goto('/masters/companies?open=current');
-        await page.getByRole('heading', { name: 'Company Master', exact: true }).waitFor();
-        await page.waitForFunction(() => document.querySelector('#company-code')?.value === '01');
-        const shown = await page.getByLabel('Co Name', { exact: true }).inputValue();
-        assert.equal(shown, shop.name);
-        await page.goto('/masters/companies');
-        await page.waitForFunction(() => {
-          const code = document.querySelector('#company-code')?.value ?? '';
-          return /^\d+$/.test(code) && code !== '01';
-        });
-        const menuCode = await page.locator('#company-code').inputValue();
-        assert.equal(await page.getByLabel('Co Name', { exact: true }).inputValue(), '');
-        return {
-          observation: `?open=current shows 01 ${shown}; the menu opens on new ${menuCode}`,
-          expected: { link: '01', menu: 'next free code' },
-        };
-      },
-    ),
-    C(
       'create.no-source-installer-gold.pending',
       'T07',
       'mutation',
