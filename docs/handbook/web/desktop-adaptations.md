@@ -3956,6 +3956,12 @@ writer and asking the refresh step, which then finds nothing.
   straight from stock, and leave the mark to Approval Adj (`MS_UPDATE.cs:8818-8820`), which sets `Y` only for a tag an open
   approval line holds. A tag marked out with no open approval cannot be sold, so the web's delete and edit write what
   Approval Adj would (`web/apps/api/src/modules/shared/approvalTagFlag.ts`). Test: `wholeDay2Corrections.routes.db.test.ts` (enter and delete).
+  The mark looks at no year, and needs none: the web copies no approval line into the next year, so a return or a bill in
+  the new year closes the old year's own line (`ISU_REC` 'Y'). `wholeDay3NewYear.routes.db.test.ts` proves it for a tag
+  out on approval when Balance TrFr carried it and closed in the new year by an Approval Return, by a Sales bill (the tag
+  brought back by a Credit Note) and by a Wh Sales bill: sold from stock and that bill deleted, the tag is in stock, not
+  out on approval, and sells again. (Lite has no Wh Sales Return; the Wh Sales bill's delete opens the approval again, as
+  it should, and its Approval Return then closes it.)
 - **The counter of a stock row.** A line saved with no counter leaves `MAIN_STOCK.TBL_CODE` blank on the desktop too; its
   Stock refresh writes `001` (`MS_UPDATE.cs:2896`, `:3047`). The Lite reports that read the counter of a stock row read a
   blank one as `001`: the Stock Report already did (`web/apps/api/src/modules/reports/stockReport/sql.ts`), Tag Stock Out and All (filter and column,

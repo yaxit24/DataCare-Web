@@ -259,7 +259,7 @@ async function installApiStubs(page) {
      *   /settings                        `{ fields: Field[]; values: Record<string, unknown> }`
      *   /reports/tag-stock               `{ totals: { count, pcs, netWt, fine, mrp } }`
      *   /reminders                       `{ receivables, ordersDue, summary: { overdueParties, ... } }`
-             *   /utilities/data-export/preview   `{ tables: TablePreview[]; totals: Totals }`
+     *   /utilities/data-export/preview   `{ tables: TablePreview[]; totals: Totals }`
      *   /utilities/estimate-reset/preview`{ diffs: Diff[]; totals: Totals }`
      *   /einvoice/gsp-config             an object the page passes to Object.keys
      */

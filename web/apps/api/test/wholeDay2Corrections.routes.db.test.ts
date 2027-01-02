@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { diffTenant, snapshotTenant, type TenantDiff } from './support/tenantSnapshot.js';
-import { expectNothingToRefresh, LOGIN, openShop, type Json, type Shop } from './support/wholeDay.js';
+import {
+  expectNothingToRefresh,
+  LOGIN,
+  openShop,
+  type Json,
+  type Shop,
+} from './support/wholeDay.js';
 import { DayBooks } from './support/wholeDayBooks.js';
 import {
   addParties,
@@ -539,8 +545,19 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
    */
   it('rows saved by the old writers are put right once by the server command', async () => {
     // The old Wh Sales and Order Cancel wrote no remark rows, and the old Sales Return no serial record of the tag it
-    // took back: the day's remarks and those serial records are taken away, as those writers left them.
-    await shop.exec(`DELETE FROM "REMARK_DATA" WHERE tenant_id=$1`);
+    // took back: a Wh Sales bill with a narration is saved and its remark row taken away, as the old writer left it, and
+    // so are the returned tags' serial records.
+    const wh = await shop.ok('POST', '/wholesale-sales', {
+      ...wholesaleSilverBody(),
+      vchDesc: 'SAVED BY THE OLD WRITER',
+    });
+    const whNo = String(wh.vchNo ?? wh.voucherNo).padStart(5, '0');
+    expect(
+      await shop.exec(
+        `DELETE FROM "REMARK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND btrim("VCH_NO")=$2`,
+        whNo,
+      ),
+    ).toBe(1);
     await shop.exec(
       `DELETE FROM "SRNO_MAST" s WHERE tenant_id=$1 AND btrim(coalesce(s."TAG_NO",''))<>'' AND EXISTS (
          SELECT 1 FROM "BAR_DETL" b WHERE b.tenant_id=s.tenant_id AND b."CO_BOOK"='346' AND b."TAG_NO"=s."TAG_NO")`,

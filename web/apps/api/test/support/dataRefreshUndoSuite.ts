@@ -352,24 +352,39 @@ export function dataRefreshUndoCommandSuite(tenant: string, sentinelTenant: stri
         // --yes stands for the typed confirmation; without it nothing is asked of the database.
         await expect(undo([...reason, '--backup', reference], PASSWORD)).rejects.toThrow(/--yes/);
         const refusals: Array<[Promise<unknown>, string]> = [
-          [undo(['--reason', 'short', '--backup', reference, '--yes'], PASSWORD), 'reason-required'],
+          [
+            undo(['--reason', 'short', '--backup', reference, '--yes'], PASSWORD),
+            'reason-required',
+          ],
           [undo([...reason, '--backup', reference, '--yes'], ''), 'reauthentication-required'],
-          [undo([...reason, '--backup', reference, '--yes'], 'wrong-password'), 'reauthentication-failed'],
+          [
+            undo([...reason, '--backup', reference, '--yes'], 'wrong-password'),
+            'reauthentication-failed',
+          ],
           [undo([...reason, '--yes'], PASSWORD), 'backup-reference-required'],
-          [undo([...reason, '--backup', 'f'.repeat(64), '--yes'], PASSWORD), 'backup-reference-unknown'],
+          [
+            undo([...reason, '--backup', 'f'.repeat(64), '--yes'], PASSWORD),
+            'backup-reference-unknown',
+          ],
         ];
-        for (const [attempt, code] of refusals) await expect(attempt).rejects.toMatchObject({ code });
+        for (const [attempt, code] of refusals)
+          await expect(attempt).rejects.toMatchObject({ code });
         // An apply asks the same: no password, no backup.
         await damage(vchNo);
         await expect(
-          cmd(['apply', '--area', FAMILY, '--user', ADMIN, ...reason, '--backup', reference, '--yes'], ''),
+          cmd(
+            ['apply', '--area', FAMILY, '--user', ADMIN, ...reason, '--backup', reference, '--yes'],
+            '',
+          ),
         ).rejects.toMatchObject({ code: 'reauthentication-required' });
         await expect(
           cmd(['apply', '--area', FAMILY, '--user', ADMIN, ...reason, '--yes']),
         ).rejects.toMatchObject({ code: 'backup-reference-required' });
         const net = business(diffTenant(before, await snap()));
         // The damage and the refused apply's own preview only: no repair, no undo.
-        expect(Object.keys(net.added).filter((t) => t !== 'AC_DATA' && t !== 'data_repair_run')).toEqual([]);
+        expect(
+          Object.keys(net.added).filter((t) => t !== 'AC_DATA' && t !== 'data_repair_run'),
+        ).toEqual([]);
         expect((net.added.data_repair_run ?? []).map((row) => row.state)).toEqual(
           Array((net.added.data_repair_run ?? []).length).fill('previewed'),
         );
@@ -446,7 +461,15 @@ export function dataRefreshUndoCommandSuite(tenant: string, sentinelTenant: stri
           can_undo: true,
           was_undone: false,
         });
-        await cmd(['undo', '--run', run!.run_id, '--user', ADMIN, '--reason', 'put the groups back']);
+        await cmd([
+          'undo',
+          '--run',
+          run!.run_id,
+          '--user',
+          ADMIN,
+          '--reason',
+          'put the groups back',
+        ]);
         expect(await field()).toEqual(accountsBefore);
         const net = business(diffTenant(before, await snap()));
         expect(net.removed).toEqual({});
@@ -611,7 +634,15 @@ export function dataRefreshUndoCommandSuite(tenant: string, sentinelTenant: stri
         // A pure check records nothing: not one row of the tenant moved.
         expect(diffTenant(before, await snap())).toEqual({ added: {}, removed: {} });
         await expect(
-          cmd(['apply', '--area', 'data-refresh-stock', '--user', ADMIN, '--reason', 'x'.repeat(20)]),
+          cmd([
+            'apply',
+            '--area',
+            'data-refresh-stock',
+            '--user',
+            ADMIN,
+            '--reason',
+            'x'.repeat(20),
+          ]),
         ).rejects.toThrow(/check only/);
         expect(diffTenant(before, await snap())).toEqual({ added: {}, removed: {} });
       });
@@ -621,9 +652,9 @@ export function dataRefreshUndoCommandSuite(tenant: string, sentinelTenant: stri
         await expect(cmd(['check', '--area', 'nothing'])).rejects.toMatchObject({
           code: 'unknown-operation',
         });
-        expect(() => parseDataRefreshArgs(['check', '--tenant', tenant, '--company', CO, '--limit', '5'])).toThrow(
-          /unknown argument --limit/,
-        );
+        expect(() =>
+          parseDataRefreshArgs(['check', '--tenant', tenant, '--company', CO, '--limit', '5']),
+        ).toThrow(/unknown argument --limit/);
         expect(() => parseDataRefreshArgs(['apply', '--tenant', tenant, '--company', CO])).toThrow(
           /--area/,
         );

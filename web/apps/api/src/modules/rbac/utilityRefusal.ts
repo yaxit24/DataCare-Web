@@ -4,9 +4,7 @@ export function utilityRefusalText(url: string, action: string): string | undefi
   if (url === '/backup/restore' || url === '/backup/restore/preview')
     return 'You Have No Print Rights.....';
   if (
-    /^(\/company-identity|\/years|\/balance-transfer|\/utilities\/data-import)(\/|$)/.test(
-      url,
-    ) ||
+    /^(\/company-identity|\/years|\/balance-transfer|\/utilities\/data-import)(\/|$)/.test(url) ||
     url === '/backup'
   )
     return action === 'print' ? 'You Have No Print Rights.....' : 'You Have No Rights.....';

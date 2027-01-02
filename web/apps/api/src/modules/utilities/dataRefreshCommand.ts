@@ -177,7 +177,8 @@ export async function checkDataRefresh(
       changes: finding.diffs.reduce((n, d) => n + d.insert + d.update + d.delete, 0),
       diffs: finding.diffs,
       samples: finding.samples,
-      applyAvailable: !finding.id.startsWith('stock:') && getRepair(finding.id).applyAvailable !== false,
+      applyAvailable:
+        !finding.id.startsWith('stock:') && getRepair(finding.id).applyAvailable !== false,
     }));
   const id = getRepair(area).id;
   const preview = await previewRepair(prisma, id, scope, OPERATOR);
@@ -272,7 +273,9 @@ export async function runDataRefreshCommand(
         `${args.area} is a check only here: ${preview.blockedReason ?? 'it has nothing to apply'}`,
       );
     if (preview.clean) {
-      emit({ scope, operationId: args.area, applied: [] }, [`${args.area}: nothing to repair (${where})`]);
+      emit({ scope, operationId: args.area, applied: [] }, [
+        `${args.area}: nothing to repair (${where})`,
+      ]);
       return 0;
     }
     if (preview.requiresConfirmation && !args.yes)

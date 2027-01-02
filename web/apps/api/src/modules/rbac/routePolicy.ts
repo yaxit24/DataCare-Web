@@ -1362,9 +1362,7 @@ const ADMIN_ONLY = new Set([
  * validation for it would let an administrator's request name a company/location/year the session never
  * selected. `NO_BUSINESS_SCOPE` therefore subtracts these rather than inheriting all of `ADMIN_ONLY`.
  */
-const SCOPED_ADMIN_ONLY = new Set([
-  ...SHOP_SETTINGS,
-]);
+const SCOPED_ADMIN_ONLY = new Set([...SHOP_SETTINGS]);
 
 const NO_BUSINESS_SCOPE = new Set([
   'GET /company-identity/states',

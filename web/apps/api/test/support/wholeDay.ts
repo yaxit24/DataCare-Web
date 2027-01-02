@@ -69,8 +69,16 @@ export async function openShop(
       `SELECT DISTINCT table_name FROM information_schema.columns
         WHERE table_schema='public' AND column_name='tenant_id'`,
     );
-    for (const { table_name } of tables)
-      await exec(`DELETE FROM "${table_name}" WHERE tenant_id=$1`);
+    // An applied repair's run record is immutable; the purge switch lets a test shop be wiped (the server command's
+    // applies leave such records).
+    await owner.$transaction(
+      async (tx: any) => {
+        await tx.$executeRawUnsafe(`SET LOCAL "app.allow_repair_purge"='on'`);
+        for (const { table_name } of tables)
+          await tx.$executeRawUnsafe(`DELETE FROM "${table_name}" WHERE tenant_id=$1`, tenantId);
+      },
+      { timeout: 300_000 },
+    );
   };
   await wipe();
   await seedCompany(runtime, tenantId, '01', { coName: 'Whole Day', lcCode: '01' });

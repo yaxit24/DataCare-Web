@@ -208,8 +208,8 @@ export default function EstimateResetPage() {
           <div className="panel">
             <strong>Apply reset</strong>
             <p className="muted">
-              Message after completion: {preview.postApplyMessage} This web action creates
-              the same stock-adjust return rows before deleting eligible reset-book vouchers.
+              Message after completion: {preview.postApplyMessage} This web action creates the same
+              stock-adjust return rows before deleting eligible reset-book vouchers.
             </p>
             <label>
               Type <strong>{preview.requiresConfirmation}</strong>{' '}
