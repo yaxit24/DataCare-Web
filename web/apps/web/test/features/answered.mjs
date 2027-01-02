@@ -20,7 +20,12 @@ export function trackLookups(context) {
     seen.last = Date.now();
     pages.set(page, seen);
   };
-  context.on('request', (request) => change(request, 'add'));
+  context.on('request', (request) => {
+    // Another document: the questions of the one before end with it, and the browser does not always say so.
+    if (request.isNavigationRequest() && pageOf(request)?.mainFrame() === request.frame())
+      pages.delete(pageOf(request));
+    change(request, 'add');
+  });
   context.on('requestfinished', (request) => change(request, 'delete'));
   context.on('requestfailed', (request) => change(request, 'delete'));
 }
@@ -37,5 +42,6 @@ export async function answered(page) {
     if (!seen || (!seen.open.size && Date.now() - seen.last > 80)) return;
     await page.waitForTimeout(20);
   }
-  throw new Error('a look-up was not answered in 12 seconds');
+  const open = [...pages.get(page).open].map((request) => new URL(request.url()).pathname);
+  throw new Error(`not answered in 12 seconds: ${open.join(', ') || 'questions without an end'}`);
 }
