@@ -124,11 +124,12 @@ export const approvalReturn = {
       'refusal.missing-source',
       'T04',
       'read-only',
-      "TR_APR_ISU.cs:7599-7620: Enter on an Isu No with no open APR ISU line (ISU_REC='N') reopens the pending-issue list instead of loading anything.",
+      'TR_APR_ISU.cs:7599-7620: Isu No is read-only (:2296); Enter on it with no issue chosen opens the pending-issue list, and nothing is loaded until a pick.',
       async (ctx) => {
         const { page } = await openApproval(ctx, 'return');
         const box = label(page, 'Isu No');
-        await box.fill('99999');
+        assert.equal(await box.getAttribute('readonly'), '');
+        await box.focus();
         const [response] = await Promise.all([
           page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/pending-issues')),
           box.press('Enter'),
@@ -136,8 +137,8 @@ export const approvalReturn = {
         assert.equal(response.status(), 200, await response.text());
         const help = page.getByRole('dialog', { name: 'Pending Approval Issues', exact: true });
         await help.waitFor();
-        assert.equal(await help.locator('tr[data-row-key$="/99999"]').count(), 0);
         await help.getByRole('button', { name: 'Close', exact: true }).click();
+        assert.equal(await box.inputValue(), '');
         assert.equal(await label(page, 'TagNo line 1').inputValue(), '');
         return {
           observation: 'no open lines: the pending-issue list opened and nothing was loaded',
