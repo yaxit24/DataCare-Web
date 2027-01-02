@@ -522,6 +522,11 @@ export const salesInvoice = {
         ]) {
           await page.getByLabel('Help search', { exact: true }).fill('');
           await page.keyboard.type(text);
+          await page
+            .getByTestId('book-list')
+            .locator(`tr[aria-selected="true"][data-code="${code}"]`)
+            .waitFor({ timeout: 5_000 })
+            .catch(() => undefined);
           assert.equal(await current.getAttribute('data-code'), code, `typing ${text}`);
           assert.equal(await page.getByTestId('book-list').locator('tr').count(), 3, 'none hidden');
         }
