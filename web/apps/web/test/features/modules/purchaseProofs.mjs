@@ -228,6 +228,44 @@ export function purchaseProofCases(C, s) {
     ),
 
     C(
+      'late-answers.lists',
+      'T03',
+      'mutation',
+      'U498. The lists of a purchase by keys behind an item that is still looked up: TCS Code by an arrow. The code and its amount are saved alike at every delay (TR_PURC.cs:18075-18102)',
+      async (ctx) => {
+        const enter = () =>
+          sameWithLateAnswers(ctx, {
+            ...latePurchase,
+            open: async () => {
+              const page = await latePurchase.open(ctx);
+              await page.getByText('More header fields', { exact: true }).click();
+              return page;
+            },
+            parts: [
+              { click: 'Party Code', text: PARTIES.local.code, key: 'Tab' },
+              { click: 'Item line 1', text: ITEMS.gold.code, key: null },
+              { click: 'Gross row 1', text: '20.5', key: null },
+              { click: 'Touch% row 1', text: '91.6', key: null },
+              { click: 'Rate row 1', text: '6050', key: null },
+              { click: 'Item line 1', text: ITEMS.gold.code },
+              { click: 'Cheque No', text: '11', key: 'Tab' },
+              { keys: ['ArrowDown'], key: null },
+            ],
+          });
+        const held = await having(ctx, 'TAX_MAST', tax('20'), { TAX_AC: PARTIES.bank.code }, enter);
+        const bill = JSON.parse(held.rows.PR_DATA[0]);
+        assert.equal(bill.TCS_CODE, '20');
+        assert.ok(bill.TCS_AMT > 0, `TCS ${bill.TCS_AMT}`);
+        return {
+          observation: `TCS ${bill.TCS_CODE} ${bill.TCS_AMT} at every delay`,
+          expected: { tcs: '20', same: held.delays },
+          database: held.rows,
+          downstream: { ledger: held.rows.AC_DATA },
+        };
+      },
+    ),
+
+    C(
       'proof.menu-right',
       'T11',
       'refusal',

@@ -141,4 +141,36 @@ export const lateAnswerCases = [
         }),
       ),
   ),
+  C(
+    'late-answers.mode-list',
+    'T03',
+    'read-only',
+    'U498. Mode (card and UPI, D17) by its letter, behind an account that is still looked up: U gives UPI, soon or late',
+    async (ctx) => {
+      const seen = {};
+      for (const ms of [0, 120, 300, 2000]) {
+        const { page } = await ctx.session();
+        await openForm(page, '/txn/receipt');
+        await page.route(
+          (url) => url.pathname.startsWith('/api/lookup/'),
+          async (route) => {
+            await new Promise((done) => setTimeout(done, ms));
+            await route.continue().catch(() => undefined);
+          },
+        );
+        await page.getByLabel('Line 1 party', { exact: true }).click();
+        await page.keyboard.type(A, { delay: 20 });
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('u');
+        const mode = page.getByLabel('Mode', { exact: true });
+        for (let i = 0; i < 80 && (await mode.inputValue()) !== 'upi'; i++)
+          await page.waitForTimeout(50);
+        seen[ms] = await mode.inputValue();
+        await page.close();
+      }
+      assert.deepEqual(seen, { 0: 'upi', 120: 'upi', 300: 'upi', 2000: 'upi' });
+      return { observation: JSON.stringify(seen), expected: 'upi at every delay' };
+    },
+  ),
 ];
