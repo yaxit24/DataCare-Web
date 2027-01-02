@@ -252,6 +252,8 @@ export function walkIssuedMrp(line: IssuedLine, hidden: ReadonlySet<string>): Is
     // The 0 keeps the rate at 0: the desktop gives a rate back only to a row that had one (:7026).
     labourRate: '0',
     labourAmount: String(walked.labourAmount),
+    // G505: still an Mrp line for the rate question, though the walk blanked the Mrp cell.
+    extra: { ...line.extra, mrpTag: line.tagNo },
   };
 }
 

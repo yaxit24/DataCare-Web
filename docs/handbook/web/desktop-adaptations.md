@@ -3542,6 +3542,16 @@ Owner decision, 31 Dec (board #568). Money, stock and postings work as the deskt
 | Code of the next new company                       | Highest CO_MAST code plus one (`MS_COMPANY.cs:5691-5699`); a deleted company's code is free at once                                                                        | The same, counting a deleted company too: D38 keeps its rows 30 days, so its code stays taken until the purge                                                                                                                                                                                                                                                                                                                                 | D38 (soft delete)                                                                                           |
 | Deleting the company that is open                  | Deletes it (`MS_COMPANY.cs:6104-6267`)                                                                                                                                     | Refused: "You cant Delete the company that is open. Open another company first."                                                                                                                                                                                                                                                                                                                                                              | D38: the session would stand on a company that is gone                                                      |
 
+- **The question before a second set of books (WEB-CHANGE, decided by the Mac, 2 Jan 2027; WALK G503).** The desktop's
+  Lite never made a second company: Save refused any code but 01 (`MS_COMPANY.cs:5911-5915`), and the form opens on a new
+  company with the next code (Load ends with `BtnCancel_Click`, `:5627`; `CLEAR_DATA`, `:5691-5699`). Without the refusal
+  an owner who types the shop's address into that form would make a second company. So before a NEW company is saved in a
+  shop that already has one, the screen asks once: "This makes a new company 02 with its own books. Your shop 01 (name)
+  stays as it is. Make the new company?", with the cursor on No. No goes back to the form with everything still typed;
+  Yes saves. The first company and a change to an existing one ask nothing. It is asked on the screen only; the API stays
+  as it is (`web/apps/web/lib/newCompanyQuestion.ts`). The sign-up's first step "Add your address" opens the company
+  that is open (`/masters/companies?open=current`); the menu still opens on a new company, as the desktop does.
+
 Opening the second company is the web's company box at the top and the Select page after sign-in, as for every edition. Each
 company keeps its own users: a user of company 01 opens company 02 only when User Create in company 02 made that user
 (`LOGIN_MAST` per company, `businessScope.ts`); the administrator opens every company. Bills are numbered per company and
@@ -4020,3 +4030,36 @@ reset inserts and drops the stone, lot and remark rows of the vouchers it delete
 without their `MAIN_STOCK` rows and leaves the `DM_DATA`, `LOT_DETL` and `REMARK_DATA` rows of the vouchers it deletes. Estimate
 Reset is not a Lite menu; before it reaches a shop of the Standard edition the reset must write and delete those itself
 (`orchestration/editions/STANDARD.md`, build order item 8).
+
+## A row with no rate for its group: one question at Save (G505)
+
+WEB-CHANGE, decided by the Mac, 2 Jan 2027, option (b) narrow. On the desktop an item whose group has no rate on the bill's
+day comes into the Sales grid with Rate and Amount blank (`TR_SALE.cs:12719-12756`, NextDm: the group's `RATE_MAST` row of the
+bill date, else the rate view), and the bill saves the making alone without a word; the Daily Rate re-opened does not fill a
+group made after it (`MS_RATE.cs:2314-2368`). The rate table stays as the desktop keeps it. The web asks once, at Save of a
+Sales bill, not at the line, when a gold or silver row (`ITEM_MAST.IT_TYPE` G or S) has a net weight, no rate and no metal
+amount and its group has no rate that day (no row, or 0; read the desktop's way: the bill date's row, else today's):
+"Row 2, BNG, 15.300 g: there is no rate for DJB on 02/01/2027, so only the making is charged. Save the bill like this?"
+Several rows make one question that names them (rows of one group share a clause). The cursor starts on No; No puts the
+cursor in the first named row's Rate with everything kept as typed; Yes saves as before, with the same print and postings.
+
+No question when the day has a rate and the box was emptied (a making-only bill on purpose), for an Mrp line (also a row
+whose tag's MRP the Lite walk moved into LbrAmt and whose Mrp cell it blanked, B157, `TR_SALE.cs:8963-8979`; the row keeps
+the MRP tag it was scanned from, `mrpTag`), for one priced by the piece (RtWith P, or the item's RATE_TYPE P), for a line with an amount typed, on a bill whose rate is left open (Rate
+Unfix), and for a row of an old bill opened and saved with its item, tag, weight, rate, amount and MRP unchanged. An Estimate
+asks too (the Mac, 2 Jan 2027): a Sales book that is not a tax invoice (the Lite Estimate, `BOOK_TYPE` M,
+`seedLiteSalesBooks.ts`) only leaves the GST register out; it takes the tag out of stock and posts to the party, so the metal
+is lost just the same.
+
+- **Sales Return, items given: the same question.** A tag handed out with neither ITM_RATE nor MRP takes its group's day rate,
+  and none leaves ItRate blank (`TR_SALE_RTN.cs:8855-8943`; `saleReturnHelps.ts` `tagDayRateTx`), so the row keeps its weight
+  with no metal value as a Sales row does. The return asks the same question at Save; No goes to that row's ItRate. It has no
+  Rate Unfix case.
+- **Sales Order: no question.** The web's order tag scan takes the tag's own rate (`ITM_RATE`, `salesOrderTagScan.ts`) and
+  reads no day rate (the desktop fills the order's rate from `RATE_MAST` only under one registration, `TR_SALE_ORD.cs:7630-7670`,
+  and F1 in its Rate cell says "Please Insert Rate In Rate Master...and Try...." at `:7374-7394`). An order posts its advance,
+  old metal and rate cut, not the goods; the goods are sold later on a Sales bill, where the question stands.
+
+Code: `web/apps/web/lib/noRateQuestion.ts` (the rule and the words), `web/apps/web/app/(app)/txn/sales/useSaleNoRate.tsx`, the
+Sales Return save, and `GET /rate?items=…&date=…` (`web/apps/api/src/modules/sales/saleDayRates.ts`). Tests:
+`web/apps/web/test/noRateQuestion.test.ts`, `web/apps/api/test/saleDayRates.test.ts`, `saleDesktopRulesFx4.routes.db.test.ts`.

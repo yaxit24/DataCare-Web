@@ -260,6 +260,9 @@ async function shownMessage(page, text) {
   assert.equal((await line.textContent()).trim(), text);
   return text;
 }
+/** The question a new company asks in a shop that already has one (lib/newCompanyQuestion.ts). */
+const newCompanyAsk = (page) =>
+  page.getByRole('alertdialog').filter({ hasText: 'Make the new company?' });
 async function saveIdentity(page) {
   const [response] = await Promise.all([
     page.waitForResponse(
@@ -267,7 +270,18 @@ async function saveIdentity(page) {
         ['POST', 'PUT'].includes(r.request().method()) &&
         new URL(r.url()).pathname === '/api/company-identity',
     ),
-    page.getByRole('button', { name: 'Save', exact: true }).click(),
+    (async () => {
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      // A new company in a shop that has one is asked about first: these cases mean Yes.
+      const asked = newCompanyAsk(page);
+      if (
+        await asked.waitFor({ timeout: 1500 }).then(
+          () => true,
+          () => false,
+        )
+      )
+        await asked.getByRole('button', { name: 'Yes', exact: true }).click();
+    })(),
   ]);
   return response;
 }
@@ -1042,6 +1056,108 @@ export const companyMaster = {
             expected: { company: NEW_COMPANY, copy: expected },
             database: { company, years, copied },
             downstream: { written, accounts: ['00097'] },
+          };
+        }),
+    ),
+    C(
+      'create.second-company-question-no',
+      'T07',
+      'read-only',
+      'WALK (the Mac, 2 Jan 2027): the owner allowed more than one company in Lite (31 Dec, O5), which took away the desktop Lite refusal (MS_COMPANY.cs:5911-5915); before a NEW company is saved in a shop that has one, one question names both, the cursor on No; No goes back to the form with everything typed and saves nothing',
+      async (ctx) => {
+        await purgeCompany(ctx.owner, TENANT, NEW_COMPANY.code);
+        const before = await companyFootprint(ctx);
+        const { page, requests } = await ctx.session();
+        await open(page);
+        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.locator('#company-code').fill(NEW_COMPANY.code);
+        await page.getByLabel('Co Name', { exact: true }).fill(NEW_COMPANY.name);
+        await page.getByLabel('City', { exact: true }).fill('SURAT');
+        const [shop] = await ctx.rows(
+          `SELECT "CO_NAME" name FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        const asked = newCompanyAsk(page);
+        await asked.waitFor();
+        const text = (await asked.locator('p').innerText()).trim();
+        assert.equal(
+          text,
+          `This makes a new company ${NEW_COMPANY.code} with its own books. Your shop 01 (${shop.name}) stays as it is. Make the new company?`,
+        );
+        await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'No');
+        await ctx.shot(page, 'company-second-company-question');
+        await page.keyboard.press('Enter');
+        await asked.waitFor({ state: 'detached' });
+        await page.waitForFunction(() => document.activeElement?.id === 'company-CO_NAME');
+        const kept = {
+          code: await page.locator('#company-code').inputValue(),
+          name: await page.getByLabel('Co Name', { exact: true }).inputValue(),
+          city: await page.getByLabel('City', { exact: true }).inputValue(),
+        };
+        assert.deepEqual(kept, { code: NEW_COMPANY.code, name: NEW_COMPANY.name, city: 'SURAT' });
+        const writes = requests.filter(
+          (r) => ['POST', 'PUT'].includes(r.method) && r.path === '/api/company-identity',
+        );
+        assert.equal(writes.length, 0, 'No saves nothing');
+        assert.deepEqual(await companyFootprint(ctx), before);
+        return {
+          observation: `asked "${text}"; No kept ${JSON.stringify(kept)}; no write`,
+          expected: {
+            question: 'names 07 and shop 01, cursor on No',
+            no: 'form kept, nothing saved',
+          },
+          database: { unchanged: true },
+        };
+      },
+    ),
+    C(
+      'create.second-company-question-yes',
+      'T07',
+      'mutation',
+      'WALK (the Mac, 2 Jan 2027): Yes to the second-company question saves the new company and its first year; the question is not asked when company 01 is changed',
+      async (ctx) =>
+        withHeadOfficeSource(ctx, async () => {
+          await purgeCompany(ctx.owner, TENANT, NEW_COMPANY.code);
+          const { page, requests } = await ctx.session();
+          await open(page);
+          await page.getByRole('button', { name: 'New', exact: true }).click();
+          await page.locator('#company-code').fill(NEW_COMPANY.code);
+          await page.getByLabel('Co Name', { exact: true }).fill(NEW_COMPANY.name);
+          await page.locator('#company-year').fill(NEW_COMPANY.year);
+          await page.locator('#company-opening').fill('01/04/2026');
+          await page.locator('#company-closing').fill('31/03/2027');
+          await page.getByRole('button', { name: 'Save', exact: true }).click();
+          const asked = newCompanyAsk(page);
+          await asked.waitFor();
+          const [response] = await Promise.all([
+            page.waitForResponse(
+              (r) =>
+                r.request().method() === 'POST' &&
+                new URL(r.url()).pathname === '/api/company-identity',
+            ),
+            asked.getByRole('button', { name: 'Yes', exact: true }).click(),
+          ]);
+          assert.equal(response.status(), 200, await response.text());
+          await shownMessage(page, 'Data Are Saved.');
+          const years = await ctx.rows(
+            `SELECT "CO_YEAR" y FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+            NEW_COMPANY.code,
+          );
+          assert.deepEqual(years, [{ y: NEW_COMPANY.year }]);
+          // A change to company 01 asks nothing.
+          await page.getByRole('cell', { name: '01', exact: true }).first().dblclick();
+          await page.waitForFunction(() => document.querySelector('#company-code')?.value === '01');
+          const puts = requests.filter((r) => r.method === 'PUT').length;
+          await page.getByRole('button', { name: 'Save', exact: true }).click();
+          await shownMessage(page, 'Data Are Saved.');
+          assert.equal(await newCompanyAsk(page).count(), 0, 'no question for company 01');
+          assert.equal(requests.filter((r) => r.method === 'PUT').length, puts + 1);
+          await purgeCompany(ctx.owner, TENANT, NEW_COMPANY.code);
+          return {
+            observation: `Yes saved ${NEW_COMPANY.code} with ${JSON.stringify(years)}; 01 saved without a question`,
+            expected: { yes: 'company and first year saved', edit: 'no question' },
+            database: { years },
+            downstream: { company: NEW_COMPANY.code, firstYear: years[0]?.y },
           };
         }),
     ),

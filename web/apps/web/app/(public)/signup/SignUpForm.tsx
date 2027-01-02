@@ -29,7 +29,7 @@ const EMPTY: SignUpInput = {
 
 const FIRST_STEPS: ReadonlyArray<readonly [href: string, title: string, why: string]> = [
   ['/txn/daily-rate', 'Enter today’s rate', 'Bills take the gold and silver rate from it.'],
-  ['/masters/companies', 'Add your address', 'It is printed on every bill.'],
+  ['/masters/companies?open=current', 'Add your address', 'It is printed on every bill.'],
   ['/txn/sales', 'Make your first bill', 'The usual items and taxes are there already.'],
 ];
 
