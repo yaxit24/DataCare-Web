@@ -1,6 +1,7 @@
 'use client';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { focusNext } from './focus';
+import { installKeyQueue, type WaitSign } from '../lib/keyQueue';
 import { installSelectOnFocus } from '../lib/selectOnFocus';
 
 /**
@@ -9,10 +10,13 @@ import { installSelectOnFocus } from '../lib/selectOnFocus';
  *  • Enter on the last field falls through to native form submission.
  *  • Ctrl/Cmd+Enter submits the enclosing form from any focused control.
  *  • A box that takes the focus has its whole value selected, so the next key replaces it (U201, lib/selectOnFocus.ts).
+ *  • Keys and Save wait for the look-up that Enter or the leaving of a box started (U498, lib/keyQueue.ts).
  * Controls can opt out of plain-Enter traversal with data-no-advance, and of the selection with data-keep-caret.
  */
 export function KeyboardNav() {
   useEffect(() => installSelectOnFocus(), []);
+  const [sign, setSign] = useState<WaitSign | null>(null);
+  useEffect(() => installKeyQueue(setSign), []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Enter' || event.defaultPrevented) return;
@@ -36,5 +40,14 @@ export function KeyboardNav() {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
-  return null;
+  return sign ? (
+    <div
+      className={sign.alert ? 'wait-sign alert' : 'wait-sign'}
+      role={sign.alert ? 'alert' : 'status'}
+      data-testid="wait-sign"
+      style={{ top: sign.top, left: sign.left }}
+    >
+      {sign.text}
+    </div>
+  ) : null;
 }

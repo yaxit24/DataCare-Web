@@ -5,6 +5,8 @@ import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { seedApprovalTag } from './approvalHelpers.mjs';
 import { deleteSale } from './inventoryFlows.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { hold } from './holdAnswers.mjs';
+import { sameWithLateAnswers, voucherRows } from './lateAnswers.mjs';
 
 /**
  * Rows of docs/parity/functions/sales.md that had no case of their own (TR_SALE), at 1366x768. Each expected figure is
@@ -139,6 +141,24 @@ export function salesProofCases(h) {
       await box(page, `Stone ${name} ${row}`).fill(text);
       if (name === 'ItCode') await box(page, `Stone ItCode ${row}`).press('Escape');
     }
+  };
+
+  /** U498: the Sales bill for the machine of lateAnswers.mjs. */
+  const lateSale = {
+    open: (ctx) => open(ctx, ''),
+    save: async (page) => {
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/sales',
+        ),
+        page.getByRole('button', { name: 'Save', exact: true }).click(),
+      ]);
+      assert.equal(response.status(), 201, await response.text());
+      return String((await response.json()).vchNo).padStart(5, '0');
+    },
+    read: (ctx, no) =>
+      voucherRows(ctx, ['SL_DATA', 'SL_DETL', 'SL_IDTL', 'MAIN_STOCK', 'AC_DATA'], BOOK, no),
+    remove: (ctx, page, no) => remove(page, no),
   };
 
   return [
@@ -597,6 +617,166 @@ export function salesProofCases(h) {
             expected: { name: 'PROOF DIAMOND', stonesOfRowTwo: 1 },
           };
         }),
+    ),
+
+    C(
+      'late-answers.keys',
+      'T03',
+      'mutation',
+      'U498. TR_SALE.cs:12300-12690, :17699-17768 look a tag, an item and a party up inside the key handler, so the keys typed meanwhile wait in the message queue. A bill by keys alone (party, a tag, an item with a stone, rate, making) is the same bill with every answer 300 ms late, 2 s late, and in the reverse order',
+      (ctx) =>
+        withStone(ctx, async () => {
+          const { tag } = await seedApprovalTag(ctx, 'LAT');
+          const held = await sameWithLateAnswers(ctx, {
+            ...lateSale,
+            parts: [
+              { click: 'Party Code', text: PARTIES.local.code },
+              { walk: { 'Tag line 1': tag }, until: 'Tag line 2' },
+              {
+                walk: {
+                  'Item line 2': ITEMS.gold.code,
+                  'Pcs line 2': '2',
+                  'Gross line 2': '10.25',
+                  'Stone ItCode 1': STONE,
+                  'Stone Pcs 1': '3',
+                  'Stone Weight 1': '0.5',
+                  'Stone LbrRate 1': '40',
+                  'Rate line 2': '6123.45',
+                  'Making/g line 2': '237.5',
+                },
+                until: 'Ght Amt line 2',
+              },
+            ],
+          });
+          return {
+            observation: `saved four times alike: ${JSON.stringify(held.rows.SL_DATA)}`,
+            expected: { same: held.delays },
+            database: held.rows,
+            downstream: { stock: held.rows.MAIN_STOCK, ledger: held.rows.AC_DATA },
+          };
+        }),
+    ),
+
+    C(
+      'late-answers.mouse',
+      'T03',
+      'mutation',
+      'U498. The same with the mouse: every box clicked, so the cursor leaves a code before its answer, goes to another item row and back, and types a rate and a making over what the answer would fill',
+      (ctx) =>
+        withStone(ctx, async () => {
+          const held = await sameWithLateAnswers(ctx, {
+            ...lateSale,
+            parts: [
+              { click: 'Party Code', text: PARTIES.local.code, key: 'Tab' },
+              { click: 'Item line 1', text: ITEMS.gold.code, key: 'Tab' },
+              { click: 'Gross line 1', text: '10.25', key: 'Tab' },
+              { click: 'Rate line 1', text: '6123.45', key: null },
+              { click: 'Net Amt line 1' },
+              { click: 'Item line 2', text: ITEMS.silver.code, key: null },
+              { click: 'Gross line 2', text: '50.4', key: null },
+              { click: 'Rate line 2', text: '85.5', key: null },
+              { click: 'Gross line 1', key: null },
+              { click: 'Stone ItCode 1', text: STONE, key: null },
+              { click: 'Gross line 2', key: null },
+              { click: 'Making/g line 1', text: '237.5', key: null },
+            ],
+          });
+          return {
+            observation: `saved four times alike: ${JSON.stringify(held.rows.SL_DATA)}`,
+            expected: { same: held.delays },
+            database: held.rows,
+            downstream: { stock: held.rows.MAIN_STOCK, ledger: held.rows.AC_DATA },
+          };
+        }),
+    ),
+
+    C(
+      'late-answers.end-of-the-wait',
+      'T09',
+      'read-only',
+      'U498. The wait for a look-up is seen from 300 ms on and has an end: the answer, Esc, or 5 seconds without one. Keys are never lost without a word, the text put in by the queue can be undone, and a Save waits until the figures are there',
+      async (ctx) => {
+        const page = await open(ctx);
+        const item = (url) =>
+          url.pathname === '/api/lookup/items' && url.searchParams.get('q') === ITEMS.gold.code;
+        const sign = page.getByTestId('wait-sign');
+        let sent = 0;
+        page.on('request', (r) => {
+          if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/sales') sent += 1;
+        });
+        const type = (keys) => page.keyboard.type(keys, { delay: 30 });
+
+        // The keys wait for the answer, then go where the desktop would have them, and can be undone.
+        let held = await hold(page, item);
+        await box(page, 'Item line 1').focus();
+        await type(ITEMS.gold.code);
+        await page.keyboard.press('Enter');
+        await type('FOR A GIFT');
+        await sign.waitFor();
+        assert.match(await sign.innerText(), /^Reading/);
+        await ctx.shot(page, 'sales-wait-sign');
+        assert.equal(
+          await value(page, 'Item line 1'),
+          ITEMS.gold.code,
+          'nothing went into the code',
+        );
+        await held.stop();
+        await becomes(page, () => value(page, 'Print Name'), 'FOR A GIFT');
+        assert.equal(await sign.count(), 0);
+        await page.keyboard.press('ControlOrMeta+z');
+        assert.notEqual(await value(page, 'Print Name'), 'FOR A GIFT', 'the browser undoes it');
+
+        // Esc ends the wait: the keys after it are the operator's again.
+        await box(page, 'Item line 1').fill('');
+        held = await hold(page, item);
+        await box(page, 'Item line 1').focus();
+        await type(ITEMS.gold.code);
+        await page.keyboard.press('Enter');
+        await sign.waitFor();
+        await page.keyboard.press('Escape');
+        assert.equal(await sign.count(), 0);
+        await box(page, 'Gross line 1').focus();
+        await type('10.25');
+        assert.equal(await value(page, 'Gross line 1'), '10.25');
+        await held.stop();
+
+        // No answer: said in words after 5 seconds, and Save stays shut until the figures are there.
+        await box(page, 'Item line 1').fill('');
+        held = await hold(page, item);
+        await box(page, 'Item line 1').focus();
+        await type(ITEMS.gold.code);
+        await page.keyboard.press('Enter');
+        await type('LOST');
+        const words = page.getByRole('alert').filter({ hasText: 'has not answered yet' });
+        await words.waitFor({ timeout: 9000 });
+        await ctx.shot(page, 'sales-wait-no-answer');
+        await box(page, 'Rate line 1').fill('6000');
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.waitForTimeout(600);
+        assert.equal(sent, 0, 'Save waits');
+        assert.match(await sign.innerText(), /^Save waits/);
+        await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/sales',
+          ),
+          held.stop(),
+        ]);
+        await page.waitForTimeout(500);
+        assert.equal(sent, 1, 'and goes once');
+        const [last] = await ctx.rows(
+          `SELECT btrim("VCH_NO"::text) no FROM "SL_DATA" WHERE tenant_id=$1 AND ${book} ORDER BY row_id DESC LIMIT 1`,
+        );
+        const [line] = await ctx.rows(
+          `SELECT "ITM_RATE"::float rate,"ITM_GWT"::float gross FROM "SL_DETL" WHERE tenant_id=$1 AND ${book} AND btrim("VCH_NO"::text)=$2`,
+          last.no,
+        );
+        assert.deepEqual(line, { rate: 6000, gross: 10.25 });
+        await remove(page, last.no.padStart(5, '0'));
+        return {
+          observation: `the held keys arrived once; no answer was said in words; the Save went once, with ${JSON.stringify(line)}`,
+          expected: { rate: 6000, gross: 10.25, saves: 1 },
+        };
+      },
     ),
 
     C(

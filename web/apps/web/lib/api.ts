@@ -17,6 +17,7 @@ import {
   type FailedRequest,
 } from './plainErrors';
 import { keptScreens } from './keptScreens';
+import { fillsTheEntry, pendingLookups } from './pendingLookups';
 import { createSaveLedger, guardedAddress, SaveUnderWayError } from './saveCommand';
 import { refreshTokens } from './refreshLock';
 export { PageContextError } from './pageContext';
@@ -347,12 +348,26 @@ function write<T>(
     );
 }
 
-const read = async <T>(p: string, owner = keptScreens.owner()): Promise<T> => {
-  const answer = await call<T>(p);
-  openedVersions.opened(owner, p, answer);
-  return answer;
+const read = async <T>(
+  p: string,
+  owner = keptScreens.owner(),
+  waitedFor = fillsTheEntry(p),
+): Promise<T> => {
+  const end = waitedFor ? pendingLookups.start(owner) : () => {};
+  let answered = false;
+  try {
+    const answer = await call<T>(p);
+    openedVersions.opened(owner, p, answer);
+    answered = true;
+    return answer;
+  } finally {
+    // After the caller's own `then`, so what it asks next counts as well.
+    setTimeout(() => end(answered), 0);
+  }
 };
 export const get = <T = any>(p: string) => read<T>(p);
+/** A question that only offers something, as the list under a box being typed in: keys and Save do not wait for it. */
+export const getAside = <T = any>(p: string) => read<T>(p, undefined, false);
 /** Bootstrap-only retry for overlapping /me loads; never retries a business draft. */
 export async function loadPageSession<T = any>(): Promise<T> {
   try {

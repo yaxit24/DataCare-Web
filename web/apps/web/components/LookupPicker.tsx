@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, get } from '../lib/api';
+import { ApiError, get, getAside } from '../lib/api';
 import { keptScreens } from '../lib/keptScreens';
 import { focusNext } from './focus';
 import { NewAccountDialog } from './NewAccountDialog';
@@ -255,7 +255,7 @@ export function LookupPicker({
       try {
         const base = searchPath || `/lookup/${entity}`;
         const separator = base.includes('?') ? '&' : '?';
-        const r = (await get(
+        const r = (await getAside(
           `${base}${separator}q=${encodeURIComponent(q)}&limit=20`,
         )) as LookupRow[];
         // S1: Esc (or the next exact lookup) came while the reply was on its way.
@@ -321,6 +321,8 @@ export function LookupPicker({
       const exact = (r || []).find(
         (row) => String(row.code).trim().toUpperCase() === typed.toUpperCase(),
       );
+      // U498: another code was typed, or the row is another one by now: the answer belongs to what is no longer there.
+      if (!isCurrentAnswer(typed, latest.current.trim())) return;
       if (!exact || askWhichRow(r, typed)) return;
       picked.current = String(exact.code);
       if (String(exact.code) !== value) onChange(String(exact.code));
