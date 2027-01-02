@@ -89,6 +89,7 @@ export function registerItemMasterRoutes(
       entryMode,
       code,
       values: b,
+      own: b.own,
       expectedVersion: b.expectedVersion,
       // A Save under another Item Code of an opened item copies it (U134); only a new entry takes a source.
       copyOf: entryMode === 'A' ? b.copyOf : undefined,

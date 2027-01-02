@@ -63,6 +63,7 @@ export interface TourStoneInput extends StoneSubDetailInput {
 }
 
 export interface TourIssueLine {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   /** The Net cell still stands as the import into a return left it: the Mrp, or empty (TR_APR_ISU.cs:7750-7753). */
   netAsImported?: boolean;
   oldSrNo?: number;
@@ -133,6 +134,7 @@ export interface TourIssueLine {
 }
 
 export interface TourIssueInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   vchDate?: Date | string;
   partyAc?: string;

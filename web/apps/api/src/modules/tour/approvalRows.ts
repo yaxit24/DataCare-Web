@@ -31,6 +31,7 @@ import {
   type TourReturnInput,
   type TourStoneInput,
 } from './approvalTypes.js';
+import { ownOfRow } from '../shop/ownValues.js';
 import { savedReturnRow, tagOfAnotherItemTx } from './approvalReturnLinks.js';
 
 export type ApprovalBook = Awaited<ReturnType<typeof configuredBookTx>>;
@@ -407,6 +408,8 @@ export async function sourceLinesTx(
     if (known) accepted.push(known);
     lines.push({
       ...returned,
+      // A new row takes the own values of its issue line; a saved one has its own, also when it has none (S9a).
+      ...(before ? { own: line.own ?? before.own } : {}),
       oldSrNo: line.oldSrNo,
       origSrNo: issuedSrNo,
       // The row's own source columns (TR_APR_ISU.cs:6178, :6235-6237).
@@ -488,6 +491,7 @@ export function lineFromRow(row: Row): TourIssueLine {
     isuSrNo: num(row.ISU_SRNO),
     designImageId: text(row.DESIGN_IMG_ID),
     stones: (row.stones ?? []).map(stoneFromRow),
+    ...ownOfRow(row),
   };
 }
 

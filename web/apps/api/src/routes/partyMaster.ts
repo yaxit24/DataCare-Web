@@ -198,6 +198,7 @@ export function registerPartyMasterRoutes(
       unlocked: b.unlocked === true,
       copyOf: b.copyOf,
       values: values as PartyValues,
+      own: b.own,
       opening: b.opening,
       expectedVersion: b.expectedVersion,
     });

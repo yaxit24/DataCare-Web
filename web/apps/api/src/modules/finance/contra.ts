@@ -40,6 +40,15 @@ import { captureClearingTx, dropClearingTx, restoreClearingTx } from './contraCl
 import { contraLedger, contraPostsLedger } from './contraLedger.js';
 import { entryVoucherTime } from './contraEntryClock.js';
 import { deleteFactsTx } from './cashBankLock.js';
+import {
+  ownLinesAt,
+  ownOfFirstRow,
+  ownOfRow,
+  storedOwnValuesTx,
+  writeOwnValuesTx,
+  type StoredOwnValues,
+  type WithOwn,
+} from '../shop/ownValues.js';
 import { employeeForUserTx } from '../purchase/purchaseBookRules.js';
 
 /**
@@ -62,6 +71,7 @@ import { employeeForUserTx } from '../purchase/purchaseBookRules.js';
  * account that is not in the company, an amount without an account and a negative amount are refused.
  */
 export interface ContraLine {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   crdr: 'DR' | 'CR';
   acCode: string;
   acName?: string;
@@ -70,6 +80,7 @@ export interface ContraLine {
 }
 
 export interface ContraInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   /** The TR_CONTRA grid, row 1 first (TR_CONTRA.cs:1530-1545, :2760-2866). */
   lines: ContraLine[];
@@ -121,6 +132,7 @@ export function contraLines(input: Pick<ContraInput, 'lines'>): ContraLine[] {
     // U107: a description is held as the form's KeyPress holds it (TR_CONTRA.cs:2621-2633).
     itDesc: line?.itDesc ? contraTyped(String(line.itDesc)) : undefined,
     amount: round(Number(line?.amount ?? 0) || 0, 2),
+    ...(line?.own === undefined ? {} : { own: line.own }),
   }));
   const filled = grid.filter((line, index) => index === 0 || line.acCode || line.amount !== 0);
   const total = (side: 'DR' | 'CR') =>
@@ -172,6 +184,10 @@ export function contraRows(lines: ContraLine[]) {
     ];
   });
 }
+
+/** The grid's lines by the CONTRA_DATA row that keeps their own values: row 1's stand in its first mirror row (S9a). */
+export const pairOwnLines = (lines: readonly WithOwn[]): WithOwn[] =>
+  ownLinesAt(lines.map((line, index) => [index === 0 ? 2 : index * 2 - 1, line] as const));
 
 /**
  * Serialise writers of one voucher. The header rows are deleted and rewritten by every edit, so a row lock taken by a
@@ -395,6 +411,7 @@ async function writeContraTx(
     book: Awaited<ReturnType<typeof configuredBookTx>>;
     vchDate: Date;
     reTrfr?: 'Y' | 'N';
+    savedOwn?: StoredOwnValues;
   },
 ): Promise<number> {
   const { identity, book, vchDate, lines } = ctx;
@@ -418,6 +435,10 @@ async function writeContraTx(
   assertBalanced(posting.ledger.lines);
   await insertHiddenIdentityTx(tx, scope, identity, book.name);
   await postVoucherTx(tx, scope.tenantId, posting);
+  const voucherNo = formatVoucherNo(identity.vchNo);
+  await writeOwnValuesTx(
+    ...([tx, 'contra', scope, voucherNo, input, pairOwnLines(lines), ctx.savedOwn] as const),
+  );
   return identity.vchNo;
 }
 
@@ -473,8 +494,10 @@ export function gridOfRows(rows: Array<Record<string, unknown>>): ContraLine[] {
       acCode: text(r.AC_CODE),
       acName: text(r.AC_NAME) || undefined,
       itDesc: text(r.IT_DESC) || undefined,
+      ...ownOfRow(r),
     };
-    const id = JSON.stringify([row.acCode, row.acName, row.crdr, row.itDesc]);
+    // Rows with different own values are not equal (S9a).
+    const id = JSON.stringify([row.acCode, row.acName, row.crdr, row.itDesc, row.own]);
     const amount = (merged.get(id)?.amount ?? 0) + (numv(r.DR_AMT) || numv(r.CR_AMT));
     merged.set(id, { ...row, amount: round(amount, 2) });
   }
@@ -485,6 +508,7 @@ export function gridOfRows(rows: Array<Record<string, unknown>>): ContraLine[] {
       acName: text(head?.AC_NAME) || undefined,
       // TR_CONTRA.cs:2868 stores row 1's description on every mirror record.
       itDesc: text(head?.IT_DESC) || undefined,
+      ...ownOfRow(head),
       amount: round(crdr === 'DR' ? dr - cr : cr - dr, 2),
     },
     ...merged.values(),
@@ -502,7 +526,7 @@ export async function getContra(
     requireBookFamily(await configuredBookTx(tx, scope), 'CONTRA', 'contra');
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `SELECT "VCH_NO","VCH_DATE"::text,"HD_VCH_NO","MAIN_USER","EMP_CODE","SR_NO","LDR_TYPE","CRDR_TYPE","AC_CODE","AC_NAME",
-              "LD_CODE","DR_AMT","CR_AMT","IT_DESC","USER_DELETE",
+              "LD_CODE","DR_AMT","CR_AMT","IT_DESC","USER_DELETE","custom",
               to_char("VCH_TIME",'HH24:MI:SS') AS vch_time
          FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
           AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
@@ -525,6 +549,7 @@ export async function getContra(
       vchDate: toIsoDate(h.VCH_DATE), // N56 (D19)
       // The saved entry time: the balance label reads the account before it (DC_Main.MsAcBal).
       vchTime: text(h.vch_time),
+      ...ownOfFirstRow(h),
       lines,
       // The two-account form, for a two-row contra.
       toAc: two ? (lines.find((l) => l.crdr === 'DR')?.acCode ?? '') : '',
@@ -612,6 +637,7 @@ export async function editContra(
     }
     const checked = await checkedGridTx(tx, withEmp, { creating: false, vchDate });
     const reTrfr = await reTransferredTx(tx, scope, voucherNo);
+    const savedOwn = await storedOwnValuesTx(tx, 'contra', scope, voucherNo);
     const marks = await captureClearingTx(tx, scope, voucherNo);
     await dropClearingTx(tx, scope, voucherNo);
     await replaceWriteSetTx(
@@ -621,7 +647,8 @@ export async function editContra(
       identity.hiddenVoucherNo,
       CONTRA_WRITE_TABLES,
     );
-    const vchNo = await writeContraTx(tx, input, { ...checked, identity, book, vchDate, reTrfr });
+    const ctx = { ...checked, identity, book, vchDate, reTrfr, savedOwn };
+    const vchNo = await writeContraTx(tx, input, ctx);
     await restoreClearingTx(tx, scope, voucherNo, marks);
     return {
       vchNo,

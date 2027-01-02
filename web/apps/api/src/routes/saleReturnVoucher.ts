@@ -63,6 +63,7 @@ export function registerSaleReturnVoucherRoutes(
     empCode: b.empCode,
     // G202: the items handed out on the same voucher (the top grid, SL_DETL).
     issuedLines: b.issuedLines,
+    own: b.own,
     // N183 (G194): TR_SALE_RTN.cs:9966 stores MCo_User on a new voucher; on an edit this is the editor, and the
     // writer keeps the stored creator (TR_SALE_RTN.cs:10181).
     mainUser: mainUserOf(req),

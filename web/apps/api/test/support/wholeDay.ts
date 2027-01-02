@@ -59,8 +59,12 @@ export async function openShop(
       `SELECT DISTINCT table_name FROM information_schema.columns
         WHERE table_schema='public' AND column_name='tenant_id'`,
     );
-    for (const { table_name } of tables)
-      await exec(`DELETE FROM "${table_name}" WHERE tenant_id=$1`);
+    await owner.$transaction(async (tx: any) => {
+      // The ledgers that are append-only let a fixture be taken away with this word only.
+      await tx.$executeRawUnsafe(`SET LOCAL "app.allow_repair_purge" = 'on'`);
+      for (const { table_name } of tables)
+        await tx.$executeRawUnsafe(`DELETE FROM "${table_name}" WHERE tenant_id=$1`, tenantId);
+    });
   };
   await wipe();
   await seedCompany(runtime, tenantId, '01', { coName: 'Whole Day', lcCode: '01' });
