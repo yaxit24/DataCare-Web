@@ -137,6 +137,21 @@ export function salesProofCases(h) {
       await exec(ctx, `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"=$2`, STONE);
     }
   };
+  /** The shop has typed the rate of the day: a tag without one would bring the question of G505 at Save. */
+  const withDayRate = async (ctx, run) => {
+    await exec(
+      ctx,
+      `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","GR_CODE","VCH_DATE","SR_NO","GR_RATE")
+       VALUES ($1,'01','01',$2,$3::date,9601,61000)`,
+      ITEMS.gold.group,
+      businessToday(),
+    );
+    try {
+      return await run();
+    } finally {
+      await exec(ctx, `DELETE FROM "RATE_MAST" WHERE tenant_id=$1 AND "SR_NO"=9601`);
+    }
+  };
   const stone = async (page, row, cells) => {
     for (const [name, text] of Object.entries(cells)) {
       await box(page, `Stone ${name} ${row}`).fill(text);
@@ -628,36 +643,38 @@ export function salesProofCases(h) {
       'mutation',
       'U498. TR_SALE.cs:12300-12690, :17699-17768 look a tag, an item and a party up inside the key handler, so the keys typed meanwhile wait in the message queue. A bill by keys alone (party, a tag, an item with a stone, rate, making) is the same bill with every answer 60, 120 or 300 ms late, 2 s late, and in the reverse order',
       (ctx) =>
-        withStone(ctx, async () => {
-          const { tag } = await seedApprovalTag(ctx, 'LAT');
-          const held = await sameWithLateAnswers(ctx, {
-            ...lateSale,
-            parts: [
-              { click: 'Party Code', text: PARTIES.local.code },
-              { walk: { 'Tag line 1': tag }, until: 'Tag line 2' },
-              {
-                walk: {
-                  'Item line 2': ITEMS.gold.code,
-                  'Pcs line 2': '2',
-                  'Gross line 2': '10.25',
-                  'Stone ItCode 1': STONE,
-                  'Stone Pcs 1': '3',
-                  'Stone Weight 1': '0.5',
-                  'Stone LbrRate 1': '40',
-                  'Rate line 2': '6123.45',
-                  'Making/g line 2': '237.5',
+        withDayRate(ctx, () =>
+          withStone(ctx, async () => {
+            const { tag } = await seedApprovalTag(ctx, 'LAT');
+            const held = await sameWithLateAnswers(ctx, {
+              ...lateSale,
+              parts: [
+                { click: 'Party Code', text: PARTIES.local.code },
+                { walk: { 'Tag line 1': tag }, until: 'Tag line 2' },
+                {
+                  walk: {
+                    'Item line 2': ITEMS.gold.code,
+                    'Pcs line 2': '2',
+                    'Gross line 2': '10.25',
+                    'Stone ItCode 1': STONE,
+                    'Stone Pcs 1': '3',
+                    'Stone Weight 1': '0.5',
+                    'Stone LbrRate 1': '40',
+                    'Rate line 2': '6123.45',
+                    'Making/g line 2': '237.5',
+                  },
+                  until: 'Ght Amt line 2',
                 },
-                until: 'Ght Amt line 2',
-              },
-            ],
-          });
-          return {
-            observation: `saved each time alike: ${JSON.stringify(held.rows.SL_DATA)}`,
-            expected: { same: held.delays },
-            database: held.rows,
-            downstream: { stock: held.rows.MAIN_STOCK, ledger: held.rows.AC_DATA },
-          };
-        }),
+              ],
+            });
+            return {
+              observation: `saved each time alike: ${JSON.stringify(held.rows.SL_DATA)}`,
+              expected: { same: held.delays },
+              database: held.rows,
+              downstream: { stock: held.rows.MAIN_STOCK, ledger: held.rows.AC_DATA },
+            };
+          }),
+        ),
     ),
 
     C(
@@ -666,35 +683,37 @@ export function salesProofCases(h) {
       'mutation',
       'U498. The same with the mouse: every box clicked, so the cursor leaves a code before its answer, goes to another item row and back, and types a rate and a making over what the answer would fill',
       (ctx) =>
-        withStone(ctx, async () => {
-          const { tag } = await seedApprovalTag(ctx, 'LAM');
-          const held = await sameWithLateAnswers(ctx, {
-            ...lateSale,
-            parts: [
-              { click: 'Party Code', text: PARTIES.local.code, key: 'Tab' },
-              { click: 'Item line 1', text: ITEMS.gold.code, key: 'Tab' },
-              { click: 'Gross line 1', text: '10.25', key: 'Tab' },
-              { click: 'Rate line 1', text: '6123.45', key: null },
-              { click: 'Net Amt line 1' },
-              { click: 'Item line 2', text: ITEMS.silver.code, key: null },
-              { click: 'Gross line 2', text: '50.4', key: null },
-              { click: 'Rate line 2', text: '85.5', key: null },
-              { click: 'Gross line 1', key: null },
-              { click: 'Stone ItCode 1', text: STONE, key: null },
-              { click: 'Gross line 2', key: null },
-              { click: 'Making/g line 1', text: '237.5', key: null },
-              { click: 'Net Amt line 2' },
-              { click: 'Tag line 3', text: tag, key: null },
-              { click: 'Making/g line 2', text: '12', key: null },
-            ],
-          });
-          return {
-            observation: `saved each time alike: ${JSON.stringify(held.rows.SL_DATA)}`,
-            expected: { same: held.delays },
-            database: held.rows,
-            downstream: { stock: held.rows.MAIN_STOCK, ledger: held.rows.AC_DATA },
-          };
-        }),
+        withDayRate(ctx, () =>
+          withStone(ctx, async () => {
+            const { tag } = await seedApprovalTag(ctx, 'LAM');
+            const held = await sameWithLateAnswers(ctx, {
+              ...lateSale,
+              parts: [
+                { click: 'Party Code', text: PARTIES.local.code, key: 'Tab' },
+                { click: 'Item line 1', text: ITEMS.gold.code, key: 'Tab' },
+                { click: 'Gross line 1', text: '10.25', key: 'Tab' },
+                { click: 'Rate line 1', text: '6123.45', key: null },
+                { click: 'Net Amt line 1' },
+                { click: 'Item line 2', text: ITEMS.silver.code, key: null },
+                { click: 'Gross line 2', text: '50.4', key: null },
+                { click: 'Rate line 2', text: '85.5', key: null },
+                { click: 'Gross line 1', key: null },
+                { click: 'Stone ItCode 1', text: STONE, key: null },
+                { click: 'Gross line 2', key: null },
+                { click: 'Making/g line 1', text: '237.5', key: null },
+                { click: 'Net Amt line 2' },
+                { click: 'Tag line 3', text: tag, key: null },
+                { click: 'Making/g line 2', text: '12', key: null },
+              ],
+            });
+            return {
+              observation: `saved each time alike: ${JSON.stringify(held.rows.SL_DATA)}`,
+              expected: { same: held.delays },
+              database: held.rows,
+              downstream: { stock: held.rows.MAIN_STOCK, ledger: held.rows.AC_DATA },
+            };
+          }),
+        ),
     ),
 
     C(
