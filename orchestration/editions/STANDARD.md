@@ -420,6 +420,31 @@ the group-15 rule but belong to an Advance menu and the UAE form.
 
 ---
 
+## 6a. Seen on the real desktop (2 Jan 2027, lab desktop run as Standard by the vendor's leave)
+
+Looked at only, nothing saved; the lab books were restored afterwards and proven equal (every table, every program
+file, the Lite menus and a known Lite report). Pictures stay on the laptop (lab books).
+
+- **Menus on screen: 88**, the 48 of Lite plus 40. New tab **Karigar** (9: Kr Issue, Kr Received, Kr Design Isu, Cust
+  Repar Rec, Kr Repar Isu, Kr Repar Rec, Cust Repar Isu, Kr Report, Reparing Rpt) and a **Home** tab. Added to the Lite
+  tabs: Company +5 (Account Group, Trade Master, Setting, Setting Main, Year Select); Master +3 (Counter, Labour, Item
+  Touch); Tran 1 +2 (Rate Cut, Sl Quotation); Tran 2 +7 (Labour Work, Old Item Sales, Bill Wise Rec, Other Expenses,
+  Other Income, Vp Parcel, Vp Adjust); Other +9 (Reminder Entry, Physical Stock, Tag Transfer, Tag Wt Change, Whatsapp,
+  Extra, Sms, Labour Update, Counter Trfr); Reports +5 (Party Os, Final Reports, Tag Estimate, Tag Image, Trading
+  Report).
+- **Against section 2's count (about 48 new):** 40 seen. Not on screen, as section 2 expects: the Mfg ribbon, Sale
+  Booking, Purc Booking, Bul Sales, E Invoice (the lab's slot collision), Vch ReNumber, Data Export, Estimate Reset.
+  Also not on screen: Bul Report, Vp Report, Bank Reconcile and the other reports of section 3a that have no side-list
+  item here — to be named one by one in a later pass (question 15 covers the key combinations).
+- **36 of the 40 opened** and were pictured; Year Select, Whatsapp, Extra and Sms were left shut.
+- **Counter Trfr opened nothing** from the side list (no form, no message).
+- **Other Income, Purchase and Sales first ask which book** (a book help window) — Lite's Purchase and Sales open
+  straight away on this company.
+- **The company screen asks for a location** after the company code (Lite asks only the company).
+- No message about demo, licence or registration appeared.
+- Answers to section 6: question 17 (Setting / Setting Main) — Setting Main shows the three panels Setting1,
+  Advance Control and Setting3; question 1 — Other shows an "Extra" item (not opened).
+
 ## 7. Suggested build order for the web
 
 The web already has a page for almost every Standard menu (PARTIAL or REPORT in `menu-catalog.jsonl`), so the work is
