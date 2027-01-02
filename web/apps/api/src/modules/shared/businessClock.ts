@@ -9,8 +9,13 @@
 
 export const DEFAULT_BUSINESS_TIME_ZONE = 'Asia/Kolkata';
 
+/**
+ * The company's business time zone: `BUSINESS_TIME_ZONE`, else the print zone `PRINT_TIME_ZONE` the reports already
+ * honour (reportPdf.ts printTimeZone), else India Standard Time. An invalid zone falls back to the default.
+ */
 export function businessTimeZone(): string {
-  const configured = process.env.BUSINESS_TIME_ZONE?.trim();
+  const configured =
+    process.env.BUSINESS_TIME_ZONE?.trim() || process.env.PRINT_TIME_ZONE?.trim() || '';
   if (!configured) return DEFAULT_BUSINESS_TIME_ZONE;
   try {
     new Intl.DateTimeFormat('en-CA', { timeZone: configured });
@@ -50,6 +55,11 @@ export function businessWallClock(now: Date = new Date(), timeZone = businessTim
 export function businessToday(now: Date = new Date(), timeZone = businessTimeZone()): Date {
   const wall = businessWallClock(now, timeZone);
   return new Date(Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate()));
+}
+
+/** Today's business date as `YYYY-MM-DD`: the default "to date" of reports and screens (desktop `Date.Today`). */
+export function businessTodayIso(now: Date = new Date(), timeZone = businessTimeZone()): string {
+  return businessToday(now, timeZone).toISOString().slice(0, 10);
 }
 
 /**

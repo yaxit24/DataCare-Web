@@ -18,6 +18,7 @@ import {
   tagOpeningStock,
   writeOpeningsTx,
 } from './dataImportWrite.js';
+import { businessTodayIso } from '../shared/businessClock.js';
 
 /**
  * Other → Data Import (desktop UT_IMPORT "Old Softwar Import", UT_IMPORT.cs:3187), the "Lite Soft" button only
@@ -182,12 +183,7 @@ const STEP_INFO: Record<LiteStep, { title: string; desktopSource: string }> = {
 
 /** Today in the business time zone (the desktop's DateAndTime.Now on the shop's PC). */
 export function businessToday(): string {
-  const zone = process.env.PRINT_TIME_ZONE?.trim() || 'Asia/Kolkata';
-  try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date());
-  } catch {
-    return new Date().toISOString().slice(0, 10);
-  }
+  return businessTodayIso();
 }
 
 const iso = (v: unknown): string | null => {

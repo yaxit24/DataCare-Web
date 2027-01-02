@@ -1,6 +1,7 @@
 import { round } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { ListReport, ReportScope } from './reports.js';
+import { businessTodayIso } from '../shared/businessClock.js';
 
 const num = (v: unknown): number => {
   const n = Number(v ?? 0);
@@ -18,7 +19,7 @@ const isoDate = (v: unknown): string | null => {
   const d = v instanceof Date ? v : new Date(String(v));
   return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : null;
 };
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
+const todayIso = (): string => businessTodayIso();
 const flagFrom = (v: unknown, defaultValue: boolean): boolean => {
   if (v == null || v === '') return defaultValue;
   const s = String(v).trim().toLowerCase();

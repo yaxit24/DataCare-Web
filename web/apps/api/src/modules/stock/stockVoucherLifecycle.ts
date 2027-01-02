@@ -27,7 +27,7 @@ import {
   type VoucherScope,
 } from '../vouchers/numbering.js';
 import { versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
-import { businessWallClock } from '../shared/businessClock.js';
+import { businessTodayIso, businessWallClock } from '../shared/businessClock.js';
 
 export type { TagOpeningInput, TagOpeningLine } from './tagOpeningLifecycle.js';
 
@@ -104,7 +104,7 @@ type WriteContext = {
 const n = (value: unknown): number => (value == null || value === '' ? 0 : Number(value));
 const text = (value: unknown): string => String(value ?? '').trim();
 const r2 = (value: number): number => Math.round((value + 1e-9) * 100) / 100;
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => businessTodayIso();
 
 function completeScope(scope: VoucherScope): asserts scope is CompleteScope {
   if (!scope.tenantId || !scope.coCode || !scope.lcCode || !scope.coYear || !scope.coBook) {

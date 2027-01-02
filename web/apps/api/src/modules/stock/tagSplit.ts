@@ -71,6 +71,7 @@ import {
   type TagSplitWriteContext,
   type TagSplitWriteParent,
 } from './tagSplitRows.js';
+import { businessToday, businessWallClock } from '../shared/businessClock.js';
 
 export { TAG_SPLIT_MAIN_BOOK, TagSplitConflictError, TagSplitValidationError };
 export type { TagSplitParentInput, TagSplitChildInput };
@@ -150,7 +151,8 @@ async function resolveBookTx(tx: any, scope: CompleteScope): Promise<TagSplitBoo
 function businessDate(value: unknown): { date: Date; iso: string } {
   let raw: string;
   try {
-    raw = value == null || String(value).trim() === '' ? toIsoDate(new Date()) : toIsoDate(value);
+    raw =
+      value == null || String(value).trim() === '' ? toIsoDate(businessToday()) : toIsoDate(value);
   } catch {
     throw new TagSplitValidationError('voucher date is missing or invalid');
   }
@@ -830,7 +832,7 @@ export async function deleteTagSplit(
         );
       }
     }
-    const at = new Date();
+    const at = businessWallClock();
     for (const row of deleteAuditRows(
       book,
       parents,

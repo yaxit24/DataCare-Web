@@ -1,6 +1,7 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { UtilityScope } from './hddRegistry.js';
+import { businessWallClock } from '../shared/businessClock.js';
 
 export interface UserRequestInput {
   scope: UtilityScope;
@@ -186,7 +187,7 @@ export async function saveUserRequest(
            tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE",
            "AC_NAME","TOT_AMT","TOT_FINE","ITM_TYPE","EMP_CODE","USER_NAME","EDIT_USER",
            "EDIT_RMARK","REQ_TIME","REQ_TYPE","PARMATION_TYPE")
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,0,0,'','',$10,$11,$12,CURRENT_TIMESTAMP,$13,'P')`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,0,0,'','',$10,$11,$12,$14,$13,'P')`,
         scope.tenantId,
         scope.coCode,
         scope.lcCode,
@@ -200,6 +201,7 @@ export async function saveUserRequest(
         input.editUser,
         text(input.remark),
         input.requestType,
+        businessWallClock(),
       );
     }
     // Desktop shows this even when the source SELECT returns no rows (UT_USER_REQUEST.cs:395-405).

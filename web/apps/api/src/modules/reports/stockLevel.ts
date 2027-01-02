@@ -1,6 +1,7 @@
 import { withTxBudget } from '../shared/txBudget.js';
 import { PRECISION, round } from '@datacare/core';
 import type { ListReport, ReportScope } from './reports.js';
+import { businessTodayIso } from '../shared/businessClock.js';
 
 /**
  * Item weight-band labour levels (desktop `RP_STK_LEVEL`, menu caption "ItStk Level").
@@ -54,7 +55,7 @@ const num = (v: unknown): number => {
 };
 const w3 = (n: number): number => round(n, PRECISION.weight);
 const a2 = (n: number): number => round(n, PRECISION.amount);
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
+const todayIso = (): string => businessTodayIso();
 const flagFrom = (v: unknown, defaultValue: boolean): boolean => {
   if (v == null || v === '') return defaultValue;
   const s = String(v).trim().toLowerCase();

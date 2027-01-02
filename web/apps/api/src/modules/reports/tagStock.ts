@@ -8,6 +8,7 @@ import {
   type TagStockTab,
   type TagStockView,
 } from './tagStockColumns.js';
+import { businessTodayIso } from '../shared/businessClock.js';
 
 export { tagStockCsv, tagStockColumns };
 export type { TagStockColumn, TagStockTab, TagStockView };
@@ -369,8 +370,7 @@ export async function tagStockReport(
     const co = p.add(scope.CO_CODE);
     // Bound only where the Day column uses it: an unused parameter has no type and PostgreSQL refuses it.
     let sysExpr: string | undefined;
-    const sys = (): string =>
-      (sysExpr ??= f.sysDate ? `${p.add(f.sysDate)}::date` : 'CURRENT_DATE');
+    const sys = (): string => (sysExpr ??= `${p.add(f.sysDate || businessTodayIso())}::date`);
     const where: string[] = [];
     const dataType = f.dataType && f.dataType !== 'C' ? f.dataType : undefined;
     const year = scope.CO_YEAR ? scope.CO_YEAR : undefined;

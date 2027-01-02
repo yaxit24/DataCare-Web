@@ -11,7 +11,7 @@ import {
 } from '../vouchers/lifecycle.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { resolveLiveTagIdentityTx } from './stock.js';
-import { businessWallClock } from '../shared/businessClock.js';
+import { businessTodayIso, businessWallClock } from '../shared/businessClock.js';
 
 /**
  * Stock In / Stock Out (TR_INOUT — desktop INWORD / OUTWORD books).
@@ -191,7 +191,7 @@ const n = (value: unknown): number => (value == null || value === '' ? 0 : Numbe
 const text = (value: unknown): string => String(value ?? '').trim();
 // Kernel half-up 2dp for posted money (N48): TR_INOUT re-displays stored amounts through Strings.Format "0.00".
 const r2 = (value: number): number => round(value, 2);
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => businessTodayIso();
 const short = (value: unknown, len: number): string => text(value).slice(0, len);
 const nullable = (value: unknown, len?: number): string | null => {
   const out = len == null ? text(value) : short(value, len);

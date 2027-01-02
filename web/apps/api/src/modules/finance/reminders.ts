@@ -1,5 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessTodayIso } from '../shared/businessClock.js';
 
 /**
  * Reminder dashboard (desktop "Reminder"): a read-only aggregation of things needing attention —
@@ -55,7 +56,7 @@ export async function reminders(
               SUM(coalesce(NULLIF(b."BILL_AMT"::text,'')::numeric,0) - coalesce(NULLIF(b."REC_AMT"::text,'')::numeric,0) - coalesce(NULLIF(b."KASAR_AMT"::text,'')::numeric,0))::float os,
               SUM(coalesce(NULLIF(b."BILL_GOLD"::text,'')::numeric,0) - coalesce(NULLIF(b."REC_GOLD"::text,'')::numeric,0) - coalesce(NULLIF(b."KASAR_GOLD"::text,'')::numeric,0))::float gos,
               SUM(coalesce(NULLIF(b."BILL_SILVER"::text,'')::numeric,0) - coalesce(NULLIF(b."REC_SILVER"::text,'')::numeric,0) - coalesce(NULLIF(b."KASAR_SILVER"::text,'')::numeric,0))::float sos,
-              (CURRENT_DATE - MIN(b."VCH_DATE"::date))::int oldest
+              ($2::date - MIN(b."VCH_DATE"::date))::int oldest
        FROM "BILL_OS_DATA" b LEFT JOIN "AC_MAST" a ON a."CO_CODE"=b."CO_CODE" AND a."AC_CODE"=b."AC_CODE"
        WHERE b."CO_CODE"=$1
        GROUP BY b."AC_CODE", a."AC_NAME", a."AC_MOBILE", a."AC_CR_DAYS"
@@ -64,6 +65,7 @@ export async function reminders(
            OR SUM(coalesce(NULLIF(b."BILL_SILVER"::text,'')::numeric,0) - coalesce(NULLIF(b."REC_SILVER"::text,'')::numeric,0) - coalesce(NULLIF(b."KASAR_SILVER"::text,'')::numeric,0)) > 0.001
        ORDER BY oldest DESC NULLS LAST LIMIT 300`,
       scope.coCode,
+      businessTodayIso(),
     );
     const receivables: ReceivableReminder[] = recRows.map((r) => {
       const crDays = Number(r.crdays) || 0;
@@ -85,9 +87,10 @@ export async function reminders(
 
     const ordRows: any[] = await tx.$queryRawUnsafe(
       `SELECT "VCH_NO" vch, "AC_CODE" ac, coalesce("AC_NAME",'') nm, "DEL_DATE"::text dd, coalesce(NULLIF("TOT_AMT"::text,'')::numeric,0)::float tot,
-              ("DEL_DATE"::date - CURRENT_DATE)::int dtd
+              ("DEL_DATE"::date - $2::date)::int dtd
        FROM "SL_ORD_DATA" WHERE "CO_CODE"=$1 AND "DEL_DATE" IS NOT NULL ORDER BY "DEL_DATE" ASC LIMIT 200`,
       scope.coCode,
+      businessTodayIso(),
     );
     const ordersDue: OrderReminder[] = ordRows
       .map((r) => {

@@ -24,7 +24,7 @@ const fmtDate = (d: Date | string | null): string => {
   if (!d) return '';
   const dt = d instanceof Date ? d : new Date(d);
   if (isNaN(dt.getTime())) return escapeHtml(d);
-  return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}/${dt.getFullYear()}`;
+  return `${String(dt.getUTCDate()).padStart(2, '0')}/${String(dt.getUTCMonth() + 1).padStart(2, '0')}/${dt.getUTCFullYear()}`;
 };
 
 const PAGE_CSS = `body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#111}

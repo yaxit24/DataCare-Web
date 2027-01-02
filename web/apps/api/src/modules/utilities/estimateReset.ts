@@ -1,5 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessTodayIso } from '../shared/businessClock.js';
 
 export const ESTIMATE_RESET_KIND = 'datacare.ut-import-estimate-reset/1.0' as const;
 export const ESTIMATE_RESET_CONFIRMATION = 'RESET ESTIMATE' as const;
@@ -79,8 +80,7 @@ const requiredScope = (scope: EstimateResetScope): Required<EstimateResetScope> 
 };
 
 const dateOnly = (input?: unknown): string => {
-  if (input === undefined || input === null || input === '')
-    return new Date().toISOString().slice(0, 10);
+  if (input === undefined || input === null || input === '') return businessTodayIso();
   const text = String(input).trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) {
     throw new EstimateResetValidationError('asOfDate must be an ISO date (YYYY-MM-DD)');

@@ -3,6 +3,7 @@ import { bookDataTypeSql } from './reportDataType.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { ReportScope, ListReport } from './reports.js';
 import { barTagAvailableSql } from '../shared/stockSql.js';
+import { businessTodayIso } from '../shared/businessClock.js';
 
 /**
  * Phase 11 (cont.) — additional read-only report datasets, built in the exact style of reports.ts /
@@ -62,10 +63,12 @@ export async function billAging(prisma: any, s: ReportScope): Promise<ListReport
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const yr = s.coYear ? ' AND "CO_YEAR"=$2' : '';
     const params: unknown[] = s.coYear ? [s.coCode, s.coYear] : [s.coCode];
+    params.push(businessTodayIso());
+    const today = `$${params.length}::date`;
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT CASE WHEN age<=30 THEN '0-30' WHEN age<=60 THEN '31-60' WHEN age<=90 THEN '61-90' ELSE '90+' END AS bucket,
               count(*)::int AS bills, sum(balance) AS balance
-       FROM (SELECT (CURRENT_DATE - "VCH_DATE") AS age, ${NN('"BILL_AMT"')} - ${NN('"REC_AMT"')} AS balance
+       FROM (SELECT (${today} - "VCH_DATE") AS age, ${NN('"BILL_AMT"')} - ${NN('"REC_AMT"')} AS balance
              FROM "BILL_OS_DATA" WHERE "CO_CODE"=$1${yr}${bookDataTypeSql(s.dataType, '"BILL_OS_DATA"')} AND "VCH_DATE" IS NOT NULL) t
        WHERE abs(balance) > 0.005 GROUP BY 1`,
       ...params,

@@ -8,6 +8,7 @@ import { fineStockValue, resolveSettingsBehaviorTx } from '../shared/settingsBeh
 import { stageListReportTx } from './reportGridStaging.js';
 import { trialBalance as trialBalanceDataset } from '../accounting/accounting.js';
 import { bookDataTypeSql, dataTypeSql } from './reportDataType.js';
+import { businessToday } from '../shared/businessClock.js';
 
 /**
  * Report dataset builders (read-only) reproducing the desktop .rpt field sets. The register shape
@@ -578,7 +579,7 @@ export async function balanceSheet(
       { tenantId: s.tenantId, coCode: s.coCode, coYear: s.coYear, lcCode: (s as any).lcCode },
       {
         // No closing date supplied means "as of today", matching the desktop's default final date.
-        closingDate: opts.closingDate ?? new Date(),
+        closingDate: opts.closingDate ?? businessToday(),
         goldRate: opts.goldRate,
         silverRate: opts.silverRate,
         ledgerFineGold: opts.ledgerFineGold,

@@ -2,6 +2,7 @@ import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { dateWhere, type ListReport, type ReportScope } from './reports.js';
 import { applyFilters, type ReportFilters } from './reportFilters.js';
+import { businessToday, businessTodayIso } from '../shared/businessClock.js';
 
 /**
  * Report families ported from `RP_TAG_ESTMATE` and `RP_ORDER`.
@@ -23,7 +24,7 @@ const isoDate = (v: unknown): string | null => {
   const d = v instanceof Date ? v : new Date(String(v));
   return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : null;
 };
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
+const todayIso = (): string => businessTodayIso();
 const txt = (v: unknown): string | null => {
   const s = String(v ?? '').trim();
   return s ? s : null;
@@ -278,9 +279,9 @@ export async function orderLotZoom(
   });
 }
 
-const isoToday = (): string => new Date().toISOString().slice(0, 10);
+const isoToday = (): string => businessTodayIso();
 const firstOfThisMonth = (): string => {
-  const now = new Date();
+  const now = businessToday();
   return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
 };
 

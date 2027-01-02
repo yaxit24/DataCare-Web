@@ -1,4 +1,5 @@
 import { escapeHtml } from './render.js';
+import { businessTimeZone } from '../shared/businessClock.js';
 
 /**
  * Server-owned report PDF (N54 / G32).
@@ -147,12 +148,13 @@ export function buildReportHtml(opts: {
  * running this application operate.
  */
 export function printTimeZone(): string {
-  const zone = process.env.PRINT_TIME_ZONE?.trim() || 'Asia/Kolkata';
+  const zone = process.env.PRINT_TIME_ZONE?.trim();
+  if (!zone) return businessTimeZone();
   try {
     new Intl.DateTimeFormat('en-IN', { timeZone: zone });
     return zone;
   } catch {
-    return 'Asia/Kolkata';
+    return businessTimeZone();
   }
 }
 

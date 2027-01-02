@@ -2,6 +2,7 @@ import { round } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { applyFilters } from './reportFilters.js';
 import type { ListReport, ReportScope } from './reports.js';
+import { businessTodayIso } from '../shared/businessClock.js';
 
 export type TourStatus = 'pending' | 'sales' | 'return' | 'all';
 export type TourReportMode = 'voucher' | 'item-wise';
@@ -21,7 +22,7 @@ const isoDate = (v: unknown): string | null => {
   const d = v instanceof Date ? v : new Date(String(v));
   return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : null;
 };
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
+const todayIso = (): string => businessTodayIso();
 
 function statusFrom(v: unknown): TourStatus {
   const s = String(v ?? '')

@@ -1,3 +1,4 @@
+import { voucherDateOrToday } from '../shared/businessClock.js';
 /** Cheque printing (desktop cheque-print): amount-in-words (Indian system) + a print-ready cheque HTML. */
 
 const ONES = [
@@ -68,10 +69,10 @@ export interface ChequeInput {
   autoPrint?: boolean;
 }
 export function renderCheque(input: ChequeInput): string {
-  const d = input.date ? new Date(input.date) : new Date();
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const yyyy = String(d.getFullYear());
+  const d = voucherDateOrToday(input.date);
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = String(d.getUTCFullYear());
   const amt = Number(input.amount || 0);
   return `<!doctype html><html><head><meta charset="utf-8"><title>Cheque — ${esc(input.payee)}</title>
     <style>*{box-sizing:border-box;font-family:Arial,sans-serif}body{margin:12px}

@@ -700,6 +700,7 @@ import {
   markEntryChecked,
   userWorkReport,
 } from '../modules/reports/userAuditReports.js';
+import { businessWallClock } from '../modules/shared/businessClock.js';
 
 /**
  * HTTP/REST exposure of the verified backend modules. Every route is auth-guarded (requireAuth) and
@@ -1823,7 +1824,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
           'invalid-input',
           'The numeric-update request contains unsupported fields.',
         );
-      const auditTime = new Date().toISOString().slice(0, 19);
+      const auditTime = businessWallClock().toISOString().slice(0, 19);
       const result = await updateSaleReturnNumeric(
         prisma,
         savedReturnScope(req),

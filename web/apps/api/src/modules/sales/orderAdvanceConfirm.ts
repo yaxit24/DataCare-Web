@@ -212,7 +212,7 @@ export async function recordOrderAdvanceConfirmTx(
 }
 
 const ddmmyyyy = (d: Date): string =>
-  `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
 
 /**
  * The reopen notes: for each order row the sale still carries, the latest confirmation of that order with the same

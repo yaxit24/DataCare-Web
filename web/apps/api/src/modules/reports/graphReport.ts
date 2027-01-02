@@ -2,6 +2,7 @@ import { notCarriedOpening } from '../shared/carriedOpening.js';
 import { round } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { ListReport, ReportScope } from './reports.js';
+import { businessTodayIso } from '../shared/businessClock.js';
 
 export type GraphMode =
   | 'last-30-day-sales'
@@ -38,7 +39,7 @@ const num = (v: unknown): number => {
 // Report display rounding (N57 exact until output); desktop presents half-up, kernel `round` (N48, G22).
 const round3 = (n: number): number => round(n, 3);
 const round2 = (n: number): number => round(n, 2);
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
+const todayIso = (): string => businessTodayIso();
 const isoDate = (v: unknown): string | null => {
   if (!v) return null;
   const d = v instanceof Date ? v : new Date(String(v));

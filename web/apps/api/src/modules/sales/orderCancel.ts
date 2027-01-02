@@ -37,6 +37,7 @@ import {
   writeOrderCancelTagsTx,
   type OrderTagRow,
 } from './orderCancelTags.js';
+import { businessToday, voucherDateOrToday } from '../shared/businessClock.js';
 
 /**
  * Order Cancel (desktop TR_SL_ORD_ADJ, book family `ORDER CANCEL`, MDI_FORM.cs:8628-8639): one voucher cancels the
@@ -590,7 +591,7 @@ async function writeOrderCancelTx(
 }
 
 const requestedDate = (value: Date | string | undefined): Date => {
-  const date = value ? new Date(value) : new Date();
+  const date = voucherDateOrToday(value);
   if (Number.isNaN(date.getTime()))
     throw new OrderCancelValidationError('the voucher date is not a date');
   return date;
@@ -775,7 +776,7 @@ export async function deleteOrderCancel(
   const scope = completeFinanceScope(input.scope);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const identity = await lockedVoucherTx(tx, scope, input.vchNo, expectedVersion, {
-      requested: new Date(),
+      requested: businessToday(),
       check: false,
     });
     await markOrderTagsTx(tx, scope, identity.voucherNo, 'N');

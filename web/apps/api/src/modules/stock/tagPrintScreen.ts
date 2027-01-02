@@ -11,6 +11,7 @@ import {
   tagLabelFile,
   type PrintableTag,
 } from './tagPrint.js';
+import { businessTodayIso } from '../shared/businessClock.js';
 
 /**
  * Tag Print (desktop UT_TAG_PRINT, menu Other → Tag Print; MDI_FORM.cs:8596-8605 opens the form directly).
@@ -354,7 +355,7 @@ export async function tagPrintStock(
   // C.STK_DATE <= today (:5578); the web keeps STK_DATE as ISO text, a text it cannot read passes.
   add(
     `(s."STK_DATE" !~ '^\\d{4}-\\d{2}-\\d{2}' OR substr(s."STK_DATE",1,10) <= ?)`,
-    new Date().toISOString().slice(0, 10),
+    businessTodayIso(),
   );
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const rows: any[] = await tx.$queryRawUnsafe(

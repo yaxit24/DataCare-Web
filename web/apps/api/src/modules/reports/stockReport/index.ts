@@ -9,6 +9,7 @@ import {
   type StockFilters,
 } from './parse.js';
 import { movementsQuery, summaryQuery, type SqlQuery, type StockScope } from './sql.js';
+import { businessTodayIso } from '../../shared/businessClock.js';
 
 export { StockReportError } from './parse.js';
 export type { Dimension, StockFilters } from './parse.js';
@@ -238,12 +239,7 @@ export interface StockDefaults {
 }
 
 function todayIso(): string {
-  const zone = process.env.PRINT_TIME_ZONE?.trim() || 'Asia/Kolkata';
-  try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date());
-  } catch {
-    return new Date().toISOString().slice(0, 10);
-  }
+  return businessTodayIso();
 }
 
 /** Form defaults: From = the year's opening date, To = the system date, Gold, All, STK_RPT_TYPE (RP_STOCK.cs:3705-3647). */

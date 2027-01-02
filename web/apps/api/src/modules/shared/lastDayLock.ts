@@ -1,5 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from './txBudget.js';
+import { businessTodayIso } from './businessClock.js';
 
 /**
  * Desktop previous-day auto lock (CO_SET.LAST_DAY_LOCK).
@@ -42,12 +43,13 @@ export async function applyLastDayLockTx(
     await tx.$queryRawUnsafe(
       `SELECT upper(btrim(coalesce("LAST_DAY_LOCK"::text,''))) AS flag,
               btrim(coalesce("LOCK_DATE"::text,'')) AS lock_date,
-              (current_date - INTERVAL '1 day')::date::text AS yesterday
+              ($3::date - 1)::text AS yesterday
          FROM "CO_SET"
         WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text
         ORDER BY row_id FOR UPDATE`,
       tenantId,
       coCode,
+      businessTodayIso(),
     );
   // Opening a company must not fail because settings are absent or ambiguous - the desktop simply
   // reads whatever CO_SET holds. The authoritative save-time gate (posting.assertPeriodOpen) still
@@ -64,7 +66,7 @@ export async function applyLastDayLockTx(
   // The lock only moves forward; an existing later lock date is left untouched.
   if (current && current >= yesterday) return { applied: false, lockDate: current };
 
-  // MS_OPNCOMP.cs:1505 writes the system date minus one day; the database clock is authoritative.
+  // MS_OPNCOMP.cs:1505 writes the system date minus one day; the business clock (businessClock.ts) is authoritative.
   await tx.$executeRawUnsafe(
     `UPDATE "CO_SET" SET "LOCK_DATE" = $3 WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text`,
     tenantId,

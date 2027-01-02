@@ -4,6 +4,7 @@ import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo } from '../vouchers/numbering.js';
 import { STONE_COLUMNS } from './saleResiduals.js';
 import { SaleValidationError, type SaleInput, type SaleLineInput } from './sales.js';
+import { businessTodayIso } from '../shared/businessClock.js';
 
 /**
  * Sales Invoice "Apr No" import (TR_SALE.cs). The desktop offers the open Approval Isu vouchers behind the "A" button
@@ -24,12 +25,7 @@ const num = (value: unknown): number => Number(value ?? 0) || 0;
  * is the server's today in the shop's zone (as the Stock Report's system date, stockReport/index.ts todayIso).
  */
 export function systemDateIso(now: Date = new Date()): string {
-  const zone = process.env.PRINT_TIME_ZONE?.trim() || 'Asia/Kolkata';
-  try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(now);
-  } catch {
-    return now.toISOString().slice(0, 10);
-  }
+  return businessTodayIso(now);
 }
 
 /** One row of the Apr No help: VchNoL, VchDateL, PartyNameL, TagQtyM, YearL, BookL (TR_SALE.cs:20565). */

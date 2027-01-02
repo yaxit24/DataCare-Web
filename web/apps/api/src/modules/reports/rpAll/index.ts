@@ -43,6 +43,7 @@ import type {
   RpAllRow,
   RpAllValue,
 } from './types.js';
+import { businessTodayIso } from '../../shared/businessClock.js';
 
 /**
  * Public surface of the shared RP_ALL engine (WP-11). A branch adapter supplies its mode table and its
@@ -487,8 +488,7 @@ function realIsoDate(value: unknown): string | undefined {
  */
 function approvalInput(s: any, options: Record<string, unknown>): ApprovalRequest {
   const fromDate = realIsoDate(s?.fromDate) ?? realIsoDate(options.fromDate) ?? '2010-01-01';
-  const toDate =
-    realIsoDate(s?.toDate) ?? realIsoDate(options.toDate) ?? new Date().toISOString().slice(0, 10);
+  const toDate = realIsoDate(s?.toDate) ?? realIsoDate(options.toDate) ?? businessTodayIso();
   if (!realIsoDate(s?.fromDate ?? options.fromDate) && s?.fromDate !== undefined)
     throw new RpAllRequestError('invalid-date', 'fromDate must be a date (yyyy-mm-dd)', {
       field: 'fromDate',

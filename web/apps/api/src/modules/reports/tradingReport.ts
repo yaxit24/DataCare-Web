@@ -1,6 +1,7 @@
 import { round } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { ListReport, ReportScope } from './reports.js';
+import { businessTodayIso } from '../shared/businessClock.js';
 
 export type TradingMode = 'all' | 'only-ratecut' | 'without-ratecut';
 
@@ -21,7 +22,7 @@ const isoDate = (v: unknown): string | null => {
   const d = v instanceof Date ? v : new Date(String(v));
   return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : null;
 };
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => businessTodayIso();
 const modeFrom = (v: unknown): TradingMode => {
   const s = String(v ?? '').trim();
   if (s === 'only-ratecut') return 'only-ratecut';

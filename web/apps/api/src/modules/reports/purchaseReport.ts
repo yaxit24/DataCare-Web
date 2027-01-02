@@ -18,6 +18,7 @@ import {
 import { buildPurchaseQuery } from './rpAll/purchaseQuery.js';
 import type { RpAllRecord, RpAllValue } from './rpAll/types.js';
 import { escapeHtml } from './render.js';
+import { businessTodayIso } from '../shared/businessClock.js';
 
 /**
  * Report → Purchase Rpt: the desktop RP_ALL form in its "Purchase Rpt" caption (MDI_FORM.cs:8911-8920,
@@ -63,10 +64,7 @@ export interface PurchaseRequest {
   filters: RpAllFilters;
 }
 
-const todayServer = (now = new Date()): string => {
-  const pad = (v: number) => String(v).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-};
+const todayServer = (now = new Date()): string => businessTodayIso(now);
 
 /**
  * Parse the whole request. Both dates default to today, as the desktop form opens with the system date in both

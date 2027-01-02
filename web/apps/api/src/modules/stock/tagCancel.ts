@@ -1262,7 +1262,7 @@ export async function deleteTagCancel(
     const { lines } = await savedLinesTx(tx, scope, voucherNo);
     await lockTagsTx(tx, scope, savedTagNos(lines));
     const restores = await tagStockRestoresTx(tx, scope, lines);
-    const at = new Date();
+    const at = businessWallClock();
     for (const row of deleteAuditRows(
       book,
       lines,

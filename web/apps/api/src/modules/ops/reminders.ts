@@ -6,6 +6,7 @@ import {
 } from '../integrations/messaging.js';
 import type { Channel, MessagingMode, NotifyResult } from '../integrations/messaging.js';
 import type { ReportScope, ListReport } from '../reports/reports.js';
+import { businessToday, businessTodayIso } from '../shared/businessClock.js';
 
 /**
  * Phase 12 — UT_REMINDER. Read-only reminder datasets + a sendable bridge to the messaging provider.
@@ -55,13 +56,14 @@ export async function overdueReminders(prisma: any, s: ReportScope): Promise<Lis
               sum(${NN('b."BILL_AMT"')} - ${NN('b."REC_AMT"')}) AS balance,
               count(*)::int AS bills,
               min(b."VCH_DATE") AS "oldestBill",
-              (CURRENT_DATE - min(b."VCH_DATE"))::int AS "daysOverdue"
+              ($2::date - min(b."VCH_DATE"))::int AS "daysOverdue"
        FROM "BILL_OS_DATA" b
        WHERE b."CO_CODE"=$1
        GROUP BY b."AC_CODE", b."CO_CODE"
        HAVING sum(${NN('b."BILL_AMT"')} - ${NN('b."REC_AMT"')}) > 0.005
        ORDER BY balance DESC`,
       s.coCode,
+      businessTodayIso(),
     );
     const out = rows.map((r) => ({
       acCode: r.acCode,
@@ -90,9 +92,9 @@ function monthDay(onDate?: Date | string): { month: number; day: number; iso: st
     const m = onDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (m) return { month: Number(m[2]), day: Number(m[3]), iso: `${m[1]}-${m[2]}-${m[3]}` };
   }
-  const d = onDate != null ? new Date(onDate) : new Date();
-  const dd = isNaN(d.getTime()) ? new Date() : d;
-  return { month: dd.getMonth() + 1, day: dd.getDate(), iso: dd.toISOString().slice(0, 10) };
+  const d = onDate != null ? new Date(onDate) : businessToday();
+  const dd = isNaN(d.getTime()) ? businessToday() : d;
+  return { month: dd.getUTCMonth() + 1, day: dd.getUTCDate(), iso: dd.toISOString().slice(0, 10) };
 }
 
 /**

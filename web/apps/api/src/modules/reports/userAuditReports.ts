@@ -2,6 +2,7 @@ import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { applyFilters } from './reportFilters.js';
 import type { ReportScope } from './reports.js';
+import { businessTodayIso } from '../shared/businessClock.js';
 
 const text = (v: unknown): string | null => {
   const s = String(v ?? '').trim();
@@ -32,7 +33,7 @@ const boolFlag = (v: unknown, fallback = true): boolean => {
   return !['0', 'false', 'n', 'no', 'all'].includes(s);
 };
 
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
+const todayIso = (): string => businessTodayIso();
 
 function entryDateRange(s: ReportScope): { fromDate: string; toDate: string } {
   const fromDate = s.fromDate ?? todayIso();

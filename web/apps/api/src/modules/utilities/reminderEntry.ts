@@ -1,6 +1,7 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
+import { voucherDateOrToday } from '../shared/businessClock.js';
 
 /**
  * Manual Reminder Entry (desktop "Reminder Entry"): an ad-hoc reminder — pick an account, write a
@@ -32,8 +33,8 @@ export async function createReminderEntry(
   if (!input.remark || !String(input.remark).trim())
     throw new Error('a reminder description is required');
   const tenantId = input.scope.tenantId;
-  const remDate = input.remindDate ? new Date(input.remindDate) : new Date();
-  const entIso = (input.entDate ? new Date(input.entDate) : new Date()).toISOString().slice(0, 10); // entry date → spare MAIN_BOOK (no ENT_DATE column)
+  const remDate = voucherDateOrToday(input.remindDate);
+  const entIso = voucherDateOrToday(input.entDate).toISOString().slice(0, 10); // entry date → spare MAIN_BOOK (no ENT_DATE column)
   return withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     const vchNo = await nextVoucherNoTx(tx, { ...input.scope, coBook: 'REM' });
     await tx.$executeRawUnsafe(

@@ -192,10 +192,32 @@ F1 in the account box or the New Account button opens it.
 The desktop's `LOpAmt` label (`TR_CONTRA.cs:1975-2025`, `TR_SL_ORD_ADJ.cs:2674-2690`) shows `DC_Main.MsAcBal` for the
 grid row's account: Sum(CR - DR) of this company, location and year before the voucher's own `ENTRY_TIME`, filtered to
 the session data type unless it is All. The web reads it from `GET /party/:acCode/balance?asOf=`. A saved voucher sends
-its stored date and time. A voucher not saved yet sends its date alone and the server completes it with its own clock,
-because the voucher will be stamped with the server's clock (`voucherTimestamp`), not the browser's.
+its stored date and time. A voucher not saved yet sends its date alone and the server completes it with the business
+clock (see [Business time zone](#business-time-zone)), because the voucher will be stamped with that clock
+(`voucherTimestamp`), not the browser's.
 
 ## Fine Jv row 1 after reopening
 
 The desktop shows row 1's Sum CrFine and Sum DrFine (`TR_CONTRA.cs:2467-2513`). The web does the same, and row 1 then
 follows the other rows (its own side holds the net that a save sends), because the web grid keeps one fine per row.
+
+## Business time zone
+
+The desktop stamps a voucher with the PC's wall clock: `VCH_TIME` is "<voucher date> <clock>"
+(`TR_SALE.cs:15331`), the ledger's `ENTRY_TIME` follows it, and a new voucher's date defaults to today. A server has
+no shop clock and production servers run in UTC, so the web takes every "today" and every voucher time from one
+business clock, `web/apps/api/src/modules/shared/businessClock.ts` (B37, B41):
+
+- The zone is `BUSINESS_TIME_ZONE`, else `PRINT_TIME_ZONE`, else `Asia/Kolkata`; it is one zone per deployment, not a
+  company setting (the desktop has none either: it uses whatever the PC is set to).
+- A business date or wall-clock time is a `Date` whose UTC components are what the operator sees, which is how
+  Prisma reads and writes `date` and `timestamp without time zone`, so the stored value never depends on the
+  process zone. A typed `YYYY-MM-DD` is stored as that day.
+- Writers default a missing voucher date to the business today (`voucherDateOrToday`), stamp `VCH_TIME` /
+  `ENTRY_TIME` / delete-audit times with the business wall clock (`voucherTimestamp`, `businessWallClock`), and the
+  readers that compare with "today" (report default dates, overdue days, the previous-day lock, the balance cut-off,
+  the Tag Stock day column) use the same day instead of the UTC day or the database's `CURRENT_DATE`.
+
+Evidence: `web/apps/api/test/businessClockFamilies.db.test.ts` (process in UTC) and
+`businessClockFamiliesTz.db.test.ts` (process in Asia/Kolkata) save a sale, a sales order, a sales return, a purchase
+and a cash receipt at 19:23:45 UTC on 30 Nov, which is 00:53:45 IST on 1 Dec.

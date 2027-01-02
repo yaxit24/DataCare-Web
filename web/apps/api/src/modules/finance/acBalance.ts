@@ -1,4 +1,5 @@
 import { round } from '@datacare/core';
+import { businessWallClock } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { partyBalance } from './partyBalance.js';
 
@@ -31,12 +32,14 @@ const AS_OF = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?$/;
 /**
  * A date alone means a voucher that is not saved yet: it will be stamped with its date and the server's clock
  * (voucherTimestamp, vouchers/lifecycle.ts), so the opening is read before that moment. A saved voucher sends its own
- * stored date and time.
+ * stored date and time. The clock is the business zone's wall clock (businessClock.ts, B37), the same one the writer
+ * stamps ENTRY_TIME with, never the process zone's.
  */
-function cutoffOf(asOf: string, now: Date): string {
+export function cutoffOf(asOf: string, now: Date = new Date()): string {
   if (asOf.length > 10) return asOf.replace('T', ' ');
+  const wall = businessWallClock(now);
   const pad = (value: number) => String(value).padStart(2, '0');
-  return `${asOf} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  return `${asOf} ${pad(wall.getUTCHours())}:${pad(wall.getUTCMinutes())}:${pad(wall.getUTCSeconds())}`;
 }
 
 export class AccountBalanceInputError extends Error {

@@ -29,7 +29,7 @@ import {
   voucherKey,
   type VoucherIdentity,
 } from '../finance/lifecycle.js';
-import { voucherDateOrToday } from '../shared/businessClock.js';
+import { businessToday, voucherDateOrToday } from '../shared/businessClock.js';
 /**
  * Dhrn (pledge loan / "Dharna"): money lent against pledged gold/silver ornaments. Issue pays cash
  * out and books a receivable; receipts repay principal + interest and release ornaments.
@@ -235,8 +235,8 @@ export async function computeDhrnInterestTx(
     ...cfg,
     loanIntType: interestTypeForBook(cfg, bookForInterest.mainBook),
   };
-  const issueDate = issue.d ? new Date(issue.d) : new Date();
-  const asOfDate = asOf ? new Date(asOf) : new Date();
+  const issueDate = voucherDateOrToday(issue.d);
+  const asOfDate = voucherDateOrToday(asOf);
   return desktopDhrnInterest({
     principal: outstandingPrincipal,
     annualRatePct: Number(issue.rate),
@@ -420,7 +420,7 @@ export async function issueDhrn(
     ? new Date(input.vchDate)
     : input.fromDate
       ? new Date(input.fromDate)
-      : new Date();
+      : businessToday();
   const run = async (tx: any, identity: VoucherIdentity) => {
     const loanAc = (input.loanAc ?? '').trim() || input.borrowerAc;
     const book = await configuredBookTx(tx, input.scope);
