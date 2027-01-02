@@ -451,6 +451,35 @@ const LINE = {
       expect((await pick('SLV01', DAY)).rate).toBe(654321);
       expect((await pick('NOPE', DAY)).found).toBe(false);
     });
+    it('G505: the bill items with their metal, group and the day rate the Save question reads', async () => {
+      const read = async (items: string, date: string) =>
+        (await call('GET', `/rate?items=${items}&date=${date}`)).json();
+      const day = `${startYear}-04-20`;
+      // An item the company does not have: no metal, no group, rate 0.
+      const none = await read('GLD01,NOPE', day);
+      expect(none.items[1]).toEqual({
+        itCode: 'NOPE',
+        itType: '',
+        rateType: '',
+        grCode: '',
+        rate: 0,
+      });
+      expect(none.items[0]).toMatchObject({
+        itCode: 'GLD01',
+        itType: 'G',
+        rateType: 'G',
+        grCode: 'E1',
+      });
+      await exec(
+        `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE")
+         VALUES ($1,'01','01',$2::date,1,'E1',0)`,
+        day,
+      );
+      // The bill date's row with 0 is that day's rate, 0: today's is not read (TR_SALE.cs:12721-12733).
+      expect((await read('GLD01', day)).items[0].rate).toBe(0);
+      // The bill date's own rate.
+      expect((await read('GLD01', DAY)).items[0].rate).toBe(65432.1);
+    });
   });
 
   describe('tax and rights', () => {

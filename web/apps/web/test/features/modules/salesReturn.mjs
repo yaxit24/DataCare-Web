@@ -1,3 +1,4 @@
+import { salesReturnSettlementEnterCases } from './salesReturnSettlementEnter.mjs';
 import {
   acceptQuestions,
   collectQuestions,
@@ -309,6 +310,8 @@ export const salesReturn = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/txn/sale-return/page.tsx',
+    'web/apps/web/test/features/modules/salesReturnSettlementEnter.mjs',
+    'web/apps/web/lib/noRateQuestion.ts',
     'web/apps/api/src/modules/sales/salesReturn.ts',
     'web/apps/api/src/modules/sales/saleReturnHeaderAmounts.ts',
     'web/apps/api/src/modules/sales/saleReturnBill.ts',
@@ -3277,6 +3280,8 @@ export const salesReturn = {
     ...salesReturnFormCases(C, SCREEN),
     ...salesReturnProofCases(SCREEN),
     ...salesReturnKasarCases(SCREEN),
+    // G506 on Sales Return (review of #816): a reopened return keeps its Cheque and Card accounts.
+    ...salesReturnSettlementEnterCases(SCREEN),
     hiddenColumnCase(C, {
       ...{ grid: 'SALES RETURNE', table: 'SL_DETL_RTN', book: BOOK, source: 'TR_SALE_RTN.cs:3741' },
       enter: async (page) => {

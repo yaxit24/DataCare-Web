@@ -87,7 +87,10 @@ export function SaleReturnTenders({
     event.stopPropagation();
     (key === 'bankAc' ? bank : card).current?.querySelector('input')?.focus();
     // Only an empty account opens the help (:16151 "."); one already there is found and kept (:16011-16062).
-    if (to === 'help') setSignal((now) => ({ ...now, [key]: now[key] + 1 }));
+    if (to === 'help') {
+      taken.current[key] = false; // a flag left by an earlier voucher is not this account's
+      setSignal((now) => ({ ...now, [key]: now[key] + 1 }));
+    }
   };
   const amount = (
     key: 'chequeAmt' | 'cardAmt' | 'cashAmt' | 'upiAmt' | 'kasar',
