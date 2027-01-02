@@ -468,3 +468,4 @@ export * from './masterPrints.js';
 export * from './rightsChoices.js';
 export { NO_PRINT_RIGHTS, NO_RIGHTS, PLAIN_TEXT } from './plainText.js';
 export * from './shopState.js';
+export * from './shopConfig.js';

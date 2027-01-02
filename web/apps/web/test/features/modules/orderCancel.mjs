@@ -478,6 +478,14 @@ export const orderCancel = {
           vchNo,
         );
         assert.deepEqual(row, { d: date, t: date, desc });
+        // The description is the Account Ledger's remark from the save on: the web writes the REMARK_DATA row that only
+        // Data Refresh > Account writes on the desktop (Ac_Tax.cs:707; owner decision, 2 Jan 2027).
+        const remark = await ctx.rows(
+          `SELECT "SR_NO"::int sr,"VCH_REMARK" r FROM "REMARK_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND btrim("VCH_NO")=$2`,
+          vchNo,
+        );
+        assert.deepEqual(remark, [{ sr: 1, r: desc }]);
         const days = await dayBook(ctx, vchNo);
         const legs = await ledger(ctx, vchNo);
         assert.ok(legs.every((l) => l.desc === ''));

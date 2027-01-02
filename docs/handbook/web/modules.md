@@ -12,6 +12,7 @@ table below.
 | `accounting` | Trial balance, account ledger, balances | `RP_LEDR`, `RP_BALANCE` |
 | `auth` | JWT and passwords, persisted sessions, business scope, context epoch | `MS_LOGIN`, `MS_OPNCOMP`, password update |
 | `bullion` | Bullion booking, bullion sale, fine sale and purchase posting | `TR_BUL_BOOKING`, `TR_BUL_SALE`, `TR_FINE_SL_PR` |
+| `console` | Our own console: the shops with their use, suspend, a new password for an administrator | — |
 | `crm` | Customer entry — employee-scoped customer enquiry, item-interest and follow-up-reminder log (non-financial) | `UT_CUST_ENTRY` |
 | `dhrn` | Pledge and loan issue, receipt and interest; outstanding; receipt and khata documents | `TR_DHRN_ISU`, `TR_DHRN_REC`, `TR_DHRN_INTREC` |
 | `documents` | Scoped A4 document chrome and the voucher document key | Sales, purchase, finance, karigar and loan prints |
@@ -38,6 +39,7 @@ table below.
 | `security` | SQL identifier validation and quoting | — |
 | `settings` | Typed, NULL-preserving `CO_SET` and `CO_SET_NEW` read and write | `UT_SETTING`, `UT_SETTING_MAIN`, `UT_SET_ADMIN` |
 | `shared` | Book, account, tax, fine, labour, rounding, period and stock policies; Rojmel builder | `DC_Main` helpers |
+| `shop` | What a shop has its own way: one row per difference, its history, taking a change back | — |
 | `stock` | Tags, openings, stock in/out, physical stock, adjustments, tag split, cancel, transfer, print, invariants | `TR_TAG_*`, `TR_PHYSTK`, `TR_INOUT`, `TR_ITM_OPBL`, `TR_ITM_LOT`, `UT_TAG_PRINT` |
 | `tour` | Approval and tour issue, return, source lines, billing and delete | `TR_APR_ISU`, `TR_TOUR` |
 | `utilities` | Data repair, export, refresh, renumber, estimate reset, reminders, HDD registry, window tiles, user requests | `MS_UPDATE`, `UT_EXPORT`, `UT_VCH_RE_NUMBR`, `UT_IMPORT`, `UT_HDD`, `MS_WINDOW_SET`, `UT_USER_REQUEST` |

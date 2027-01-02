@@ -27,6 +27,9 @@ SELECT format(
 SELECT format('GRANT CONNECT ON DATABASE %I TO app_user', current_database()) \gexec
 GRANT USAGE ON SCHEMA public TO app_user;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_user;
+-- A print layout that was live is never changed; only its state is (S9a).
+REVOKE UPDATE ON public.print_layout FROM app_user;
+GRANT UPDATE ("state") ON public.print_layout TO app_user;
 REVOKE UPDATE, DELETE, TRUNCATE ON TABLE "audit_log" FROM app_user;
 GRANT SELECT, INSERT ON TABLE "audit_log" TO app_user;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_user;
@@ -69,4 +72,5 @@ GRANT SELECT, INSERT, UPDATE ON platform.shop, platform.contact, platform.operat
   platform.invite TO platform_user;
 GRANT SELECT ON platform.login TO platform_user;
 GRANT SELECT, INSERT ON platform.event TO platform_user;
-GRANT EXECUTE ON FUNCTION platform.free_login(text) TO platform_user;
+GRANT EXECUTE ON FUNCTION platform.free_login(text), platform.shop_use(text[]), platform.shop_administrators(text),
+  platform.new_password(text, text, text, text, text) TO platform_user;

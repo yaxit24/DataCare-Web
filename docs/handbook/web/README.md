@@ -124,6 +124,18 @@ Fastify is used directly rather than NestJS (`project-memory/decisions/ADR-0003-
   (`web/apps/api/src/modules/platform/shopState.ts`): `read_only` reads, prints and backs up and saves nothing.
   `suspended` and `closed` let only an administrator in, and only to take the backup; who is signed in meets it at the
   next request. One line over every screen says so. A state never deletes anything; `active` opens the shop again.
+- **A difference between shops is a row, never a shop named in the code** (`shopNameInCode.test.ts` checks it). `shop_config`
+  holds one row per difference; its kinds and the form of each are in `web/packages/core/src/shopConfig.ts`, and only
+  `web/apps/api/src/modules/shop/shopConfig.ts` reads and writes it. No row means the standard program.
+  `shop_config_log` says who changed what; taking a change back is a change of its own. `print_layout` holds a shop's print as
+  its differences from the standard; the app may change only the state of a version. The column `custom` on party, item, tag and
+  on head and line of the vouchers is for the shop's own fields. Settings and prints go into the backup and stay at a Company
+  Reset; the history is not part of a backup, and a restore leaves it alone.
+- **Our own console** (`web/apps/api/src/modules/console`, started by `consoleServer.ts`) is a process of its own with its own
+  port and cookie, and our people in `platform.operator`. It runs as `platform_user` and refuses to start under a role that can
+  reach a table of a shop. It lists the shops with the number of companies and users and when they were last used, suspends a
+  shop, opens it again, and gives an administrator a new password, shown once. What it needs from a shop's tables it gets from
+  three functions of schema `platform`. Every step is in `platform.event`. How to run it: `web/deploy/saas/RUNBOOK.md`.
 - **What a shop has** is said in one place, `web/apps/api/src/modules/platform/shopConfig.ts`, read with the session on
   every request. Never write `if this shop`: a difference between shops is a row that one place reads. A feature
   without a row is what `TENANT_FEATURE_DEFAULTS` says (`web/apps/api/src/modules/rbac/tenantFeatures.ts`).

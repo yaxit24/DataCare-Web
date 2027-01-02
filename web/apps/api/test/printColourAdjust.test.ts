@@ -53,6 +53,8 @@ const PRINT_PAGES: Record<string, Kind> = {
   // The refusal page of a browser request and the error line of the tag print screen: not prints.
   'modules/shared/refusalPage.ts': 'not-a-print',
   'routes/tagPrintScreen.ts': 'not-a-print',
+  // Our own console (S5).
+  'modules/console/pages.ts': 'not-a-print',
 };
 
 /** A file that declares a background but opens no page of its own: the page file that wraps its HTML. */

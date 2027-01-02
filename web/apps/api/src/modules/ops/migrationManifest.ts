@@ -443,4 +443,14 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20270102060000_platform_sign_up',
     checksum: '2c80c70e281b1d9d2026c88613e2ca4299fe0dbc8b0e2c3db5d0e81f8252fbee',
   },
+  {
+    // Phase B, S9a: what a shop has its own way, its history, its prints, and the column of its own fields.
+    name: '20270102090000_shop_config',
+    checksum: '09214da1704d2ecc7646734989c61548cf5c642dc339e3577650a5a44a520dc5',
+  },
+  {
+    // Phase B, S5: what our own console may ask and do.
+    name: '20270102120000_platform_console',
+    checksum: '771dcf02d8f50e5770f242c560bd813470b3b5e96f0f44eda842dc4be65679bd',
+  },
 ];

@@ -376,6 +376,12 @@ export async function tagStockReport(
     const dataType = f.dataType && f.dataType !== 'C' ? f.dataType : undefined;
     const year = scope.CO_YEAR ? scope.CO_YEAR : undefined;
 
+    /**
+     * The counter of a stock movement: a blank one is '001'. The desktop's save leaves MAIN_STOCK.TBL_CODE blank when the
+     * line names no counter and its Data Refresh writes '001' (MS_UPDATE.cs:3047); the web has no Data Refresh (owner
+     * decision, 2 Jan 2027), so Out and All read it as the refresh leaves it, as the Stock Report does.
+     */
+    const MOVEMENT_COUNTER = `COALESCE(NULLIF(btrim(a."TBL_CODE"), ''), '001')`;
     /** Filters common to the BAR_DETL-side selectors; `m` names the movement/approval alias if any. */
     const itemFilters = (
       c: string,
@@ -383,6 +389,7 @@ export async function tagStockReport(
       sizeCol: string,
       bookCol?: string,
       withSize = true,
+      counterCol = `${c}."TBL_CODE"`,
     ) => {
       if (f.size && withSize) where.push(`${sizeCol}=${p.add(f.size)}`);
       if (f.itCode) where.push(`b."IT_CODE"=${p.add(f.itCode)}`);
@@ -390,7 +397,7 @@ export async function tagStockReport(
       if (f.grCode) where.push(`b."GR_CODE"=${p.add(f.grCode)}`);
       if (f.itType) where.push(`b."IT_TYPE"=${p.add(f.itType)}`);
       if (f.tagNo) where.push(`${tagCol}=${p.add(f.tagNo)}`);
-      if (f.tblCode) where.push(`${c}."TBL_CODE"=${p.add(f.tblCode)}`);
+      if (f.tblCode) where.push(`${counterCol}=${p.add(f.tblCode)}`);
       if (f.search) where.push(`strpos(upper(${tagCol}),upper(${p.add(f.search)}))>0`);
       if (bookCol && f.bookCode) where.push(`${bookCol}=${p.add(f.bookCode)}`);
     };
@@ -441,7 +448,7 @@ export async function tagStockReport(
         vchNo: 'a."VCH_NO"',
         vchDate: 'a."VCH_DATE"',
         itCode: 'a."IT_CODE"',
-        counter: 'a."TBL_CODE"',
+        counter: MOVEMENT_COUNTER,
         pcs: 'a."ITM_PCS"',
         gwt: 'a."ITM_GWT"',
         nwt: 'a."ITM_NWT"',
@@ -492,6 +499,8 @@ export async function tagStockReport(
         tab === 'out' ? 'c."TAG_NO"' : 'a."TAG_NO"',
         tab === 'out' ? 'c."ITM_SIZE"' : 'a."ITM_SIZE"',
         'a."CO_BOOK"',
+        true,
+        MOVEMENT_COUNTER,
       );
       const ord =
         tab === 'out'

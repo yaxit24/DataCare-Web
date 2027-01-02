@@ -1,12 +1,18 @@
 import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { postRateCut, postWholesaleSale } from '../../src/modules/sales/rateCut.js';
+import {
+  deleteWholesaleSale,
+  editWholesaleSale,
+  postRateCut,
+  postWholesaleSale,
+} from '../../src/modules/sales/rateCut.js';
 import { saveWholesaleSaleReturn } from '../../src/modules/sales/wholesaleSaleReturn.js';
 import {
   accountCheck,
   ACCOUNT_REFRESH_VERIFIED,
 } from '../../src/modules/utilities/accountRefresh.js';
 import { applyRepair, previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { REMARKS_ID } from '../../src/modules/utilities/accountFollowUps.js';
 import { proveAccountRepair } from './accountRefreshApply.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
@@ -179,6 +185,51 @@ export function wholesaleRefreshSuite(tenant: string) {
         ['034', 'match', ''],
       ]);
       expect(await header()).toEqual(before);
+    });
+
+    /**
+     * Vch_Remark (Ac_Tax.cs:534-760): TR_WH_SALE writes no REMARK_DATA row; on the desktop only Data Refresh > Account
+     * does (MS_UPDATE.cs:2354-2379). The web has no Data Refresh (owner decision, 2 Jan 2027), so the save writes the row
+     * Data Refresh would, the edit rewrites it and the delete removes it: the Remarks step always finds nothing.
+     */
+    it('a Wh Sales narration is the ledger remark from the save on, through edit and delete', async () => {
+      const remarks = () =>
+        query(
+          `SELECT "CO_BOOK" b,btrim("VCH_NO") v,"SR_NO"::int sr,"VCH_DATE"::date::text d,"AC_CODE" ac,"AC_NAME" n,
+                  "MAIN_BOOK" m,"VCH_REMARK" r FROM "REMARK_DATA" WHERE tenant_id=$1 ORDER BY 1,2,3`,
+        );
+      const clean = async () =>
+        expect((await previewRepair(runtime, REMARKS_ID, scope, 'test')).diffs).toEqual([]);
+      const saved = await postWholesaleSale(runtime, {
+        ...base('034'),
+        lines: [loose],
+        vchDesc: 'GIVEN TO SS',
+      } as any);
+      const vch = String(saved.vchNo).padStart(5, '0');
+      expect(await remarks()).toEqual([
+        { b: '034', v: vch, sr: 0, d: DAY, ac: '000209', n: 'SS', m: 'WH SALES', r: 'GIVEN TO SS' },
+      ]);
+      await clean();
+      const edited = await editWholesaleSale(
+        runtime,
+        {
+          ...base('034'),
+          lines: [loose],
+          vchDesc: 'SECOND NOTE',
+          expectedVersion: saved.version,
+        } as any,
+        saved.vchNo,
+      );
+      expect((await remarks()).map((row: any) => row.r)).toEqual(['SECOND NOTE']);
+      await clean();
+      await deleteWholesaleSale(runtime, {
+        scope: { ...scope, coBook: '034' },
+        vchNo: saved.vchNo,
+        book: '034',
+        expectedVersion: edited.version,
+      });
+      expect(await remarks()).toEqual([]);
+      await clean();
     });
 
     it('a header-only rate cut checks clean (all real rate cuts have no lines)', async () => {

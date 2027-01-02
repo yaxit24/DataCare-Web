@@ -59,7 +59,7 @@ export class CompanyResetError extends Error {
   }
 }
 
-/** Identity, settings, books, users and rights, and locations: never deleted by a reset. */
+/** Identity, settings, books, users and rights, locations, and what the shop has its own way: never deleted by a reset. */
 export const KEPT_TABLES: ReadonlySet<string> = new Set([
   'CO_MAST',
   'CO_SET',
@@ -71,6 +71,8 @@ export const KEPT_TABLES: ReadonlySet<string> = new Set([
   'LOGIN_MAST',
   'USER_SET',
   'LOCT_MAST',
+  'shop_config',
+  'print_layout',
 ]);
 /** Kept tables whose rows name accounts: their accounts stay. (CO_SET.CASH_PURC_AC is a Y/N flag, not an account.) */
 const ACCOUNT_REFERENCES: readonly [table: string, column: string][] = [

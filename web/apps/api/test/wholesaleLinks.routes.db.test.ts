@@ -224,7 +224,9 @@ const DAY = `${startYear}-06-15`;
       await one(
         `SELECT "APR_ISU","APP_TRFR" FROM "BAR_DETL" WHERE tenant_id=$1 AND "TAG_NO"='ORD00001'`,
       ),
-    ).toEqual({ APR_ISU: 'Y', APP_TRFR: 'N' });
+      // No approval line holds the tag, so the delete leaves it off approval, as Approval Adj would mark it; the desktop
+      // marks it 'Y' (TR_WH_SALE.cs:13571-13577; shared/approvalTagFlag.ts, owner decision 2 Jan 2027).
+    ).toEqual({ APR_ISU: 'N', APP_TRFR: 'N' });
     // An untouched tag of the same company keeps its flags.
     expect(
       await one(`SELECT "APR_ISU" FROM "BAR_DETL" WHERE tenant_id=$1 AND "TAG_NO"='FREE0001'`),
@@ -236,9 +238,9 @@ const DAY = `${startYear}-06-15`;
     await exec(
       `INSERT INTO "APR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO",
          "VCH_DATE","AC_CODE","IT_CODE","TAG_NO","VCH_SRNO","ITM_PCS","ITM_GWT","ITM_NWT","ITM_TOUCH","ITM_FINE",
-         "TBL_CODE","ISU_REC","IT_TYPE")
+         "TBL_CODE","ISU_REC","IT_TYPE","BOOK_NAME")
        VALUES ($1,'01','01',$2,'TUR','00007',1,1,$3::date,'WHCUST','LR916','APR00001',2001,1,10,10,91.6,9.16,
-               '001','N','G')`,
+               '001','N','G','APR ISU')`,
       tenantId,
       YEAR,
       DAY,

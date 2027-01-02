@@ -145,6 +145,10 @@ export const TENANT_CONFIG_EXCLUDED_TABLES: readonly TenantConfigExcludedTablePo
     reason: 'rows a company reset deleted, kept by the platform for support recovery',
   },
   {
+    table: 'shop_config_log',
+    reason: 'append-only history of the own settings; a restore leaves it alone',
+  },
+  {
     table: 'daily_rate_copy_entitlement',
     reason: 'operator-provisioned entitlement; a restored archive must not grant it',
   },

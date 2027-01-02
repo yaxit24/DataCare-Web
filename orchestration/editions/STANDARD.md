@@ -338,7 +338,9 @@ reversed on delete), posts `VpAdj_Ledr` (8 legs, `Ac_Ledr.cs:1808-1836`) and re-
 - Sl Quotation (`TR_SALE`, SL QUOT): the Sales form with the quotation book; `Sales_Ledr` selects only
   `MAIN_BOOK IN ('SALES')` rows (e.g. `Ac_Ledr.cs:120-128`), so a quotation posts no ledger legs (every leg of
   `Sales_Ledr` not traced).
-- Bank Reconcile (`UT_BANK`) only sets or clears `AC_DATA.CLR_DATE` (`UT_BANK.cs:1752-1759`).
+- Bank Reconcile (`UT_BANK`) only sets or clears `AC_DATA.CLR_DATE` (`UT_BANK.cs:1752-1759`). The `BANK_RECONCILE` table that the desktop's Data Refresh
+  rebuilds from the ledger is read by no web screen; Data Refresh left the web (owner decision, 2 Jan 2027), so a Standard
+  Bank Reconcile that needs it must write it itself (desktop-adaptations.md, "BANK_RECONCILE is not needed on the web").
 
 ### 4.6 Stock and tag tools
 

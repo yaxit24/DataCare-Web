@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { diffTenant, snapshotTenant, type TenantDiff } from './support/tenantSnapshot.js';
-import { openShop, type Json, type Shop } from './support/wholeDay.js';
+import { expectNothingToRefresh, openShop, type Json, type Shop } from './support/wholeDay.js';
 import { DayBooks } from './support/wholeDayBooks.js';
 import {
   addParties,
@@ -359,9 +359,11 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
   const DAY4 = { itCode: 'ORG', tagNo: 'DAY4', vchSrno: 6, pcs: 1, grossWt: 8.5, netWt: 8 };
   /** The tag-serial counter runs on (TR_PURC.cs:8757); a number once given is not given again. */
   const COUNTER = { SRNO_MAST: [expect.stringMatching(/^TAG_SRNO: \d+ -> \d+$/)] };
-  /** The delete of a sale marks every tag of the bill as on approval, also one that never was (TR_SALE.cs:16142,
-   *  TR_WH_SALE.cs:13531-13533). Nothing in Lite refuses such a tag: the approval lines decide, on both sides. */
-  const MARK = { BAR_DETL: ['APR_ISU: N -> Y', 'APP_TRFR: null -> N'] };
+  /** The delete of a sale: the desktop marks every tag of the bill as on approval, also one that never was
+   *  (TR_SALE.cs:16142, TR_WH_SALE.cs:13531-13533), and leaves the rest to Data Refresh's Approval Adj. The web marks
+   *  it as Approval Adj would: a tag no approval line holds stays off approval (approvalTagFlag.ts; owner decision,
+   *  2 Jan 2027). Only the transfer mark is written. */
+  const MARK = { BAR_DETL: ['APP_TRFR: null -> N'] };
   const LOG = { DELETE_DATA: 'added', audit_log: 'added' };
   type Row = [
     menu: string,
@@ -454,8 +456,8 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
         lines: [{ ...DAY4, touch: 92 }],
       }),
       'coBook=TUR',
-      // The bill above left the approval mark on DAY4; the issue's delete clears it (TR_APR_ISU.cs:6673).
-      { BAR_DETL: ['APR_ISU: Y -> N'] },
+      // The issue marks DAY4 out on approval and its delete clears the mark (TR_APR_ISU.cs:6673): nothing is left.
+      {},
       '/tour',
     ],
     [
@@ -471,7 +473,8 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
       '/wholesale-sales',
       () => wholesaleGoldBody({ lines: [{ tagNo: 'DAY4' }] }),
       'coBook=WHS',
-      { BAR_DETL: ['APR_ISU: N -> Y'] },
+      // The delete leaves DAY4 off approval: no approval line holds it (approvalTagFlag.ts).
+      {},
     ],
     ['Fine Jv', '/fine-jv', () => fineJvBody(), 'coBook=FJV'],
     [
@@ -524,4 +527,8 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
     const diff = diffTenant(before, await snapshotTenant(shop.owner, shop.tenantId));
     expect(changes(diff)).toEqual({ ...LOG, ...left });
   });
+
+  it('at the end of the day nothing of Data Refresh finds anything to put right', async () => {
+    await expectNothingToRefresh(shop, [YEAR]);
+  }, 300_000);
 });

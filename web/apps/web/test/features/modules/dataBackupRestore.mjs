@@ -259,7 +259,7 @@ export const restoreRefusalCases = [
       // answer to the check is given the line and the count the server writes for such a file (backupRestoreOps.ts
       // previewBackupRestore, proved with a real older file by backupSchemaBridge.db.test.ts).
       const notice =
-        'This backup is from an earlier version of HemaCloud. After the restore these will be empty: DESIGN_MAST (2 rows).';
+        'This backup is from an earlier version of HemaCloud. After the restore these will be empty: Designs (2 rows).';
       const widen = async (route) => {
         const response = await route.fetch();
         const body = await response.json().catch(() => null);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { ITEMS } from '../fixtures/catalogue.mjs';
 import { showColumns } from './gridRows.mjs';
 import { hideOnSettingsPage, withGridSetup } from './shopSettings.mjs';
@@ -150,8 +151,10 @@ export function hiddenColumnCase(C, options) {
             await numberOf(await save(page, again?.(vchNo)));
             const after = await stored(vchNo);
             const changed = Object.keys(before)
-              .filter((key) => after[key] !== before[key])
-              .map((key) => `${key} ${before[key]} -> ${after[key]}`);
+              .filter((key) => !isDeepStrictEqual(after[key], before[key]))
+              .map(
+                (key) => `${key} ${JSON.stringify(before[key])} -> ${JSON.stringify(after[key])}`,
+              );
             assert.deepEqual(changed, [], `the second save changed ${changed.join(', ')}`);
             assert.deepEqual(
               await postings(vchNo),
