@@ -663,6 +663,22 @@ Phase B: many shops in one database (`APP_MODE=saas`). No desktop counterpart.
 - `web/apps/api/src/modules/platform/signIn.ts` — `signInByName`.
 - `web/apps/api/src/modules/platform/shopConfig.ts` — `shopConfig`.
 - `web/apps/api/src/modules/platform/lastOpened.ts` — `lastOpenedScopeTx`.
+- `web/apps/api/src/modules/platform/tooMany.ts` — `tooMany`.
+- `web/apps/api/src/modules/platform/signUp.ts` — `signUpShop`, `signUpOptions`, `signUpYears`.
+
+### shop
+
+Phase B: what a shop has its own way, one row per difference. No desktop counterpart.
+
+- `web/apps/api/src/modules/shop/shopConfig.ts` — `shopConfigTx`, `saveShopConfigTx`, `shopConfigHistoryTx`, `undoShopConfigTx`.
+
+### console
+
+Phase B: our own console, a process of its own. No desktop counterpart.
+
+- `web/apps/api/src/modules/console/app.ts` — `buildConsole`, `assertConsoleRole`.
+- `web/apps/api/src/modules/console/shops.ts` — `listShops`, `shopDetail`, `setShopState`, `givePassword`.
+- `web/apps/api/src/modules/console/operators.ts` — `signInOperator`, `operatorOf`, `setOperator`.
 
 ### posting
 

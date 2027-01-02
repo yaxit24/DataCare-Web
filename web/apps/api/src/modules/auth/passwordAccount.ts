@@ -1,7 +1,13 @@
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
-import { withTxBudget } from '../shared/txBudget.js';
+import { withTxBudget, type Tx } from '../shared/txBudget.js';
 import { assertStrongPassword, hashPassword, verifyPassword } from './password.js';
-import { KEEP_PAUSE_SQL } from '../rbac/userPauseSql.js';
+import {
+  assertMayDecideFor,
+  endSessionsTx,
+  lockPersonTx,
+  personRowsTx,
+  writePasswordTx,
+} from '../rbac/person.js';
 
 export class PasswordChangeError extends Error {
   constructor(
@@ -41,33 +47,15 @@ export async function changeOwnPassword(
     coCode: input.loginCoCode,
   });
   const nextHash = await hashPassword(input.newPassword);
-  const outcome = await withTxBudget(prisma, input.tenantId, 'voucher', async (tx: any) => {
-    const rows: Array<{ LOGIN_PWD?: string | null }> = await tx.$queryRawUnsafe(
-      `SELECT "LOGIN_PWD" FROM "LOGIN_MAST"
-        WHERE "CO_CODE"=$1 AND "LOGIN_NAME"=$2 AND "LOGIN_ACTIVE"='Y' LIMIT 1 FOR UPDATE`,
-      input.loginCoCode,
-      input.loginName,
-    );
-    const stored = rows[0]?.LOGIN_PWD;
+  const scope = { tenantId: input.tenantId, coCode: input.loginCoCode };
+  const outcome = await withTxBudget(prisma, input.tenantId, 'voucher', async (tx: Tx) => {
+    await lockPersonTx(tx, scope, input.loginName);
+    const person = await personRowsTx(tx, scope, input.loginName);
+    const stored = person.find((row) => row.coCode === input.loginCoCode)?.password;
     if (!stored) return 'missing' as const;
     if (!(await verifyPassword(stored, input.currentPassword))) return 'invalid' as const;
-    await tx.$executeRawUnsafe(
-      `UPDATE "LOGIN_MAST"
-          SET "LOGIN_PWD"=$1,"PASSWORD_RESET_REQUIRED"='N',"PASSWORD_CHANGED_AT"=NOW()
-        WHERE "CO_CODE"=$2 AND "LOGIN_NAME"=$3`,
-      nextHash,
-      input.loginCoCode,
-      input.loginName,
-    );
-    await tx.$executeRawUnsafe(
-      `UPDATE "auth_session"
-          SET "revoked_at"=NOW(),"revoke_reason"='password-changed'
-        WHERE "login_name"=$1 AND "login_co_code"=$2 AND "revoked_at" IS NULL
-          AND "session_id"<>$3`,
-      input.loginName,
-      input.loginCoCode,
-      input.currentSessionId,
-    );
+    await writePasswordTx(tx, person, nextHash, 'N');
+    await endSessionsTx(tx, person, 'password-changed', { keep: input.currentSessionId });
     return 'ok' as const;
   });
   if (outcome === 'missing') throw new PasswordChangeError('user-not-found');
@@ -81,33 +69,21 @@ export async function resetUserPassword(
     coCode: string;
     loginName: string;
     newPassword: string;
+    /** The administrator who gives it. */
+    actor: string;
   },
 ): Promise<void> {
   assertStrongPassword(input.newPassword, { loginName: input.loginName, coCode: input.coCode });
   const nextHash = await hashPassword(input.newPassword);
-  const changed = Number(
-    await withTxBudget(prisma, input.tenantId, 'voucher', async (tx: any) => {
-      const updated = Number(
-        await tx.$executeRawUnsafe(
-          `UPDATE "LOGIN_MAST"
-              SET "LOGIN_PWD"=$1,"PASSWORD_RESET_REQUIRED"='Y',"PASSWORD_CHANGED_AT"=NOW(),
-                  "FAILED_LOGIN_COUNT"=0,"LOGIN_BLOCKED_UNTIL"=${KEEP_PAUSE_SQL}
-            WHERE "CO_CODE"=$2 AND "LOGIN_NAME"=$3 AND "LOGIN_ACTIVE"='Y'`,
-          nextHash,
-          input.coCode,
-          input.loginName,
-        ),
-      );
-      if (updated !== 1) return updated;
-      await tx.$executeRawUnsafe(
-        `UPDATE "auth_session"
-            SET "revoked_at"=NOW(),"revoke_reason"='password-reset'
-          WHERE "login_name"=$1 AND "login_co_code"=$2 AND "revoked_at" IS NULL`,
-        input.loginName,
-        input.coCode,
-      );
-      return updated;
-    }),
-  );
-  if (changed !== 1) throw new PasswordChangeError('user-not-found');
+  const scope = { tenantId: input.tenantId, coCode: input.coCode };
+  const found = await withTxBudget(prisma, input.tenantId, 'voucher', async (tx: Tx) => {
+    await lockPersonTx(tx, scope, input.loginName);
+    const person = await personRowsTx(tx, scope, input.loginName);
+    if (person.filter((row) => row.coCode === input.coCode).length !== 1) return false;
+    await assertMayDecideFor(tx, scope, person, input.actor);
+    await writePasswordTx(tx, person, nextHash, 'Y');
+    await endSessionsTx(tx, person, 'password-reset');
+    return true;
+  });
+  if (!found) throw new PasswordChangeError('user-not-found');
 }

@@ -21,6 +21,7 @@ const MAY_CHANGE = new Set(['TAG_PRINT_DATA', 'TAG_STOCK_PRINT', 'auth_session']
  * 1 January 2027 found no write.
  */
 const NOT_REACHED = new Set([
+  '/signup', // its years and states are constants; 404 where there is one shop
   '/reports/gst-report',
   '/reports/gst-report/export.csv',
   '/reports/gst-report/export.xlsx',

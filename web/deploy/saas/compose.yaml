@@ -6,10 +6,11 @@
 #   migrate-roles  one-shot: rls.sql, the roles app_user and platform_user, verify_runtime.sql, then exits
 #   api            @datacare/api as app_user, APP_MODE=saas; starts only after the migration step succeeded
 #   web            @datacare/web, APP_MODE=saas; the only service the front talks to
+#   console        our own console as platform_user; only with the profile `console`, and only on this server's 127.0.0.1
 #   caddy          the TLS front: a local CA for the test site, ACME for production (CADDY_TLS)
 #   backup         the encrypted dump every six hours, copied off the server; the alert check (scheduler.sh)
 #
-# No service but caddy publishes a port. Every secret comes from .env (made by ./up.sh --test-site for the test site,
+# No service but caddy publishes a port to the outside. Every secret comes from .env (made by ./up.sh --test-site for the test site,
 # by hand for production) or, for the backup key, from a file mounted as a secret: its value is never in this file.
 name: ${COMPOSE_PROJECT_NAME:-datacare-saas}
 
@@ -81,6 +82,8 @@ services:
       APP_VERSION: ${APP_VERSION:-local}
       APP_MODE: saas
       SIGNUP_MODE: ${SIGNUP_MODE:-closed}
+      SIGNUP_MAX_PER_ADDRESS: ${SIGNUP_MAX_PER_ADDRESS:-10}
+      SIGNUP_MAX_PER_DAY: ${SIGNUP_MAX_PER_DAY:-200}
       BUSINESS_TIME_ZONE: ${BUSINESS_TIME_ZONE:-Asia/Kolkata}
       # Integrations stay empty: the API refuses to send or to issue an IRN instead of faking it.
       GSP_ASPID: ''
@@ -117,6 +120,8 @@ services:
       # The sign-in page and the public pages read these per request, so the web needs them as well as the API.
       APP_MODE: saas
       SIGNUP_MODE: ${SIGNUP_MODE:-closed}
+      # Only Caddy (its fixed address) may supply the caller's address; from any other peer the web uses the connection's.
+      TRUSTED_PROXIES: ${SAAS_SUBNET_PREFIX:-172.31.252}.11
     depends_on:
       api:
         condition: service_healthy
@@ -133,6 +138,25 @@ services:
     networks:
       saas:
         ipv4_address: ${SAAS_SUBNET_PREFIX:-172.31.252}.10
+    restart: unless-stopped
+
+  console:
+    build: *api-build
+    image: datacare-saas-api:${APP_VERSION:-local}
+    profiles: [console]
+    command: ['node', 'dist/consoleServer.js']
+    environment:
+      NODE_ENV: production
+      CONSOLE_HOST: 0.0.0.0
+      CONSOLE_PORT: '4100'
+      # The role that sees the shops and no table of their books; the console refuses to start under another one.
+      PLATFORM_DATABASE_URL: postgresql://platform_user:${PLATFORM_DB_PASSWORD:-}@postgres:5432/datacare?schema=platform
+    ports:
+      - '127.0.0.1:${CONSOLE_PORT:-4100}:4100'
+    depends_on:
+      migrate-roles:
+        condition: service_completed_successfully
+    networks: [saas]
     restart: unless-stopped
 
   caddy:
@@ -157,7 +181,9 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
-    networks: [saas]
+    networks:
+      saas:
+        ipv4_address: ${SAAS_SUBNET_PREFIX:-172.31.252}.11
     restart: unless-stopped
 
   backup:

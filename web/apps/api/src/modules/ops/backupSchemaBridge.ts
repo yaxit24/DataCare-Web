@@ -78,6 +78,20 @@ export interface SchemaBridge {
 
 export const BRIDGE_FLOOR = '20270101063060_return_books_kasar_slot';
 
+/** The tables that `20270102090000_shop_config` gives the column `custom`. */
+const WITH_OWN_VALUES = [
+  ...['AC_MAST', 'ITEM_MAST', 'BAR_DATA', 'BAR_DETL', 'SL_DATA', 'SL_DETL', 'PR_DATA', 'PR_DETL'],
+  ...['SL_ORD_DATA', 'SL_ORD_DETL', 'APR_DATA', 'APR_DETL', 'CONTRA_DATA', 'CASH_DATA'],
+  ...[
+    'BAR_CAN_DATA',
+    'BAR_CAN_DETL',
+    'SL_DETL_RTN',
+    'RATE_CUT_DATA',
+    'RATE_CUT_ISU',
+    'RATE_CUT_REC',
+  ],
+];
+
 export const SCHEMA_BRIDGE: SchemaBridge = {
   floor: BRIDGE_FLOOR,
   entries: [
@@ -100,6 +114,49 @@ export const SCHEMA_BRIDGE: SchemaBridge = {
             'LOGIN_MAST calls a platform function, which the backup manifest leaves out',
         },
       ],
+    },
+    {
+      migration: '20270101230000_platform_known_browser',
+      changes: [
+        {
+          kind: 'no-shop-table-change',
+          note: 'schema platform: table browser and the three functions that count wrong passwords by browser',
+        },
+      ],
+    },
+    {
+      migration: '20270102060000_platform_sign_up',
+      changes: [
+        {
+          kind: 'no-shop-table-change',
+          note: 'schema platform: tables invite and sign_up_address, and the function that puts a new shop in it',
+        },
+      ],
+    },
+    {
+      migration: '20270102090000_shop_config',
+      changes: [
+        { kind: 'add-table', table: 'shop_config' },
+        { kind: 'add-table', table: 'shop_config_log' },
+        { kind: 'add-table', table: 'print_layout' },
+        // The values of a shop's own fields: a file made before has none, and its rows take `{}`.
+        ...WITH_OWN_VALUES.map((table) => ({
+          kind: 'add-column-with-default' as const,
+          table,
+          column: 'custom',
+        })),
+      ],
+    },
+    {
+      migration: '20270102120000_platform_console',
+      changes: [
+        {
+          kind: 'no-shop-table-change',
+          note: 'schema platform: three functions of our console',
+        },
+      ],
+      noTopUp:
+        'The password reset is a function that the console calls; the migration itself changes no row.',
     },
   ],
 };

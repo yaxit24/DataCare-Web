@@ -238,6 +238,12 @@ async function installApiStubs(page) {
     if (path === '/me') return json(200, ME);
     if (path === '/auth/login' || path === '/auth/logout' || path === '/context/select')
       return json(200, { ok: true });
+    if (path === '/signup')
+      return json(200, {
+        mode: 'open',
+        years: ['2026-2027', '2025-2026'],
+        states: [{ code: '27', name: 'Maharashtra' }],
+      });
     if (path === '/context/companies')
       return json(200, [{ CO_CODE: '01', CO_NAME: 'Route Coverage Co' }]);
     if (path === '/context/locations') return json(200, [{ LC_CODE: '01', LC_NAME: 'Main' }]);

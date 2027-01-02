@@ -39,7 +39,8 @@ import { DAY2, fineJvBody, wholesaleDay, wholesaleGoldBody } from './support/who
  * whose preview finds something (one ledger leg of A is damaged first), and the restore of its own backup. Then every
  * table of B, C, the others and the shared ones must be identical, and A's own must have changed. The one exception is
  * `platform.turn`, the service's shared "statistics last refreshed" row (the restore asks for it): it may move, and
- * only that row. Tag Transfer is no Lite menu: its refusal (403) is logged, not asserted.
+ * only that row. `platform.browser` (the browsers known for a user name) has no tenant of its own: there the rows of A's own
+ * names are left out, and every other row is compared like the rest. Tag Transfer is no Lite menu: its refusal (403) is logged, not asserted.
  *
  * S3W_MODES picks the rounds (default `saas,single`); S3W_REPORT names a JSON file (outside the repository) that
  * receives the tables compared, the actions and their answers.
@@ -66,6 +67,9 @@ const BUTTONS = [
 ];
 
 const TURN = 'shared platform.turn';
+/** A sign-in is kept under its user name: the rows of A's own names are A's, all others belong to somebody else. */
+const BROWSERS_NOT_OF_A =
+  'WHERE NOT EXISTS (SELECT 1 FROM platform.login l WHERE l.login = x.login AND l.tenant_id = $1)';
 
 // ---- The snapshot of everything that is not shop A ------------------------------------------------------------------
 
@@ -128,7 +132,12 @@ async function snapshotNotA(owner: PrismaClient): Promise<State> {
     );
   }
   for (const table of await tableList(owner, false))
-    out.set(`shared ${table}`, await readRows(owner, table, ''));
+    out.set(
+      `shared ${table}`,
+      await (table === 'platform.browser'
+        ? readRows(owner, table, BROWSERS_NOT_OF_A, SHOPS.A.tenantId)
+        : readRows(owner, table, '')),
+    );
   return out;
 }
 
@@ -347,7 +356,15 @@ async function restore(
       const common = { prisma: runtime, secret: SECRET, pdfRenderer: new TextPdfRenderer() };
       apps.single = await buildApp(common);
       apps.saas = await buildApp({ ...common, mode: 'saas', allowTenantHeader: false });
+      // B and C have signed in before, each from a browser of its own.
+      await owner.$executeRawUnsafe(
+        `INSERT INTO platform.browser (login, token_hash)
+         SELECT login, encode(sha256(login::bytea),'hex') FROM platform.login WHERE tenant_id IN ($1,$2)`,
+        SHOPS.B.tenantId,
+        SHOPS.C.tenantId,
+      );
       before = await snapshotNotA(owner);
+      expect(before.get('shared platform.browser')?.rows).toBeGreaterThanOrEqual(2);
       aBefore = await snapshotA(owner);
       report.markedColumns = world.markedColumns;
       report.seedSeconds = Math.round((performance.now() - started) / 1000);

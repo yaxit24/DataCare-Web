@@ -7,3 +7,6 @@ export const OPERATOR: { name: string | null; address: string | null; email: str
   address: null,
   email: null,
 };
+
+/** The day of the text of /terms and /privacy. Change it with the text: each sign-up keeps which one was accepted. */
+export const TERMS_DATE = '2027-01-02';

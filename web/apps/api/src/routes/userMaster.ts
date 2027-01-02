@@ -11,6 +11,7 @@ import {
 import { getMenuRights, setMenuRights } from '../modules/rbac/menuRights.js';
 import { pauseDesktopUser } from '../modules/rbac/userPause.js';
 import { listUsers, setUserRights } from '../modules/rbac/users.js';
+import { TOO_MANY, tooMany } from '../modules/platform/tooMany.js';
 import {
   createDesktopUser,
   nameTakenElsewhere,
@@ -86,9 +87,17 @@ export function registerUserMasterRoutes(app: FastifyInstance, h: UserRouteHelpe
       (await listUsers(prisma, tenantId, coCode)).map((u) => ({ ...u, self: u.loginName === sub })),
     );
   });
+  // Where many shops share the names, a save tells whether another shop has one and suggests a free one: so many a minute.
+  const namesAsked = app.createRateLimit?.({
+    max: 20,
+    timeWindow: '1 minute',
+    keyGenerator: (req: FastifyRequest) => `user-name|${sessionOf(req).tenantId}`,
+  });
   // Save in add mode (EntryMode 'A').
   app.post('/admin/users', auth, async (req, reply) => {
     if (!guard(req, reply, 'create')) return;
+    if ((app as any).manyShops && (await tooMany(namesAsked, req)))
+      return reply.code(429).send({ error: 'too-many', message: TOO_MANY });
     const b = body(req);
     return write(reply, 201, () =>
       createDesktopUser(prisma, scope(req), {
@@ -120,7 +129,7 @@ export function registerUserMasterRoutes(app: FastifyInstance, h: UserRouteHelpe
           defaultDataType: b.defaultDataType,
           userType: b.userType,
         },
-        { sessionId: sessionOf(req).sid },
+        { sessionId: sessionOf(req).sid, loginName: sessionOf(req).sub },
       ),
     );
   });
@@ -208,6 +217,7 @@ export function registerUserMasterRoutes(app: FastifyInstance, h: UserRouteHelpe
         coCode: sessionOf(req).coCode,
         loginName: nameParam(req),
         newPassword: String(b.newPassword ?? ''),
+        actor: sessionOf(req).sub,
       });
       return { reset: true, forcedChange: true };
     } catch (error) {
@@ -216,6 +226,9 @@ export function registerUserMasterRoutes(app: FastifyInstance, h: UserRouteHelpe
       }
       if (error instanceof PasswordChangeError) {
         return reply.code(404).send({ error: error.code });
+      }
+      if (error instanceof UserMasterValidationError) {
+        return reply.code(error.statusCode).send({ error: error.name, message: error.message });
       }
       throw error;
     }

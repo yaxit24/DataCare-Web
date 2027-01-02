@@ -280,10 +280,11 @@ describe('route policy registry', () => {
     // The Settings page of every edition (O1): read, save the settings, save the columns: 984 + 3 = 987. The rights of a
     // user per menu, read and saved by an administrator in every edition (owner addition 31 Dec, O6): 987 + 2 = 989.
     // An administrator pauses a user and lets the user in again (owner addition, 1 Jan 2027): 989 + 1 = 990.
+    // The sign-up of a shop, what it offers and the sign-up itself (Phase B, S2): 990 + 2 = 992.
     // Data Refresh and the Data Repair console leave the web (owner decision, 2 Jan 2027): the eight Data Refresh routes,
-    // the old POST /utilities/data-refresh and the four Data Repair routes go: 990 - 13 = 977.
-    expect(routes).toHaveLength(977);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(977);
+    // the old POST /utilities/data-refresh and the four Data Repair routes go: 992 - 13 = 979.
+    expect(routes).toHaveLength(979);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(979);
 
     const policies = routes.map((route) => ({
       ...route,

@@ -12,6 +12,7 @@ table below.
 | `accounting` | Trial balance, account ledger, balances | `RP_LEDR`, `RP_BALANCE` |
 | `auth` | JWT and passwords, persisted sessions, business scope, context epoch | `MS_LOGIN`, `MS_OPNCOMP`, password update |
 | `bullion` | Bullion booking, bullion sale, fine sale and purchase posting | `TR_BUL_BOOKING`, `TR_BUL_SALE`, `TR_FINE_SL_PR` |
+| `console` | Our own console: the shops with their use, suspend, a new password for an administrator | — |
 | `crm` | Customer entry — employee-scoped customer enquiry, item-interest and follow-up-reminder log (non-financial) | `UT_CUST_ENTRY` |
 | `dhrn` | Pledge and loan issue, receipt and interest; outstanding; receipt and khata documents | `TR_DHRN_ISU`, `TR_DHRN_REC`, `TR_DHRN_INTREC` |
 | `documents` | Scoped A4 document chrome and the voucher document key | Sales, purchase, finance, karigar and loan prints |
@@ -27,7 +28,7 @@ table below.
 | `membership` | Loyalty points; scheme enrolment, instalments, maturity and gold adjustment | `MS_POINT`, `MS_MEMB`, `TR_MEMB_ENT`, `TR_MEMB_ADJ` |
 | `ops` | Health, readiness, metrics, invariants, audit, demo seed, provisioning, backup, year end, migration manifest, release certification | `UT_BKP`, year transfer and close |
 | `parity` | Golden vectors, typed bundles and row-pairing differential (diagnostics only) | — |
-| `platform` | Many shops in one database (`APP_MODE=saas`): sign-in by username, what a shop has, what was opened last | — |
+| `platform` | Many shops in one database (`APP_MODE=saas`): sign-in by username, the sign-up of a shop, what a shop has, what was opened last | — |
 | `posting` | Desktop column defaults, row insert, balance check, period guard, post and reverse | `Ac_Ledr`, `Ac_Stock`, `Ac_Rojmel`, `Ac_Tax` |
 | `purchase` | Purchase, hallmark purchase, quotation, consignment purchase, return, other income and expenses, commission, documents | `TR_PURC`, `TR_PURC_HM`, `TR_KR_ISU`, `TR_OTH_PURC`, `TR_OTH_COMM`, `TR_PR_SL_UAE` |
 | `rbac` | Form catalog, route policy, current principal, users and form rights | `MS_USER`, MDI menu rights |
@@ -38,6 +39,7 @@ table below.
 | `security` | SQL identifier validation and quoting | — |
 | `settings` | Typed, NULL-preserving `CO_SET` and `CO_SET_NEW` read and write | `UT_SETTING`, `UT_SETTING_MAIN`, `UT_SET_ADMIN` |
 | `shared` | Book, account, tax, fine, labour, rounding, period and stock policies; Rojmel builder | `DC_Main` helpers |
+| `shop` | What a shop has its own way: one row per difference, its history, taking a change back | — |
 | `stock` | Tags, openings, stock in/out, physical stock, adjustments, tag split, cancel, transfer, print, invariants | `TR_TAG_*`, `TR_PHYSTK`, `TR_INOUT`, `TR_ITM_OPBL`, `TR_ITM_LOT`, `UT_TAG_PRINT` |
 | `tour` | Approval and tour issue, return, source lines, billing and delete | `TR_APR_ISU`, `TR_TOUR` |
 | `utilities` | Data repair, export, refresh, renumber, estimate reset, reminders, HDD registry, window tiles, user requests | `MS_UPDATE`, `UT_EXPORT`, `UT_VCH_RE_NUMBR`, `UT_IMPORT`, `UT_HDD`, `MS_WINDOW_SET`, `UT_USER_REQUEST` |

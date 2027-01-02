@@ -61,7 +61,11 @@ export function SaleStoneGrid({
   /** The item row's number (1-based), shown in the caption. */
   line: number;
   stones: readonly SaleStone[];
-  onChange: (stones: SaleStone[]) => void;
+  /**
+   * Gives the change, not the rows: an item looked up over the network may answer after the operator went to another item
+   * row, and then it still belongs to the row it was typed in, as that row stands by then.
+   */
+  onChange: (change: (now: readonly SaleStone[]) => SaleStone[]) => void;
   /** A blank ItCode Enter: back to the item row's Net Wt. */
   onExit: () => void;
   /** Another form's grid on the same columns: its own test id, row arithmetic and name. */
@@ -82,13 +86,16 @@ export function SaleStoneGrid({
   const cells = saleStoneCells(hidden);
   const rows: SaleStone[] = [...stones, {}];
   const entered = useRef<SaleStone>({});
-  // The rows as they stand when an item looked up over the network answers: figures typed meanwhile stay.
-  const latest = useRef(stones);
-  latest.current = stones;
-  const edit = (i: number, next: SaleStone) => {
-    const list = [...latest.current];
-    list[i] = recalc(next, entered.current);
-    onChange(list);
+  const body = useRef<HTMLTableSectionElement>(null);
+  const shownLine = useRef(line);
+  shownLine.current = line;
+  const edit = (i: number, patch: SaleStone) => {
+    const before = entered.current;
+    onChange((now) => {
+      const list = [...now];
+      list[i] = recalc({ ...now[i], ...patch }, before);
+      return list;
+    });
   };
   /** True when the key was one of the Sales form's own. */
   const formKey = (event: KeyboardEvent<HTMLElement>): boolean => {
@@ -107,7 +114,7 @@ export function SaleStoneGrid({
       if (event.key.toLowerCase() !== 'd') return false;
       take();
       if (row < stones.length && window.confirm('This Row Record will Removed permantley ?')) {
-        onChange(stones.filter((_, i) => i !== row));
+        onChange((now) => now.filter((_, i) => i !== row));
         window.alert('Record is Deleted....');
       }
       return true;
@@ -180,7 +187,7 @@ export function SaleStoneGrid({
             ))}
           </tr>
         </thead>
-        <tbody data-testid={testId} onKeyDown={handleKey}>
+        <tbody ref={body} data-testid={testId} onKeyDown={handleKey}>
           {rows.map((s, i) => (
             <tr key={i}>
               <td>{i + 1}</td>
@@ -201,23 +208,27 @@ export function SaleStoneGrid({
                       value={shown(s.IT_CODE)}
                       maxLength={onEscape ? 5 : undefined}
                       onChange={(v) => {
-                        if (v !== shown(s.IT_CODE)) edit(i, { ...s, IT_CODE: v });
+                        if (v !== shown(s.IT_CODE)) edit(i, { IT_CODE: v });
                       }}
                       onPick={(r: LookupRow) => {
                         // The desktop's current row is its grid's last (MSG_IDTL.Rows - 1, :8270); here the row being typed is the last
                         // stone row or the blank one under it.
-                        edit(
-                          i,
-                          saleStoneItem(latest.current[i] ?? s, r, i >= latest.current.length - 1),
-                        );
+                        onChange((now) => {
+                          if (i > now.length) return [...now]; // its row was taken away meanwhile
+                          const row = now[i] ?? {};
+                          const list = [...now];
+                          list[i] = recalc(saleStoneItem(row, r, i >= now.length - 1), row);
+                          return list;
+                        });
                         window.requestAnimationFrame(() => {
-                          // An answer after the cursor went to another figure leaves it there.
-                          const at =
-                            document.activeElement?.closest<HTMLElement>('[data-stone-cell]');
-                          if (at && at.dataset.stoneCell !== 'IT_CODE') return;
-                          const root = document.querySelector<HTMLElement>(
-                            `[data-testid="${testId}"]`,
+                          // An answer after the cursor went anywhere else leaves it there.
+                          const root = body.current;
+                          const code = root?.querySelector(
+                            `[data-stone-row="${i}"][data-stone-cell="IT_CODE"]`,
                           );
+                          const at = document.activeElement;
+                          if (shownLine.current !== line) return;
+                          if (at && at !== document.body && !code?.contains(at)) return;
                           const el = cellControl(root, i, 'IT_NAME');
                           el?.focus();
                           el?.select();
@@ -238,7 +249,6 @@ export function SaleStoneGrid({
                       }}
                       onChange={(e) =>
                         edit(i, {
-                          ...s,
                           [c.key]:
                             c.key === 'IT_RATE_TYPE'
                               ? e.target.value.toUpperCase()

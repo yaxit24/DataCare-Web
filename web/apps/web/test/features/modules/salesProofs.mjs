@@ -537,6 +537,69 @@ export function salesProofCases(h) {
     ),
 
     C(
+      'proof.late-answer-for-a-stone-code',
+      'T02',
+      'read-only',
+      'TR_SALE.cs:8243-8300: the desktop looks a stone code up before the cursor leaves it, so its name is always that of the row it was typed in. The web asks the server: an answer that comes after the operator went on fills that row, and neither moves the cursor nor touches the stones of another item row',
+      async (ctx) =>
+        withStone(ctx, async () => {
+          const page = await open(ctx);
+          const url = (u) =>
+            u.pathname.endsWith('/lookup/items') && u.searchParams.get('q') === STONE;
+          /** Types the code in stone row `row`, leaves it by a click on `to`, and only then lets the answer through. */
+          const late = async (row, to) => {
+            let release;
+            const held = new Promise((done) => (release = done));
+            let waiting = 0;
+            await page.route(url, async (route) => {
+              waiting += 1;
+              await held;
+              await route.continue();
+            });
+            await box(page, `Stone ItCode ${row}`).fill(STONE);
+            await box(page, to).click();
+            await becomes(page, () => focused(page), to);
+            await becomes(page, async () => waiting > 0, true, 'the look-up is on its way');
+            const answered = page.waitForResponse((r) => url(new URL(r.url())));
+            release();
+            await answered;
+            await page.waitForTimeout(500);
+            await page.unroute(url);
+            return focused(page);
+          };
+          await h.fillLine(page, 0, LINE_A);
+          await newRow(page);
+          await h.fillLine(page, 1, { ...LINE_A });
+          await box(page, 'Gross line 2').focus();
+          await stone(page, 1, { ItCode: STONE, Pcs: '7' });
+          await box(page, 'Gross line 1').focus();
+          await becomes(page, () => value(page, 'Stone ItCode 1'), '', 'row 1 has no stones');
+
+          // To the other item row: its stones stay its own.
+          assert.equal(await late(1, 'Gross line 2'), 'Gross line 2', 'the cursor stays');
+          assert.equal(await value(page, 'Stone Pcs 1'), '7');
+          assert.equal(await value(page, 'Stone ItCode 2'), '', 'row 2 has its one stone');
+          await box(page, 'Gross line 1').focus();
+          await becomes(page, () => value(page, 'Stone ItName 1'), 'PROOF DIAMOND');
+          const ofRowOne = [await value(page, 'Stone Pcs 1'), await value(page, 'Stone ItCode 2')];
+          assert.notEqual(ofRowOne[0], '7', 'the stones of row 2 are not in row 1');
+          assert.equal(ofRowOne[1], '');
+
+          // Out of the stone grid in the same item row, and to the code of the next stone.
+          const rate = 'Rate line 1';
+          assert.equal(await late(2, rate), rate, 'the cursor stays in the item row');
+          assert.equal(await value(page, 'Stone ItName 2'), 'PROOF DIAMOND');
+          assert.equal(await late(3, 'Stone ItCode 1'), 'Stone ItCode 1', 'and in another code');
+          assert.equal(await value(page, 'Stone ItName 3'), 'PROOF DIAMOND');
+          return {
+            observation:
+              'three answers held back: each filled its own stone row, and the cursor stayed',
+            expected: { name: 'PROOF DIAMOND', stonesOfRowTwo: 1 },
+          };
+        }),
+    ),
+
+    C(
       'proof.number-date-and-day',
       'T01',
       'read-only',
