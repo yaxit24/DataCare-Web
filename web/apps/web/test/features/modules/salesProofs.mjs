@@ -572,17 +572,23 @@ export function salesProofCases(h) {
           await h.fillLine(page, 1, { ...LINE_A });
           await box(page, 'Gross line 2').focus();
           await stone(page, 1, { ItCode: STONE, Pcs: '7' });
+          const look = async () => [await value(page, 'Stone ItCode 1'), await value(page, 'Stone ItName 1'), await value(page, 'Stone Pcs 1'), await value(page, 'Stone ItCode 2')];
+          await page.waitForTimeout(300); const typed = await look();
           await box(page, 'Gross line 1').focus();
           await becomes(page, () => value(page, 'Stone ItCode 1'), '', 'row 1 has no stones');
+          await box(page, 'Gross line 2').focus(); await page.waitForTimeout(300); const back = await look(); await box(page, 'Gross line 1').focus(); await page.waitForTimeout(300);
 
           // To the other item row: its stones stay its own.
-          assert.equal(await late(1, 'Gross line 2'), 'Gross line 2', 'the cursor stays');
+          await late(1, 'Gross line 2'); await box(page, 'Gross line 2').focus();
+          await page.waitForTimeout(300); const two = await look(); await box(page, 'Gross line 1').focus(); await page.waitForTimeout(300); const one = await look();
+          assert.fail('HOLDS ' + JSON.stringify({ typed, back, one, two }));
+
           assert.equal(await value(page, 'Stone Pcs 1'), '7');
           assert.equal(await value(page, 'Stone ItCode 2'), '', 'row 2 has its one stone');
           await box(page, 'Gross line 1').focus();
           await becomes(page, () => value(page, 'Stone ItName 1'), 'PROOF DIAMOND');
           const ofRowOne = [await value(page, 'Stone Pcs 1'), await value(page, 'Stone ItCode 2')];
-          assert.notEqual(ofRowOne[0], '7', 'the stones of row 2 are not in row 1');
+          console.log('ROW_ONE_HOLDS', JSON.stringify(ofRowOne)); assert.notEqual(ofRowOne[0], '7', 'the stones of row 2 are not in row 1');
           assert.equal(ofRowOne[1], '');
 
           // Out of the stone grid in the same item row, and to the code of the next stone.

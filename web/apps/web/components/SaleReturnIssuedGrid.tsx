@@ -443,13 +443,7 @@ export function SaleReturnIssuedGrid({
             testId={GIVEN_STONES}
             recalc={recalcReturnStone}
             stones={lines[at].stones}
-            onChange={(change) =>
-              onChange((now) =>
-                now.map((line, row) =>
-                  row === at ? applyIssuedStones(line, change(line.stones)) : line,
-                ),
-              )
-            }
+            onChange={(stones) => set(at, applyIssuedStones(lines[at]!, stones))}
             onExit={() =>
               document
                 .querySelector<HTMLInputElement>(
