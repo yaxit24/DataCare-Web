@@ -45,12 +45,36 @@ export const setDirection = (ctx, inout) =>
     inout,
   );
 
-/** Run a case under the direction it names (`inout` in its extras), outward unless it says otherwise. */
+/**
+ * Run a case under the direction it names (`inout` in its extras), outward unless it says otherwise. The vouchers of an
+ * inward case have no ledger leg, which Data Refresh rightly lists once the book is outward again: they go with the case,
+ * so the modules after this one start from a clean book whatever the order.
+ */
 export const withDirection = (testCase) => ({
   ...testCase,
   run: async (ctx) => {
-    await setDirection(ctx, testCase.inout ?? 'O');
-    return testCase.run(ctx);
+    if (testCase.inout !== 'I') {
+      await setDirection(ctx, 'O');
+      return testCase.run(ctx);
+    }
+    const numbers = () =>
+      ctx.rows(
+        `SELECT DISTINCT "VCH_NO" no FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,
+      );
+    const before = new Set((await numbers()).map((r) => r.no));
+    await setDirection(ctx, 'I');
+    try {
+      return await testCase.run(ctx);
+    } finally {
+      const mine = (await numbers()).map((r) => r.no).filter((no) => !before.has(no));
+      for (const table of ['CONTRA_DATA', 'AC_DATA', 'ROJ_MEL_DATA', 'REMARK_DATA'])
+        await ctx.owner.$executeRawUnsafe(
+          `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=ANY($2::text[])`,
+          ctx.tenantId,
+          mine,
+        );
+      await setDirection(ctx, 'O');
+    }
   },
 });
 

@@ -250,6 +250,47 @@ const threeRows = (): Line[] => [
     );
   });
 
+  it('CON-053: an opened voucher saved with both totals 0 is removed (TR_CONTRA.cs:2739-2740), behind the guards of a save and of a delete', async () => {
+    const zero = twoRows().map((l: any) => ({ ...l, amount: 0 }));
+    const cancels = [
+      { crdr: 'DR', acCode: BANK, amount: 0 },
+      { crdr: 'CR', acCode: CASH, amount: 5 },
+      { crdr: 'CR', acCode: BANK2, amount: -5 },
+    ];
+    for (const emptied of [[], zero, cancels]) {
+      const vchNo = await create();
+      const { version } = await open(vchNo);
+      const before = await writeSet(vchNo);
+      const stays = async (r: { statusCode: number; body: string }, says?: string) => {
+        expect(r.statusCode, r.body).toBeGreaterThanOrEqual(400);
+        if (says) expect(r.body).toContain(says);
+        expect(await writeSet(vchNo)).toEqual(before);
+      };
+      // A figure without its account, unequal totals and a request that cannot be read are not an empty voucher.
+      await stays(await edit(vchNo, version, [{ crdr: 'DR', acCode: '', amount: 5 }]), NOT_SAME);
+      await stays(await edit(vchNo, version, [{ crdr: 'DR', acCode: BANK, amount: 5 }]), NOT_SAME);
+      for (const lines of [undefined, 'none', [null], [{ ...twoRows()[0], amount: '1,000' }]])
+        await stays(await edit(vchNo, version, lines as never));
+      await stays(await edit(vchNo, version, emptied, { vchDate: `${startYear - 1}-04-15` }));
+      await stays(await edit(vchNo, 'f'.repeat(64), emptied));
+      await exec(`UPDATE "CO_SET" SET "LOCK_DATE"=$2::date WHERE tenant_id=$1`, tenantId, DAY);
+      const locked = await edit(vchNo, version, emptied);
+      await exec(`UPDATE "CO_SET" SET "LOCK_DATE"=NULL WHERE tenant_id=$1`, tenantId);
+      await stays(locked);
+
+      const removed = await edit(vchNo, version, emptied);
+      expect(removed.statusCode, removed.body).toBe(200);
+      expect(removed.json()).toEqual({ vchNo: Number(vchNo), emptied: true });
+      const left = await counts(vchNo);
+      expect(left.DELETE_DATA).toBeGreaterThan(0);
+      expect(Object.entries(left).filter(([t, n]) => t !== 'DELETE_DATA' && n)).toEqual([]);
+      // A new voucher with nothing in it is not saved.
+      const fresh = await asAdmin('POST', `/contra?coBook=${BOOK}`, body(emptied));
+      expect(fresh.statusCode, fresh.body).toBe(400);
+      expect(fresh.body).toContain(NOT_SAME);
+    }
+  });
+
   it('contra.grid.unknown-account: an account that is not in the company is refused, nothing written', async () => {
     const r = await asAdmin(
       'POST',

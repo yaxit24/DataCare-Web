@@ -37,6 +37,40 @@ const metals = async (ctx, vchNo) => (await sourceRows(ctx, vchNo)).map((row) =>
 
 export const desktopCases = [
   C(
+    'save.emptied-voucher-is-removed',
+    'T06',
+    'mutation',
+    'TR_CONTRA.cs:2739-2740: Save on an opened voucher deletes its rows and writes them back only when the totals are not both 0 (FJV-054)',
+    async (ctx) => {
+      const { page } = await small(ctx);
+      const vchNo = await create(page, twoRows({ fine: '6.4' }));
+      await reopen(page, vchNo);
+      await label(page, 'Fine row 1').fill('');
+      const update = page.getByRole('button', { name: `Update #${vchNo}`, exact: true });
+      assert.equal(await update.isDisabled(), true, 'one side left: not an empty voucher');
+      await label(page, 'Fine row 2').fill('');
+      const [response] = await Promise.all([
+        page.waitForResponse((r) => r.request().method() === 'PUT'),
+        update.click(),
+      ]);
+      assert.equal(response.status(), 200, await response.text());
+      await page
+        .getByText(`Voucher #${Number(vchNo)} was saved without rows and is deleted`, {
+          exact: true,
+        })
+        .waitFor();
+      const rows = await sourceRows(ctx, vchNo);
+      const legs = await ledgerRows(ctx, vchNo);
+      assert.deepEqual([rows, legs], [[], []]);
+      return {
+        observation: `voucher ${vchNo} is gone after an update with both fines emptied`,
+        expected: 'no voucher and no ledger row',
+        database: { rows, legs },
+        downstream: { legs: legs.length },
+      };
+    },
+  ),
+  C(
     'metal.silver-stays-after-cancel-and-delete',
     'T07',
     'mutation',

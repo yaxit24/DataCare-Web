@@ -72,9 +72,14 @@ export function registerContraRoutes(app: FastifyInstance, h: ContraRouteHelpers
     return {
       scope: scopeOf(req),
       // The desktop grid (TR_CONTRA). A top-level `itDesc` is the narration of row 1 when row 1 has none.
-      lines: (Array.isArray(b.lines) ? b.lines : []).map((l: any, i: number) =>
-        i === 0 && b.itDesc && !l?.itDesc ? { ...l, itDesc: String(b.itDesc).slice(0, 150) } : l,
-      ),
+      // Anything but a list goes on as it came: an edit without rows must not read as an emptied voucher.
+      lines: Array.isArray(b.lines)
+        ? b.lines.map((l: any, i: number) =>
+            i === 0 && b.itDesc && !l?.itDesc
+              ? { ...l, itDesc: String(b.itDesc).slice(0, 150) }
+              : l,
+          )
+        : b.lines,
       vchDate: b.vchDate,
       empCode: b.empCode,
       vchTime: b.vchTime,

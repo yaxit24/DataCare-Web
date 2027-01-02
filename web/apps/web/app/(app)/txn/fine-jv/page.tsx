@@ -166,7 +166,9 @@ export default function FineJvPage() {
   const filled = shown.filter((r) => r.acCode.trim() && n(r.fine) !== 0);
   const total = (side: Side) =>
     r3(shown.filter((r) => r.crdr === side).reduce((sum, r) => sum + n(r.fine), 0));
-  const canSave = !!coBook && filled.length >= 2;
+  // An opened voucher whose rows were all emptied is saved too: that removes it (TR_CONTRA.cs:2739-2740).
+  const emptied = !!loadedVch && !shown.some((r) => n(r.fine) !== 0);
+  const canSave = !!coBook && (filled.length >= 2 || emptied);
   const setRow = (i: number, patch: Partial<Row>) => {
     setTouched(true);
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
@@ -382,13 +384,20 @@ export default function FineJvPage() {
       };
       const shownNo = loadedVch ? '' : voucherLookup;
       const saved = loadedVch
-        ? await put<{ vchNo: number }>(`/fine-jv/${encodeURIComponent(loadedVch)}`, body)
-        : await postCommand<{ vchNo: number }>('/fine-jv', body, command.key);
+        ? await put<{ vchNo: number; emptied?: boolean }>(
+            `/fine-jv/${encodeURIComponent(loadedVch)}`,
+            body,
+          )
+        : await postCommand<{ vchNo: number; emptied?: boolean }>('/fine-jv', body, command.key);
       if (!loadedVch) command.renew();
       // FormVchNo: a voucher the Ledger Report opened closes the form after its save, without a print (:2891-2895;
       // FJV-066). That report names it in `vch`.
       if (openedByZoom() || new URLSearchParams(window.location.search).has('vch'))
         return closeZoomed(router);
+      if (saved.emptied) {
+        resetForm();
+        return setNotice(`Voucher #${saved.vchNo} was saved without rows and is deleted`);
+      }
       const savedNo = String(saved.vchNo).padStart(5, '0');
       setResult({ ...saved, updated: !!loadedVch });
       // TR_CONTRA.cs:2713-2724: another user took the number shown; the desktop's words, once saved (FJV-079).
