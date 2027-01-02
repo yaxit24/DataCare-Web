@@ -1,3 +1,4 @@
+import { printedFromMenu } from './printMenu.mjs';
 import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
@@ -945,6 +946,39 @@ export function salesProofCases(h) {
         return {
           observation: `the held keys arrived once; no answer was said in words; the Save went once, with ${JSON.stringify(line)}`,
           expected: { rate: 6000, gross: 10.25, saves: 1 },
+        };
+      },
+    ),
+
+    C(
+      'late-answers.number-not-read',
+      'T09',
+      'mutation',
+      'U498, TR_SALE.cs:14197-14208. A bill saved past this screen took the number in the box, and the book is not read again in time: the Save does not wait for it, and the saved note and the print carry the number the server gave',
+      async (ctx) => {
+        const [mine, other] = [await open(ctx), await open(ctx)];
+        for (const page of [mine, other]) await h.fillLine(page, 0, LINE_A);
+        const shown = await value(mine, 'Voucher No');
+        const taken = await saved(other);
+        assert.equal(taken, shown, 'the other bill took the number this screen shows');
+        const held = await hold(mine, (url) => url.pathname === '/api/vouchers/neighbour');
+        const response = await h.save(mine, 'Save', { keepMenu: true });
+        assert.equal(response.status(), 201, await response.text());
+        const { vchNo } = await response.json();
+        assert.equal(Number(vchNo), Number(shown) + 1);
+        const note = await mine.getByTestId('sales-saved').innerText();
+        assert.match(note, new RegExp(`Voucher #${Number(vchNo)}\\b`));
+        const print = await printedFromMenu(mine);
+        assert.equal(Number(new URL(print.url).pathname.split('/')[3]), Number(vchNo), print.url);
+        await held.stop();
+        const nos = [vchNo, taken].map((no) => String(no).padStart(5, '0'));
+        await mine.reload();
+        for (const no of nos) await remove(mine, no);
+        return {
+          observation: `the box showed ${shown}, taken meanwhile; saved, noted and printed as ${vchNo}`,
+          expected: { saved: Number(shown) + 1 },
+          database: { saved: nos },
+          downstream: { printed: print.url },
         };
       },
     ),
