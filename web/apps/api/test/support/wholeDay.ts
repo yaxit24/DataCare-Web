@@ -4,6 +4,10 @@ import { expect, vi } from 'vitest';
 import { buildApp } from '../../src/app.js';
 import { hashPassword } from '../../src/modules/auth/password.js';
 import { seedCompany } from '../../src/modules/ops/seedCompany.js';
+import {
+  parseDataRefreshArgs,
+  runDataRefreshCommand,
+} from '../../src/modules/utilities/dataRefreshCommand.js';
 import { refreshFindings } from '../../src/modules/utilities/refreshFindings.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
@@ -12,7 +16,7 @@ export const no5 = (value: unknown) => String(value).padStart(5, '0');
 
 export const PASSWORD = 'Whole-Day-Shop!2026';
 const SECRET = 'whole-day-shop-route-test-signing-secret-over-32-chars';
-const LOGIN = 'dayshop';
+export const LOGIN = 'dayshop';
 
 export interface Shop {
   tenantId: string;
@@ -33,6 +37,12 @@ export interface Shop {
   remove: (url: string, query: string) => Promise<Json>;
   setClock: (iso: string) => void;
   openYear: (year: string) => Promise<void>;
+  /**
+   * The Data Refresh server command (src/data-refresh.ts) for this shop's company 01 and location 01 in the open year
+   * unless the words name another, as the shop's own login with its password from the environment; `json` is its
+   * output, `code` its exit code (2: a check found something).
+   */
+  command: (words: string[]) => Promise<{ code: number; json: Json }>;
   /** What Data Refresh would still put right in company 01, location 01 of a year (refreshFindings.ts). */
   refreshFindings: (year: string) => ReturnType<typeof refreshFindings>;
   close: () => Promise<void>;
@@ -59,12 +69,16 @@ export async function openShop(
       `SELECT DISTINCT table_name FROM information_schema.columns
         WHERE table_schema='public' AND column_name='tenant_id'`,
     );
-    await owner.$transaction(async (tx: any) => {
-      // The ledgers that are append-only let a fixture be taken away with this word only.
-      await tx.$executeRawUnsafe(`SET LOCAL "app.allow_repair_purge" = 'on'`);
-      for (const { table_name } of tables)
-        await tx.$executeRawUnsafe(`DELETE FROM "${table_name}" WHERE tenant_id=$1`, tenantId);
-    });
+    // An applied repair's run record is immutable; the purge switch lets a test shop be wiped (the server command's
+    // applies leave such records).
+    await owner.$transaction(
+      async (tx: any) => {
+        await tx.$executeRawUnsafe(`SET LOCAL "app.allow_repair_purge"='on'`);
+        for (const { table_name } of tables)
+          await tx.$executeRawUnsafe(`DELETE FROM "${table_name}" WHERE tenant_id=$1`, tenantId);
+      },
+      { timeout: 300_000 },
+    );
   };
   await wipe();
   await seedCompany(runtime, tenantId, '01', { coName: 'Whole Day', lcCode: '01' });
@@ -126,6 +140,22 @@ export async function openShop(
       return { status: r.status, ...(JSON.parse(r.body || '{}') as Json) };
     },
     setClock: (iso) => void vi.setSystemTime(new Date(iso)),
+    command: async (words) => {
+      const out: string[] = [];
+      const [command, ...rest] = words;
+      const code = await runDataRefreshCommand(
+        runtime,
+        parseDataRefreshArgs([
+          command!,
+          ...['--tenant', tenantId, '--company', '01', '--location', '01', '--year', shop.year],
+          ...rest,
+          '--json',
+        ]),
+        { DATACARE_OPERATOR_PASSWORD: PASSWORD },
+        (line) => out.push(line),
+      );
+      return { code, json: JSON.parse(out.at(-1) ?? 'null') as Json };
+    },
     refreshFindings: (year) =>
       refreshFindings(runtime, { tenantId, coCode: '01', lcCode: '01', coYear: year }),
     openYear: async (year) => {

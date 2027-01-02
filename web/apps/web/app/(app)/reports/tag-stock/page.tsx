@@ -196,7 +196,10 @@ export default function TagStockPage() {
     if (!activeCheck || !REPAIRED.includes(activeCheck) || !check) return;
     if (!window.confirm(`Adjust ${check.rows.length} Tag Now?`)) return;
     const done = await t.adjust({ check: activeCheck });
-    if (done) window.alert('Tag Adjust Ok Please First Data Refresh And Check......');
+    // RP_TAG.cs:9857 adds "Please First Data Refresh And Check": the desktop's Adjust leaves MAIN_STOCK to Data Refresh.
+    // The web's Adjust changes the stock row with the voucher line (tagStockAdjust.ts), and Data Refresh left the web
+    // (owner decision, 2 Jan 2027).
+    if (done) window.alert('Tag Adjust Ok......');
   };
   /** F1 in TagNo (RP_TAG.cs:10669-10692). */
   const readjustTag = async () => {

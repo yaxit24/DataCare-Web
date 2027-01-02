@@ -469,6 +469,13 @@ mostly finishing, not starting. Suggested order, highest value and lowest risk f
    behind a per-company bullion switch, as the desktop does.
 8. **Communication and utilities**: Reminder Entry, Whatsapp, Sms, then the hidden ones (Vch ReNumber, Data Export,
    Estimate Reset) behind the same key combinations or an admin-only menu.
+   **Estimate Reset first needs its own clean-up (recorded 2 Jan 2027).** The desktop ends with "Please Data Refresh
+   After This Porcess" (`UT_IMPORT.cs:6431`), and Data Refresh has left the web (owner decision, 2 Jan 2027). The web's
+   reset inserts the stock-adjust rows (`BAR_CAN_DATA`, `BAR_CAN_DETL`, book 163) without their `MAIN_STOCK` rows and
+   leaves the `DM_DATA`, `LOT_DETL` and `REMARK_DATA` rows of the vouchers it deletes
+   (`web/apps/api/src/modules/utilities/estimateReset.ts`); before the screen reaches a shop, the reset must write and
+   delete those itself, with a test that the server command's checks then find nothing (desktop-adaptations.md,
+   "Estimate Reset without Data Refresh").
 9. **Jadtar / manufacturing (type `J`)**: nothing exists on the web; only for shops that use it. Build as one
    stage-voucher form (`TR_JDT_REC` pattern) + tag entry + two reports, behind a manufacturing-type switch; decide
    with the owner whether the web needs both the `J` and the `M` families.

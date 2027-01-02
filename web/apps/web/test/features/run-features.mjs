@@ -54,7 +54,6 @@ import { partyMaster } from './modules/partyMaster.mjs';
 import { tagPrint } from './modules/tagPrint.mjs';
 import { itemMaster } from './modules/itemMaster.mjs';
 import { wholesaleSale } from './modules/wholesaleSale.mjs';
-import { dataRefresh } from './modules/dataRefresh.mjs';
 import { accountLedger } from './modules/accountLedger.mjs';
 import { huidReport } from './modules/huidReport.mjs';
 import { dataBackup } from './modules/dataBackup.mjs';
@@ -130,7 +129,6 @@ const MODULES = [
   tagPrint,
   itemMaster,
   wholesaleSale,
-  dataRefresh,
   accountLedger,
   huidReport,
   dataBackup,

@@ -11,7 +11,11 @@
     "",
     "Targets were derived from the per-module gap in RICHNESS-JOIN.json, not chosen for comfort.",
     "Desktop operator surface is 5107 fields; the web starts at 1731; the 3376-field difference is",
-    "distributed across the phases below and must sum to parity by P11."
+    "distributed across the phases below and must sum to parity by P11.",
+    "",
+    "2 Jan 2027: Data Refresh left the web (owner decision, docs/handbook/web/data-refresh.md). Its two pages",
+    "held 21 grid columns when this baseline was measured (2052 with them, 2031 without, at 7913e56bc), so the",
+    "floor of gridColumns is 2029 - 21 = 2008, 57.2 % of the desktop. No other floor or ceiling moved."
   ],
   "current": {
     "descriptorSurface": {
@@ -42,7 +46,7 @@
       "txnPagesWithLineGrid": 86,
       "txnPagesWithEditableGrid": 71,
       "inputControls": 1537,
-      "gridColumns": 2029,
+      "gridColumns": 2008,
       "operatorSurface": 3569,
       "pagesWithGridKeyboard": 65,
       "txnPagesWithGridKeyboard": 65,
@@ -55,7 +59,7 @@
     },
     "ratios": {
       "operatorSurfacePct": 69.9,
-      "gridColumnPct": 57.8,
+      "gridColumnPct": 57.2,
       "inputControlPct": 96.3,
       "operatorSurfacePerPagePct": 105.4
     },

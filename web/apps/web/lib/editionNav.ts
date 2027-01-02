@@ -8,7 +8,7 @@ import type { NavGroup, NavItem } from './nav';
  * The desktop builds its menus from the `MENU_DATA` rows of its edition (`MDI_FORM.cs:11249-11322`), so a Standard
  * shop never sees a Pro, Advance or Enterprise menu. Items of a higher edition are dropped; when Beta is on they are
  * collected into a separate Beta list instead, so internal users can still reach them without mixing them into the
- * Standard menus. Lite shows its own desktop menu list (`LITE_NAV`: the 49 Lite `MENU_DATA` rows under their desktop
+ * Standard menus. Lite shows its own desktop menu list (`LITE_NAV`: the Lite `MENU_DATA` rows, Data Refresh left out, under their desktop
  * tabs and captions) rather than the web's wider route groups. Without an edition (no gate configured) the navigation is unchanged.
  */
 export interface BetaNavItem extends NavItem {

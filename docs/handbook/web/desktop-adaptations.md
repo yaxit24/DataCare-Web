@@ -3956,6 +3956,12 @@ writer and asking the refresh step, which then finds nothing.
   straight from stock, and leave the mark to Approval Adj (`MS_UPDATE.cs:8818-8820`), which sets `Y` only for a tag an open
   approval line holds. A tag marked out with no open approval cannot be sold, so the web's delete and edit write what
   Approval Adj would (`web/apps/api/src/modules/shared/approvalTagFlag.ts`). Test: `wholeDay2Corrections.routes.db.test.ts` (enter and delete).
+  The mark looks at no year, and needs none: the web copies no approval line into the next year, so a return or a bill in
+  the new year closes the old year's own line (`ISU_REC` 'Y'). `wholeDay3NewYear.routes.db.test.ts` proves it for a tag
+  out on approval when Balance TrFr carried it and closed in the new year by an Approval Return, by a Sales bill (the tag
+  brought back by a Credit Note) and by a Wh Sales bill: sold from stock and that bill deleted, the tag is in stock, not
+  out on approval, and sells again. (Lite has no Wh Sales Return; the Wh Sales bill's delete opens the approval again, as
+  it should, and its Approval Return then closes it.)
 - **The counter of a stock row.** A line saved with no counter leaves `MAIN_STOCK.TBL_CODE` blank on the desktop too; its
   Stock refresh writes `001` (`MS_UPDATE.cs:2896`, `:3047`). The Lite reports that read the counter of a stock row read a
   blank one as `001`: the Stock Report already did (`web/apps/api/src/modules/reports/stockReport/sql.ts`), Tag Stock Out and All (filter and column,
@@ -3988,3 +3994,29 @@ writer and asking the refresh step, which then finds nothing.
 - **Purchase tag data type: nothing to mend.** The desktop saves a purchased tag's `BAR_DETL.DATA_TYPE` blank (`TR_PURC.cs:13023`)
   and its Stock refresh makes it A (`MS_UPDATE.cs:2746`). The web's posting layer already stamps the book's data type on every
   BAR_DETL row it writes (`web/apps/api/src/modules/posting/dataType.ts`); `purchaseTagRateType.db.test.ts` proves it, so A Stock Set finds nothing.
+
+## Data Refresh: left out on the web (owner decision, 2 Jan 2027)
+
+Company > Data Refresh (`MS_UPDATE`) is not a screen of the web: "Data Refresh leaves the web app. Data Backup stays. On a
+complete web app no shop needs it: a voucher saves whole or not at all, and our updates mend old rows themselves" (owner
+decision, 2 Jan 2027). It is out of the Lite menu (48 of the desktop's 49 Lite menus; `editionNavLite.test.ts` names it),
+out of the users' rights table, and no route of it or of the advanced Data Repair console answers a shop's session, its
+administrator's included, in single and in saas alike: an old address is the usual "not found"
+(`web/apps/api/test/dataRefreshLeftOut.test.ts`). Its checks and repairs stay for us as a command on the server,
+`web/apps/api/src/data-refresh.ts` (`check`, `apply`, `undo`, `runs`, `list`; one shop and company at a time, the same preview,
+record of the run and undo; `docs/handbook/web/data-refresh.md`, DEPLOY.md section 10). Why no shop needs it, action by
+action, is the table in `docs/handbook/web/data-refresh.md`; the screens that left something for it were mended first
+("Screens that leave nothing for Data Refresh", above), and the whole-day tests prove that its checks then find nothing.
+
+The words that sent people there changed with it: Tag Stock's Adjust says "Tag Adjust Ok......" (the desktop adds "Please
+First Data Refresh And Check", `RP_TAG.cs:9857`; the web's Adjust rewrites the stock row with the line); the backup screen
+shows the file's checksum without "Data Refresh asks for it"; Estimate Reset ends with "Process complete." and no longer
+links to Data Refresh.
+
+**Estimate Reset without Data Refresh (recorded, not mended; Standard edition).** The desktop ends the reset with "Please
+Data Refresh After This Porcess" (`UT_IMPORT.cs:6431`): its refresh builds the stock rows of the stock-adjust vouchers the
+reset inserts and drops the stone, lot and remark rows of the vouchers it deletes. The web's reset
+(`web/apps/api/src/modules/utilities/estimateReset.ts`) inserts the stock-adjust rows (`BAR_CAN_DATA`, `BAR_CAN_DETL`, book 163)
+without their `MAIN_STOCK` rows and leaves the `DM_DATA`, `LOT_DETL` and `REMARK_DATA` rows of the vouchers it deletes. Estimate
+Reset is not a Lite menu; before it reaches a shop of the Standard edition the reset must write and delete those itself
+(`orchestration/editions/STANDARD.md`, build order item 8).

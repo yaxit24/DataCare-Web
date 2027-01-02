@@ -123,8 +123,9 @@ export const repairCases = [
             seen.filter((m) => m === 'Re Adjust This Tag...').length,
             seen.filter((m) => m === 'Tag Is Adjust...').length,
             seen.filter((m) => /^Adjust \d+ Tag Now\?$/.test(m)).length,
-            seen.filter((m) => m === 'Tag Adjust Ok Please First Data Refresh And Check......')
-              .length,
+            // The desktop adds "Please First Data Refresh And Check"; the web's Adjust rewrites the stock row with the
+            // line, and there is no Data Refresh (owner decision, 2 Jan 2027).
+            seen.filter((m) => m === 'Tag Adjust Ok......').length,
           ],
           [1, 1, 1, 1],
         );
