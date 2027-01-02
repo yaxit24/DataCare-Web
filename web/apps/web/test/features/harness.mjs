@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { trackLookups } from './answered.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -199,6 +200,7 @@ export async function startStack({ artifacts }) {
   const lateMs = Number(process.env.FEATURE_E2E_LATE_MS ?? 0);
   browser.newContext = async (options = {}) => {
     const context = await newContext({ timezoneId: browserTimeZone, ...options });
+    trackLookups(context);
     if (lateMs)
       await context.route(
         (url) => url.pathname.startsWith('/api/'),

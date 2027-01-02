@@ -58,6 +58,7 @@ describe('the look-ups under way', () => {
 
   it('knows what is only shown', () => {
     expect(fillsTheEntry('/party/P1/balance?asOf=2027-01-02')).toBe(false);
+    expect(fillsTheEntry('/vouchers/neighbour?table=SL_DATA')).toBe(false);
     expect(fillsTheEntry('/lookup/items?q=RNG')).toBe(true);
     expect(fillsTheEntry('/sales/item-pick?itCode=RNG')).toBe(true);
   });
