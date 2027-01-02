@@ -672,6 +672,14 @@ Phase B: what a shop has its own way, one row per difference. No desktop counter
 
 - `web/apps/api/src/modules/shop/shopConfig.ts` — `shopConfigTx`, `saveShopConfigTx`, `shopConfigHistoryTx`, `undoShopConfigTx`.
 
+### console
+
+Phase B: our own console, a process of its own. No desktop counterpart.
+
+- `web/apps/api/src/modules/console/app.ts` — `buildConsole`, `assertConsoleRole`.
+- `web/apps/api/src/modules/console/shops.ts` — `listShops`, `shopDetail`, `setShopState`, `givePassword`.
+- `web/apps/api/src/modules/console/operators.ts` — `signInOperator`, `operatorOf`, `setOperator`.
+
 ### posting
 
 Prior obligations: P01-01..P01-05; X05/X06. Operator surfaces: `all mutation routes; no standalone operator form`.

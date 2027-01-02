@@ -11,6 +11,7 @@ here changes a figure, a posting or a screen of a single installation.
 | `migrate-roles` | one-shot: `rls.sql`, the roles `app_user` and `platform_user`, `verify_runtime.sql`, then exits                |
 | `api`           | the API as `app_user`, `APP_MODE=saas`; starts only after both migration services succeeded                    |
 | `web`           | the web app, `APP_MODE=saas` and `SIGNUP_MODE` (its sign-in and public pages read them per request)            |
+| `console`       | our own console as `platform_user`; only when asked for, and only on the server's own 127.0.0.1                |
 | `caddy`         | the TLS front, the only published ports (80, 443); a local CA for the test site, ACME for production           |
 | `backup`        | the encrypted dump every six hours copied off the server, and the alert check every 5 minutes (`scheduler.sh`) |
 
@@ -140,6 +141,24 @@ each shop look at its last voucher.
 A shop's own company backup made before a schema change is a different case. It is restored in the app when the bridge
 list explains every difference: see [Data Backup](../../../docs/handbook/web/data-backup.md#restore-b12), "Restoring
 across a schema change (S7)".
+
+## Our console
+
+The list of the shops with their use, suspend and open again, a new password for an administrator who is locked out.
+Every step goes into `platform.event`. It needs `PLATFORM_DB_PASSWORD` in `.env` and is not started by `./up.sh`:
+
+```bash
+docker compose --profile console up -d console
+# an operator (or a new password for one); at least 14 characters, typed and not shown:
+read -rs PW && printf '%s\n' "$PW" | docker compose exec -T console node dist/consoleServer.js operator "First Last"; unset PW
+docker compose exec console node dist/consoleServer.js operator-off "First Last"
+```
+
+It listens on 127.0.0.1 of the server and has no name in the front. From one's own computer:
+`ssh -L 4100:127.0.0.1:4100 <server>`, then open `http://localhost:4100/`
+in Chrome or Edge (tried with both; the sign-in cookie is a Secure one, which they keep for `localhost` without https). A session
+lasts eight hours.
+Before giving a new password, call the number the shop signed up with.
 
 ## Health and alerts
 
