@@ -216,6 +216,7 @@ export function salesInvoiceFx4Cases(h) {
               [1, 275, 2750],
               [2, 0, 450],
             ],
+            JSON.stringify(saved),
           );
           return {
             observation: `item pick ${JSON.stringify(cells)}; saved ${JSON.stringify(saved)}`,

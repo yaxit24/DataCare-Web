@@ -25,13 +25,13 @@ export function salesProofCases(h) {
   const box = (page, name) => page.getByLabel(name, { exact: true });
   const value = (page, name) => box(page, name).inputValue();
   const partyBox = (page) => page.getByPlaceholder('search accounts… (F1)').first();
-  const becomes = async (page, read, want, what) => {
+  const becomes = async (page, read, want, what = 'the box') => {
     let got = await read();
     for (let i = 0; i < 80 && got !== want; i++) {
       await page.waitForTimeout(100);
       got = await read();
     }
-    assert.equal(got, want, what);
+    assert.equal(got, want, `${what}: ${got}, not ${want}`);
   };
   /** The caption (or name) of the box the cursor is in. */
   const focused = (page) =>
@@ -193,6 +193,7 @@ export function salesProofCases(h) {
             await cell(1, 'RTyp').fill('N');
             await cell(1, 'NetAmt').fill('50000');
             await cell(1, 'NetAmt').blur();
+            await becomes(page, () => cell(1, 'Touch').inputValue(), '80', 'the touch of the day');
             const og = {};
             for (const title of ['Pcs', 'NetWt', 'Touch', 'Rate', 'NetAmt'])
               og[title] = await cell(1, title).inputValue();
@@ -227,12 +228,13 @@ export function salesProofCases(h) {
             await typeDate(page, second, true);
             await cell(1, 'NetAmt').fill('50001');
             await cell(1, 'NetAmt').blur();
-            assert.equal(await cell(1, 'Touch').inputValue(), '66.67');
+            await becomes(page, () => cell(1, 'Touch').inputValue(), '66.67', 'the other day');
             await ctx.shot(page, 'sales-old-gold-day-rate');
             await typeDate(page, first, true);
             await cell(1, 'NetAmt').fill('50000');
             await cell(1, 'NetAmt').blur();
-            assert.equal(Number(await cell(1, 'Touch').inputValue()), 80);
+            const touch = async () => Number(await cell(1, 'Touch').inputValue());
+            await becomes(page, touch, 80, 'the first day again');
             const vchNo = await saved(page);
             const rows = await ctx.rows(
               `SELECT btrim("IT_CODE") it,"ITM_PCS"::float pcs,"ITM_NWT"::float nwt,"ITM_TOUCH"::float touch,"ITM_RATE"::float rate,"NET_AMT"::float net
@@ -623,7 +625,7 @@ export function salesProofCases(h) {
       'late-answers.keys',
       'T03',
       'mutation',
-      'U498. TR_SALE.cs:12300-12690, :17699-17768 look a tag, an item and a party up inside the key handler, so the keys typed meanwhile wait in the message queue. A bill by keys alone (party, a tag, an item with a stone, rate, making) is the same bill with every answer 300 ms late, 2 s late, and in the reverse order',
+      'U498. TR_SALE.cs:12300-12690, :17699-17768 look a tag, an item and a party up inside the key handler, so the keys typed meanwhile wait in the message queue. A bill by keys alone (party, a tag, an item with a stone, rate, making) is the same bill with every answer 60, 120 or 300 ms late, 2 s late, and in the reverse order',
       (ctx) =>
         withStone(ctx, async () => {
           const { tag } = await seedApprovalTag(ctx, 'LAT');
@@ -649,7 +651,7 @@ export function salesProofCases(h) {
             ],
           });
           return {
-            observation: `saved four times alike: ${JSON.stringify(held.rows.SL_DATA)}`,
+            observation: `saved each time alike: ${JSON.stringify(held.rows.SL_DATA)}`,
             expected: { same: held.delays },
             database: held.rows,
             downstream: { stock: held.rows.MAIN_STOCK, ledger: held.rows.AC_DATA },
@@ -664,6 +666,7 @@ export function salesProofCases(h) {
       'U498. The same with the mouse: every box clicked, so the cursor leaves a code before its answer, goes to another item row and back, and types a rate and a making over what the answer would fill',
       (ctx) =>
         withStone(ctx, async () => {
+          const { tag } = await seedApprovalTag(ctx, 'LAM');
           const held = await sameWithLateAnswers(ctx, {
             ...lateSale,
             parts: [
@@ -679,15 +682,69 @@ export function salesProofCases(h) {
               { click: 'Stone ItCode 1', text: STONE, key: null },
               { click: 'Gross line 2', key: null },
               { click: 'Making/g line 1', text: '237.5', key: null },
+              { click: 'Net Amt line 2' },
+              { click: 'Tag line 3', text: tag, key: null },
+              { click: 'Making/g line 2', text: '12', key: null },
             ],
           });
           return {
-            observation: `saved four times alike: ${JSON.stringify(held.rows.SL_DATA)}`,
+            observation: `saved each time alike: ${JSON.stringify(held.rows.SL_DATA)}`,
             expected: { same: held.delays },
             database: held.rows,
             downstream: { stock: held.rows.MAIN_STOCK, ledger: held.rows.AC_DATA },
           };
         }),
+    ),
+
+    C(
+      'late-answers.old-gold',
+      'T03',
+      'mutation',
+      'U498. TR_SALE.cs:16929-16932 reads the fine rates of the day inside the Enter of the date, :7909-7917 works the touch of an OG row back with them: an amount typed before the rates of the new date have come takes that day, never the day before',
+      async (ctx) => {
+        const day = `${fiscalYearStart()}-04-12`;
+        await exec(
+          ctx,
+          `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","GR_CODE","VCH_DATE","SR_NO","FINE_GL_RATE","FINE_SL_RATE")
+           VALUES ($1,'01','01','',$2::date,1,62500,80000)`,
+          day,
+        );
+        try {
+          const held = await having(ctx, 'BOOK_DATA', book, { BOOK_TYPE: 'M' }, () =>
+            sameWithLateAnswers(ctx, {
+              ...lateSale,
+              read: (ctx, no) => voucherRows(ctx, ['SL_DATA', 'SL_DETL', 'SL_PR_DETL'], BOOK, no),
+              parts: [
+                { click: 'Party Code', text: PARTIES.local.code, key: 'Tab' },
+                { click: 'Item line 1', text: ITEMS.gold.code, key: 'Tab' },
+                { click: 'Gross line 1', text: '10', key: null },
+                { click: 'Rate line 1', text: '9000', key: null },
+                { click: '+ Add exchange', key: null },
+                { click: 'Exchange 1 ItCode', text: 'OG', key: 'Tab' },
+                { click: 'Exchange 1 NetWt', text: '10', key: null },
+                { click: 'Exchange 1 RTyp', text: 'N', key: null },
+                { click: 'Date', text: shownDate(day) },
+                { click: 'Exchange 1 NetAmt', text: '50000', key: 'Tab' },
+              ],
+            }),
+          );
+          const [og] = held.rows.SL_PR_DETL.map((row) => JSON.parse(row));
+          // 62,500 / 10 = 6,250 a gram; 50,000 / 6,250 / 10 x 100 = 80.
+          assert.equal(Number(og.ITM_TOUCH), 80);
+          return {
+            observation: `touch ${og.ITM_TOUCH} at every delay`,
+            expected: { touch: 80, same: held.delays },
+            database: held.rows,
+            downstream: { old: og },
+          };
+        } finally {
+          await exec(
+            ctx,
+            `DELETE FROM "RATE_MAST" WHERE tenant_id=$1 AND "GR_CODE"='' AND "VCH_DATE"=$2::date`,
+            day,
+          );
+        }
+      },
     ),
 
     C(
@@ -706,8 +763,18 @@ export function salesProofCases(h) {
         });
         const type = (keys) => page.keyboard.type(keys, { delay: 30 });
 
+        // "No bill has this number" is an answer, too: the date typed after it goes into the date (TR_SALE.cs:14681-14684).
+        let held = await hold(page, (url) => url.pathname === '/api/sales/09876');
+        await fillVoucherNo(page, '09876');
+        await box(page, 'Voucher No').press('Enter');
+        await type('0504');
+        await page.keyboard.press('Enter');
+        await held.stop();
+        const typed = shownDate(`${fiscalYearStart()}-04-05`);
+        await becomes(page, () => value(page, 'Date'), typed, 'the date typed after the number');
+
         // The keys wait for the answer, then go where the desktop would have them, and can be undone.
-        let held = await hold(page, item);
+        held = await hold(page, item);
         await box(page, 'Item line 1').focus();
         await type(ITEMS.gold.code);
         await page.keyboard.press('Enter');
@@ -795,12 +862,17 @@ export function salesProofCases(h) {
         await becomes(page, () => focused(page), 'Date', 'the cursor in the date');
         assert.equal(await page.getByTestId('sales-loaded').count(), 0);
         assert.equal(await page.getByText(/not found/i).count(), 0, 'no message');
-        assert.equal(await value(page, 'Voucher No'), next, 'the number the server will give');
+        await becomes(
+          page,
+          () => value(page, 'Voucher No'),
+          next,
+          'the number the server will give',
+        );
         // 5 April, day and month only: the year is the open one's.
         await box(page, 'Date').fill('0504');
         await box(page, 'Date').press('Enter');
         const typed = `${fiscalYearStart()}-04-05`;
-        assert.equal(await value(page, 'Date'), shownDate(typed));
+        await becomes(page, () => value(page, 'Date'), shownDate(typed), 'the whole date');
         await becomes(page, () => day.innerText(), weekday(typed));
         await box(page, 'Date').fill('0513');
         await box(page, 'Date').press('Enter');

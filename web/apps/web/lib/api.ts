@@ -17,7 +17,7 @@ import {
   type FailedRequest,
 } from './plainErrors';
 import { keptScreens } from './keptScreens';
-import { fillsTheEntry, pendingLookups } from './pendingLookups';
+import { fillsTheEntry, pendingLookups, type LookupEnd } from './pendingLookups';
 import { createSaveLedger, guardedAddress, SaveUnderWayError } from './saveCommand';
 import { refreshTokens } from './refreshLock';
 export { PageContextError } from './pageContext';
@@ -354,15 +354,18 @@ const read = async <T>(
   waitedFor = fillsTheEntry(p),
 ): Promise<T> => {
   const end = waitedFor ? pendingLookups.start(owner) : () => {};
-  let answered = false;
+  let ended: LookupEnd = 'failed';
   try {
     const answer = await call<T>(p);
     openedVersions.opened(owner, p, answer);
-    answered = true;
+    ended = 'answered';
     return answer;
+  } catch (error) {
+    if (error instanceof ApiError && [400, 404, 409, 422].includes(error.status)) ended = 'refused';
+    throw error;
   } finally {
     // After the caller's own `then`, so what it asks next counts as well.
-    setTimeout(() => end(answered), 0);
+    setTimeout(() => end(ended), 0);
   }
 };
 export const get = <T = any>(p: string) => read<T>(p);

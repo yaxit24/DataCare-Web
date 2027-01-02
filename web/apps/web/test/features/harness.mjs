@@ -195,7 +195,21 @@ export async function startStack({ artifacts }) {
   // IST). The cases read the same day from fixtures/businessClock.mjs. A caller's own timezoneId still wins.
   const browserTimeZone = businessTimeZone();
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = (options = {}) => newContext({ timezoneId: browserTimeZone, ...options });
+  // U498: FEATURE_E2E_LATE_MS makes every answer to a GET that late in every case (a run by hand; CI leaves it off).
+  const lateMs = Number(process.env.FEATURE_E2E_LATE_MS ?? 0);
+  browser.newContext = async (options = {}) => {
+    const context = await newContext({ timezoneId: browserTimeZone, ...options });
+    if (lateMs)
+      await context.route(
+        (url) => url.pathname.startsWith('/api/'),
+        async (route) => {
+          if (route.request().method() === 'GET')
+            await new Promise((done) => setTimeout(done, lateMs));
+          await route.fallback().catch(() => {});
+        },
+      );
+    return context;
+  };
   return {
     target,
     owner,

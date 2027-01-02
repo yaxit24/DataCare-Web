@@ -22,11 +22,11 @@ describe('the look-ups under way', () => {
     const { lookups, draw } = make();
     const item = lookups.start(1);
     const all = watch(lookups.settled(1));
-    item(true);
+    item('answered');
     const rate = lookups.start(1);
     await draw();
     expect(all.done).toBe(false);
-    rate(true);
+    rate('answered');
     await draw();
     expect(all.done).toBe(true);
   });
@@ -39,7 +39,7 @@ describe('the look-ups under way', () => {
     const mine = lookups.start(1);
     const after = watch(lookups.settled(1, since));
     const all = watch(lookups.settled(1));
-    mine(true);
+    mine('answered');
     await draw();
     expect(after.done).toBe(true);
     expect(all.done).toBe(false);
@@ -48,9 +48,11 @@ describe('the look-ups under way', () => {
   it('counts an answer once, and a failed one as failed', () => {
     const { lookups } = make();
     const end = lookups.start(1);
-    end(false);
-    end(false);
+    end('failed');
+    end('failed');
     expect([lookups.begun(), lookups.ended(), lookups.failed()]).toEqual([1, 1, 1]);
+    lookups.start(1)('refused');
+    expect([lookups.ended(), lookups.failed(), lookups.refused()]).toEqual([2, 1, 1]);
     expect(lookups.pending(1)).toBe(false);
   });
 

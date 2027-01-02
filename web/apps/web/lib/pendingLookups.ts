@@ -21,6 +21,12 @@ const ONLY_SHOWN = [
 export const fillsTheEntry = (path: string): boolean =>
   !ONLY_SHOWN.some((shown) => shown.test(path.split('?', 1)[0]!));
 
+/**
+ * How a question ended: with its answer; with a no of the server, which is an answer as well (a bill number nobody has is a
+ * new bill); or with none at all.
+ */
+export type LookupEnd = 'answered' | 'refused' | 'failed';
+
 /** What a look-up belongs to: the screen that asked. Null is a page that is not kept (lib/keptScreens.ts). */
 type Owner = number | null;
 
@@ -32,6 +38,7 @@ export function createPendingLookups(
   const open = new Map<number, Owner>();
   let begun = 0;
   let failed = 0;
+  let refused = 0;
   let ended = 0;
   const waiting = new Set<() => void>();
   /** `since`: only questions asked after that many (`begun()`). */
@@ -39,13 +46,14 @@ export function createPendingLookups(
     [...open].some(([question, asked]) => asked === owner && question > since);
 
   /** Counts a question; the function it gives ends it. */
-  function start(owner: Owner): (answered: boolean) => void {
+  function start(owner: Owner): (end: LookupEnd) => void {
     const question = ++begun;
     open.set(question, owner);
-    return (answered) => {
+    return (end) => {
       if (!open.delete(question)) return;
       ended += 1;
-      if (!answered) failed += 1;
+      if (end === 'failed') failed += 1;
+      if (end === 'refused') refused += 1;
       [...waiting].forEach((look) => look());
     };
   }
@@ -76,6 +84,7 @@ export function createPendingLookups(
     begun: () => begun,
     ended: () => ended,
     failed: () => failed,
+    refused: () => refused,
   };
 }
 

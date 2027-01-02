@@ -16,7 +16,7 @@ import { pendingLookups } from './pendingLookups';
  *   are dropped and the sign says so: they were meant for a cursor that did not get there. So are keys that would go into
  *   a help or message that opened.
  * - A click goes where it was made. With keys still held it takes its place behind them, as in the message queue; with none
- *   it ends the wait, and the answer fills its own row.
+ *   it ends the wait, and the answer fills its own row. Exit, and the buttons of a window, act at once.
  * - The browser's and the shell's chords (Ctrl, Cmd) and the F keys are not held.
  *
  * A Save waits too, by mouse as well: it goes out when every look-up of its screen is answered and every held key played.
@@ -98,6 +98,9 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
     event.preventDefault();
     event.stopImmediatePropagation();
   };
+  /** The button that leaves the screen acts at once. */
+  const leaves = (target: EventTarget | null) =>
+    target instanceof Element && !!target.closest('button[data-mnemonic="exit"]');
   const windowCount = () => document.querySelectorAll(WINDOWS).length;
 
   function sign(text: string, alert = false): void {
@@ -126,6 +129,7 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
     waiting = true;
     const mine = ++round;
     const failed = pendingLookups.failed();
+    const refused = pendingLookups.refused();
     const windows = windowCount();
     signAt = at;
     signSoon(WORDS.reading);
@@ -148,7 +152,9 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
     if (mine !== round) return;
     waiting = false;
     signOff();
-    if (pendingLookups.failed() !== failed || windowCount() > windows) {
+    // A no that let the cursor go on is an answer: a number no bill has opens the new one.
+    const stopped = pendingLookups.refused() !== refused && document.activeElement === at;
+    if (stopped || pendingLookups.failed() !== failed || windowCount() > windows) {
       const lost = held.length > 0 && windowCount() === windows;
       endWait();
       if (lost) sign(WORDS.refused, true);
@@ -210,6 +216,12 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
     if (event.isComposing || MODIFIERS.has(event.key)) return;
     if (event.ctrlKey || event.metaKey || /^F\d+$/.test(event.key)) return;
     if (!entryScreen(event.target)) return;
+    // Everything is answered and the cursor stands in another box already: the wait has done what it is for.
+    const moved = event.target !== signAt && !pendingLookups.pending(keptScreens.owner());
+    if (waiting && !held.length && moved) {
+      endWait();
+      signOff();
+    }
     if (waiting) {
       const { key, code, location, repeat, shiftKey, altKey } = event;
       held.push({ key: { key, code, location, repeat, shiftKey, altKey } });
@@ -220,7 +232,7 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
     if (event.key === 'Enter' || event.key === 'Tab') watch(event.target as Element);
   };
   const onPress = (event: MouseEvent) => {
-    if (!waiting || playing || !entryScreen(event.target)) return;
+    if (!waiting || playing || !entryScreen(event.target) || leaves(event.target)) return;
     // Behind the held keys: the cursor stays until they are played.
     if (held.length) return stop(event);
     endWait();
@@ -238,7 +250,8 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
     saving = mine;
     const owner = keptScreens.owner();
     const windows = windowCount();
-    const failed = pendingLookups.failed();
+    const withoutFigures = () => pendingLookups.failed() + pendingLookups.refused();
+    const before = withoutFigures();
     const saveSign = setTimeout(() => {
       if (mine !== saveRound) return;
       signAt = button;
@@ -251,7 +264,7 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
     takeSaveBack();
     signOff();
     if (keptScreens.owner() !== owner || windowCount() > windows) return;
-    if (pendingLookups.failed() !== failed) {
+    if (withoutFigures() !== before) {
       signAt = button;
       return sign(WORDS.notSaved, true);
     }
@@ -269,7 +282,7 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
   };
   const onClick = (event: MouseEvent) => {
     if (!(event.target instanceof HTMLElement) || !entryScreen(event.target)) return;
-    if (waiting && !playing && held.length) {
+    if (waiting && !playing && held.length && !leaves(event.target)) {
       held.push({ press: event.target });
       return stop(event);
     }

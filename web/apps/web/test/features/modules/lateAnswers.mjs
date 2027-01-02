@@ -14,6 +14,8 @@ const SCREEN_ITSELF = ['/api/me', '/api/context'];
 
 /** When a held answer may go, for the `n`th question of a burst asked `askedAt` ms after its first. */
 export const DELAYS = {
+  '60 ms': () => 60,
+  '120 ms': () => 120,
   '300 ms': () => 300,
   '2 s': () => 2000,
   // A burst is 1.2 s long; its last question is answered first and its first one last.
@@ -110,16 +112,21 @@ async function record(page, parts) {
   return { steps, went };
 }
 
-/** A box by its name, or by the caption beside it where it has none of its own. */
+/** A box by its name, or by the caption beside it where it has none of its own; or a button. */
 const boxNamed = (page, name) =>
   page
     .getByLabel(name, { exact: true })
     .or(
       page
         .locator('.field')
-        .filter({ has: page.locator('label', { hasText: new RegExp(`^${name}$`) }) })
+        .filter({
+          has: page.locator('label', {
+            hasText: new RegExp(`^${name.replace(/[+.()%/]/g, '\\$&')}$`),
+          }),
+        })
         .locator('input'),
     )
+    .or(page.getByRole('button', { name, exact: true }))
     .first();
 
 /** One step of the operator: a click or none, the text, the key. Gives the box it was done in. */

@@ -259,8 +259,12 @@ export function salesInvoiceWpT3fCases(h) {
           const item = page.getByLabel(`Item line ${row}`, { exact: true });
           await item.fill(code);
           await item.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
+          // The case sets the cursor by script, which no operator can while keys wait for an answer: it waits for the answer.
+          const answered = page.waitForResponse((r) => r.url().includes('/api/sales/item-pick'));
           await item.press('Enter');
           await waitFocus(page, 'Print Name');
+          await answered;
+          await page.waitForTimeout(150);
           const gross = page.getByLabel(`Gross line ${row}`, { exact: true });
           await gross.focus();
           await gross.press('Enter');
