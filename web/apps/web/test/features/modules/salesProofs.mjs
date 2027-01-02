@@ -1015,6 +1015,33 @@ export function salesProofCases(h) {
     ),
 
     C(
+      'late-answers.keys-without-a-pause',
+      'T03',
+      'mutation',
+      'U498. Keys that follow the Enter of a code at once, as a scanner sends them, wait as well: five times the code, seven Enters and the weight without a pause, and each time the weight stands in GrWt',
+      async (ctx) => {
+        const went = [];
+        for (let round = 0; round < 5; round++) {
+          const page = await open(ctx);
+          await box(page, 'Item line 1').focus();
+          await page.keyboard.type(ITEMS.gold.code);
+          for (let i = 0; i < 7; i++) await page.keyboard.press('Enter');
+          await page.keyboard.type('10');
+          await becomes(page, () => value(page, 'Print Name'), 'GOLD 22K ORNAMENT');
+          await becomes(page, () => value(page, 'Gross line 1'), '10', `GrWt, round ${round + 1}`);
+          went.push(await value(page, 'Gross line 1'));
+          await page.close();
+        }
+        return {
+          observation: `GrWt ${went.join(', ')}`,
+          expected: '10 each time',
+          database: {},
+          downstream: {},
+        };
+      },
+    ),
+
+    C(
       'late-answers.number-not-read',
       'T09',
       'mutation',

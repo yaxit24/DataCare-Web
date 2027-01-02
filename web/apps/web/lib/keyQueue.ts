@@ -202,19 +202,32 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
     }
   }
 
-  /** A look-up that starts while this key is handled, the leaving of its box included, holds the keys after it. */
+  /** Asks, once, whether the last Enter or Tab began a look-up. */
+  let watched: (() => void) | null = null;
+  function askNow(): void {
+    watched?.();
+    watched = null;
+  }
+  /**
+   * A look-up that starts while this key is handled, the leaving of its box included, holds the keys after it. The browser
+   * hands over a key that is waiting before it runs a timer, so the next key, paste or
+   * click asks first (a scanner sends its keys at once).
+   */
   function watch(at: Element): void {
     if (waiting) return;
     const begun = pendingLookups.begun();
     const look = () => {
       if (pendingLookups.pending(keptScreens.owner(), begun)) void wait(begun, at);
     };
-    queueMicrotask(look);
-    setTimeout(look, 0);
+    watched = look;
+    setTimeout(() => {
+      if (watched === look) askNow();
+    }, 0);
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (playing) return;
+    askNow();
     if (event.key === 'Escape') {
       // With a message at the box and nothing awaited, Esc takes the message away and no more: it does not leave the form.
       if (waiting) endWait();
@@ -245,11 +258,13 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
   };
   /** A paste keeps its place among the keys: into the box that is being read it would make another code of it. */
   const onPaste = (event: ClipboardEvent) => {
+    if (!playing) askNow();
     if (!waiting || playing || !entryScreen(event.target)) return;
     held.push({ paste: event.clipboardData?.getData('text/plain') ?? '' });
     stop(event);
   };
   const onPress = (event: MouseEvent) => {
+    if (!playing) askNow();
     if (!waiting || playing || !entryScreen(event.target) || leaves(event.target)) return;
     // Behind the held keys: the cursor stays until they are played.
     if (held.length) return stop(event);
