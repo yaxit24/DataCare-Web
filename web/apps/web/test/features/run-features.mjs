@@ -69,6 +69,7 @@ import { hallmarkSale } from './modules/hallmarkSale.mjs';
 import { webConditions } from './modules/webConditions.mjs';
 import { changedVoucher, changedVoucherOther } from './modules/changedVoucher.mjs';
 import { oldItemSales } from './modules/oldItemSales.mjs';
+import { walkRepl } from './modules/walkRepl.mjs';
 import { runSurface } from './surface/runner.mjs';
 
 /**
@@ -91,6 +92,7 @@ import { runSurface } from './surface/runner.mjs';
  * id). A new failure fails the run; a baseline case that now passes also fails the run until it is removed.
  */
 const MODULES = [
+  walkRepl,
   salesInvoice,
   purchaseInvoice,
   purchaseReport,

@@ -404,7 +404,7 @@ export async function openSession(stack, credentials) {
     consoleErrors.push(text);
   });
   page.on('pageerror', (error) => consoleErrors.push(`pageerror: ${error.message}`));
-  page.on('dialog', (dialog) => void dialog.accept());
+  page.on('dialog', (dialog) => void (globalThis.__dlg ? globalThis.__dlg(dialog) : dialog.accept()));
 
   // The saved session must still be authenticated: the dashboard renders, not the login screen.
   await page.goto('/dashboard');

@@ -85,50 +85,6 @@ export async function seedCatalogue(stack, { password }) {
   });
   assert(created, 'seedCompany must provision the base company');
 
-  // G104 (WP-T3): seedCompany provisions the desktop template's tax and URD purchase books 041-044. With them a
-  // Purchase screen offers five PURCHASE books and selects none, as CurBookHelp("PURCHASE") asks the desktop operator
-  // to choose (DC_Main.cs:1495-1508). The matrices were measured on the one PR book, so the fixture company keeps the
-  // four off; salesInvoiceLinkedOld switches 043 on around its cases. WP-FX15 adds the template's 035 to 039 and 049, off
-  // here for the same reason.
-  await sql(
-    `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK" IN ('035','036','037','038','039','041','042','043','044','049')`,
-  );
-
-  // The installer CO_SET_NEW that seedCompany now copies (MS_YEAR.cs:1555-1592) has TOT_AMT_ROF 0 (whole-rupee bill
-  // totals). The matrices' measured totals (65,517.27 ...) were taken with 2 decimals, so the fixture company keeps
-  // 2 decimals on purpose by leaving the setting NULL, which the web rule reads as 2 dp. (The desktop does not read
-  // a blank as 2: MS_OPNCOMP.cs:991 ToInteger.) settingsEffects sets it explicitly where it matters.
-  await sql(`UPDATE "CO_SET_NEW" SET "TOT_AMT_ROF"=NULL WHERE tenant_id=$1 AND "CO_CODE"='01'`);
-  // Likewise the installer CO_SET (MS_YEAR.cs:1568: TAX_ROF 2, LBR_ROF 0, ITM_RATE_ROF 0, CASH_LIMIT 0, LBR_TYPE G): the matrices'
-  // figures were measured with these blank (2 decimals throughout), so the fixture company leaves them blank on purpose.
-  // CASH_LIMIT keeps the installer's 0, no limit: a Sales bill is refused for a party whose earlier cash is over the limit
-  // even without cash on it (TR_SALE.cs:14811-14822), and the modules share one customer. A case about the limit sets it.
-  await sql(
-    `UPDATE "CO_SET" SET "TAX_ROF"=NULL,"LBR_ROF"=NULL,"ITM_RATE_ROF"=NULL,"LBR_TYPE"=NULL WHERE tenant_id=$1 AND "CO_CODE"='01'`,
-  );
-  // G201 (WP-C1G): seedCompany provisions the Lite Estimate 032 and Credit Note 346 beside the web's SL and SRT. With them
-  // the Sales book box and the Sales Return original-bill box offer two books and preselect none (BookSelect takes a book
-  // only when `preferred` matches or there is one; Sales passes "SAL"), as CurBookHelp asks the desktop operator to choose
-  // (DC_Main.cs:1489-1545). The matrices were measured on the one SL and SRT book, so the fixture company keeps the two
-  // new books off; the books module switches them on around its own cases (provisioning.lite-sales-books).
-  await sql(
-    `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK" IN ('032','346')`,
-  );
-
-  // B247: seedCompany provisions the return book PRT with the desktop 048's BOOK_TYPE 'F' (no tax proposed, no GST
-  // register). The purchase-return, report and refresh matrices were measured on a tax-invoice return book (GST 3%, the
-  // tax leg 14, TAX_DATA, the PrRtnBillGst print), so the fixture company keeps PRT a 'T' book, as the desktop's Debit
-  // Note 348; purchase-return.b247.provisioned-book-no-tax puts the provisioned 'F' back around its own case.
-  await sql(
-    `UPDATE "BOOK_DATA" SET "BOOK_TYPE"='T' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='PRT'`,
-  );
-
-  // B234: seedCompany now copies the installer's column setup (COL_MAST, 371 rows, MS_YEAR.cs:1571-1572), which hides
-  // Touch%, Fine, Lbr%, LCode ... on Tag Opening and BagWt, Ght%, GhtWt on Tag Cancel / Stock Adjust. The grid cases
-  // were measured with every column showing (no setup), and each column-setup case writes the rows it tests, so the
-  // fixture company starts with none; stock-adjust.b234.template-column-setup-backfill-hides-columns puts the installer's rows back for its case.
-  await sql(`DELETE FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`);
-
   // F06: a historic year next to the current one, so year scoping is exercised.
   await sql(
     `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE")
