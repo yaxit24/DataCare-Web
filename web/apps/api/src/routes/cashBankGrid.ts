@@ -48,6 +48,7 @@ export function registerCashBankGridRoutes(
       chqPrintName: b.chqPrintName,
       bankName: b.bankName,
       expectedVersion: sentVersion(req.body, req.query),
+      own: b.own,
       lines: b.lines, // a missing list is refused, not taken for an emptied grid (gridLines.ts)
     };
   };

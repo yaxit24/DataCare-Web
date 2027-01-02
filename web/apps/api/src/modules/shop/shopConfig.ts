@@ -51,6 +51,21 @@ export async function shopConfigTx<K extends ShopConfigKind>(
   );
 }
 
+/** The keys a kind ever had in this company, those that were taken away included. */
+export async function shopConfigKeysEverTx(
+  tx: Tx,
+  { tenantId, coCode }: ShopConfigScope,
+  kind: ShopConfigKind,
+): Promise<Set<string>> {
+  const rows = await tx.$queryRawUnsafe<Array<{ key: string }>>(
+    `SELECT DISTINCT "key" FROM "shop_config_log" WHERE tenant_id=$1 AND "co_code"=$2 AND "kind"=$3`,
+    tenantId,
+    coCode,
+    kind,
+  );
+  return new Set(rows.map((row) => row.key));
+}
+
 interface Change {
   kind: string;
   key: string;

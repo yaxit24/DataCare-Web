@@ -8,6 +8,7 @@ import {
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessNow, businessToday } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
+import { ownOfRow, storedOwnValuesTx, writeOwnValuesTx, type WithOwn } from '../shop/ownValues.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import {
   assertFiscalDateTx,
@@ -92,6 +93,7 @@ export type { TagCancelStoneInput } from './tagCancelRows.js';
 type CompleteScope = VoucherScope & { coYear: string; coBook: string };
 
 export interface TagCancelInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   /** Voucher date, `YYYY-MM-DD`; today when omitted (the form starts on the system date). */
   vchDate?: string | Date;
@@ -139,7 +141,7 @@ export interface TagCancelStoneView {
   itType: string;
 }
 
-export interface TagCancelLineView extends Omit<TagCancelRowCells, 'krOthWt' | 'krGhtWt'> {
+export interface TagCancelLineView extends Omit<TagCancelRowCells, 'krOthWt' | 'krGhtWt'>, WithOwn {
   srNo: number;
   oldSrNo: number;
   itName: string;
@@ -147,7 +149,7 @@ export interface TagCancelLineView extends Omit<TagCancelRowCells, 'krOthWt' | '
   stones: TagCancelStoneView[];
 }
 
-export interface TagCancelVoucherView {
+export interface TagCancelVoucherView extends WithOwn {
   /** Sent back as `expectedVersion` by the change and the delete. */
   version: string;
   mode: TagCancelMode;
@@ -652,6 +654,7 @@ const hasContent = (line: TagCancelLineInput): boolean =>
   Object.entries(line ?? {}).some(
     ([field, value]) =>
       field !== 'stones' &&
+      field !== 'own' &&
       value != null &&
       !(typeof value === 'string' && value.trim() === '') &&
       !(typeof value === 'number' && value === 0),
@@ -791,8 +794,10 @@ async function saveTx(
     ...(saved ? savedTagNos(saved.lines) : []),
   ]);
 
+  let savedOwn: Awaited<ReturnType<typeof storedOwnValuesTx>> | undefined;
   // K10: give the voucher's own tags back and clear its rows before the lines are resolved again.
   if (saved) {
+    savedOwn = await storedOwnValuesTx(tx, 'tagCancel', scope, voucherNo);
     const restores = await tagStockRestoresTx(tx, scope, saved.lines);
     await deleteWriteSetTx(tx, mode, scope, voucherNo, persistedHidden);
     for (const restore of restores) await restoreTagTx(tx, scope.tenantId, restore);
@@ -821,6 +826,7 @@ async function saveTx(
     kept: Record<string, unknown> | null;
     stones: TagCancelStoneRow[];
     row: number;
+    own: unknown;
   }
   const resolved: Resolved[] = [];
   for (const { line, row } of active) {
@@ -961,7 +967,7 @@ async function saveTx(
       }
       cells = { ...cells, trfrItCode: trfrItem.itCode };
     }
-    resolved.push({ cells, kept, stones, row });
+    resolved.push({ cells, kept, stones, row, own: line.own });
   }
 
   // The save's row filter (TR_TAG_CAN.cs:5099) and the item check (:5006).
@@ -1043,6 +1049,8 @@ async function saveTx(
   for (const row of lots) await insertRowTx(tx, 'LOT_DETL', scope.tenantId, row);
   const diamonds = diamondRows(ctx, writeLines, stoneItems);
   for (const row of diamonds) await insertRowTx(tx, 'DM_DATA', scope.tenantId, row);
+  const ownLines = writeCandidates.map(({ own, kept }) => ({ own, srNo: kept?.SR_NO }));
+  await writeOwnValuesTx(tx, 'tagCancel', scope, voucherNo, input, ownLines, savedOwn);
 
   return {
     vchNo: Number(voucherNo),
@@ -1110,6 +1118,7 @@ function lineView(
     itName: dbText(row.IT_NAME),
     trfrItName: dbText(row.TRFR_IT_NAME),
     stones: stones.map(stoneView),
+    ...ownOfRow(row),
   };
 }
 
@@ -1159,6 +1168,7 @@ export async function getTagCancel(
       empCode: dbText(header.EMP_CODE),
       empName: dbText(header.EMP_NAME),
       vchDesc: dbText(header.VCH_DESC),
+      ...ownOfRow(header),
       ...(await deleteFactsTx(tx, scope, [header])),
       lines: views,
       totals: tagCancelTotals(views),

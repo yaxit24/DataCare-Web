@@ -8,6 +8,7 @@ import { deleteTagImagesTx } from '../images/tagImages.js';
 import { deleteSrnoMastTagRowsTx } from './srnoMastTags.js';
 
 export interface TagOpeningLine {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   tagNo?: string;
   vchSrno?: number;
   /** The number is the one the screen generated when the item was entered (TOP-026), not typed. */
@@ -126,6 +127,7 @@ export interface TagOpeningStone extends StoneSubDetailInput {
 }
 
 export interface TagOpeningInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   mainUser?: string;
   vchDate?: Date | string;

@@ -11,6 +11,7 @@ import {
   writeMasterOpeningTx,
 } from '../finance/partyOpening.js';
 import { requiredVersion, versionOf } from '../vouchers/version.js';
+import { ownOfRow, writeMasterOwnValuesTx, type WithOwn } from '../shop/ownValues.js';
 
 /**
  * Party master (desktop MS_ACCT, menu Master → Party; MDI_FORM.cs:7600-7609 opens the form directly). One AC_MAST row
@@ -172,6 +173,7 @@ export interface PartyOpeningInput {
 }
 
 export interface PartySaveInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: PartyScope;
   user: string;
   entryMode: 'A' | 'E';
@@ -436,7 +438,7 @@ export async function listParties(prisma: any, scope: PartyScope): Promise<Party
   });
 }
 
-export interface PartyView {
+export interface PartyView extends WithOwn {
   code: string;
   values: Record<string, string | boolean>;
   groupName: string;
@@ -537,6 +539,7 @@ export async function getParty(
         exists: Boolean(op),
       },
       version: await partyVersionTx(tx, scope, code),
+      ...ownOfRow(row),
     };
   });
 }
@@ -638,7 +641,7 @@ export async function saveParty(
       if (taken) throw new PartyMasterValidationError(partyCodeTakenMessage(text(taken.name)));
     }
     const existing: any[] = await tx.$queryRawUnsafe(
-      `SELECT "MAIN_USER" FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "AC_CODE"=$4 ORDER BY row_id`,
+      `SELECT "MAIN_USER","custom" FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "AC_CODE"=$4 ORDER BY row_id`,
       tenantId,
       coCode,
       lcCode,
@@ -698,6 +701,8 @@ export async function saveParty(
       DATA_TRFR: 'N',
       VISIT_TRAN: 'AC',
     });
+    const opened = input.entryMode === 'E' ? existing[0] : undefined;
+    await writeMasterOwnValuesTx(tx, 'party', scope, code, input.own, opened);
     let opening = false;
     if (heads && heads.amount + heads.gold + heads.silver !== 0) {
       // A carried opening is kept unchanged or refused (WP-23, finance/partyOpening.ts writeMasterOpeningTx).

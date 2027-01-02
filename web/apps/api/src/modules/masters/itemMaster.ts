@@ -5,6 +5,7 @@ import { insertRowTx } from '../posting/posting.js';
 import { codeOnVoucherTx, lockCodeTx } from '../shared/codesInCompany.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { requiredVersion, versionOf } from '../vouchers/version.js';
+import { ownOfRow, writeMasterOwnValuesTx } from '../shop/ownValues.js';
 
 /**
  * Item master (desktop MS_ITEM, menu Master → Item; MDI_FORM.cs:7650-7659 opens the form directly). One ITEM_MAST row
@@ -187,6 +188,7 @@ export type ItemInput = {
   Partial<Record<(typeof FLAG_FIELDS)[number][0], boolean>>;
 
 export interface ItemSaveInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: ItemScope;
   user: string;
   entryMode: 'A' | 'E';
@@ -220,7 +222,7 @@ const lockTx = (tx: any, scope: ItemScope) =>
 
 async function itemVersionTx(tx: any, scope: ItemScope, code: string): Promise<string> {
   const rows: unknown[] = await tx.$queryRawUnsafe(
-    `SELECT ${SHOWN_COLUMNS.map((c) => `"${c}"::text`).join(',')} FROM "ITEM_MAST"
+    `SELECT ${[...SHOWN_COLUMNS, 'custom'].map((c) => `"${c}"::text`).join(',')} FROM "ITEM_MAST"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "IT_CODE"=$3`,
     scope.tenantId,
     scope.coCode,
@@ -237,7 +239,7 @@ async function itemVersionTx(tx: any, scope: ItemScope, code: string): Promise<s
 async function copiedColumnsTx(tx: any, scope: ItemScope, code: string) {
   const [row] = await tx.$queryRawUnsafe(
     `SELECT "MAIN_USER","UNICODE_NAME","TAG_IDTL_COL","AC_ITEM","OTH_DETL_POSTING","OTH_ITM_WT_REMOVE","ITM_WITH_LOT_STK",
-            "TAX_FREE_ITEM","APP_ITEM","EMP_COM_PRC"
+            "TAX_FREE_ITEM","APP_ITEM","EMP_COM_PRC","custom"
        FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "IT_CODE"=$3`,
     scope.tenantId,
     scope.coCode,
@@ -257,6 +259,7 @@ async function copiedColumnsTx(tx: any, scope: ItemScope, code: string) {
     TAX_FREE_ITEM: flag(row.TAX_FREE_ITEM),
     APP_ITEM: flag(row.APP_ITEM),
     EMP_COM_PRC: round(Number(row.EMP_COM_PRC ?? 0) || 0, 2),
+    custom: row.custom,
   };
 }
 
@@ -405,7 +408,7 @@ export async function getItem(prisma: any, scope: ItemScope, codeRaw: string) {
     for (const [key, column] of NUMBER_FIELDS) view[key] = num(row[column]);
     for (const [key, column] of FLAG_FIELDS) view[key] = text(row[column]) === 'Y';
     view.version = await itemVersionTx(tx, scope, code);
-    return view;
+    return { ...view, ...ownOfRow(row) };
   });
 }
 
@@ -483,9 +486,9 @@ export async function saveItem(prisma: any, input: ItemSaveInput): Promise<{ cod
         EMP_COM_PRC: copied.EMP_COM_PRC,
       }),
     };
-    const items: Array<{ IT_CODE: string; IT_NAME: string | null; MAIN_USER: string | null }> =
+    const items: Array<Record<'IT_CODE' | 'IT_NAME' | 'MAIN_USER' | 'custom', unknown>> =
       await tx.$queryRawUnsafe(
-        `SELECT "IT_CODE","IT_NAME","MAIN_USER" FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+        `SELECT "IT_CODE","IT_NAME","MAIN_USER","custom" FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2`,
         tenantId,
         coCode,
       );
@@ -540,6 +543,7 @@ export async function saveItem(prisma: any, input: ItemSaveInput): Promise<{ cod
         ...hidden,
       });
     }
+    await writeMasterOwnValuesTx(tx, 'item', input.scope, code, input.own, copied ?? same);
   });
   return { code };
 }

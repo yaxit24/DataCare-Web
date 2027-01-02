@@ -460,6 +460,7 @@ export async function writeOrderCancelTagsTx(
     const newSrNo = orderCancelTagSrNo(scope, voucherNo, t.srNo);
     const copy: Record<string, any> = {
       ...pick(source, BAR_DETL_COLUMNS, barDetl),
+      custom: source.custom, // S9a: what the shop wrote on the tag stays on it
       ...key,
       SR_NO: t.srNo,
       OLD_SRNO: t.srNo,
