@@ -4020,3 +4020,33 @@ reset inserts and drops the stone, lot and remark rows of the vouchers it delete
 without their `MAIN_STOCK` rows and leaves the `DM_DATA`, `LOT_DETL` and `REMARK_DATA` rows of the vouchers it deletes. Estimate
 Reset is not a Lite menu; before it reaches a shop of the Standard edition the reset must write and delete those itself
 (`orchestration/editions/STANDARD.md`, build order item 8).
+
+## A row with no rate for its group: one question at Save (G505)
+
+WEB-CHANGE, decided by the Mac, 2 Jan 2027, option (b) narrow. On the desktop an item whose group has no rate on the bill's
+day comes into the Sales grid with Rate and Amount blank (`TR_SALE.cs:12719-12756`, NextDm: the group's `RATE_MAST` row of the
+bill date, else the rate view), and the bill saves the making alone without a word; the Daily Rate re-opened does not fill a
+group made after it (`MS_RATE.cs:2314-2368`). The rate table stays as the desktop keeps it. The web asks once, at Save of a
+Sales bill, not at the line, when a gold or silver row (`ITEM_MAST.IT_TYPE` G or S) has a net weight, no rate and no metal
+amount and its group has no rate that day (no row, or 0; read the desktop's way: the bill date's row, else today's):
+"Row 2, BNG, 15.300 g: there is no rate for DJB on 02/01/2027, so only the making is charged. Save the bill like this?"
+Several rows make one question that names them (rows of one group share a clause). The cursor starts on No; No puts the
+cursor in the first named row's Rate with everything kept as typed; Yes saves as before, with the same print and postings.
+
+No question when the day has a rate and the box was emptied (a making-only bill on purpose), for an Mrp line or one priced by
+the piece (RtWith P, or the item's RATE_TYPE P), for a line with an amount typed, on a bill whose rate is left open (Rate
+Unfix), on an Estimate (a Sales book that is not a tax invoice, `BOOK_TYPE` other than T), and for a row of an old bill opened
+and saved with its item, tag, weight, rate, amount and MRP unchanged.
+
+- **Sales Return, items given: the same question.** A tag handed out with neither ITM_RATE nor MRP takes its group's day rate,
+  and none leaves ItRate blank (`TR_SALE_RTN.cs:8855-8943`; `saleReturnHelps.ts` `tagDayRateTx`), so the row keeps its weight
+  with no metal value as a Sales row does. The return asks the same question at Save; No goes to that row's ItRate. It has no
+  Rate Unfix and no Estimate case.
+- **Sales Order: no question.** The web's order tag scan takes the tag's own rate (`ITM_RATE`, `salesOrderTagScan.ts`) and
+  reads no day rate (the desktop fills the order's rate from `RATE_MAST` only under one registration, `TR_SALE_ORD.cs:7630-7670`,
+  and F1 in its Rate cell says "Please Insert Rate In Rate Master...and Try...." at `:7374-7394`). An order posts its advance,
+  old metal and rate cut, not the goods; the goods are sold later on a Sales bill, where the question stands.
+
+Code: `web/apps/web/lib/noRateQuestion.ts` (the rule and the words), `web/apps/web/app/(app)/txn/sales/useSaleNoRate.tsx`, the
+Sales Return save, and `GET /rate?items=…&date=…` (`web/apps/api/src/modules/sales/saleDayRates.ts`). Tests:
+`web/apps/web/test/noRateQuestion.test.ts`, `web/apps/api/test/saleDayRates.test.ts`, `saleDesktopRulesFx4.routes.db.test.ts`.

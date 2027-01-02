@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { blank, extendedHeaderFields, saleLinesToSave, type Line } from './saleLine';
+import { useSaleNoRate } from './useSaleNoRate';
 import { useSaleDiscountPct } from '../../../../lib/useSaleDiscountPct';
 import { useSalePrint } from './useSalePrint';
 import { SaleBalances } from './SaleBalances';
@@ -295,6 +296,7 @@ function SalesEntryPage() {
   const [typedTax, setTypedTax] = useState<HeldSaleTax | null>(null);
   const [typedTcs, setTypedTcs] = useState<HeldSaleTax | null>(null);
   const orderAdvance = useOrderAdvanceConfirm(); // owner decision 3B
+  const noRate = useSaleNoRate(); // G505: a gold or silver row whose group has no rate that day
   const { canDelete, known: rightsKnown } = useFormRights('Sales/Sales Invoice');
   // B393: the loaded bill's Lock Date and own USER_DELETE (the read returns them, as the delete route honours them).
   const [loadedFacts, setLoadedFacts] = useState<ReturnType<typeof deleteFactsOf>>(NO_DELETE_FACTS);
@@ -731,6 +733,7 @@ function SalesEntryPage() {
         return settleSaleLineTotals(l, calc(l).preview);
       });
       setLines(loadedLines.length ? loadedLines : [newLine()]);
+      noRate.loaded(loadedLines);
       return true;
     } catch (e) {
       // SAL-406, TR_SALE.cs:14681-14684: Enter on an unused number is a new bill, without a message.
@@ -813,6 +816,9 @@ function SalesEntryPage() {
     setResult(null);
     setBusy(true);
     try {
+      const amountType = String(companySetting(companySettings, 'SL_AMT_TYPE') ?? '');
+      const bill = { vchDate, rateUnfix: !!headerExtra.rateUnfix, bookType: bookTypes[coBook] };
+      if (!(await noRate.confirm(lines, { ...bill, amountType }))) return; // No: at the row's Rate
       const oldGold = oldGoldBody(ogRows);
       const linkedBody = linked.body();
       const body = {
@@ -1302,6 +1308,7 @@ function SalesEntryPage() {
             )}
 
             {orderAdvance.node}
+            {noRate.question}
             <SaleResidualPanel
               value={residual}
               notes={{ acCode, acName, coBook, vchNo: loadedVchNo }}

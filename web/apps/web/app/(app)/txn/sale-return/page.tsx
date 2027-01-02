@@ -6,6 +6,7 @@ import { useScreenApi } from '../../../../lib/screenApi';
 import { usePrintGate } from '../../../../lib/formRights';
 import { confirmVoucherDelete, deleteFactsOf } from '../../../../lib/voucherRefusal';
 import { useNoFirstQuestion } from '../../../../components/useNoFirstQuestion';
+import { confirmNoRate, issuedNoRateLines } from '../../../../lib/noRateQuestion';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import {
   companyFlag,
@@ -545,6 +546,15 @@ function LegacySaleReturnForm() {
     }
     setBusy(true);
     try {
+      // G505: an item given whose group has no rate that day asks once; No goes to that row's ItRate.
+      const toRate = (row: number) =>
+        setTimeout(() =>
+          document
+            .querySelector<HTMLInputElement>(`[aria-label="ItRate given row ${row + 1}"]`)
+            ?.focus(),
+        );
+      const io = { read: (path: string) => get(path), ask: noFirst.ask, toRate };
+      if (!(await confirmNoRate(issuedNoRateLines(issuedLines), {}, vchDate, io))) return;
       const body = {
         vchNo: openVch.trim(),
         coBook,
