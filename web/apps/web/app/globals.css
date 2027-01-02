@@ -402,6 +402,21 @@ button.danger {
 .voucher-actions u {
   text-decoration: underline;
 }
+/* U498: the sign at a box whose look-up is under way (lib/keyQueue.ts). */
+.wait-sign {
+  position: fixed;
+  z-index: 60;
+  max-width: 330px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  background: #fffbe6;
+  font-size: 12px;
+  pointer-events: none;
+}
+.wait-sign.alert {
+  border-color: #b91c1c;
+  color: #b91c1c;
+}
 /* U287: a screen's status line inside the fixed bar: one line, cut with an ellipsis, so the bar keeps its height. */
 .voucher-actions .msg.bar-status {
   flex: 0 1 auto;

@@ -224,6 +224,10 @@ function SalesEntryPage() {
   const [residual, setResidual] = useState(wp26.emptySaleResidual);
   const todayRates = useOldMetalTodayRates(vchDate);
   const [lines, setLines] = useState<Line[]>([blank()]);
+  const linesNow = useRef(lines);
+  linesNow.current = lines;
+  /** Counts the bills this form has held: a cleared form and an opened bill are each another one. */
+  const entryNo = useRef(0);
   const settingsState = useCompanySettingsState(); // B407: a failed read is said, and Save waits
   const companySettings = settingsState.values;
   // B386: SL_NWT_LOCK (blank 'N', MS_OPNCOMP.cs:1051-1053) locks a tagged row's weights for a non-administrator.
@@ -383,8 +387,14 @@ function SalesEntryPage() {
   );
 
   // B35/B36: a picked tag fills its row from GET /sales/tag-scan (TR_SALE.cs:12487-12640), priced from the day's rate.
-  async function scanTag(i: number, picked: Record<string, unknown>): Promise<boolean> {
+  // U498: an answer that comes after the bill was cleared or another one opened, or after the row got another tag, is dropped.
+  async function scanTag(
+    i: number,
+    picked: Record<string, unknown>,
+    fromCell = false,
+  ): Promise<boolean> {
     const tagNo = String(picked.code ?? picked.TAG_NO ?? '');
+    const asked = entryNo.current;
     // U238, TR_SALE.cs:12431-12440: a tag already on another row of the bill is refused at once; the typed tag stays in
     // the cell and the row is not filled.
     if (saleDuplicateTag(lines, i, tagNo)) {
@@ -397,11 +407,17 @@ function SalesEntryPage() {
       const scan = await get<SaleTagScanCells>(
         `/sales/tag-scan?tagNo=${encodeURIComponent(tagNo)}${serial}&vchDate=${encodeURIComponent(vchDate)}`,
       );
+      if (asked !== entryNo.current) return false;
+      const holds = (linesNow.current[i]?.tagNo ?? '').trim().toUpperCase();
+      if (fromCell && holds !== tagNo.trim().toUpperCase()) return false;
       // B265: under SL_ROW_CHANGE 'Y' a tag on the last row opens a new row, cursor in its TagNo (TR_SALE.cs:12716-12733).
       const opensRow = saleTagOpensRow(lines, i, rowWalk.rowChange);
       const walk = { ...rowWalk, opensRow, blank: newLine, policy: roundingPolicy };
       flushSync(() => setLines((ls) => saleRowsWithTag(ls, i, scan, walk)));
-      if (opensRow) focusSaleGridCell(i + 1, SALE_GRID_COLUMN.tagNo);
+      const at = document.activeElement;
+      const leftRow = at?.closest('[data-grid-row]')?.getAttribute('data-grid-row');
+      if (opensRow && (!leftRow || leftRow === String(i)))
+        focusSaleGridCell(i + 1, SALE_GRID_COLUMN.tagNo);
       return scan.found;
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
@@ -625,6 +641,7 @@ function SalesEntryPage() {
     cashBefore.current = null;
     setResidual(wp26.emptySaleResidual());
     setLines([newLine()]);
+    entryNo.current += 1;
   }
 
   /** SAL-624, FormVchNo (TR_SALE.cs:16054-16058): the form opened from a report closes after the save, without printing. */
@@ -661,12 +678,14 @@ function SalesEntryPage() {
     const vchNo = identity.vchNo.trim();
     if (!vchNo || !identity.coBook) return false;
     if (identity.coBook !== coBook) setCoBook(identity.coBook);
+    const asked = (entryNo.current += 1);
     setBusy(true);
     setErr('');
     try {
       const view = await get<any>(
         `/sales/${encodeURIComponent(vchNo)}?coBook=${encodeURIComponent(identity.coBook)}&coYear=${encodeURIComponent(identity.coYear || coYear)}&lcCode=${encodeURIComponent(identity.lcCode || lcCode)}`,
       );
+      if (asked !== entryNo.current) return false; // U498: cleared, or another bill asked for, meanwhile
       setLoadedVchNo(String(view.voucherNo));
       setLoadedVersion(String(view.version ?? ''));
       setLoadedFacts(deleteFactsOf(view));
@@ -1344,7 +1363,7 @@ function SalesEntryPage() {
               setLine={(i, key, value) => setLine(i, key, value)}
               onTotalsDraft={totalsDraft}
               onCellLeave={leaveTotalsCell}
-              onTagPick={(i, r) => void scanTag(i, r)}
+              onTagPick={(i, r) => void scanTag(i, r, true)}
               onItemPick={row.itemPicked}
               onTaggedItemEnter={row.printNameEntered}
               itemPath={saleItemPath(itemTypes[coBook])}

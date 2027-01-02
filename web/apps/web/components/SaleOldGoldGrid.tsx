@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  useEffect,
   useRef,
   useState,
   type Dispatch,
@@ -21,11 +22,15 @@ import {
   oldGoldRowFine,
   typeOldGoldAmount,
   type OgRow,
+  type OldMetalToday,
 } from '../lib/saleOldGold';
 import { LookupPicker } from './LookupPicker';
 import type { useOldMetalTodayRates } from './SaleResidualPanel';
 
 export { ogRowsFromView, oldGoldBody, oldGoldValue, type OgRow } from '../lib/saleOldGold';
+
+/** One change of a row, with the day's fine rates. */
+type Edit = (row: OgRow, today: OldMetalToday) => OgRow;
 
 /** Ctrl+D in the desktop's words (TR_SALE.cs:7469, :7481). */
 const REMOVE_QUESTION = 'This Row Record will Removed permantley ?';
@@ -95,10 +100,37 @@ export function SaleOldGoldGrid({
   const columns = COLUMNS.filter(
     (c) => converted || (c.key !== 'conversionPct' && c.key !== 'conversionWt'),
   );
-  const change = (i: number, next: (row: OgRow) => OgRow) =>
-    setOgRows((rs) => rs.map((r, j) => (j === i ? next(r) : r)));
+  /**
+   * U498: what was entered in a row before the rates of the date came, with the row as it was. The desktop reads the rates
+   * inside the Enter of the date (TR_SALE.cs:16929-16932), so the touch a row works back never takes another day's rate.
+   */
+  const early = useRef(new Map<number, { row: OgRow; edits: Edit[] }>());
+  /** As drawn last: an item found late calls `change` from an older drawing of the row. */
+  const now = useRef({ ogRows, todayRates });
+  now.current = { ogRows, todayRates };
+  const change = (i: number, next: Edit) => {
+    const { ogRows: drawn, todayRates: today } = now.current;
+    if (!today.known && drawn[i]) {
+      const kept = early.current.get(i) ?? { row: drawn[i], edits: [] };
+      early.current.set(i, { ...kept, edits: [...kept.edits, next] });
+    }
+    setOgRows((rs) => rs.map((r, j) => (j === i ? next(r, today) : r)));
+  };
+  useEffect(() => {
+    if (!ogRows.length) early.current.clear(); // another bill
+    if (!todayRates.known || !early.current.size) return;
+    const kept = early.current;
+    early.current = new Map();
+    setOgRows((rs) =>
+      rs.map(
+        (r, i) =>
+          kept.get(i)?.edits.reduce((row, edit) => edit(row, todayRates), kept.get(i)!.row) ?? r,
+      ),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todayRates.known, todayRates.of, ogRows.length]);
   const setOg = (i: number, k: keyof OgRow, v: string) =>
-    change(i, (r) => editOldGoldRow(r, k, v, todayRates));
+    change(i, (r, today) => editOldGoldRow(r, k, v, today));
   const focusCell = (row: number, key: Column['key']) => {
     const input = table.current?.querySelector<HTMLInputElement>(
       `[data-og-row="${row}"][data-og-key="${key}"] input`,
@@ -114,6 +146,7 @@ export function SaleOldGoldGrid({
   /** Ctrl+D asks, then clears the row (:7467-7481); an empty row is not saved. */
   const removeRow = (i: number) => {
     if (!window.confirm(REMOVE_QUESTION)) return;
+    early.current.clear(); // the rows after it have another place now
     setOgRows((rs) => (rs.length > 1 ? rs.filter((_, j) => j !== i) : []));
     window.alert(REMOVED);
   };
@@ -124,10 +157,8 @@ export function SaleOldGoldGrid({
       `/sales/item-pick?itCode=${encodeURIComponent(itCode)}&vchDate=${encodeURIComponent(vchDate)}`,
     ).catch(() => null);
     const rate = day?.oldMetalRate ? day.oldMetalRate.toFixed(2) : '';
-    change(i, (r) =>
-      r.itCode.trim() === itCode && !Number(r.rate)
-        ? editOldGoldRow(r, 'rate', rate, todayRates)
-        : r,
+    change(i, (r, today) =>
+      r.itCode.trim() === itCode && !Number(r.rate) ? editOldGoldRow(r, 'rate', rate, today) : r,
     );
   };
   const walk = columns.map((c) => c.key).filter((key) => key !== 'fine') as Array<keyof OgRow>;
@@ -223,7 +254,8 @@ export function SaleOldGoldGrid({
           const text = e.target.value;
           if (!amount) return setOg(i, c.key as keyof OgRow, text);
           setTyping({ row: i, text });
-          change(i, (r) => typeOldGoldAmount(r, text, before.current, todayRates));
+          const was = before.current;
+          change(i, (r, today) => typeOldGoldAmount(r, text, was, today));
         }}
         onBlur={(e) => {
           if (amount) setTyping(null);

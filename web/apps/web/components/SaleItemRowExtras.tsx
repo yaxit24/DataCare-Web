@@ -58,8 +58,11 @@ export function useSaleItemRow<L extends RowLine>(
       const name = String(picked.name ?? '');
       // Column 58 takes the item's RATE_TYPE (:12833); a blank Print Name its name (:12959-12961).
       const rateType = String(picked.RATE_TYPE ?? '').trim();
-      setLines((ls) =>
-        ls.map((l, j) => (j === i ? { ...l, rateType, remark: l.remark || name } : l)),
+      // Drawn at once, so the cursor finds the name in its box and selects it: drawn after, it stood before what was typed.
+      flushSync(() =>
+        setLines((ls) =>
+          ls.map((l, j) => (j === i ? { ...l, rateType, remark: l.remark || name } : l)),
+        ),
       );
       // The day's rate, the item's labour rate and Lbr%, and a per-piece item's LType (:12700-12790).
       const code = String(picked.code ?? '').trim();

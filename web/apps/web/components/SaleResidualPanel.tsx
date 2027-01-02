@@ -97,17 +97,22 @@ export function SaleResidualPanel({
  * :7911-7917): RATE_MAST SR_NO 1 of the last day on or before it, at this location; 0 without one.
  */
 export function useOldMetalTodayRates(vchDate: string) {
-  const [rates, setRates] = useState({ gold: 0, silver: 0 });
+  const [rates, setRates] = useState({ gold: 0, silver: 0, of: '' });
   useEffect(() => {
     let live = true;
     get<{ gold: number; silver: number }>(`/rate?fine=Y&date=${encodeURIComponent(vchDate)}`)
-      .then((r) => live && setRates({ gold: Number(r?.gold) || 0, silver: Number(r?.silver) || 0 }))
-      .catch(() => live && setRates({ gold: 0, silver: 0 }));
+      .then(
+        (r) =>
+          live &&
+          setRates({ gold: Number(r?.gold) || 0, silver: Number(r?.silver) || 0, of: vchDate }),
+      )
+      .catch(() => live && setRates({ gold: 0, silver: 0, of: vchDate }));
     return () => {
       live = false;
     };
   }, [vchDate]);
-  return rates;
+  /** U498: false until the rates are those of this date. */
+  return { ...rates, known: rates.of === vchDate };
 }
 
 /** What the print box holds: the file, the HuId Print box and CO_SET.DUP_PRINT. */

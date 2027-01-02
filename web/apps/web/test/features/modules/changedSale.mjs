@@ -1,3 +1,4 @@
+import { answered } from '../answered.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { seedApprovalTag } from './approvalHelpers.mjs';
 import { boxesOf, dayBefore, SECOND_ITEMS, setBox, takeCode } from './changedBoxes.mjs';
@@ -74,6 +75,7 @@ const upi = (amount) => async (page) => {
     await page.getByRole('button', { name: '+ UPI row', exact: true }).click();
   await line('AcCode').fill(PARTIES.bank.code);
   await line('AcCode').press('Tab');
+  await answered(page);
   await line('Id').fill('E9-UPI');
   await line('Amt').fill(amount);
   await line('Amt').press('Tab');
@@ -85,7 +87,10 @@ const account = (label) => async (page) => {
 const all =
   (...steps) =>
   async (page) => {
-    for (const step of steps) await step(page);
+    for (const step of steps) {
+      await step(page);
+      await answered(page);
+    }
   };
 const card = (amount) => all(box('Card ₹', amount), account('Card A/c'));
 const cheque = (amount) =>
@@ -267,6 +272,8 @@ export const changedSaleCases = (C) => [
       later: async (page) => {
         await newRow(page);
         await fillLine(page, 1, LINE_B);
+        // The line's item is known before the case types another code over it, as it is to the desktop's operator.
+        await answered(page);
       },
     }),
   ),
