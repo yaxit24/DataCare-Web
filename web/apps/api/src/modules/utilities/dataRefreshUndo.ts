@@ -276,7 +276,7 @@ registerUndoAdapter({
 
 // ---- The undo --------------------------------------------------------------------------------------------------------
 
-export interface UndoInput {
+export interface UndoCommand {
   operator: string;
   loginCoCode?: string;
   reason?: string;
@@ -314,7 +314,7 @@ export async function undoRun(
   prisma: any,
   runId: string,
   sessionScope: RepairScope,
-  input: UndoInput,
+  input: UndoCommand,
 ): Promise<UndoResult> {
   if (!/^[0-9]{1,18}$/.test(runId)) throw new RepairError('run-not-found', 'No such run.');
   return withTxBudget(prisma, sessionScope.tenantId, 'heavy', async (tx: any) => {

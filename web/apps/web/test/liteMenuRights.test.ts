@@ -45,8 +45,9 @@ const KNOWN_UNGRANTABLE = [
 ];
 
 describe('every menu key is a right the server can grant', () => {
-  it('Lite: each of the 49 desktop keys is in the server catalogue; Settings is not, for administrators only (O1)', () => {
-    expect(lite).toHaveLength(50);
+  // 48 desktop keys (Data Refresh is left out, owner decision 2 Jan 2027) and Settings.
+  it('Lite: each of the 48 desktop keys is in the server catalogue; Settings is not, for administrators only (O1)', () => {
+    expect(lite).toHaveLength(49);
     expect(lite.filter((m) => !getFormEntry(m.form)).map((m) => m.form)).toEqual([
       'Company/Settings',
     ]);

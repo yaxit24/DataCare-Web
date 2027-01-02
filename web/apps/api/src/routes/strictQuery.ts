@@ -7,8 +7,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
  * Fastify's validator removes the properties a schema does not list before the handler runs, so the handler would never
  * see the stray key. A `preValidation` hook therefore records the raw keys first (`recordUnknownQuery`), and the handler
  * answers after the central authorization has run (`refuseUnknownQuery`): a caller without the right is told 403, not
- * what is wrong with its request. The Data Refresh routes do the same with their `inspectRequest` / `invalidRequest`
- * (dataRefreshContract.ts); this is the same contract for a plain query string, with no dependency on that module.
+ * what is wrong with its request.
  */
 declare module 'fastify' {
   interface FastifyRequest {

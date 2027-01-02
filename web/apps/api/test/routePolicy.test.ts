@@ -281,8 +281,10 @@ describe('route policy registry', () => {
     // user per menu, read and saved by an administrator in every edition (owner addition 31 Dec, O6): 987 + 2 = 989.
     // An administrator pauses a user and lets the user in again (owner addition, 1 Jan 2027): 989 + 1 = 990.
     // The sign-up of a shop, what it offers and the sign-up itself (Phase B, S2): 990 + 2 = 992.
-    expect(routes).toHaveLength(992);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(992);
+    // Data Refresh and the Data Repair console leave the web (owner decision, 2 Jan 2027): the eight Data Refresh routes,
+    // the old POST /utilities/data-refresh and the four Data Repair routes go: 992 - 13 = 979.
+    expect(routes).toHaveLength(979);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(979);
 
     const policies = routes.map((route) => ({
       ...route,
@@ -1348,28 +1350,6 @@ describe('desktop Print-right boundary of the Company utilities (G225)', () => {
       form: 'Utilities/Backup',
       action: 'print',
       adminOnly: false,
-    });
-  });
-
-  it('puts the six Data Refresh actions on the caption Print right and leaves Data Repair administrator-only (MS_UPDATE.cs:2042-2050)', () => {
-    for (const [method, path] of [
-      ['GET', '/utilities/data-refresh/operations'],
-      ['GET', '/utilities/data-refresh/checks/:id'],
-      ['POST', '/utilities/data-refresh/:id/preview'],
-      ['POST', '/utilities/data-refresh/:id/apply'],
-      ['GET', '/utilities/data-refresh/runs'],
-      ['GET', '/utilities/data-refresh/account/:family/vouchers'],
-      ['GET', '/utilities/data-refresh/stock/:area/vouchers'],
-      ['POST', '/utilities/data-refresh/runs/:runId/undo'],
-    ] as const)
-      expect(routePolicyFor(method, path), `${method} ${path}`).toMatchObject({
-        form: 'Utilities/Data Refresh',
-        action: 'print',
-        adminOnly: false,
-        businessScope: true,
-      });
-    expect(routePolicyFor('POST', '/utilities/data-repair/:id/apply')).toMatchObject({
-      adminOnly: true,
     });
   });
 

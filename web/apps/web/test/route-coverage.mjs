@@ -220,7 +220,6 @@ const ME = {
  *   /settings                 reads `.some`            on the /settings payload
  *   /reports/tag-stock        reads `.count`           on the report payload
  *   /txn/reminders            reads `.overdueParties`  on the /reminders payload
- *   /utilities/data-repair    reads `.map`             on the operations payload
  *   /utilities/data-export    reads `.totals`          on the preview payload
  *   /utilities/estimate-reset reads `.totals`          on the preview payload
  *   /utilities/e-invoice      Object.keys(...)         on the gsp-config payload
@@ -260,8 +259,6 @@ async function installApiStubs(page) {
      *   /settings                        `{ fields: Field[]; values: Record<string, unknown> }`
      *   /reports/tag-stock               `{ totals: { count, pcs, netWt, fine, mrp } }`
      *   /reminders                       `{ receivables, ordersDue, summary: { overdueParties, ... } }`
-     *   /utilities/data-repair/runs      `{ runs: RunRow[] }`
-     *   /utilities/data-repair/operations`{ operations: Operation[] }`
      *   /utilities/data-export/preview   `{ tables: TablePreview[]; totals: Totals }`
      *   /utilities/estimate-reset/preview`{ diffs: Diff[]; totals: Totals }`
      *   /einvoice/gsp-config             an object the page passes to Object.keys
@@ -275,8 +272,6 @@ async function installApiStubs(page) {
         ordersDue: [],
         summary: { overdueParties: 0, totalOutstanding: 0, ordersDue: 0, ordersOverdue: 0 },
       });
-    if (path === '/utilities/data-repair/runs') return json(200, { runs: [] });
-    if (path === '/utilities/data-repair/operations') return json(200, { operations: [] });
     if (path === '/utilities/data-export/preview')
       return json(200, {
         kind: 'data-export-preview',

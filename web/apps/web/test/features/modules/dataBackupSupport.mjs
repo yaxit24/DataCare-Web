@@ -219,7 +219,7 @@ export async function download(page) {
   const bytes = await bytesOf(artifact);
   await page.getByText('Backup Process Complete.', { exact: true }).waitFor();
   const document = readArchive(bytes);
-  // Data Refresh asks for this checksum; the operator cannot read it in a packed file.
+  // The screen shows the file's checksum; the operator cannot read it in a packed file.
   await page.getByText(document.checksum, { exact: true }).waitFor();
   return { artifact, bytes, document };
 }

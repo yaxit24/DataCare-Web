@@ -283,13 +283,10 @@
     "MS_UPDATE"
    ],
    "formReferencedInWeb": true,
-   "state": "implemented-unverified",
+   "state": "scope-excluded",
    "evidence": null,
-   "note": "MS_UPDATE maintenance console.",
-   "webSurface": {
-    "kind": "route",
-    "surface": "GET /utilities/data-repair/operations"
-   },
+   "note": "MS_UPDATE maintenance console. Left out of the web: owner decision, 2 Jan 2027 (a voucher saves whole or not at all, and the updates mend old rows themselves). Its checks and repairs are the server command web/apps/api/src/data-refresh.ts; desktop-adaptations.md.",
+   "webSurface": null,
    "sharedSurfaceWith": []
   },
   {

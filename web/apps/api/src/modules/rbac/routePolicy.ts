@@ -6,7 +6,6 @@ import {
   APPROVAL_RETURN_ROUTES,
 } from './approvalRoutes.js';
 import { getFormEntry } from './formCatalog.js';
-import { DATA_REFRESH_PRINT_ROUTES } from './routePolicyDataRefresh.js';
 import { GST_CASH_BANK_PRINT_ROUTES } from './routePolicyGstCashBank.js';
 import { CRYSTAL_PRINT_ROUTES } from './routePolicyCrystalPrints.js';
 import { SALES_INVOICE_ROUTES } from './routePolicySales.js';
@@ -135,17 +134,6 @@ route('Utilities/Provision Company', ['POST /admin/companies/:coCode/provision']
 route('Utilities/Voucher Renumber', [
   'GET /utilities/vch-renumber/preview',
   'POST /utilities/vch-renumber/apply',
-]);
-route('Utilities/Data Refresh', ['POST /utilities/data-refresh', ...DATA_REFRESH_PRINT_ROUTES]);
-// Desktop MS_UPDATE maintenance console. Preview and apply rewrite historical data, so the whole console is
-// admin-only in the registry rather than by handler comment, and the actions are classified for what they do:
-// preview reads, apply deletes/rewrites. See SCOPED_ADMIN_ONLY — unlike the other admin routes these must
-// still validate the requested company/location/year against the session.
-route('Utilities/Data Repair', [
-  'GET /utilities/data-repair/operations',
-  'POST /utilities/data-repair/:id/preview',
-  'POST /utilities/data-repair/:id/apply',
-  'GET /utilities/data-repair/runs',
 ]);
 route('Utilities/Data Export', [
   'GET /utilities/data-export/preview',
@@ -1173,7 +1161,6 @@ route('Reports/Mfg Ledger', ['GET /reports/mfg-ledger', 'GET /reports/mfg-ledger
 route('Reports/Scheme Monthly Report', ['GET /reports/scheme-monthly']);
 
 const PRINT_ROUTES = new Set<string>([
-  ...DATA_REFRESH_PRINT_ROUTES,
   ...BACKUP_POLICY.print,
   'GET /years/print',
   'GET /company-identity/print',
@@ -1310,7 +1297,6 @@ const UPDATE_POST_ROUTES = new Set([
   'POST /admin/users/:loginName/password-reset',
   'POST /admin/users/:loginName/pause',
   'POST /utilities/vch-renumber/apply',
-  'POST /utilities/data-refresh',
   'POST /utilities/data-export/mark-exported',
   'POST /utilities/data-export/reset-flags',
   'POST /settings',
@@ -1342,9 +1328,6 @@ const READ_POST_ROUTES = new Set([
   'POST /utilities/estimate-reset/preview',
   'POST /utilities/data-import/lite/preview',
   ...BACKUP_POLICY.readPost,
-  // Reads only: the framework asserts a preview writes nothing, and the diff it returns is what the operator
-  // reviews before any apply exists.
-  'POST /utilities/data-repair/:id/preview',
 ]);
 
 // A POST that removes or rewrites historical rows is a delete, not a create, so a delegated (non-admin) grant of
@@ -1352,7 +1335,6 @@ const READ_POST_ROUTES = new Set([
 const DELETE_POST_ROUTES = new Set([
   'POST /companies/:coCode/reset',
   'POST /purchases/:vchNo/delete-stray-link',
-  'POST /utilities/data-repair/:id/apply',
   'POST /utilities/estimate-reset/apply',
   ...BACKUP_POLICY.deletePost,
 ]);
@@ -1370,11 +1352,6 @@ const ADMIN_ONLY = new Set([
   'POST /companies/:coCode/reset',
   'GET /utilities/vch-renumber/preview',
   'POST /utilities/vch-renumber/apply',
-  'POST /utilities/data-refresh',
-  'GET /utilities/data-repair/operations',
-  'POST /utilities/data-repair/:id/preview',
-  'POST /utilities/data-repair/:id/apply',
-  'GET /utilities/data-repair/runs',
 ]);
 
 /**
@@ -1385,13 +1362,7 @@ const ADMIN_ONLY = new Set([
  * validation for it would let an administrator's request name a company/location/year the session never
  * selected. `NO_BUSINESS_SCOPE` therefore subtracts these rather than inheriting all of `ADMIN_ONLY`.
  */
-const SCOPED_ADMIN_ONLY = new Set([
-  ...SHOP_SETTINGS,
-  'GET /utilities/data-repair/operations',
-  'POST /utilities/data-repair/:id/preview',
-  'POST /utilities/data-repair/:id/apply',
-  'GET /utilities/data-repair/runs',
-]);
+const SCOPED_ADMIN_ONLY = new Set([...SHOP_SETTINGS]);
 
 const NO_BUSINESS_SCOPE = new Set([
   'GET /company-identity/states',

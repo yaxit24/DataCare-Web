@@ -17,15 +17,7 @@ const PASSWORD = 'Kesar-Bagh-12';
 const NO_RIGHTS = 'You Have No Rights.....';
 const COLUMNS = ['View', 'Edit', 'Delete', 'Print'];
 const MENUS = {
-  Company: [
-    'Company',
-    'Year Create',
-    'Balance TrFr',
-    'Books',
-    'User Create',
-    'Data Refresh',
-    'Data Backup',
-  ],
+  Company: ['Company', 'Year Create', 'Balance TrFr', 'Books', 'User Create', 'Data Backup'],
   ExtraTran: ['Approval Isu', 'Approval Rtn', 'Fine Jv Entry'],
   Master: [
     ...['Party', 'Address', 'Product', 'Group', 'Item', 'AutoItem', 'Employee', 'Tax'],

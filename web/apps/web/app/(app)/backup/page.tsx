@@ -20,7 +20,7 @@ export default function BackupPage() {
   const router = useRouter();
   const [destinationSelected, setDestinationSelected] = useState(false);
   const [busy, setBusy] = useState(false);
-  /** The checksum of the file just made: Data Refresh asks for it before it repairs anything. */
+  /** The checksum of the file just made, so the operator can tell this file from another. */
   const [checksum, setChecksum] = useState('');
   /** Whole megabytes that have arrived. */
   const [received, setReceived] = useState(0);
@@ -199,7 +199,7 @@ export default function BackupPage() {
         )}
         {checksum && (
           <p>
-            Backup checksum (Data Refresh asks for it): <code>{checksum}</code>
+            Backup checksum: <code>{checksum}</code>
           </p>
         )}
       </div>

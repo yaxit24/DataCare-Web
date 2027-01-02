@@ -1954,15 +1954,15 @@
       "form": "MS_UPDATE",
       "module": "masters",
       "kind": "master",
-      "mappingClassification": "conceptual-engine",
+      "mappingClassification": "waived-documented",
       "desktopSurface": 2,
       "desktopGridCols": 0,
-      "webSurface": 5,
-      "webGridColumns": 5,
-      "residual": 0,
+      "webSurface": 0,
+      "webGridColumns": 0,
+      "residual": 2,
       "targetSurface": 2,
       "owningPhase": "P10",
-      "webFiles": ["web/apps/web/app/(app)/utilities/data-refresh/page.tsx"]
+      "webFiles": []
     },
     {
       "form": "MS_YEAR",

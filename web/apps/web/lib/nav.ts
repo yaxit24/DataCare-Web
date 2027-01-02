@@ -386,8 +386,6 @@ export const NAV: NavGroup[] = [
       { label: 'Data Export', href: '/utilities/data-export', ready: true },
       { label: 'Estimate Reset', href: '/utilities/estimate-reset', ready: true },
       { label: 'Data Import', href: '/utilities/data-import', ready: true, hiddenUntilCtrlO: true },
-      { label: 'Data Refresh', href: '/utilities/data-refresh', ready: true },
-      { label: 'Data Repair', href: '/utilities/data-repair', ready: true },
       { label: 'Provision Company', href: '/admin/provision', ready: true },
       { label: 'e-Invoice (IRN)', href: '/utilities/e-invoice', ready: true },
       { label: 'Year-End Close', href: '/utilities/year-end', ready: true },

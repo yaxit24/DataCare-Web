@@ -20,7 +20,7 @@ Capabilities: C create, R reopen a saved voucher, E edit it, D delete it, P prin
 
 | Tab | Menus | FULL | PARTIAL | REPORT | CONTAINED | MISSING | P1-core | P1-edition | defer |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Company | 16 | 0 | 15 | 1 | 0 | 0 | 14 | 1 | 1 |
+| Company | 16 | 0 | 14 | 1 | 0 | 1 | 14 | 1 | 1 |
 | Master | 23 | 0 | 23 | 0 | 0 | 0 | 14 | 9 | 0 |
 | Transaction | 24 | 0 | 24 | 0 | 0 | 0 | 13 | 11 | 0 |
 | ExtraTran | 21 | 0 | 21 | 0 | 0 | 0 | 10 | 11 | 0 |
@@ -33,7 +33,7 @@ Capabilities: C create, R reopen a saved voucher, E edit it, D delete it, P prin
 | Analysis | 8 | 0 | 0 | 8 | 0 | 0 | 8 | 0 | 0 |
 | Other | 24 | 0 | 23 | 0 | 1 | 0 | 21 | 3 | 0 |
 | Crm | 2 | 0 | 1 | 1 | 0 | 0 | 0 | 2 | 0 |
-| **All** | **198** | **0** | **131** | **65** | **1** | **1** | **131** | **66** | **1** |
+| **All** | **198** | **0** | **130** | **65** | **1** | **2** | **131** | **66** | **1** |
 
 ## Completion-register corrections
 
@@ -49,7 +49,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 | Books | `MS_BOOK` | `/masters/books` | `C R E D - L` | PARTIAL | P1-core |
 | Company | `MS_COMPANY` | `/masters/companies`, `/admin/provision` | `C R E D - L` | PARTIAL | P1-core |
 | Data Backup | `UT_BKP` | `/backup` | `C - - - - -` | PARTIAL | P1-core |
-| Data Refresh | `MS_UPDATE` | `/utilities/data-refresh`, `/utilities/data-repair` | `C - - - - L` | PARTIAL | P1-core |
+| Data Refresh | `MS_UPDATE` | — | `- - - - - -` | MISSING | P1-core |
 | Location | `MS_LOCT` | `/masters/locations` | `C R E D - L` | PARTIAL | P1-core |
 | Main Menu | — | `/dashboard` | `- - - - - -` | REPORT | defer |
 | Menu Set | `MS_WINDOW_SET` | `/utilities/window-tiles` | `- R - - - L` | PARTIAL | P1-edition |
@@ -129,10 +129,10 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 
 - **Desktop:** `MS_UPDATE` — direct constructor ([MDI_FORM.cs:7461-7470](../../unified/src/csharp/DataCareNext/MDI_FORM.cs#L7461-L7470)).
 - **Does:** Rebuilds or repairs derived ledger, stock, schema, image, scheme and manufacturing data.
-- **Looks:** Six operator actions in desktop tab order: Account, Stock, Field Update, Approval Adj, Image Data and Old Field, each with a plain-wording preview. Account checks and repairs one voucher family at a time; Stock checks every voucher type the Lite edition makes and lists, area by area, the vouchers whose stock, stone or lot rows differ from the desktop builders, says what it covers and what it does not check, and writes nothing (no Apply); Old Field checks its data statements against the company's data and lists, by table, the records they would change; the History list offers Undo for an applied Account, Approval Adj or Field Update run.
+- **Looks:** Not a screen of the web: left out by owner decision, 2 Jan 2027 (a voucher saves whole or not at all, and the updates mend old rows themselves). Its checks and repairs are the server command web/apps/api/src/data-refresh.ts (check, apply, undo, runs), for us, one shop and company at a time.
 - **Writes:** APR_DETL, SL_DETL, RATE_CUT_ISU, BAR_DETL, AC_DATA, MAIN_STOCK, BOOK_DATA, CASH_DATA, BANK_RECONCILE, TAG_IMAGE_DATA.
-- **Web:** `/utilities/data-refresh`, `/utilities/data-repair`; `POST /utilities/data-refresh`, `GET /utilities/data-repair/operations`, `POST /utilities/data-repair/:id/preview`, `POST /utilities/data-repair/:id/apply`, `GET /utilities/data-refresh/checks/:id`, `POST /utilities/data-refresh/:id/preview`, `POST /utilities/data-refresh/:id/apply`, `GET /utilities/data-refresh/stock/:area/vouchers`, `POST /utilities/data-refresh/runs/:runId/undo`. Can: create, list.
-- **Remaining:** Approval Adj has full preview/apply, exact two-table write-set, audit, rollback and replay proof. Account checks and repairs per voucher family: Contra, Fine Jv, Cash/Bank, Purchase and Sales apply after their real-year replay (G46, D10, D11); Purchase Return and Sales Return check only (G45, B42, B43); Order Cancel, Sales Order, Wholesale and Wh Sales Return check only, preview until a real-year replay (G45, B44). Stock is a read-only check of every voucher type the Lite edition makes (MAIN_STOCK, DM_DATA and LOT_DETL in twelve areas: 27 of the desktop's 74 builders, after its corrections, each area with a fixture derived by hand); the 47 builders of voucher types Lite never makes are named as not checked; the real-year replay and Apply are open (G47, G109, D11). Field Update runs its two repairs and can be undone. Old Field's 1,768 statements are sorted by verb and table, and the 427 that change or add business records are checked against the company's data and never run (G48, G109). Image Data is a verified no-op. An applied Account, Approval Adj or Field Update run can be undone once, in its own location and year, refused when anything changed since. Every operator text is plain wording (U103). The six actions need the caption's Print right (G225); the Stock Apply, the real-year replay of Stock and desktop-runtime comparison remain open. WP-X3F (B131): the web writers fill MAIN_STOCK.ENTRY_TIME with the voucher's time, so the Stock check finds a web sale a match and a web purchase minor only in ITM_LOT and ITM_DISC (U25) and in the blank table code a desktop Stock Refresh fills (MS_UPDATE.cs:3047, also on a sale's old-gold row).
+- **Web:** no screen; no API. Can: none.
+- **Remaining:** Left out on purpose (owner decision, 2 Jan 2027): no menu, no rights form, no route; an old address is not found. The screens that left something for it were mended first, and the whole-day tests prove that its checks then find nothing (refreshFindings.ts). desktop-adaptations.md "Data Refresh: left out on the web"; docs/handbook/web/data-refresh.md.
 - **Owners:** X27, P11-01, X06, N26, G225, N212, G47, G48, G109.
 - **Evidence:** [MS_UPDATE.cs:2042-3047](../../unified/src/csharp/DataCareNext/MS_UPDATE.cs#L2042-L3047), [MS_UPDATE.cs:8809-9038](../../unified/src/csharp/DataCareNext/MS_UPDATE.cs#L8809-L9038), [data-refresh.md](../../docs/handbook/web/data-refresh.md), [Ac_Stock.cs:11-894](../../unified/src/csharp/DataCareNext/Ac_Stock.cs#L11-L894), [MS_UPDATE.cs:9412-32332](../../unified/src/csharp/DataCareNext/MS_UPDATE.cs#L9412-L32332), [MDI_FORM.cs:7690-8628](../../unified/src/csharp/DataCareNext/MDI_FORM.cs#L7690-L8628), [DC_Main.cs:1489-1500](../../unified/src/csharp/DataCareNext/DC_Main.cs#L1489-L1500).
 
