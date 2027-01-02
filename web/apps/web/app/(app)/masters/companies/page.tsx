@@ -18,6 +18,8 @@ import { companyTakenMessage } from '../../../../lib/companyTaken';
 import { datesOfYear, newCompanyForm, openYear } from '../../../../lib/newCompany';
 import { todayLocal } from '../../../../lib/localDate';
 import { CompanyResetPanel } from '../../../../components/CompanyResetPanel';
+import { SaleNewAddressQuestion } from '../../../../components/SaleNewAddress';
+import { companyOnOpen, newCompanyQuestion } from '../../../../lib/newCompanyQuestion';
 import { ActionBar } from '../../../../components/ActionBar';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import type { HelpColumn } from '../../../../lib/msHelp';
@@ -95,6 +97,8 @@ export default function CompanyPage() {
   const router = useRouter();
   const { coCode, coYear } = useBusinessScope();
   const [companies, setCompanies] = useState<{ CO_CODE: string; CO_NAME: string }[]>([]);
+  /** The question before a new company in a shop that has one (lib/newCompanyQuestion.ts). */
+  const [ask, setAsk] = useState<string | null>(null);
   const [form, setForm] = useState(blank);
   const [search, setSearch] = useState('');
   const [mode, setMode] = useState<'view' | 'new' | 'edit'>('view');
@@ -184,7 +188,9 @@ export default function CompanyPage() {
     void load()
       .then(async (list) => {
         await get(`/company-identity/${encodeURIComponent(coCode)}`);
-        startNew(list);
+        // G503: the sign-up's "Add your address" opens the company that is open (lib/newCompanyQuestion.ts).
+        if (companyOnOpen(window.location.search) === 'current') await open(coCode);
+        else startNew(list);
       })
       .catch((e) => setMessage(errorText(e)));
   }, [coCode]);
@@ -199,6 +205,32 @@ export default function CompanyPage() {
       setBusy(false);
     }
   };
+  const saveNow = () =>
+    act(async () => {
+      const { version, ...identity } = form;
+      const payload = {
+        ...identity,
+        ...(mode === 'edit'
+          ? { expectedVersion: version }
+          : {
+              sourceCoCode: source,
+              importAllParties,
+              firstYear: {
+                coYear: year,
+                opDate: opDate || undefined,
+                clDate: clDate || undefined,
+              },
+            }),
+      };
+      const saved =
+        mode === 'new'
+          ? await post<Record<string, string>>('/company-identity', payload)
+          : await put<Record<string, string>>('/company-identity', payload);
+      // CLEAR_DATA after the save (:6063-6072): an empty form for a new company, the cursor in Co Name (:5704).
+      if (saved.CO_CODE) startNew(await load());
+      nameAfterClear.current = true;
+      setMessage('Data Are Saved.');
+    });
   // The boxes are disabled while `busy`, so the cursor goes in with the render that frees them.
   const nameAfterClear = useRef(false);
   useEffect(() => {
@@ -386,6 +418,16 @@ export default function CompanyPage() {
       onKeyDown={(event) => onScreenKeyDown(event as unknown as ScreenKeyEvent)}
     >
       <h1>Company Master</h1>
+      <SaleNewAddressQuestion
+        open={!!ask}
+        text={ask ?? ''}
+        onAnswer={(yes) => {
+          setAsk(null);
+          if (yes) saveNow();
+          // No: back to the form with everything still typed, the cursor in Co Name.
+          else setTimeout(() => document.getElementById(companyFieldId('CO_NAME'))?.focus(), 0);
+        }}
+      />
       {message && (
         <div role="status" className="msg">
           {message}
@@ -428,33 +470,17 @@ export default function CompanyPage() {
         }
         saveRef={saveRef}
         saveDisabled={!editable || saveLocked}
-        onSave={() =>
-          act(async () => {
-            const { version, ...identity } = form;
-            const payload = {
-              ...identity,
-              ...(mode === 'edit'
-                ? { expectedVersion: version }
-                : {
-                    sourceCoCode: source,
-                    importAllParties,
-                    firstYear: {
-                      coYear: year,
-                      opDate: opDate || undefined,
-                      clDate: clDate || undefined,
-                    },
-                  }),
-            };
-            const saved =
-              mode === 'new'
-                ? await post<Record<string, string>>('/company-identity', payload)
-                : await put<Record<string, string>>('/company-identity', payload);
-            // CLEAR_DATA after the save (:6063-6072): an empty form for a new company, the cursor in Co Name (:5704).
-            if (saved.CO_CODE) startNew(await load());
-            nameAfterClear.current = true;
-            setMessage('Data Are Saved.');
-          })
-        }
+        onSave={() => {
+          // A new company in a shop that has one asks first (owner O5 allowed it in Lite; MS_COMPANY.cs:5911-5915 refused).
+          const question = newCompanyQuestion({
+            mode,
+            code: form.CO_CODE ?? '',
+            companies,
+            openCode: coCode,
+          });
+          if (question) setAsk(question);
+          else saveNow();
+        }}
         busy={busy}
         // BtnCancel_Click = CLEAR_DATA (MS_COMPANY.cs:6641-6650): back to a blank new company with the next code.
         onCancel={() =>
