@@ -39,6 +39,7 @@ import {
   familyTallies,
   groupDifferences,
   normaliseCase,
+  orderAdvanceAckFrom,
   orderDependencies,
   placeholderFor,
   replayOrder,
@@ -369,6 +370,12 @@ async function main() {
       };
       try {
         let r = await attempt(false);
+        // D3: the desktop operator confirms another customer's order advance; the replay answers Yes as the screen does.
+        const ack = orderAdvanceAckFrom(r);
+        if (ack) {
+          request.body = { ...request.body, orderAdvanceAck: ack };
+          r = await attempt(false);
+        }
         let numberingCollision;
         // The web's own MAX(VCH_NO)+1 reused a number it had already written: a numbering defect. Record it, then
         // place the number explicitly so the voucher is still compared.

@@ -166,6 +166,23 @@ export function orderDependencies(v, scope) {
   return [...deps];
 }
 
+/**
+ * The operator's Yes to a sale's order-advance question (owner decision D3; TR_SALE.cs:7206-7311 lets the desktop
+ * operator take another customer's order or more than is open): the acknowledgement the screen sends back from the
+ * 409 `order-advance-confirm` details (orderAdvanceConfirm.ts). Null when the answer asked something else.
+ */
+export function orderAdvanceAckFrom(response) {
+  if (response?.status !== 409 || response.json?.error !== 'order-advance-confirm') return null;
+  const rows = response.json?.details?.rows;
+  if (response.json?.details?.reason !== 'confirm' || !Array.isArray(rows) || !rows.length)
+    return null;
+  return rows.map((r) => ({
+    orderKey: r.orderKey,
+    orderParty: r.orderParty,
+    openAmount: r.openAmount,
+    adjustAmount: r.adjustAmount,
+  }));
+}
 /** One voucher identity: the book and the number compared as a number, so '7', '00007' and '000007' agree. */
 export function voucherId(book, vchNo) {
   const no = str(vchNo);
