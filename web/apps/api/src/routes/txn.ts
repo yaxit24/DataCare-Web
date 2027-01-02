@@ -3153,7 +3153,13 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   app.get('/repair-karigar-issues/open-lines', auth, async (req, reply) => {
     const q = (req.query ?? {}) as Record<string, unknown>;
     return run(reply, 200, () =>
-      listOpenCustomerRepairLines(prisma, readScope(req), String(q.q ?? ''), Number(q.limit ?? 50)),
+      listOpenCustomerRepairLines(
+        prisma,
+        readScope(req),
+        String(q.q ?? ''),
+        // B143: the F1 help lists the whole query (MS_HELP.cs:1745-1852).
+        q.help === 'Y' ? null : Number(q.limit ?? 50),
+      ),
     );
   });
   app.get('/repair-karigar-issues/:vchNo/print', auth, async (req, reply) => {
@@ -3258,7 +3264,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         readScope(req),
         String(q.acCode ?? ''),
         String(q.q ?? ''),
-        Number(q.limit ?? 50),
+        // B143: the F1 help lists the whole query (MS_HELP.cs:1745-1852).
+        q.help === 'Y' ? null : Number(q.limit ?? 50),
       ),
     );
   });
@@ -3367,7 +3374,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         readScope(req),
         String(q.acCode ?? ''),
         String(q.q ?? ''),
-        Number(q.limit ?? 50),
+        // B143: the F1 help lists the whole query (MS_HELP.cs:1745-1852).
+        q.help === 'Y' ? null : Number(q.limit ?? 50),
       ),
     );
   });
@@ -5137,7 +5145,9 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   app.get('/stock/stock-adjust/lots', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     const q = (req.query ?? {}) as Record<string, string | undefined>;
-    return run(reply, 200, () => stockAdjustLots(prisma, scopeOf(req), q.kind, q.q, q.limit));
+    return run(reply, 200, () =>
+      stockAdjustLots(prisma, scopeOf(req), q.kind, q.q, q.help === 'Y' ? null : q.limit),
+    );
   });
   app.get('/stock/stock-adjust/:vchNo', auth, stockAdjustRoute.read);
   app.post('/stock/stock-adjust', auth, stockAdjustRoute.create);

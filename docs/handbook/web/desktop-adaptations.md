@@ -647,7 +647,7 @@ only when the code is not found, blank included, then fills the box from the ope
   100 and Group 250 (`TR_PURC.cs:10463-10471`); Item Stock Limits' labour code LbrCode 90, Category 250 and LbrValue 110
   from `LBR_MAST` by category and code (`MS_STK_LIMIT.cs:1324-1347`); the tag help of `/lookup/tags` TagNo, ItCode,
   GrWt, NetWt and Mrp (no ItName, DesignNo). The lot helps of Stock Adjust and Tag Cancel and the repair screens' open
-  lines still answer one page (B143). A pick fills the code and leaves the cursor in the box with the code selected, and
+  lines list their whole query for `help=Y` (B143, WP-M2F); their type-ahead keeps its page. A pick fills the code and leaves the cursor in the box with the code selected, and
   the next Enter goes on with the code found, as on the desktop (`tAcCode.Focus()`, `TR_PURC.cs:14686-14702`;
   `MS_ITEM.cs:3101-3115`). Web differences: Ctrl+F1 stays the shell's Daily Rate; a screen that takes F1 itself keeps
   it (the Employee master's F1 creates an account, `MS_HELP.cs:2240-2253`, `MS_EMP.cs:1659-1665`); when the help's rows
@@ -792,6 +792,33 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **Row label print without auto save.** TagLastRowPrint copies the row from BAR_DETL (`TR_TAG_OPBL.cs:9189-9190`),
   so on the desktop it prints only a row that is already saved. The web does the same: with TAG_AUTO_PRINT on and
   TAG_VCH_AUTO_SAVE off, Enter on the last cell prints the row of an opened voucher and nothing for a new one.
+
+## Tag Cancel, Stock Adjust and Tag Opening follow-up (WP-M2F)
+
+- **Vch No (U228).** The box is read-only as on the desktop (`TR_TAG_CAN.cs:1509`, `:4676`). Enter on a number runs
+  DISPLAY_DATA (`:5667-5688`); the web knows the book's vouchers from the list it already read, so a number with no
+  voucher goes to Vch Date with no request (`:4906-4910`), and Enter in the date goes to TagNo of row 1
+  (`:5707-5719`). F1 opens the shared modal help with VchNo, VchDate, PartyName, VchDesc and User (`:5475-5504`).
+  The `<`, `>` and Load buttons stay as the web's mouse paths.
+- **After Save or Update (U229).** The form clears to the next voucher and opens the print choice
+  (`TR_TAG_CAN.cs:5296-5306`, `:5386-5440`); the web also writes `Saved voucher NNNNN` (or the renumber notice) under
+  the title, where it is seen at 1366x768, because the desktop's own confirmation is the cleared form. Tag Transfer
+  clears too but has no print choice (it has no bill on the web). The Print button of an opened voucher stays.
+- **Column setup (U230).** Both grids (and Tag Transfer) read COL_MAST `TAG_CAN_DETL` through the voucher list
+  answer (`columns`): `YES_NO = 'N'` hides a column and `COL_NEW_NAME` renames its header (`:2710-2728`). Cells keep
+  the desktop caption in their accessible names. A company with no rows shows every column; the demo company carries no
+  rows, so the walk Size, Sign, Pcs, GrWt needs the lab company's three rows (BagWt, Ght%, GhtWt = N) added through
+  Column Settings.
+- **Cell helps (U231).** A blank or unknown ItCode opens the item help (`:4191-4228`); a typed Counter not in
+  `TABLE_MAST` opens the location's counter help CounterL / CodeL (`:4229-4258`); a typed tag with no stock opens the
+  stocked-tag help (`:3866-3935`); the box `Duplicate Tag No` (`:3933`). The web draws the refusal as a box under the
+  title instead of a modal MsgBox.
+- **Page wording (U233).** The Tag Cancel / Stock Adjust page shows the title and the form only.
+- **Tag Opening row (U227).** The visible row follows `MSG_CLEAR` (`TR_TAG_OPBL.cs:5060-5230`): ItCode, TagNo, Counter,
+  Design, Size, Pcs, GrWt, LsWt, NetWt, LCode, Touch, Fine, Lbr%, LType, LbrRate, LbrAmt, OthAmt, Mrp. COL_MAST
+  `TAG_DETL` rows with `YES_NO = 'N'` hide a column and `COL_NEW_NAME` renames it (`:5395-5402`). LType starts as the
+  company's labour type (`MsLbrType`, `:5555`). HuId, Style, Color and the cost / margin columns are not in the visible
+  row (hallmark ids stay in the desktop-fields panel). The save button reads `Save` / `Update`.
 
 ## Sales Return header and print (WP-T2)
 

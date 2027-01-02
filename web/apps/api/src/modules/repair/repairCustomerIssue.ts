@@ -1416,14 +1416,16 @@ export async function listOpenCustomerRepairDeliveries(
   scopeInput: VoucherScope,
   acCodeInput: string,
   queryInput = '',
-  limitInput = 50,
+  limitInput: number | null = 50,
 ): Promise<OpenCustomerRepairDeliveryLine[]> {
   assertCompleteRepairScope(scopeInput);
   const scope = scopeInput;
   const acCode = String(acCodeInput ?? '').trim();
   if (!acCode) throw new RepairWorkflowValidationError('customer account is required');
   const query = String(queryInput ?? '').trim();
-  const limit = Math.min(200, Math.max(1, Math.trunc(Number(limitInput) || 50)));
+  // B143: null is the F1 help, the whole query (LIMIT NULL is no limit).
+  const limit =
+    limitInput === null ? null : Math.min(200, Math.max(1, Math.trunc(Number(limitInput) || 50)));
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     await resolveRepairWorkflowBookTx(tx, scope, CUSTOMER_REPAIR_ISSUE);
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(

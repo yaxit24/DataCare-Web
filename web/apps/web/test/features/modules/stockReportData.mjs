@@ -325,7 +325,7 @@ export async function saveTagOpening(page, date, tags) {
         ['POST', 'PUT'].includes(r.request().method()) &&
         /\/api\/stock\/tag-opening(\/|$)/.test(new URL(r.url()).pathname),
     ),
-    page.getByRole('button', { name: /^(Load Opening Stock|Update Opening)$/ }).click(),
+    page.getByRole('button', { name: /^(Save|Update)$/ }).click(),
   ]);
   const body = await response.json();
   assert.equal(response.status(), 201, JSON.stringify(body));
