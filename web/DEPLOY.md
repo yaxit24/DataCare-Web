@@ -248,6 +248,13 @@ docker compose exec -e DATACARE_OPERATOR_PASSWORD api node dist/data-refresh.js 
 The location defaults to the company's only one and the year to its latest. Operations and what they repair:
 `docs/handbook/web/data-refresh.md`.
 
+Who may `apply` and `undo`. The command asks for a login of the shop (`--user`) and that login's own password
+(`DATACARE_OPERATOR_PASSWORD`), as the screen did. With `APP_MODE=single` (one shop on its own server) that is the shop's
+administrator and works as now. With `APP_MODE=saas` it is **not yet usable as is**: the service never knows a shop's
+passwords, and setting a new one for a repair would lock the owner out. `check` and `runs` read only and work in both. The
+plan for later: in saas the authority is an operator of our console (`platform.operator`, #810), who signs in there and is
+recorded by name in `data_repair_run`; until then, no repair is applied to a saas shop.
+
 ## 11. Assumptions & notes
 
 - **This `docker-compose.yml` replaces the previous dev-only compose** (which ran Postgres +
