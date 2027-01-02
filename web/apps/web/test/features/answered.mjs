@@ -22,8 +22,9 @@ export function trackLookups(context) {
   };
   context.on('request', (request) => {
     // Another document: the questions of the one before end with it, and the browser does not always say so.
-    if (request.isNavigationRequest() && pageOf(request)?.mainFrame() === request.frame())
-      pages.delete(pageOf(request));
+    // A window that is only opening has no page yet (`pageOf` is null then, and `frame()` would throw).
+    const page = request.isNavigationRequest() ? pageOf(request) : null;
+    if (page && request.frame() === page.mainFrame()) pages.delete(page);
     change(request, 'add');
   });
   context.on('requestfinished', (request) => change(request, 'delete'));
