@@ -1,13 +1,11 @@
 'use client';
-import { useRef, type KeyboardEventHandler } from 'react';
+import type { KeyboardEventHandler } from 'react';
 import { PartyPicker, type LookupRow } from './LookupPicker';
 import { DesktopDateInput } from './DesktopDateInput';
 import { useBusinessScope } from './BusinessScope';
 import { amountEnterStays, cashBankTyped } from '../lib/cashBankEntry';
 import { CashAmountInput } from './CashAmountInput';
 import { plainEnter } from '../lib/contraKeys';
-import { keptScreens } from '../lib/keptScreens';
-import { pendingLookups } from '../lib/pendingLookups';
 import { AcBalanceLabel } from './AcBalanceLabel';
 
 /**
@@ -107,19 +105,16 @@ export function CashBankGrid({
   const { coYear } = useBusinessScope();
   const set = (i: number, k: keyof MLine, v: string) =>
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
-  /** U498: the rows whose Ac Name was typed while the account was still looked up; the answer leaves that name alone. */
-  const typedAhead = useRef(new Set<string>());
   /** TR_CASH.cs:2275-2300: a found party fills Ac Name and writes its balance into LOpAmt. */
   const fillParty = (i: number, r: LookupRow) => {
     const name = String(r.name || '');
     onBalanceAc(String(r.code));
-    const typed = typedAhead.current.delete(`${i} ${String(r.code).trim()}`);
     setLines((ls) =>
       ls.map((x, j) =>
         j === i
           ? {
               ...x,
-              partyName: typed ? x.partyName : name,
+              partyName: name,
               // TR_CASH.cs:2297-2300: only the last row's pick names the payee, and only in a BANK PAY book.
               chqPrintName: i === ls.length - 1 ? payee(name, x.chqPrintName) : x.chqPrintName,
             }
@@ -190,11 +185,7 @@ export function CashBankGrid({
                   value={l.partyName}
                   maxLength={50}
                   tabIndex={-1}
-                  onChange={(e) => {
-                    if (pendingLookups.pending(keptScreens.owner()))
-                      typedAhead.current.add(`${i} ${l.partyAc.trim()}`);
-                    set(i, 'partyName', cashBankTyped(e.target.value));
-                  }}
+                  onChange={(e) => set(i, 'partyName', cashBankTyped(e.target.value))}
                   onKeyDown={(e) => {
                     const to = e.key === 'ArrowUp' ? i : e.key === 'ArrowDown' ? i + 2 : 0;
                     // Enter goes on to the next cell the grid shows, Chq No or Amount (:2328-2332).
