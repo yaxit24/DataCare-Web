@@ -351,24 +351,28 @@ export function dataRefreshUndoCommandSuite(tenant: string, sentinelTenant: stri
         const before = await snap();
         // --yes stands for the typed confirmation; without it nothing is asked of the database.
         await expect(undo([...reason, '--backup', reference], PASSWORD)).rejects.toThrow(/--yes/);
-        const refusals: Array<[Promise<unknown>, string]> = [
+        // Each is asked in its turn: a refusal nobody waits for yet counts as an unhandled error.
+        const refusals: Array<[() => Promise<unknown>, string]> = [
           [
-            undo(['--reason', 'short', '--backup', reference, '--yes'], PASSWORD),
+            () => undo(['--reason', 'short', '--backup', reference, '--yes'], PASSWORD),
             'reason-required',
           ],
-          [undo([...reason, '--backup', reference, '--yes'], ''), 'reauthentication-required'],
           [
-            undo([...reason, '--backup', reference, '--yes'], 'wrong-password'),
+            () => undo([...reason, '--backup', reference, '--yes'], ''),
+            'reauthentication-required',
+          ],
+          [
+            () => undo([...reason, '--backup', reference, '--yes'], 'wrong-password'),
             'reauthentication-failed',
           ],
-          [undo([...reason, '--yes'], PASSWORD), 'backup-reference-required'],
+          [() => undo([...reason, '--yes'], PASSWORD), 'backup-reference-required'],
           [
-            undo([...reason, '--backup', 'f'.repeat(64), '--yes'], PASSWORD),
+            () => undo([...reason, '--backup', 'f'.repeat(64), '--yes'], PASSWORD),
             'backup-reference-unknown',
           ],
         ];
         for (const [attempt, code] of refusals)
-          await expect(attempt).rejects.toMatchObject({ code });
+          await expect(attempt()).rejects.toMatchObject({ code });
         // An apply asks the same: no password, no backup.
         await damage(vchNo);
         await expect(

@@ -361,7 +361,7 @@ export async function previewRepair(
 }
 
 /** Input for an apply. The destructive fields are required only for `high`/`danger` operations. */
-export interface RepairApplyInput {
+export interface RepairApplyCommand {
   previewHash: string;
   confirmation?: string;
   operator: string;
@@ -385,7 +385,7 @@ export interface RepairApplyInput {
 export async function requireReauthentication(
   tx: any,
   scope: RepairScope,
-  input: RepairApplyInput,
+  input: RepairApplyCommand,
 ): Promise<void> {
   const candidate = input.operatorPassword ?? '';
   if (!candidate) {
@@ -420,7 +420,7 @@ export async function requireReauthentication(
 export async function requireBackupReference(
   tx: any,
   scope: RepairScope,
-  input: RepairApplyInput,
+  input: RepairApplyCommand,
 ): Promise<void> {
   const reference = (input.backupReference ?? '').trim();
   if (!reference) {
@@ -463,7 +463,7 @@ export async function applyRepair(
   prisma: any,
   operationId: string,
   scope: RepairScope,
-  input: RepairApplyInput,
+  input: RepairApplyCommand,
 ): Promise<RepairApplied> {
   const op = getRepair(operationId);
   if (op.applyAvailable === false) {

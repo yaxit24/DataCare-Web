@@ -174,8 +174,12 @@ try {
     '/reports/gstr1',
   ])
     assert(!liteNav.includes(href), `Lite navigation hides ${href}`);
-  // WP-55: the 49 desktop Lite menus, under the desktop tabs (MDI_FORM.cs:11249-11322), and Settings (O1, owner decision, 31 Dec).
-  assert.equal(liteNav.length, 50, 'Lite navigation lists the 49 desktop Lite menus and Settings');
+  // WP-55: the desktop Lite menus without Data Refresh (owner decision, 2 Jan 2027), under the desktop tabs (MDI_FORM.cs:11249-11322), and Settings (O1, owner decision, 31 Dec).
+  assert.equal(
+    liteNav.length,
+    49,
+    'Lite navigation lists the 48 desktop Lite menus (Data Refresh left the web) and Settings',
+  );
   assert(liteNav.includes('/company/settings'), 'Lite navigation lists Settings');
   assert.deepEqual(
     await page.locator('nav .group').allTextContents(),
