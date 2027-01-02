@@ -208,7 +208,7 @@ export default function EstimateResetPage() {
           <div className="panel">
             <strong>Apply reset</strong>
             <p className="muted">
-              Desktop message after completion: {preview.postApplyMessage} This web action creates
+              Message after completion: {preview.postApplyMessage} This web action creates
               the same stock-adjust return rows before deleting eligible reset-book vouchers.
             </p>
             <label>
@@ -219,9 +219,6 @@ export default function EstimateResetPage() {
               <button className="danger" onClick={applyReset} disabled={busy !== null || !canApply}>
                 {busy === 'apply' ? 'Applying…' : 'Apply Estimate Reset'}
               </button>
-              <a className="button ghost" href="/utilities/data-refresh">
-                Open Data Refresh
-              </a>
             </div>
           </div>
         </>

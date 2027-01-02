@@ -1,4 +1,6 @@
+import { PrismaClient } from '@datacare/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { checkDataRefresh } from '../src/modules/utilities/dataRefreshCommand.js';
 import { allRoutes } from './support/allRoutes.js';
 import { NEXT, YEAR, openEveryWayShop } from './support/everyWayShop.js';
 import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
@@ -65,8 +67,6 @@ const NOT_REACHED = new Set([
   '/tour/return/image',
   '/tour/design-help',
   '/tour/tag-rate',
-  '/utilities/data-refresh/stock/:area/vouchers',
-  '/utilities/data-refresh/account/:family/vouchers',
 ]);
 
 (enabled ? describe : describe.skip)('a read changes nothing', () => {
@@ -178,11 +178,19 @@ const NOT_REACHED = new Set([
       ];
       for (const query of queries) if (!answered.has(path)) await ask(path, `${url}?${query}`);
     }
-    // The two checks of Data Refresh that keep no record of a run.
-    for (const id of ['data-refresh-stock', 'data-refresh-old-field']) {
-      const check = `/utilities/data-refresh/checks/${id}`;
-      await ask(check, check);
-      expect([...answered]).toContain(check);
+    // The two checks of Data Refresh that keep no record of a run, now the server command's (owner decision, 2 Jan 2027).
+    const runtime = new PrismaClient();
+    try {
+      for (const id of ['data-refresh-stock', 'data-refresh-old-field'])
+        expect(
+          await checkDataRefresh(
+            runtime,
+            { tenantId: shop.tenantId, coCode: '01', lcCode: '01', coYear: YEAR },
+            id,
+          ),
+        ).toMatchObject([{ id }]);
+    } finally {
+      await runtime.$disconnect();
     }
     const { added, removed } = diffTenant(before, await snapshotTenant(shop.owner, shop.tenantId));
     const changed = new Set([...Object.keys(added), ...Object.keys(removed)]);

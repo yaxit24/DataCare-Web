@@ -5,9 +5,9 @@ import { editionNav, navItemForm } from '../lib/editionNav';
 import { NAV } from '../lib/nav';
 
 /**
- * WP-55 (D33): a Lite tenant sees exactly the 49 desktop Lite menus (`MENU_DATA` rows with `SM_TYPE` `L`,
- * `MDI_FORM.cs:11249-11322`), under the desktop tabs and with the desktop captions, and one line that is not the
- * desktop's: Company / Settings (O1, owner decision, 31 Dec), last in its tab.
+ * WP-55 (D33): a Lite tenant sees the 49 desktop Lite menus (`MENU_DATA` rows with `SM_TYPE` `L`,
+ * `MDI_FORM.cs:11249-11322`) but the one the owner left out, so 48, under the desktop tabs and with the desktop captions,
+ * and one line that is not the desktop's: Company / Settings (O1, owner decision, 31 Dec), last in its tab.
  */
 const handbook = resolve(__dirname, '../../../../docs/handbook');
 const read = (name: string) => readFileSync(resolve(handbook, name), 'utf8');
@@ -34,19 +34,31 @@ const routeEditions = (
   JSON.parse(read('web-route-editions.json')) as { routes: Record<string, { edition: string }> }
 ).routes;
 
-/** Desktop menus whose web screen does not exist yet: `catalogId` -> reason. Empty: all 49 have a screen. */
+/** Desktop menus whose web screen does not exist yet: `catalogId` -> reason. Empty: every menu shown has a screen. */
 const KNOWN_GAPS: Record<string, string> = {};
+/** Desktop Lite menus the web leaves out on purpose: `catalogId` -> the decision. */
+const LEFT_OUT: Record<string, string> = {
+  'Company/Data Refresh':
+    'owner decision, 2 Jan 2027: a voucher saves whole or not at all and the updates mend old rows themselves; the checks and repairs are a server command',
+};
 
 const lite = editionNav(NAV, { code: 'L', beta: false }).groups;
 const all = lite.flatMap((group) => group.items.map((item) => ({ group: group.label, item })));
 const isSettings = ({ item }: (typeof all)[number]) => item.href === '/company/settings';
 const shown = all.filter((entry) => !isSettings(entry));
 const shownId = ({ group, item }: (typeof shown)[number]) => `${group}/${item.label}`;
-const expected = desktop.map((menu) => menu.catalogId);
+const expected = desktop.map((menu) => menu.catalogId).filter((id) => !(id in LEFT_OUT));
 
 describe('Lite edition navigation', () => {
-  it('the desktop has 49 visible Lite menus', () => {
+  it('the desktop has 49 visible Lite menus; the web shows 48, leaving out Data Refresh', () => {
     expect(desktop).toHaveLength(49);
+    expect(Object.keys(LEFT_OUT)).toEqual(['Company/Data Refresh']);
+    expect(desktop.map((menu) => menu.catalogId)).toEqual(
+      expect.arrayContaining(Object.keys(LEFT_OUT)),
+    );
+    expect(shown).toHaveLength(48);
+    expect(shown.map(shownId)).not.toContain('Company/Data Refresh');
+    expect(all.some(({ item }) => item.href.startsWith('/utilities/data-re'))).toBe(false);
   });
 
   it('shows exactly the desktop Lite menus, none missing, none extra', () => {
@@ -72,7 +84,7 @@ describe('Lite edition navigation', () => {
 
   it('captions equal the desktop captions character for character', () => {
     const differences = desktop
-      .filter((menu) => !(menu.catalogId in KNOWN_GAPS))
+      .filter((menu) => !(menu.catalogId in KNOWN_GAPS) && !(menu.catalogId in LEFT_OUT))
       .flatMap((menu) => {
         const found = shown.find(
           (entry) => entry.group === menu.tab && entry.item.label === menu.menu,

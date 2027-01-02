@@ -1,5 +1,50 @@
 # Data Refresh
 
+## Left out of the web (owner decision, 2 Jan 2027)
+
+"Data Refresh leaves the web app. Data Backup stays. On a complete web app no shop needs it: a voucher saves whole or not
+at all, and our updates mend old rows themselves." Company > Data Refresh is not in the Lite menu (48 of the desktop's 49
+Lite menus; `editionNavLite.test.ts` names the one left out), not in the users' rights table, and no route of it or of the
+advanced Data Repair console answers a shop's session, its administrator's included: an old address is the usual "not
+found" (`dataRefreshLeftOut.test.ts`). Its checks and repairs stay in the code, for us, as a command on the server:
+
+```bash
+node dist/data-refresh.js check --tenant <shop> --company <co> [--location <lc>] [--year <yyyy-yyyy>] [--area <id>]
+node dist/data-refresh.js apply --tenant <shop> --company <co> --area <id> --user <login> --reason "<why>" [--backup <checksum>] [--yes]
+node dist/data-refresh.js runs  --tenant <shop> --company <co>
+node dist/data-refresh.js undo  --tenant <shop> --company <co> --run <id> --user <login> --reason "<why>" [--backup <checksum>] [--yes]
+node dist/data-refresh.js list
+```
+
+It calls the same preview, apply and undo the screen called (`web/apps/api/src/modules/utilities/dataRefreshCommand.ts`),
+so a run is recorded in `data_repair_run` as before and an apply asks the same authority: a reason, the login's own
+password (from `DATACARE_OPERATOR_PASSWORD`, never on the command line), a backup checksum of the last 24 hours and, for a
+repair that rewrites postings, `--yes` in place of the typed confirmation. `check` without `--area` previews every
+operation of the former screen and exits 2 when one finds something. DEPLOY.md section 10 shows it run in the container.
+
+**Why no shop needs it: each action and the writer that makes it unnecessary.**
+
+| Desktop action | What it puts right | Why the web needs it in no shop |
+| --- | --- | --- |
+| Account | AC_DATA, ROJ_MEL_DATA, TAX_DATA of every voucher | Every Lite writer posts them in the voucher's own transaction through the builders the check re-derives with (`posting.ts` `materializeVoucherRowsTx`); writer-saved fixtures of every family check clean (`accountRefresh*.db.test.ts`). |
+| Stock | MAIN_STOCK, DM_DATA, LOT_DETL | The writers write the stock rows with the voucher; the web's Stock apply was never switched on (`STOCK_REFRESH_VERIFIED` is empty). |
+| Field Update | AC_MAST.AC_MAIN_GR from its group; a blank DEFAULTER_AC | The Party writer copies the group's main group (`partyMaster.ts`) and saves the defaulter flag as Y or N; no Lite menu edits account groups; every reader takes a blank flag as N. |
+| Approval Adj | APR_DETL.ISU_REC, BAR_DETL.APR_ISU | Approval Return, Sales and Wh Sales set and clear both in their own save and delete (`approvalVoucher.ts`, `approvalSaleReferences.ts`, `sales.ts`, `wholesaleLinks.ts`). |
+| Image Data | nothing (a side database's structure) | A no-op on the web. |
+| Old Field | the upgrade of an old desktop database | Nothing to apply; provisioning runs the statements a new company needs (`oldFieldProvision.ts`). |
+| Clearing Dates (Account's step) | CASH_DATA.CLR_DATE | The cash and bank writers fill it (`oldFieldScan.db.test.ts`). |
+| Book Types (Account's step) | BOOK_DATA / BOOK_DETL.DATA_TYPE | The Books master and the seeds write A. |
+| Remarks (Account's step) | REMARK_DATA | Every Lite writer writes it; Wh Sales and Order Cancel, which leave it to Data Refresh on the desktop, write it since 2 Jan 2027 (desktop-adaptations.md, "Screens that leave nothing for Data Refresh"). |
+| SrNo Mast Update (Ctrl+O) | SRNO_MAST rows of tags | Purchase, Tag Opening and Sales Return write them; Data Import does since 2 Jan 2027. |
+| A Stock Set (Ctrl+O) | BAR_DETL.DATA_TYPE of tags in stock | The posting layer stamps the book's data type on every tag row (`posting/dataType.ts`). |
+
+The proof runs in CI: at the end of the whole day (`wholeDay1Retail`, `wholeDay2Corrections`, `wholeDay3NewYear`, both
+years) every check of the command finds nothing (`expectNothingToRefresh`); a finding names a screen to mend. Rows saved
+before 2 Jan 2027 by the old Wh Sales and Order Cancel (no remark row) are put right once by `apply --area
+data-refresh-remarks` at the practice app's next update; no migration.
+
+The sections below describe the operations as the screen had them; they run the same way through the command.
+
 ## Milestone state
 
 Company → Data Refresh remains **PARTIAL**. PR-1 exposes the six operator-visible `MS_UPDATE` actions in desktop tab order and implements Approval Adj as a complete writer; Account adds check-and-repair for the Contra, Fine Jv, Cash/Bank, Purchase, Sales, Sales Order, Wholesale, Party Opening, Purchase Return, Sales Return and Order Cancel families and a check for Wh Sales Return (below). WP-D3 adds a Stock check by area, the statement-by-statement **Old Field sorting** and **undo of an applied run** (Account families, Approval Adj and Field Update); every text the operator reads on the Data Refresh and Data Backup screens is plain wording (U103). WP-D3F finishes the **Stock check for every voucher type the Lite edition makes** (MAIN_STOCK, DM_DATA and LOT_DETL, twelve areas, 27 of the desktop's 74 builders, after the corrections the desktop makes first; the 47 builders of other voucher types are named as not checked; it writes nothing and Apply waits for a real-year replay, D11) and checks **Old Field's 427 data statements against the data**. Desktop-match coverage remains 0% because no case has run on the original Windows desktop.

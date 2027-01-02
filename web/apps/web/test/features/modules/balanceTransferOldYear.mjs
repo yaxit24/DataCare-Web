@@ -93,7 +93,7 @@ export const oldYearCases = [
     'config.old-year-voucher-says-carry-again',
     'T18',
     'mutation',
-    'BtmSchm.cs:2682-2731 is the only writer of the new year openings; the web says that Balance TrFr has to run again after a voucher of the carried year, and Data Refresh names the party (B326)',
+    'BtmSchm.cs:2682-2731 is the only writer of the new year openings; the web says that Balance TrFr has to run again after a voucher of the carried year (B326)',
     async (ctx) => {
       const { page } = await ctx.session(as(USERS.admin.user, 'bt-old-year'));
       const notice = page.getByTestId('carried-year-notice');
@@ -126,17 +126,6 @@ export const oldYearCases = [
           );
           await ctx.shot(page, 'carry-again');
 
-          await switchYear(page, next[0].year);
-          await page.goto('/utilities/data-refresh');
-          await page.getByRole('button', { name: 'Account', exact: true }).click();
-          await page.locator('#account-family').selectOption('party-opening');
-          await page.getByRole('button', { name: 'Check vouchers', exact: true }).click();
-          const row = page.locator('tr', { hasText: `${PARTY.code}/A` }).first();
-          await row.waitFor();
-          const listed = (await row.innerText()).replace(/\s+/g, ' ');
-          assert.match(listed, /closes at 3,199\.25 Cr, carried 3,399\.25 Cr/);
-          await ctx.shot(page, 'data-refresh-out-of-date');
-
           // Opening Balance TrFr takes the notice away; the new run brings the new year up to date.
           await switchYear(page, current);
           saved.push(await postPayment(page, PARTY.code, 50, businessToday()));
@@ -150,10 +139,9 @@ export const oldYearCases = [
           const database = await opening(ctx, next[0].year);
           assert.deepEqual(database, [{ amt: 3149.25, sg: 'C' }]);
           return {
-            observation: `${said}; Data Refresh: ${listed}`,
+            observation: said,
             expected: { closing: 3149.25 },
             database,
-            downstream: { listed },
           };
         } finally {
           await dropPayments(ctx, saved);

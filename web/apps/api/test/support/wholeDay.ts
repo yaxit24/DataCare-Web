@@ -4,6 +4,10 @@ import { expect, vi } from 'vitest';
 import { buildApp } from '../../src/app.js';
 import { hashPassword } from '../../src/modules/auth/password.js';
 import { seedCompany } from '../../src/modules/ops/seedCompany.js';
+import {
+  parseDataRefreshArgs,
+  runDataRefreshCommand,
+} from '../../src/modules/utilities/dataRefreshCommand.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
 export type Json = Record<string, any>;
@@ -11,7 +15,7 @@ export const no5 = (value: unknown) => String(value).padStart(5, '0');
 
 export const PASSWORD = 'Whole-Day-Shop!2026';
 const SECRET = 'whole-day-shop-route-test-signing-secret-over-32-chars';
-const LOGIN = 'dayshop';
+export const LOGIN = 'dayshop';
 
 export interface Shop {
   tenantId: string;
@@ -32,6 +36,12 @@ export interface Shop {
   remove: (url: string, query: string) => Promise<Json>;
   setClock: (iso: string) => void;
   openYear: (year: string) => Promise<void>;
+  /**
+   * The Data Refresh server command (src/data-refresh.ts) for this shop's company 01 and location 01 in the open year
+   * unless the words name another, as the shop's own login with its password from the environment; `json` is its
+   * output, `code` its exit code (2: a check found something).
+   */
+  command: (words: string[]) => Promise<{ code: number; json: Json }>;
   close: () => Promise<void>;
 }
 
@@ -119,6 +129,22 @@ export async function openShop(
       return { status: r.status, ...(JSON.parse(r.body || '{}') as Json) };
     },
     setClock: (iso) => void vi.setSystemTime(new Date(iso)),
+    command: async (words) => {
+      const out: string[] = [];
+      const [command, ...rest] = words;
+      const code = await runDataRefreshCommand(
+        runtime,
+        parseDataRefreshArgs([
+          command!,
+          ...['--tenant', tenantId, '--company', '01', '--location', '01', '--year', shop.year],
+          ...rest,
+          '--json',
+        ]),
+        { DATACARE_OPERATOR_PASSWORD: PASSWORD },
+        (line) => out.push(line),
+      );
+      return { code, json: JSON.parse(out.at(-1) ?? 'null') as Json };
+    },
     openYear: async (year) => {
       shop.year = year;
       cookie = await shop.signIn(LOGIN);

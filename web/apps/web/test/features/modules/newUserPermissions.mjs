@@ -23,7 +23,6 @@ const MENUS = {
     'Balance TrFr',
     'Books',
     'User Create',
-    'Data Refresh',
     'Data Backup',
   ],
   ExtraTran: ['Approval Isu', 'Approval Rtn', 'Fine Jv Entry'],

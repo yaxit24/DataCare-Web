@@ -71,7 +71,8 @@ export class BackupDownloadSlots {
  * Company → Data Backup, the Backup button (UT_BKP.cs:1198-1251): `GET /backup` hands the signed-in company's archive to
  * the browser as a download, written while it is read from the database (B275), so there is no size at which a company
  * cannot be backed up. The right is the caption's Print right (routePolicyBackup.ts). `GET /backup/last` answers which file
- * was made last: the screen compares it before and after, and shows its checksum, which Data Refresh asks for.
+ * was made last: the screen compares it before and after, and shows its checksum, which a repair by the server command
+ * asks for (src/data-refresh.ts).
  */
 export function registerBackupDownloadRoute(
   app: FastifyInstance,

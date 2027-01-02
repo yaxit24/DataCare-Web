@@ -118,11 +118,11 @@ describe('guarded direct server reads (fetch doubles only)', () => {
     expect(error).toMatchObject({ code: 'context-response-obsolete' });
   });
 
-  it('data refresh uses the same guarded post and cannot publish a late old-company result', async () => {
+  it('a preview uses the same guarded post and cannot publish a late old-company result', async () => {
     const held = deferred<Response>();
     fetcher.mockReturnValueOnce(held.promise);
     const publish = vi.fn();
-    const pending = settle(api.post('/utilities/data-refresh').then(publish));
+    const pending = settle(api.post('/year-end/preview').then(publish));
     expect(fetcher.mock.calls[0]?.[1]?.body).toBe('{}');
     const headers = new Headers(fetcher.mock.calls[0]?.[1]?.headers);
     expect(headers.get('x-session-context-epoch')).toBe('7');

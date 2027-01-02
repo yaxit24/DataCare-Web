@@ -65,7 +65,13 @@ const REGISTRATION_BRANCHES = [
   'SSRegSrNo=VS026NSVS optionally deletes zero-balance ledger accounts after a second desktop confirmation; web does not run that installation-specific cleanup from the generic reset.',
 ];
 
-const POST_APPLY_MESSAGE = 'Process complete. Run Data Refresh after this process.';
+/**
+ * UT_IMPORT.cs:6431 says "Process are Complite....Please Data Refresh After This Porcess...". Data Refresh left the web
+ * (owner decision, 2 Jan 2027), so the message does not send the operator there. What the desktop's refresh would still
+ * put right after a reset (the adjustment rows' stock, the removed vouchers' stone, lot and remark rows) is recorded in
+ * desktop-adaptations.md, "Estimate Reset without Data Refresh", for the Standard edition, which has this screen.
+ */
+const POST_APPLY_MESSAGE = 'Process complete.';
 
 const requiredScope = (scope: EstimateResetScope): Required<EstimateResetScope> => {
   const tenantId = String(scope.tenantId ?? '').trim();

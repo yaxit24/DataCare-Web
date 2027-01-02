@@ -303,14 +303,12 @@ import {
   listEntityImageKeys,
   saveEntityImage,
 } from '../modules/images/entityImage.js';
-import { registerDataRepairRoutes } from './dataRepair.js';
 import {
   createReminderEntry,
   listReminderEntries,
   deleteReminderEntry,
 } from '../modules/utilities/reminderEntry.js';
 import { previewRenumber, applyRenumber } from '../modules/utilities/voucherRenumber.js';
-import { dataRefresh } from '../modules/utilities/dataRefresh.js';
 import {
   dataExportPackage,
   dataExportPendingOnly,
@@ -4556,9 +4554,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     );
   });
 
-  // Data repair console (desktop MS_UPDATE). Kept on the existing URLs and policy; extracted because this
-  // shared transaction route file has a frozen size ceiling.
-  registerDataRepairRoutes(app, { prisma, auth, guard, sess, run });
+  // Data Refresh and the Data Repair console (desktop MS_UPDATE) have no route: owner decision, 2 Jan 2027. Their checks
+  // and repairs run as the server command (src/data-refresh.ts).
   registerDataImportRoutes(app, { prisma, auth, guard, sess }); // Other → Data Import (UT_IMPORT Lite Soft)
   registerBackupRestoreRoutes(app, { prisma, auth, requireAuth, guard, sess }); // Company → Data Backup, Restore (UT_BKP, B12)
   app.post('/admin/companies/:coCode/provision', auth, async (req, reply) => {
@@ -6318,12 +6315,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         String(b.toYear),
         sess(req).sub,
       ),
-    );
-  });
-  app.post('/utilities/data-refresh', auth, async (req, reply) => {
-    const s = readScope(req);
-    return run(reply, 200, () =>
-      dataRefresh(prisma, { tenantId: s.tenantId, coCode: s.coCode, coYear: sess(req).coYear }),
     );
   });
   app.get('/party/:acCode/family', auth, async (req) => {
