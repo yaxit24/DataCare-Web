@@ -7,6 +7,7 @@ import {
   TENANT,
   escLeavesWithNoFocus,
   purgeCompany,
+  stackToday,
   switchCompany,
 } from '../harness.mjs';
 import { changedTables, tenantFingerprint } from '../faults.mjs';
@@ -871,9 +872,8 @@ export const dataImport = {
         try {
           await importedCompany(ctx, 'journey');
           const s = await companySession(ctx, 'journey-sale');
-          const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
-            new Date(),
-          );
+          // The API's business day (the stack's one zone, harness STACK_TIME_ZONE), which Tag Stock defaults to.
+          const today = stackToday();
           const sale = await s.page.request.post('/api/sales', {
             data: {
               coBook: 'SL',

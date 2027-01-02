@@ -33,6 +33,25 @@ const { PrismaClient } = apiRequire('@datacare/db');
 export const TENANT = 'feature-e2e';
 export const SECOND_TENANT = 'feature-e2e-sentinel';
 
+/**
+ * The one clock zone of the test stack: the process zone (parity-test-env sets TZ=UTC; testing.md: "time zone and
+ * clock are fixed in tests"). On the desktop the voucher date, the report dates and VCH_TIME all come from the one
+ * PC clock (MsSysDate = Now, MS_OPNCOMP.cs:1366; TR_SALE.cs:14012; RP_TAG.cs:3711-3714), so the shop's browser, the
+ * API's business clock (B37, api modules/shared/businessClock.ts, Asia/Kolkata by default) and the test's own
+ * "today" must agree. Without this the API is a day ahead of the page and of the cases from 18:30 to 24:00 UTC
+ * (vouchers dated by the screen on one day, report defaults and server-dated vouchers on the next).
+ */
+export const STACK_TIME_ZONE = process.env.TZ?.trim() || 'UTC';
+for (const name of ['BUSINESS_TIME_ZONE', 'PRINT_TIME_ZONE']) {
+  const zone = process.env[name]?.trim();
+  if (zone && zone !== STACK_TIME_ZONE)
+    throw new Error(`${name}=${zone} differs from the stack zone TZ=${STACK_TIME_ZONE}; set both alike`);
+}
+process.env.BUSINESS_TIME_ZONE = STACK_TIME_ZONE;
+/** Today in the stack's zone, `YYYY-MM-DD`: the day the API, the page and the cases all call today. */
+export const stackToday = (instant = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: STACK_TIME_ZONE }).format(instant);
+
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -129,12 +148,9 @@ export async function startStack({ artifacts }) {
   assert(ready, 'Next startup timed out');
 
   const browser = await chromium.launch({ headless: true });
-  // The browser's clock zone follows the server's (parity-test-env sets TZ=UTC; testing.md: "time zone and clock are
-  // fixed in tests"). Without this a machine in another zone (e.g. Windows in IST after midnight) sees a different
-  // "today" in the page than in the API, and date-dependent cases fail. A caller's own timezoneId still wins.
-  const browserTimeZone = process.env.TZ?.trim() || 'UTC';
+  // The browser's clock zone is the stack's one zone (see STACK_TIME_ZONE). A caller's own timezoneId still wins.
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = (options = {}) => newContext({ timezoneId: browserTimeZone, ...options });
+  browser.newContext = (options = {}) => newContext({ timezoneId: STACK_TIME_ZONE, ...options });
   return {
     target,
     owner,
