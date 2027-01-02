@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { refreshStatistics } from '../ops/refreshStatistics.js';
+import { insertMissingTagSerialsTx } from '../stock/srnoMastTags.js';
 import {
   type ImportIssue,
   type LitePlan,
@@ -389,6 +390,11 @@ function stepsOf(
       BAR_DETL: plan.barDetl.length,
       BAR_IDTL: plan.barIdtl.length,
       MAIN_STOCK: tagStock ? plan.barDetl.length : 0,
+      // Each tag's serial record (srnoMastTags.ts insertMissingTagSerialsTx); a new company has none yet.
+      SRNO_MAST: plan.barDetl.filter((row) => {
+        const tag = String(row.TAG_NO ?? '').trim();
+        return tag !== '' && tag !== 'N';
+      }).length,
     },
     WH_ItOpbl: { ITM_OPBL: plan.itemOpenings.length, MAIN_STOCK: plan.itemOpenings.length },
   };
@@ -619,6 +625,8 @@ export async function applyLiteImport(
     await insertRowsTx(tx, 'BAR_DATA', s.tenantId, plan.barData);
     await insertRowsTx(tx, 'BAR_DETL', s.tenantId, plan.barDetl);
     await insertRowsTx(tx, 'BAR_IDTL', s.tenantId, plan.barIdtl);
+    // Each imported tag's SRNO_MAST row, which on the desktop only Data Refresh's SrNo Mast Update adds (srnoMastTags.ts).
+    await insertMissingTagSerialsTx(tx, s);
     if (tagStock)
       await insertRowsTx(tx, 'MAIN_STOCK', s.tenantId, plan.barDetl.map(tagOpeningStock));
 

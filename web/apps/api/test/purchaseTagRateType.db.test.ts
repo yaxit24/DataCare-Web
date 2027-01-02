@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { createPurchase, editPurchase, getPurchase } from '../src/modules/purchase/purchase.js';
 import { withDesktopDefaults } from '../src/modules/sales/wholesaleLineDefaults.js';
+import { previewRepair } from '../src/modules/utilities/dataRepair.js';
+import '../src/modules/utilities/dataRepairOps.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
@@ -143,6 +145,42 @@ const preflight = /DO \$preflight\$[\s\S]*?\n\$preflight\$;/.exec(sql)![0].repla
         tenantId,
       );
     }
+  });
+
+  /**
+   * The desktop saves a purchased tag's BAR_DETL.DATA_TYPE blank (TR_PURC.cs:13023, grid column 73) and its Data Refresh
+   * Stock step makes it 'A' (MS_UPDATE.cs:2746), as the hidden A Stock Set does for a tag in stock (:33043-33074). Tag
+   * Stock filtered to data type A lists only such tags. The web has no Data Refresh (owner decision, 2 Jan 2027); it needs
+   * none here, because the posting layer stamps the book's data type on every BAR_DETL row it writes (posting/dataType.ts),
+   * on the item line's tag and on a tag-grid row alike. This proves it, so A Stock Set finds nothing to set.
+   */
+  it('is data type A from the save on, as Data Refresh would leave it', async () => {
+    const grid = await createPurchase(
+      runtime,
+      input as any,
+      [
+        {
+          itCode: 'GRAM',
+          pcs: 1,
+          grossWt: 5,
+          netWt: 5,
+          touch: 100,
+          rate: 6000,
+          tags: [{ itCode: 'GRAM', tagNo: 'GRID1', pcs: 1, grossWt: 5 }],
+        },
+      ] as any,
+    );
+    const rows = await query(
+      `SELECT btrim("TAG_NO") t, "DATA_TYPE" dt FROM "BAR_DETL" WHERE tenant_id=$1 ORDER BY "VCH_NO","SR_NO"`,
+      tenantId,
+    );
+    expect(rows.map((r) => r.t)).toEqual(expect.arrayContaining(['TGRAM', 'GRID1']));
+    expect(rows.filter((r) => r.dt !== 'A')).toEqual([]);
+    expect((await previewRepair(runtime, 'active-stock-type', scope as any, 'test')).diffs).toEqual(
+      [],
+    );
+    const open: any = await getPurchase(runtime, scope as any, String(grid.vchNo).padStart(5, '0'));
+    expect(open.version).toBeTruthy();
   });
 
   describe('migration', () => {

@@ -110,7 +110,11 @@ import {
   savedReturnTagsTx,
   type SavedReturnTags,
 } from './saleReturnTags.js';
-import { deleteDetailTagSerialsTx } from '../stock/srnoMastTags.js';
+import {
+  deleteDetailTagSerialsTx,
+  deleteVoucherBarSerialsTx,
+  writeBarTagSerialsTx,
+} from '../stock/srnoMastTags.js';
 
 export interface SaleReturnInput {
   own?: unknown; // S9a, WithOwn of shop/ownValues.ts
@@ -776,6 +780,14 @@ export async function createSaleReturn(
     const back = computed.map((line) => line.in);
     await writeOwnValuesTx(tx, 'salesReturn', input.scope, voucherNo, input, back, own, sent);
     if (tagDetails.length) await carryTagOwnValuesTx(tx, input.scope, voucherNo);
+    // TR_SALE_RTN writes no SRNO_MAST row for a tag it takes back (only its delete removes one, :14959); on the desktop
+    // Data Refresh's hidden SrNo Mast Update adds it (MS_UPDATE.cs:32465-32495). The web has no Data Refresh (owner
+    // decision, 2 Jan 2027), so the save writes the returned tags' rows, as Purchase and Tag Opening do (B235).
+    await writeBarTagSerialsTx(
+      tx,
+      input.scope,
+      tagDetails.filter((row) => !['', 'N'].includes(String(row.TAG_NO ?? '').trim())),
+    );
     return {
       vchNo,
       totals: {
@@ -1162,6 +1174,8 @@ export async function editSaleReturn(
     const hiddenVoucherNo = formatVoucherNo(text(persisted.HD_VCH_NO));
     const savedTags = await savedReturnTagsTx(tx, scope, voucherNo);
     const savedOwn = await storedOwnValuesTx(tx, 'salesReturn', scope, voucherNo);
+    // The serial records this return's save wrote for the tags it took back go with the rows; the save writes them again.
+    await deleteVoucherBarSerialsTx(tx, scope, voucherNo);
     await deleteVoucherWriteSetTx(tx, {
       tables: SALE_RETURN_WRITE_TABLES,
       key: { scope, voucherNo },
@@ -1269,6 +1283,8 @@ export async function deleteSaleReturn(
     if (books.length !== 1)
       throw new SaleValidationError('sales return book configuration not found');
     await deleteDetailTagSerialsTx(tx, scope, 'SL_DETL', voucherNo); // NextDm TR_SALE_RTN.cs:14959
+    // And the serial records the web's save wrote for the tags this return took back (owner decision, 2 Jan 2027).
+    await deleteVoucherBarSerialsTx(tx, scope, voucherNo);
     await reverseVoucherTx(tx, tenantId, { tables: [...SALE_RETURN_WRITE_TABLES], key });
     await tx.$executeRawUnsafe(
       `DELETE FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5`,

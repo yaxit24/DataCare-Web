@@ -400,8 +400,9 @@ type Row = Record<string, unknown>;
       expect(await links(n)).toEqual(settled);
       expect(await sentinels()).toEqual(guarded);
 
-      // ---- edit: tag B and its order line leave the voucher: the order is delivered no more, and the removed tag is
-      // marked out on approval, as the desktop's row delete writes it (:10235). APP_TRFR is the voucher delete's
+      // ---- edit: tag B and its order line leave the voucher: the order is delivered no more, and the removed tag,
+      // which no approval holds, is in the shop again (the desktop's row delete marks it out, :10235, and leaves it to Data
+      // Refresh; shared/approvalTagFlag.ts). APP_TRFR is the voucher delete's
       // (:13577), never an edit's.
       await edited(vchNo, sale(all.lines.filter((l: any) => l.tagNo !== s.tag.B)));
       expect(await links(n)).toEqual({
@@ -410,7 +411,7 @@ type Row = Record<string, unknown>;
         second: OPEN.second,
         tags: tags(s, {
           A: ['N', null],
-          B: ['Y', null],
+          B: ['N', null],
           C: ['N', null],
           D: [null, null],
         }),
@@ -430,7 +431,7 @@ type Row = Record<string, unknown>;
         second: OPEN.second,
         tags: tags(s, {
           A: ['Y', null],
-          B: ['Y', null],
+          B: ['N', null],
           C: ['N', null],
           D: ['N', null],
         }),
@@ -466,14 +467,15 @@ type Row = Record<string, unknown>;
       const before = await snapshot();
       await removed(vchNo);
       const gone = changes(before, await snapshot());
+      // Only tag A is out on approval again: B is kept for an order, and C's approval line is billed elsewhere.
       expect(await links(n)).toEqual({
         order: OPEN.order,
         approval: OPEN.approval,
         second: { ISU_REC: 'Y' },
         tags: tags(s, {
           A: ['Y', 'N'],
-          B: ['Y', 'N'],
-          C: ['Y', 'N'],
+          B: ['N', 'N'],
+          C: ['N', 'N'],
           D: [null, null],
         }),
       });

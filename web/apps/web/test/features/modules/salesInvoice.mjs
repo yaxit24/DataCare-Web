@@ -21,6 +21,7 @@ import {
   YEAR as APPROVAL_YEAR,
   approvalRows,
   createIssue as createApprovalIssue,
+  deleteSaleInScreen,
   seedApprovalTag,
   tagState,
 } from './approvalHelpers.mjs';
@@ -1458,6 +1459,60 @@ export const salesInvoice = {
           expected: 'all rows removed + DELETE_DATA',
           database: { deleteData: audit[0].n },
           downstream: { remaining: 0 },
+        };
+      },
+    ),
+
+    C(
+      'delete.stock-tag-stays-off-approval',
+      'T10',
+      'mutation',
+      "WEB-CHANGE (owner decision, 2 Jan 2027): TR_SALE.cs:16326-16330 marks every tag of a deleted bill out on approval (APR_ISU Y) and leaves the rest to Data Refresh's Approval Adj (MS_UPDATE.cs:8818-8820); the web writes what Approval Adj would, so a tag sold straight from stock is back in stock and not out on approval, and can be sold again",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const stockTag = await seedApprovalTag(ctx, 'SDS');
+        await openSales(page);
+        const saved = await page.evaluate(
+          async (payload) => {
+            const response = await fetch('/api/sales', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            return { status: response.status, body: await response.json() };
+          },
+          {
+            coBook: BOOK,
+            acCode: PARTIES.local.code,
+            vchDate: APPROVAL_DAY,
+            taxRatePct: 0,
+            interState: false,
+            lines: [
+              {
+                itCode: ITEMS.gold.code,
+                tagNo: stockTag.tag,
+                vchSrno: stockTag.serial,
+                pcs: 1,
+                grossWt: 10.5,
+                netWt: 10,
+                touch: 91.6,
+                rate: 6123.45,
+              },
+            ],
+          },
+        );
+        assert.equal(saved.status, 201, JSON.stringify(saved.body));
+        const vchNo = String(saved.body.vchNo).padStart(5, '0');
+        const sold = await tagState(ctx, stockTag.tag);
+        await deleteSaleInScreen(page, vchNo);
+        const after = await tagState(ctx, stockTag.tag);
+        assert.deepEqual(after, { apr: 'N', transfer: 'N', balance: 1 });
+        return {
+          observation: `tag ${stockTag.tag} sold on ${vchNo} (balance ${sold.balance}), bill deleted: back in stock, APR_ISU ${after.apr}`,
+          expected: { apr: 'N', balance: 1 },
+          database: { sold, after },
+          downstream: { sellableAgain: after.balance === 1 && after.apr === 'N' },
         };
       },
     ),

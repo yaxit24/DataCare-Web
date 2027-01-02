@@ -1,6 +1,12 @@
 import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { postOrderCancel } from '../../src/modules/sales/orderCancel.js';
+import {
+  deleteOrderCancel,
+  editOrderCancel,
+  getOrderCancel,
+  postOrderCancel,
+} from '../../src/modules/sales/orderCancel.js';
+import { REMARKS_ID } from '../../src/modules/utilities/accountFollowUps.js';
 import {
   accountCheck,
   ACCOUNT_REFRESH_VERIFIED,
@@ -135,6 +141,68 @@ export function orderCancelRefreshSuite(tenant: string) {
       expect(vouchers.map((v) => [v.status, v.reason ?? ''])).toEqual([['match', '']]);
       expect((await check()).summary).toMatchObject({ total: 1, match: 1 });
       expect(await source()).toEqual(before);
+    });
+
+    /**
+     * Vch_Remark, line-table branch (Ac_Tax.cs:707): TR_SL_ORD_ADJ writes no REMARK_DATA row; on the desktop only Data
+     * Refresh > Account does (MS_UPDATE.cs:2354-2379). The web has no Data Refresh (owner decision, 2 Jan 2027), so the
+     * save writes one row per described line, the edit rewrites them and the delete removes them.
+     */
+    it("a line's description is the ledger remark from the save on, through edit and delete", async () => {
+      const remarks = () =>
+        query(
+          `SELECT btrim("VCH_NO") v,"SR_NO"::int sr,"VCH_DATE"::date::text d,"AC_CODE" ac,"AC_NAME" n,"MAIN_BOOK" m,
+                  "VCH_REMARK" r FROM "REMARK_DATA" WHERE tenant_id=$1 ORDER BY 1,2`,
+        );
+      const clean = async () =>
+        expect((await previewRepair(runtime, REMARKS_ID, scope, 'test')).diffs).toEqual([]);
+      const voucherScope = { ...scope, coBook: 'ORC' };
+      const { vchNo } = await cancel([rowA, { ...rowB, itDesc: 'bank back' }]);
+      const vch = String(vchNo).padStart(5, '0');
+      expect(await remarks()).toEqual([
+        {
+          v: vch,
+          sr: 1,
+          d: '2024-05-01',
+          ac: 'CUSTA',
+          n: 'ORDER CUSTOMER A',
+          m: 'ORDER CANCEL',
+          r: 'dropped',
+        },
+        {
+          v: vch,
+          sr: 2,
+          d: '2024-05-01',
+          ac: 'CUSTB',
+          n: 'ORDER CUSTOMER B',
+          m: 'ORDER CANCEL',
+          r: 'bank back',
+        },
+      ]);
+      await clean();
+      const opened: any = await getOrderCancel(runtime, voucherScope, vchNo);
+      await editOrderCancel(
+        runtime,
+        {
+          scope: voucherScope,
+          rows: [{ ...rowA, itDesc: 'changed' }],
+          vchDate: '2024-05-01',
+          mainUser: 'clerk',
+          empCode: '',
+          expectedVersion: opened.version,
+        },
+        vchNo,
+      );
+      expect((await remarks()).map((row: any) => [row.sr, row.r])).toEqual([[1, 'changed']]);
+      await clean();
+      const reopened: any = await getOrderCancel(runtime, voucherScope, vchNo);
+      await deleteOrderCancel(runtime, {
+        scope: voucherScope,
+        vchNo,
+        expectedVersion: reopened.version,
+      });
+      expect(await remarks()).toEqual([]);
+      await clean();
     });
 
     describe("B289: a cancel book without account slots, as the desktop's own (081)", () => {
