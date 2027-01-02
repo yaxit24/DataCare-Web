@@ -2116,6 +2116,14 @@ export const wholesaleSale = {
           CITY: 'SURAT',
           MOBILE: '9824000001',
         });
+        // The narration is the Account Ledger's remark from the save on: the web writes the REMARK_DATA row that only
+        // Data Refresh > Account writes on the desktop (Ac_Tax.cs:534-760; owner decision, 2 Jan 2027).
+        const remark = await ctx.rows(
+          `SELECT "SR_NO"::int sr,"VCH_REMARK" r FROM "REMARK_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND btrim("VCH_NO")=$2`,
+          vchNo,
+        );
+        assert.deepEqual(remark, [{ sr: 0, r: 'E2E WHOLESALE' }]);
         await load(page, vchNo);
         await value(page, 'Bill No', 'WB-77');
         await value(page, 'Vch Desc', 'E2E WHOLESALE');

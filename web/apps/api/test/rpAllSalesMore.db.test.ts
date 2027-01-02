@@ -461,6 +461,41 @@ const SOURCES: Src[] = [
       expect(body.totals.netAmt).toBe(61750 + 900);
     });
 
+    /**
+     * A sale line saved with no counter leaves MAIN_STOCK.TBL_CODE blank, as the desktop's save does; the desktop's Data
+     * Refresh then writes '001' (MS_UPDATE.cs:2896, :3047), and Counter Sales lists the row under that counter. The web has
+     * no Data Refresh (owner decision, 2 Jan 2027), so the report reads a blank counter as '001', as the Stock Report
+     * already does (stockReport/sql.ts COUNTER).
+     */
+    it('Counter Sales lists a sale row with no counter under counter 001, as after the desktop refresh', async () => {
+      const [main] = (await owner.$queryRawUnsafe(
+        `SELECT "TABLE_NAME" AS name FROM "TABLE_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01'
+          AND "TABLE_CODE"='001' ORDER BY row_id LIMIT 1`,
+        TENANT,
+      )) as Array<{ name: string }>;
+      expect(main?.name).toBeTruthy();
+      await exec(
+        `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","VCH_TYPE","AC_CODE",
+         "IT_CODE","TAG_NO","TBL_CODE","TR_TYPE","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","ITM_RATE","ITM_AMT","LBR_AMT","OTH_AMT","NET_AMT","DATA_TYPE")
+       VALUES($1,'01','01',$2,'SB','00009',1,$3::date,'SL','P1','G22','T9','','S','-',1,1,1,0,10,0,0,10,'A')`,
+        TENANT,
+        YEAR,
+        DAY1,
+      );
+      try {
+        const body = await report('mode=counter');
+        expect(body.groups.map((g: any) => g.label)).toEqual(
+          expect.arrayContaining(['Counter One', main!.name]),
+        );
+        expect(body.groups.map((g: any) => g.label)).not.toContain('');
+      } finally {
+        await exec(
+          `DELETE FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "VCH_NO"='00009' AND "CO_BOOK"='SB'`,
+          TENANT,
+        );
+      }
+    });
+
     it('Sales Bill: each bill with the PRINT_MAST file; Yes prints the credit notes of bills with returns', async () => {
       const sale = await report('mode=bill');
       expect(sale.template).toBe('SaleBillA4Gst');

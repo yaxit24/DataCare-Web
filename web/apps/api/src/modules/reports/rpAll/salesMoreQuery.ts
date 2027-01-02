@@ -139,6 +139,10 @@ export function buildSalesMoreQuery(input: SalesMoreQueryArgs): SqlQuery {
   }
 
   if (shape.from === 'counter') {
+    // A blank counter is '001': the desktop's save leaves it blank and its Data Refresh writes '001' (MS_UPDATE.cs:2896,
+    // :3047); the web has no Data Refresh (owner decision, 2 Jan 2027), so the report reads it as the refresh leaves it,
+    // as the Stock Report does (stockReport/sql.ts).
+    const COUNTER = `COALESCE(NULLIF(btrim(ms."TBL_CODE"), ''), '001')`;
     // {MAIN_STOCK.CO_CODE}, CO_YEAR, TR_TYPE = 'S' and the dates (RP_ALL.cs:11669), then the selectors
     // (:11672-11704) and {MAIN_STOCK.DATA_TYPE} (:11706-11712).
     where.push(`ms."CO_CODE" = ${p(scope.coCode)}`, `ms."CO_YEAR" = ${p(scope.coYear)}`);
@@ -150,7 +154,7 @@ export function buildSalesMoreQuery(input: SalesMoreQueryArgs): SqlQuery {
     return finish(
       `SELECT ms."LC_CODE" AS "lcCode", ms."CO_YEAR" AS "coYear", ms."CO_BOOK" AS "coBook",
        ms."VCH_NO" AS "vchNo", ms."row_id"::text AS "rowKey", to_char(ms."VCH_DATE", 'YYYY-MM-DD') AS "vchDate",
-       ms."VCH_TYPE" AS "vchType", ms."TAG_NO" AS "tagNo", ms."IT_CODE" AS "itCode", ms."TBL_CODE" AS "tblCode",
+       ms."VCH_TYPE" AS "vchType", ms."TAG_NO" AS "tagNo", ms."IT_CODE" AS "itCode", ${COUNTER} AS "tblCode",
        ms."ITM_SIGN" AS "itmSign", im."IT_NAME" AS "itName", im."IT_TYPE" AS "itType", tm."TABLE_NAME" AS "tableName",
        ${NUM('ms."ITM_PCS"')} AS "pcs", ${NUM('ms."ITM_GWT"')} AS "gwt", ${NUM('ms."ITM_NWT"')} AS "nwt",
        ${NUM('ms."ITM_RATE"')} AS "rate", ${NUM('ms."ITM_AMT"')} AS "itmAmt", ${NUM('ms."LBR_AMT"')} AS "lbrAmt",
@@ -159,7 +163,7 @@ export function buildSalesMoreQuery(input: SalesMoreQueryArgs): SqlQuery {
      ${itemJoin('ms')}
      ${partyJoin('ms')}
      LEFT JOIN LATERAL (SELECT t."TABLE_NAME" FROM "TABLE_MAST" t
-       WHERE t."CO_CODE" = ms."CO_CODE" AND t."LC_CODE" = ms."LC_CODE" AND t."TABLE_CODE" = ms."TBL_CODE"
+       WHERE t."CO_CODE" = ms."CO_CODE" AND t."LC_CODE" = ms."LC_CODE" AND t."TABLE_CODE" = ${COUNTER}
        ORDER BY t."row_id" LIMIT 1) tm ON true`,
       '"lcCode", "coBook", "vchNo", "tagNo", "itCode", ms."row_id"',
     );
