@@ -1,3 +1,4 @@
+import { answered } from '../answered.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS } from '../fixtures/catalogue.mjs';
 import { changesOfScreen, SECOND_ITEMS } from './changedBoxes.mjs';
@@ -151,6 +152,7 @@ export async function changedEqualsFresh(
   const enter = async (...steps) => {
     await voucher.open(page);
     await voucher.type(page);
+    await answered(page);
     for (const step of steps) await step?.(page);
     return voucher.save(page);
   };
@@ -202,6 +204,7 @@ export async function changedEqualsFresh(
     await voucher.open(page);
     await voucher.type(page);
     await later?.(page);
+    await answered(page); // a box that an answer fills can be emptied
     const found = await changesOfScreen(page, auto);
     Object.assign(steps, found.changes);
     for (const name of Object.keys(steps)) if (without?.test(name)) delete steps[name];
