@@ -139,7 +139,7 @@ const HOST = 'console.test';
     for (const call of [
       `SELECT * FROM platform.shop_use(ARRAY['${RED}'])`,
       `SELECT * FROM platform.shop_administrators('${RED}')`,
-      `SELECT platform.new_password('${RED}','redboss','$argon2id$x','x')`,
+      `SELECT platform.new_password('${RED}','redboss','$argon2id$x','x','y')`,
     ])
       await expect(runtime.$queryRawUnsafe(call), call).rejects.toThrow(/permission denied/);
   });
@@ -249,10 +249,15 @@ const HOST = 'console.test';
     expect(before.statusCode).toBe(200);
     // No clerk, no administrator of another shop, nobody who is not there.
     for (const login of ['redboss2', 'blueboss', 'nobody', '']) {
-      const r = await send(`/shops/${RED}/password`, { login });
+      const r = await send(`/shops/${RED}/password`, { login, reason: 'a test' });
       expect([r.statusCode, r.body.includes('no such administrator')], login).toEqual([409, true]);
     }
-    const r = await send(`/shops/${RED}/password`, { login: 'redboss' });
+    // Not by one click: who asked has to be said.
+    const unsaid = await send(`/shops/${RED}/password`, { login: 'redboss', reason: '  ' });
+    expect([unsaid.statusCode, unsaid.body.includes('who asked')]).toEqual([409, true]);
+    expect((await enter('redboss')).statusCode).toBe(200);
+    const asked = 'the owner, called back on the mobile';
+    const r = await send(`/shops/${RED}/password`, { login: 'redboss', reason: asked });
     expect([r.statusCode, r.headers['cache-control']]).toEqual([200, 'no-store']);
     const password = /data-testid="new-password">([^<]+)</.exec(r.body)![1]!;
     expect(password).toMatch(/^[a-hjkmnp-z2-9]{5}(-[a-hjkmnp-z2-9]{5}){2}$/);
@@ -278,7 +283,7 @@ const HOST = 'console.test';
     expect(last).toEqual({
       actor: OPERATOR,
       action: 'password-reset',
-      detail: { login: 'redboss' },
+      detail: { login: 'redboss', reason: asked },
     });
     const kept = await rows(
       `SELECT count(*)::int n FROM platform.event WHERE detail::text LIKE $1`,
@@ -294,7 +299,7 @@ const HOST = 'console.test';
       BLUE,
     );
     expect((await get(`/shops/${BLUE}`)).body).toContain('paused in the shop');
-    const r = await send(`/shops/${BLUE}/password`, { login: 'blueboss' });
+    const r = await send(`/shops/${BLUE}/password`, { login: 'blueboss', reason: 'a test' });
     const password = /data-testid="new-password">([^<]+)</.exec(r.body)![1]!;
     expect((await enter('blueboss', password)).statusCode).toBe(401);
     await owner.$executeRawUnsafe(
@@ -302,6 +307,18 @@ const HOST = 'console.test';
       BLUE,
     );
     expect((await enter('blueboss', password)).statusCode).toBe(200);
+  });
+
+  it('keeps what is searched for out of the log', async () => {
+    const log: string[] = [];
+    const logStream = { write: (line: string) => void log.push(line) };
+    const logged = await buildConsole({
+      ...{ db: asConsole, secureCookies: false, logger: true, logStream },
+    });
+    await logged.inject({ url: '/?search=9800000001', headers: { host: HOST, cookie } });
+    await logged.close();
+    expect(log.join('')).toContain('"path":"/"');
+    expect(log.join('')).not.toContain('9800000001');
   });
 
   it('ends with the sign-out, and with an operator who is switched off', async () => {

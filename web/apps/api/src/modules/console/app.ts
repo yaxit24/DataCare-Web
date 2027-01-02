@@ -38,10 +38,21 @@ export async function buildConsole(options: {
   db: PrismaClient;
   secureCookies: boolean;
   logger?: boolean;
+  /** Where the log goes instead of the output of the process. */
+  logStream?: { write(line: string): void };
 }): Promise<FastifyInstance> {
   const { db } = options;
   await assertConsoleRole(db);
-  const app = Fastify({ logger: options.logger ?? false, bodyLimit: 16 * 1024 });
+  const app = Fastify({
+    // What is searched for (a mobile, an e-mail) stands in the address and stays out of the log.
+    logger: options.logger && {
+      stream: options.logStream,
+      serializers: {
+        req: (req: FastifyRequest) => ({ method: req.method, path: req.url.split('?', 1)[0] }),
+      },
+    },
+    bodyLimit: 16 * 1024,
+  });
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
   const signIns = app.createRateLimit({ max: 10, timeWindow: '5 minutes' });
@@ -167,9 +178,21 @@ export async function buildConsole(options: {
   app.post(
     '/shops/:shop/password',
     signedIn(async (operator, req, reply) => {
-      const { login = '' } = form(req);
+      const { login = '', reason = '' } = form(req);
+      if (!reason.trim())
+        return showShop(
+          operator,
+          req,
+          reply,
+          'Please say who asked, and how you made sure. Nothing was changed.',
+        );
       const tenantId = tenantOf(req);
-      const password = await givePassword(db, { tenantId, login, actor: operator.name });
+      const password = await givePassword(db, {
+        tenantId,
+        login,
+        actor: operator.name,
+        reason: reason.trim().slice(0, 200),
+      });
       return password
         ? html(reply, newPasswordPage(operator.name, { tenantId, login, password }))
         : showShop(operator, req, reply, 'This shop has no such administrator any more.');

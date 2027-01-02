@@ -451,6 +451,6 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
   {
     // Phase B, S5: what our own console may ask and do.
     name: '20270102120000_platform_console',
-    checksum: '1a7dd93081fe486a507c55b0c528df5e64063e0ac56ac638ac06f5f6e5fd0b7b',
+    checksum: '771dcf02d8f50e5770f242c560bd813470b3b5e96f0f44eda842dc4be65679bd',
   },
 ];

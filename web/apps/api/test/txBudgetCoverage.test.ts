@@ -31,6 +31,19 @@ const EXPLICIT: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: 'explicit RESTORE_TRANSACTION_TIMEOUT_MS: a restore of gigabytes of pictures (B275)',
   },
+  // The console is a process of its own, as platform_user: the budgets and the shop scope are the program's.
+  'modules/console/operators.ts:setOperator': {
+    count: 1,
+    reason: 'two short writes on the operators',
+  },
+  'modules/console/operators.ts:signInOperator': {
+    count: 1,
+    reason: 'a sign-in: one read and one insert',
+  },
+  'modules/console/shops.ts:setShopState': {
+    count: 1,
+    reason: 'one row of platform.shop and its line in the history',
+  },
 };
 
 export interface DirectTransaction {

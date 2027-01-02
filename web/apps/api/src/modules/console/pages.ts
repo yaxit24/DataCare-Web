@@ -127,7 +127,7 @@ ${
 <table><thead><tr><th>User name</th><th>Companies</th><th></th><th></th></tr></thead><tbody>${detail.administrators
       .map(
         (a) =>
-          `<tr><td>${escape(a.login)}</td><td>${escape(a.companies)}</td><td>${[a.paused ? 'paused in the shop' : '', a.mustChange ? 'must set a password' : ''].filter(Boolean).join(', ')}</td><td><form method="post" action="${here}/password"><input type="hidden" name="login" value="${escape(a.login)}"><button>New password</button></form></td></tr>`,
+          `<tr><td>${escape(a.login)}</td><td>${escape(a.companies)}</td><td>${[a.paused ? 'paused in the shop' : '', a.mustChange ? 'must set a password' : ''].filter(Boolean).join(', ')}</td><td><form method="post" action="${here}/password"><input type="hidden" name="login" value="${escape(a.login)}"><label>Who asked, and how you made sure (kept in the history) <input name="reason" required maxlength="200" size="40"></label> <button>New password</button></form></td></tr>`,
       )
       .join('')}</tbody></table>
 <h2>History</h2>

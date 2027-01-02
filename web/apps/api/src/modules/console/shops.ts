@@ -111,15 +111,16 @@ const readablePassword = (): string =>
 /** A new password for an administrator of the shop, or null when the shop has none of that name. */
 export async function givePassword(
   db: PrismaClient,
-  who: { tenantId: string; login: string; actor: string },
+  who: { tenantId: string; login: string; actor: string; reason: string },
 ): Promise<string | null> {
   const password = readablePassword();
   const [{ done }] = await db.$queryRawUnsafe<[{ done: boolean }]>(
-    `SELECT platform.new_password($1,$2,$3,$4) AS done`,
+    `SELECT platform.new_password($1,$2,$3,$4,$5) AS done`,
     who.tenantId,
     who.login,
     await hashPassword(password),
     who.actor,
+    who.reason,
   );
   return done ? password : null;
 }

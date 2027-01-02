@@ -155,7 +155,9 @@ docker compose exec console node dist/consoleServer.js operator-off "First Last"
 ```
 
 It listens on 127.0.0.1 of the server and has no name in the front. From one's own computer:
-`ssh -L 4100:127.0.0.1:4100 <server>`, then `http://localhost:4100/` in Chrome, Edge or Firefox. A session lasts eight hours.
+`ssh -L 4100:127.0.0.1:4100 <server>`, then open `http://localhost:4100/`
+in Chrome or Edge (tried with both; the sign-in cookie is a Secure one, which they keep for `localhost` without https). A session
+lasts eight hours.
 Before giving a new password, call the number the shop signed up with.
 
 ## Health and alerts

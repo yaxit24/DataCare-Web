@@ -46,13 +46,14 @@ $function$;
 
 -- A new password for an administrator who is locked out: in every company of the shop where the name stands, to be changed
 -- at the next sign-in. It ends the sessions of the name; a pause stays. False when the shop has no such administrator.
-CREATE FUNCTION platform.new_password(p_tenant text, p_login text, p_hash text, p_actor text) RETURNS boolean
+CREATE FUNCTION platform.new_password(p_tenant text, p_login text, p_hash text, p_actor text, p_reason text) RETURNS boolean
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $function$
 DECLARE
   v_scope text := current_setting('app.tenant_id', true);
   v_name text;
 BEGIN
   IF p_hash NOT LIKE '$argon2id$%' THEN RAISE EXCEPTION 'not a password hash'; END IF;
+  IF btrim(coalesce(p_reason, '')) = '' THEN RAISE EXCEPTION 'who asked must be said'; END IF;
   IF NOT EXISTS (SELECT 1 FROM platform.shop_administrators(p_tenant) a WHERE a.login = p_login) THEN
     RETURN false;
   END IF;
@@ -67,19 +68,19 @@ BEGIN
    WHERE a.tenant_id = p_tenant AND upper(a.login_name) = upper(v_name) AND a.revoked_at IS NULL;
   PERFORM set_config('app.tenant_id', coalesce(v_scope, ''), true);
   INSERT INTO platform.event (tenant_id, actor, action, detail)
-  VALUES (p_tenant, p_actor, 'password-reset', jsonb_build_object('login', p_login));
+  VALUES (p_tenant, p_actor, 'password-reset', jsonb_build_object('login', p_login, 'reason', p_reason));
   RETURN true;
 END
 $function$;
 
 REVOKE ALL ON FUNCTION platform.shop_use(text[]), platform.shop_administrators(text),
-  platform.new_password(text, text, text, text) FROM PUBLIC;
+  platform.new_password(text, text, text, text, text) FROM PUBLIC;
 -- The roles and their rights are in packages/db/setup_roles.sql; here the console's, for a database that has the role already.
 DO $grant$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'platform_user') THEN
     GRANT EXECUTE ON FUNCTION platform.shop_use(text[]), platform.shop_administrators(text),
-      platform.new_password(text, text, text, text) TO platform_user;
+      platform.new_password(text, text, text, text, text) TO platform_user;
   END IF;
 END
 $grant$;
