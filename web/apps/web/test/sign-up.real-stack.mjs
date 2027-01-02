@@ -145,6 +145,11 @@ try {
   await send(page);
   await page.getByRole('heading', { name: 'Lotus Jewels is ready' }).waitFor();
   await shot(page, '3-ready');
+  // G503 (WALK): "Add your address" opens the shop's own company, not a new one.
+  assert.equal(
+    await page.getByRole('link', { name: 'Add your address' }).getAttribute('href'),
+    '/masters/companies?open=current',
+  );
 
   // --- the rate of the day, then the first bill
   await page.getByRole('link', { name: 'Enter today’s rate' }).click();

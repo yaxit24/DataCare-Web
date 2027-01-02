@@ -44,6 +44,7 @@ import { salesInvoiceC8Cases } from './salesInvoiceC8.mjs';
 import { salesInvoiceRoughCases } from './salesInvoiceRough.mjs';
 import { salesInvoiceFx15Cases } from './salesInvoiceFx15.mjs';
 import { salesProofCases } from './salesProofs.mjs';
+import { salesNoRateCases } from './salesNoRate.mjs';
 import { salesInvoiceFx14Cases } from './salesInvoiceFx14.mjs';
 import { settingsClerkReadCase } from './settingsClerkRead.mjs';
 import { collectQuestions, readablePinnedRefusal, withoutRights } from './pinnedRefusal.mjs';
@@ -349,6 +350,10 @@ export const salesInvoice = {
     'web/apps/web/components/SaleItemsGrid.tsx',
     'web/apps/web/lib/saleWeightLock.ts',
     'web/apps/web/test/features/modules/salesProofs.mjs',
+    'web/apps/web/test/features/modules/salesNoRate.mjs',
+    'web/apps/web/lib/noRateQuestion.ts',
+    'web/apps/web/app/(app)/txn/sales/useSaleNoRate.tsx',
+    'web/apps/api/src/modules/sales/saleDayRates.ts',
     'web/apps/web/app/(app)/txn/sales/SaleSettlementPanel.tsx',
     'web/apps/web/app/(app)/txn/sales/SaleVoucherNo.tsx',
     'web/apps/web/app/(app)/txn/sales/useSaleRowHelps.tsx',
@@ -2758,6 +2763,8 @@ export const salesInvoice = {
       ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
       ...{ save, field, cell, loadVoucher, counts },
     }),
+    // G505: a row with no rate for its group asks once at Save (lib/noRateQuestion.ts).
+    ...salesNoRateCases({ C, BOOK, openSales, pickParty, fillLine }),
   ],
 };
 

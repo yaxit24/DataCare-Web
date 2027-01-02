@@ -64,7 +64,10 @@ export function SaleSettlementAmount({
             wrap.current?.querySelector('input')?.focus();
             // U247: the account help opens right after the amount (TR_SALE.cs:18618-18650), but only for an empty
             // account (:18741, :18390); one already there stays, and Enter on it finds it (:18384-18423).
-            if (to === 'help') setHelpSignal((n) => n + 1);
+            if (to === 'help') {
+              taken.current = false; // a flag left by an earlier bill is not this account's
+              setHelpSignal((n) => n + 1);
+            }
           }}
         />
       </div>

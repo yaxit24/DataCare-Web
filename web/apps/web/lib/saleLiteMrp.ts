@@ -37,6 +37,8 @@ export interface SaleLiteMrpRow {
   labourType?: 'per_gram' | 'per_piece' | 'percentage' | 'fixed';
   labourRate?: number;
   labourFixed?: number;
+  /** G505: the tag this row was scanned from, when that tag has an MRP: the row is an Mrp line though the walk blanked Mrp. */
+  mrpTag?: string;
 }
 
 const n = (v: string | undefined) => vbVal(v); // Val(cell.Text), B338
@@ -185,6 +187,8 @@ export function saleRowsWithTag<T extends SaleLiteMrpRow & SaleScanRow>(
       stonesFromTag: true,
       stonesEdited: false,
       storedRow: undefined, // another tag: the row is a new one
+      // G505: an MRP tag prices the row by its MRP, also when the Lite walk moved it into LbrAmt: no rate question.
+      mrpTag: Number(scan.mrp || 0) !== 0 ? scan.tagNo : undefined,
     };
   });
   return walk.opensRow && index === rows.length - 1 ? [...next, walk.blank()] : next;
