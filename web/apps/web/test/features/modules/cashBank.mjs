@@ -33,6 +33,7 @@ import { formRowCases } from './cashBankFormRows.mjs';
 import { finalQa2Cases } from './cashBankFinalQa2.mjs';
 import { desktopRuleCases } from './cashBankDesktopRules.mjs';
 import { desktopFormCases } from './cashBankDesktopForm.mjs';
+import { lateAnswerCases } from './cashBankLateAnswers.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { printedFromMenu } from './printMenu.mjs';
 import { acceptQuestions, withoutRights } from './pinnedRefusal.mjs';
@@ -1686,5 +1687,6 @@ export const cashBank = {
     ...finalQa2Cases,
     ...desktopRuleCases,
     ...desktopFormCases,
+    ...lateAnswerCases,
   ],
 };

@@ -1146,7 +1146,11 @@ export const purchaseInvoice = {
             for (const [row, rateType] of ['P', '1', 'K'].entries()) {
               await itemRateType(rateType);
               if (row) await newRow(page);
-              await fillLine(page, row, LINE_GROSS_RATE_TYPE);
+              // The item is read before its master changes for the next row.
+              await Promise.all([
+                page.waitForResponse((r) => /item-info\?.*itCode=/.test(r.url())),
+                fillLine(page, row, LINE_GROSS_RATE_TYPE),
+              ]);
             }
           } finally {
             await itemRateType(own.rt);

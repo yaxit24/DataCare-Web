@@ -4,6 +4,7 @@ import { businessTimeZone, businessToday, fiscalYearStart } from '../fixtures/bu
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { openDrill } from './accountLedgerShared.mjs';
 import { printedFromMenu } from './printMenu.mjs';
+import { sameWithLateAnswers, voucherRows } from './lateAnswers.mjs';
 
 /**
  * Rows of docs/parity/functions/purchase.md that had no case of their own (TR_PURC), at 1366x768. Each expected figure is
@@ -128,7 +129,104 @@ export function purchaseProofCases(C, s) {
     assert.equal(gone.status(), 200, await gone.text());
   };
 
+  const PURCHASE_TABLES = ['PR_DATA', 'PR_DETL', 'PR_IDTL', 'MAIN_STOCK', 'AC_DATA'];
+  /** One bill, entered again and again by the machine of U498 (lateAnswers.mjs). */
+  const latePurchase = {
+    open: async (ctx) => {
+      const page = await desk(ctx);
+      await openPurchase(page);
+      return page;
+    },
+    save: async (page) => {
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/purchases',
+        ),
+        page.getByRole('button', { name: 'Save', exact: true }).click(),
+      ]);
+      return savedNo(response);
+    },
+    read: (ctx, no) => voucherRows(ctx, PURCHASE_TABLES, BOOK, no),
+    remove: (ctx, page, no) => removeVoucher(page, no),
+    boxes: Object.fromEntries(
+      [1, 2, 3].map((n) => [
+        `Item line ${n}`,
+        `[data-testid="purchase-line-grid"] tbody tr:nth-child(${n}) td:nth-child(2) input`,
+      ]),
+    ),
+  };
+
   return [
+    C(
+      'late-answers.keys',
+      'T03',
+      'mutation',
+      'U498. TR_PURC.cs:6560-6700, :14619-14657 look an item and a supplier up inside the key handler, so the keys typed meanwhile wait in the message queue. A bill by keys alone (supplier, two items with their weights, touch, rate and labour) is the same bill with every answer 60, 120 or 300 ms late, 2 s late, and in the reverse order',
+      async (ctx) => {
+        const held = await sameWithLateAnswers(ctx, {
+          ...latePurchase,
+          parts: [
+            { click: 'Party Code', text: PARTIES.local.code },
+            {
+              walk: {
+                'Item line 1': ITEMS.gold.code,
+                'Gross row 1': '20.5',
+                'Touch% row 1': '91.6',
+                'Rate row 1': '6050',
+                'L Rate row 1': '150',
+              },
+              until: 'Item line 2',
+            },
+            {
+              walk: {
+                'Item line 2': ITEMS.silver.code,
+                'Gross row 2': '100.4',
+                'Touch% row 2': '92.5',
+                'Rate row 2': '80',
+              },
+              until: 'Item line 3',
+            },
+          ],
+        });
+        return {
+          observation: `saved each time alike: ${JSON.stringify(held.rows.PR_DATA)}`,
+          expected: { same: held.delays },
+          database: held.rows,
+          downstream: { stock: held.rows.MAIN_STOCK, ledger: held.rows.AC_DATA },
+        };
+      },
+    ),
+
+    C(
+      'late-answers.mouse',
+      'T03',
+      'mutation',
+      'U498. The same with the mouse, with two tag rows: every box clicked, so the cursor leaves a code before its answer, and the touch, the rate and a KrCod typed meanwhile stay',
+      async (ctx) => {
+        const held = await sameWithLateAnswers(ctx, {
+          ...latePurchase,
+          parts: [
+            { click: 'Party Code', text: PARTIES.local.code, key: 'Tab' },
+            { click: 'Item line 1', text: ITEMS.gold.code, key: null },
+            { click: 'Gross row 1', text: '20.5', key: null },
+            { click: 'Touch% row 1', text: '91.6', key: null },
+            { click: 'Rate row 1', text: '6050', key: null },
+            { click: 'L Rate row 1', text: '150', key: null },
+            { click: 'Tag ItCode row 1', text: ITEMS.gold.code, key: null },
+            { click: 'Tag GrWt row 1', text: '20.5', key: null },
+            { click: 'Tag KrCod row 1', text: 'KX', key: null },
+            { click: 'Gross row 1', key: null },
+          ],
+        });
+        return {
+          observation: `saved each time alike: ${JSON.stringify(held.rows.PR_DETL)}`,
+          expected: { same: held.delays },
+          database: held.rows,
+          downstream: { tags: held.rows.PR_IDTL, stock: held.rows.MAIN_STOCK },
+        };
+      },
+    ),
+
     C(
       'proof.menu-right',
       'T11',
