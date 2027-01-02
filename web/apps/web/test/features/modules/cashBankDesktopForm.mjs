@@ -1,3 +1,4 @@
+import { answered } from '../answered.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -54,6 +55,7 @@ export const desktopFormCases = [
         await pickParty(page, PARTIES.local.code);
         const at = () =>
           page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+        await answered(page);
         await box(page, 'Line 1 party').focus();
         const stops = [await at()];
         while (!stops.at(-1).startsWith('Line 2') && stops.length < 14) {
@@ -61,6 +63,7 @@ export const desktopFormCases = [
           if (stops.at(-1) === 'Line 1 amount') await page.keyboard.type('10');
           await page.keyboard.press('Enter');
           await page.waitForTimeout(150);
+          await answered(page);
           stops.push(await at());
         }
         assert.equal(await box(page, 'Line 1 remark').inputValue(), 'NOTE');
