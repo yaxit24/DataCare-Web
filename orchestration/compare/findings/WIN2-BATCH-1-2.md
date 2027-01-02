@@ -62,7 +62,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** save a group, item, AutoItem batch and Daily Rate on the web: `SELECT "GR_RATE","OP_FINE","DATA_TRFR" FROM "GROUP_MAST" WHERE tenant_id='default' AND "GR_CODE"='C5G'` = 0,0,'N'; `SELECT "BULK_SALE","MIN_STK","OTH_RATE_TYPE" FROM "ITEM_MAST" WHERE ... "IT_CODE" IN ('ORC5G','ODC5G')` = 'Y',0,'W'; `"RATE_MAST"."CASH_AMT"` = 0; `count(*) WHERE "BULK_SALE" IS NULL` = 0.
 
-**Evidence:** C5-04 (Group), C5-07 (Item), C5-17 (AutoItem), C5-20 (Daily Rate); `lanes/C5/rowcmp.ps1` output both sides; screenshots `group-save-msg-desk.png`, `group-saved-web.png`, `autoitem-save-msg-desk.png`, `autoitem-after-save-web.png`, `dr-after-save-desk.png`, `dr-after-save-web.png`.
+**Evidence:** C5-04 (Group), C5-07 (Item), C5-17 (AutoItem), C5-20 (Daily Rate); `lanes/C5/rowcmp.ps1` output both sides; screenshots [`group-save-msg-desk.png`](../evidence/C5/group-save-msg-desk.png), [`group-saved-web.png`](../evidence/C5/group-saved-web.png), [`autoitem-save-msg-desk.png`](../evidence/C5/autoitem-save-msg-desk.png), [`autoitem-after-save-web.png`](../evidence/C5/autoitem-after-save-web.png), [`dr-after-save-desk.png`](../evidence/C5/dr-after-save-desk.png), [`dr-after-save-web.png`](../evidence/C5/dr-after-save-web.png).
 
 **Related rows:** B19 (comment only), B201.
 
@@ -84,7 +84,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** open Item: Unit Name shows `GMS`; save a new item without touching it; `SELECT "UNIT_NAME" FROM "ITEM_MAST" WHERE tenant_id='default' AND "CO_CODE"='01' AND "IT_CODE"='<new>'` returns `GMS` (desktop `SELECT UNIT_NAME FROM ITEM_MAST WHERE IT_CODE='ORC5G'` = GMS).
 
-**Evidence:** C5-06; `item-open-desk.png`, `item-s2-gr-picked-desk.png` (GMS), `lanes/C5/item1.mjs` dump `item-unit=` (empty).
+**Evidence:** C5-06; [`item-open-desk.png`](../evidence/C5/item-open-desk.png), [`item-s2-gr-picked-desk.png`](../evidence/C5/item-s2-gr-picked-desk.png) (GMS), `lanes/C5/item1.mjs` dump `item-unit=` (empty).
 
 **Related rows:** B200, U200, U205.
 
@@ -106,7 +106,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** type `Abc@Mail.com`; box shows `abc@mail.com`; `SELECT "AC_EMAIL" FROM "ADD_MAST" WHERE tenant_id='default' AND "AC_NAME"='C5 ADDR ONE'` returns `abc@mail.com` (case-sensitive compare).
 
-**Evidence:** C5-16; `address-filled-desk.png`, `address-filled-web.png`; rowcmp output.
+**Evidence:** C5-16; [`address-filled-desk.png`](../evidence/C5/address-filled-desk.png), [`address-filled-web.png`](../evidence/C5/address-filled-web.png); rowcmp output.
 
 **Related rows:** U111 (Address action bar, done).
 
@@ -128,7 +128,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** Party `ZZZ` Enter: the account help opens; pick C1 RAMESH: code `100203` and name fill; `100203` Enter on a fresh bill: name fills and focus moves to the item row.
 
-**Evidence:** C1-04; `probe-unknown-party-web.png`, `probe-party-f1-web.png`, `s1-party-entered-desk.png`.
+**Evidence:** C1-04; [`probe-unknown-party-web.png`](../evidence/C1/probe-unknown-party-web.png), [`probe-party-f1-web.png`](../evidence/C1/probe-party-f1-web.png), [`s1-party-entered-desk.png`](../evidence/C1/s1-party-entered-desk.png).
 
 **Related rows:** B127 (blank Enter), U201 (select on focus).
 
@@ -150,7 +150,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** Bank Payment to C3 SURESH, 900, BANK mode: `SELECT "CHQ_PRINT_NAME","BANK_NAME" FROM "CASH_DATA" WHERE tenant_id='default' AND "CO_BOOK"='BKP' AND "VCH_NO"='<n>'` returns `C3 SURESH` and the typed bank; Bank Received with `HDFC` stores `HDFC`.
 
-**Evidence:** C3-07; `bankrec-after-chqname-desk.png`, `bankpay-esc-desk.png` (Chq Ac Name `C3 SURESH`), `bankrec1-filled-web.png`, `bankpay1-filled-web.png`; SQL `SELECT CHQ_PRINT_NAME,BANK_NAME FROM CASH_DATA WHERE CO_BOOK IN ('005','010')` vs web `"CO_BOOK" IN ('BKR','BKP')`.
+**Evidence:** C3-07; [`bankrec-after-chqname-desk.png`](../evidence/C3/bankrec-after-chqname-desk.png), [`bankpay-esc-desk.png`](../evidence/C3/bankpay-esc-desk.png) (Chq Ac Name `C3 SURESH`), [`bankrec1-filled-web.png`](../evidence/C3/bankrec1-filled-web.png), [`bankpay1-filled-web.png`](../evidence/C3/bankpay1-filled-web.png); SQL `SELECT CHQ_PRINT_NAME,BANK_NAME FROM CASH_DATA WHERE CO_BOOK IN ('005','010')` vs web `"CO_BOOK" IN ('BKR','BKP')`.
 
 **Related rows:** U117 (Chq No / clearing date / charges in BANK mode), B118 (stale payee), U211.
 
@@ -172,7 +172,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** the scenario above: `SELECT "LBR_TYPE","LBR_AMT","TOT_AMT" FROM "PR_DETL" WHERE ... "CO_BOOK"='041' AND "VCH_NO"='<n>'` = 'G', 1524, 67613; `SELECT "TAX_AMT","TOT_AMT" FROM "PR_DATA" ...` = 2028.39, 69641.
 
-**Evidence:** C2-01; `56-p5-ready-desk.png`, `61-p2-loaded-desk.png` (Oth 0.345, LRate 123.45, LAmt 1524.00), `p7-filled-web.png`, `p7-saved-web.png`; SQL `lanes\C2\dumpd.ps1 041 00004`, `node lanes\C2\dumpw.cjs 041 00005 PR_DATA,PR_DETL`.
+**Evidence:** C2-01; [`56-p5-ready-desk.png`](../evidence/C2/56-p5-ready-desk.png), [`61-p2-loaded-desk.png`](../evidence/C2/61-p2-loaded-desk.png) (Oth 0.345, LRate 123.45, LAmt 1524.00), [`p7-filled-web.png`](../evidence/C2/p7-filled-web.png), [`p7-saved-web.png`](../evidence/C2/p7-saved-web.png); SQL `lanes\C2\dumpd.ps1 041 00004`, `node lanes\C2\dumpw.cjs 041 00005 PR_DATA,PR_DETL`.
 
 **Related rows:** U220, U209 (sales twin of the L Type cell).
 
@@ -194,7 +194,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** discount bill above: `SELECT "SR_NO","NET_AMT","DISC_AMT","TAX_AMT" FROM "TAX_DATA" WHERE ... "CO_BOOK"='041' AND "VCH_NO"='<n>'` = (1, 562000, 1000, 8415) and (2, 562000, 1000, 8415).
 
-**Evidence:** C2-09; `lanes\C2\dumpd.ps1 041 00002 PR_DATA,TAX_DATA`, `node lanes\C2\dumpw.cjs 041 00002 PR_DATA,TAX_DATA`; `43-p2-ready-desk.png`, `p2-saved-web.png`.
+**Evidence:** C2-09; `lanes\C2\dumpd.ps1 041 00002 PR_DATA,TAX_DATA`, `node lanes\C2\dumpw.cjs 041 00002 PR_DATA,TAX_DATA`; [`43-p2-ready-desk.png`](../evidence/C2/43-p2-ready-desk.png), [`p2-saved-web.png`](../evidence/C2/p2-saved-web.png).
 
 **Related rows:** B128, B207, B116.
 
@@ -260,7 +260,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** open Master > Item: no list visible; F1 or a letter opens it.
 
-**Evidence:** C5-02; `item-open-web.png` (list open), `item-open-desk.png`.
+**Evidence:** C5-02; [`item-open-web.png`](../evidence/C5/item-open-web.png) (list open), [`item-open-desk.png`](../evidence/C5/item-open-desk.png).
 
 **Related rows:** U125/X06, B203.
 
@@ -282,7 +282,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** open a product, type one character: name = that character; Sales Party type `100203` Enter: name `C1 RAMESH`, focus in the item row.
 
-**Evidence:** C5-03 (`product-opened-Z5-typed-desk.png`, `product-opened-Z5-web.png`), C1-04 (`s1-party-typed-web.png`).
+**Evidence:** C5-03 ([`product-opened-Z5-typed-desk.png`](../evidence/C5/product-opened-Z5-typed-desk.png), `product-opened-Z5-web.png`), C1-04 ([`s1-party-typed-web.png`](../evidence/C1/s1-party-typed-web.png)).
 
 **Related rows:** B203.
 
@@ -304,7 +304,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** empty cash book, Cash Received 1,000.00: label `1,000.00 : Dr Balance`; Cash Payment 400.00: `600.00 : Dr Balance`.
 
-**Evidence:** C3-01; `cashrec-open-desk.png` (`: Balance`), `cashrec-save1-desk.png` (`1000.00 : Dr Balance`), `cashrec-after-save-web.png`.
+**Evidence:** C3-01; [`cashrec-open-desk.png`](../evidence/C3/cashrec-open-desk.png) (`: Balance`), [`cashrec-save1-desk.png`](../evidence/C3/cashrec-save1-desk.png) (`1000.00 : Dr Balance`), [`cashrec-after-save-web.png`](../evidence/C3/cashrec-after-save-web.png).
 
 **Related rows:** U10, U204.
 
@@ -326,7 +326,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** the desktop key sequence on the web: focus follows AcCode -> Remark -> Amount -> Kasar -> next row; Esc lands in Employee.
 
-**Evidence:** C3-03; focus logs `lanes\C3\t3.mjs`, `t5.mjs`; `cashrec-party-enter-desk.png` (cursor in It Desc), `cashrec-amt-enter-desk.png`, `cashrec-enter4-web.png`, `cashrec2-row2-web.png`.
+**Evidence:** C3-03; focus logs `lanes\C3\t3.mjs`, `t5.mjs`; [`cashrec-party-enter-desk.png`](../evidence/C3/cashrec-party-enter-desk.png) (cursor in It Desc), [`cashrec-amt-enter-desk.png`](../evidence/C3/cashrec-amt-enter-desk.png), [`cashrec-enter4-web.png`](../evidence/C3/cashrec-enter4-web.png), [`cashrec2-row2-web.png`](../evidence/C3/cashrec2-row2-web.png).
 
 **Related rows:** U108 (same rule, Fine Jv), U212, U215.
 
@@ -348,7 +348,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** header shows the current time and weekday; change date 01/12 -> 02/12: Day changes.
 
-**Evidence:** C3-04; `cashrec-open-desk.png`, `cashrec-open-web.png`, `cashrec-save1-desk.png`, `cashrec-after-save-web.png`.
+**Evidence:** C3-04; [`cashrec-open-desk.png`](../evidence/C3/cashrec-open-desk.png), [`cashrec-open-web.png`](../evidence/C3/cashrec-open-web.png), [`cashrec-save1-desk.png`](../evidence/C3/cashrec-save1-desk.png), [`cashrec-after-save-web.png`](../evidence/C3/cashrec-after-save-web.png).
 
 **Related rows:** B38, U116, U216.
 
@@ -360,7 +360,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Scenario:** browser window 1366x768, open the page; Tab to Bag Weight.
 
-**Desktop (expected):** whole form Pr Code to Bag Weight and Print/Save/Cancel/Delete/Exit visible without scrolling (`item-open-desk.png`).
+**Desktop (expected):** whole form Pr Code to Bag Weight and Print/Save/Cancel/Delete/Exit visible without scrolling ([`item-open-desk.png`](../evidence/C5/item-open-desk.png)).
 
 **Web (actual):** form ends at y~725 with Item Type / Trade Type / Stk Display; the five buttons are below the fold; at Bag Weight the page scrolls and the heading and Pr Code leave the screen. Trade Type box is 28 px and shows `Sl` for `SL`.
 
@@ -370,7 +370,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** at 1366x768 no vertical scroll; Trade Type shows `SL`.
 
-**Evidence:** C5-08; `item-open2-web.png`, `item-s4-bag-enter-web.png`, `item-open-desk.png`.
+**Evidence:** C5-08; [`item-open2-web.png`](../evidence/C5/item-open2-web.png), [`item-s4-bag-enter-web.png`](../evidence/C5/item-s4-bag-enter-web.png), [`item-open-desk.png`](../evidence/C5/item-open-desk.png).
 
 **Related rows:** U208, U111, U02.
 
@@ -392,7 +392,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** after the scenario cells read as the desktop list above.
 
-**Evidence:** C5-12; `dr-open-desk.png`, `dr-silver-enter-desk.png`, `dr-silver-enter-web.png`.
+**Evidence:** C5-12; [`dr-open-desk.png`](../evidence/C5/dr-open-desk.png), [`dr-silver-enter-desk.png`](../evidence/C5/dr-silver-enter-desk.png), [`dr-silver-enter-web.png`](../evidence/C5/dr-silver-enter-web.png).
 
 **Related rows:** B31, B200 (CASH_AMT).
 
@@ -414,7 +414,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** party with 1000 Cr: table equals the desktop rows above incl. `Differenc :  1,000.00`.
 
-**Evidence:** C5-15; `partyop-code-enter-desk.png`, `partyop-open2-web.png`.
+**Evidence:** C5-15; [`partyop-code-enter-desk.png`](../evidence/C5/partyop-code-enter-desk.png), [`partyop-open2-web.png`](../evidence/C5/partyop-open2-web.png).
 
 **Related rows:** U109, B110.
 
@@ -426,7 +426,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Scenario:** window 1366x768, open Party.
 
-**Desktop (expected):** Company Detail tab, opening box, photo buttons and Print/Save/Cancel/Delete/Exit all visible (`party-open-desk.png`).
+**Desktop (expected):** Company Detail tab, opening box, photo buttons and Print/Save/Cancel/Delete/Exit all visible ([`party-open-desk.png`](../evidence/C1/party-open-desk.png)).
 
 **Web (actual):** `scrollHeight` > 768; buttons at y = 847 (`webopen.mjs`: `@1025,847`); Birth Date and Ref By below the fold.
 
@@ -436,7 +436,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** at 1366x768 all five buttons visible on open.
 
-**Evidence:** C5-19; `party-open-web.png`, `party-open-desk.png`.
+**Evidence:** C5-19; [`party-open-web.png`](../evidence/C1/party-open-web.png), [`party-open-desk.png`](../evidence/C1/party-open-desk.png).
 
 **Related rows:** U205, U111.
 
@@ -458,7 +458,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** same keys on both apps visit the same cells; Net Wt shows 10.000 without typing; L Type shows G.
 
-**Evidence:** C1-02; `s1-grid-end-desk.png`, `s1-after-esc-desk.png`, `s1-item-enter-web.png`, `s1-ready-web.png`; `node lanes\C1\wt.mjs txn/sales ...`.
+**Evidence:** C1-02; [`s1-grid-end-desk.png`](../evidence/C1/s1-grid-end-desk.png), [`s1-after-esc-desk.png`](../evidence/C1/s1-after-esc-desk.png), [`s1-item-enter-web.png`](../evidence/C1/s1-item-enter-web.png), [`s1-ready-web.png`](../evidence/C1/s1-ready-web.png); `node lanes\C1\wt.mjs txn/sales ...`.
 
 **Related rows:** U220 (purchase twin), U120, U02, B205.
 
@@ -480,7 +480,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** Card 10000 Enter: list opens; pick CARD A/C; Save succeeds without opening the collapsed panel; `SELECT "CARD_AC" FROM "SL_DATA" ...` = picked code.
 
-**Evidence:** C1-03; `s1-card-help-desk.png`, `s1-card-desk.png`, `s1-saved-web.png`, `sales-desktop-settlement-open-web.png`.
+**Evidence:** C1-03; [`s1-card-help-desk.png`](../evidence/C1/s1-card-help-desk.png), [`s1-card-desk.png`](../evidence/C1/s1-card-desk.png), [`s1-saved-web.png`](../evidence/C1/s1-saved-web.png), [`sales-desktop-settlement-open-web.png`](../evidence/C1/sales-desktop-settlement-open-web.png).
 
 **Related rows:** B17 (Hallmark Sale twin), U100.
 
@@ -502,7 +502,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** type `c3 ramesh's rct`: box shows `C3 RAMESHS RCT`; `SELECT "IT_DESC" FROM "CASH_DATA" ...` and `"AC_DATA"` legs 101/102 return `C3 RAMESHS RCT`.
 
-**Evidence:** C3-02; `cashrec2-esc-desk.png`, `cashrec2-row1-desk.png`, `cashrec2-saved-desk.png`, `cashrec2-before-save-web.png`, `cashrec2-after-save-web.png`; `lanes\C3\cmp.mjs` CASH_DATA/AC_DATA/ROJ_MEL_DATA, book 001 vs RCT, voucher 00002.
+**Evidence:** C3-02; [`cashrec2-esc-desk.png`](../evidence/C3/cashrec2-esc-desk.png), [`cashrec2-row1-desk.png`](../evidence/C3/cashrec2-row1-desk.png), [`cashrec2-saved-desk.png`](../evidence/C3/cashrec2-saved-desk.png), [`cashrec2-before-save-web.png`](../evidence/C3/cashrec2-before-save-web.png), [`cashrec2-after-save-web.png`](../evidence/C3/cashrec2-after-save-web.png); `lanes\C3\cmp.mjs` CASH_DATA/AC_DATA/ROJ_MEL_DATA, book 001 vs RCT, voucher 00002.
 
 **Related rows:** U107, B204.
 
@@ -524,7 +524,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** the key sequence above fills a balanced voucher (totals 5000.00/5000.00) with Enter only; Esc lands in Employee.
 
-**Evidence:** C3-05; `contra-open-web.png`, `contra1-acc1-web.png`, `contra1-filled-web.png`, `contra3-date-desk.png`, `contra3-esc-desk.png`; focus log `lanes\C3\t9.mjs`.
+**Evidence:** C3-05; [`contra-open-web.png`](../evidence/C3/contra-open-web.png), [`contra1-acc1-web.png`](../evidence/C3/contra1-acc1-web.png), [`contra1-filled-web.png`](../evidence/C3/contra1-filled-web.png), [`contra3-date-desk.png`](../evidence/C3/contra3-date-desk.png), [`contra3-esc-desk.png`](../evidence/C3/contra3-esc-desk.png); focus log `lanes\C3\t9.mjs`.
 
 **Related rows:** U108, U217, U03.
 
@@ -546,7 +546,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** delete a Cash Payment: confirm text and alert `Delete Success.`; `SELECT count(*) FROM "CASH_DATA" ... "VCH_NO"='00001'` = 0.
 
-**Evidence:** C3-06; `del-confirm2-desk.png`, `del-success-desk.png`, `cpedit-deleted-web.png`; web log `dialogs: ["confirm: Delete Payment #00001?"]`.
+**Evidence:** C3-06; [`del-confirm2-desk.png`](../evidence/C3/del-confirm2-desk.png), [`del-success-desk.png`](../evidence/C3/del-success-desk.png), [`cpedit-deleted-web.png`](../evidence/C3/cpedit-deleted-web.png); web log `dialogs: ["confirm: Delete Payment #00001?"]`.
 
 **Related rows:** U122, U119, U13.
 
@@ -568,7 +568,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** `>` on the last voucher -> new number; again -> `Last Record...`.
 
-**Evidence:** C3-08; `lt-click-desk.png`, `gt-click-desk.png`, `gt-click2-desk.png`, `cr-down1-web.png`, `cr-up-last-web.png`.
+**Evidence:** C3-08; [`lt-click-desk.png`](../evidence/C3/lt-click-desk.png), [`gt-click-desk.png`](../evidence/C3/gt-click-desk.png), [`gt-click2-desk.png`](../evidence/C3/gt-click2-desk.png), [`cr-down1-web.png`](../evidence/C3/cr-down1-web.png), [`cr-up-last-web.png`](../evidence/C3/cr-up-last-web.png).
 
 **Related rows:** N172/G179 (keys, done).
 
@@ -590,7 +590,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** Amount 0, Enter: focus stays in Amount.
 
-**Evidence:** C3-10; `z-amt0-desk.png`, `z-amt0-again-desk.png`, `cr-zero-save-web.png`, `cr-blank-save-web.png`.
+**Evidence:** C3-10; [`z-amt0-desk.png`](../evidence/C3/z-amt0-desk.png), [`z-amt0-again-desk.png`](../evidence/C3/z-amt0-again-desk.png), [`cr-zero-save-web.png`](../evidence/C3/cr-zero-save-web.png), [`cr-blank-save-web.png`](../evidence/C3/cr-blank-save-web.png).
 
 **Related rows:** U203.
 
@@ -612,7 +612,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** header shows time and weekday; change the date: weekday changes; saved CONTRA_DATA.VCH_TIME carries the time.
 
-**Evidence:** C3-11; `finejv-open-desk.png`, `finejv-open-web.png`.
+**Evidence:** C3-11; [`finejv-open-desk.png`](../evidence/C3/finejv-open-desk.png), [`finejv-open-web.png`](../evidence/C3/finejv-open-web.png).
 
 **Related rows:** U204, U108, B109, G24.
 
@@ -634,7 +634,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** fresh Contra and the screen after a save show no red text; one-sided amount shows the chip.
 
-**Evidence:** C3-12; `contra-open-web.png`, `contra1-saved-web.png`, `contra-open-desk.png`.
+**Evidence:** C3-12; [`contra-open-web.png`](../evidence/C3/contra-open-web.png), [`contra1-saved-web.png`](../evidence/C3/contra1-saved-web.png), [`contra-open-desk.png`](../evidence/C3/contra-open-desk.png).
 
 **Related rows:** U212.
 
@@ -656,7 +656,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** update a Cash Payment: form blank, Voucher No = next number, focused.
 
-**Evidence:** C3-13; `cp-edit-saved-desk.png`, `cpedit-saved-web.png`, `cr2-edit-saved-web.png`.
+**Evidence:** C3-13; [`cp-edit-saved-desk.png`](../evidence/C3/cp-edit-saved-desk.png), [`cpedit-saved-web.png`](../evidence/C3/cpedit-saved-web.png), [`cr2-edit-saved-web.png`](../evidence/C3/cr2-edit-saved-web.png).
 
 **Related rows:** U116, G101, B122.
 
@@ -678,7 +678,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** Supplier `100206` Enter -> focus on Item, line 1.
 
-**Evidence:** C2-05; `02-purchase-open-desk.png`, `04-purchase-gpt-desk.png`, `p1-filled-web.png`; `lanes\C2\trace.py`, `node lanes\C2\wt.mjs txn/purchase ...`.
+**Evidence:** C2-05; [`02-purchase-open-desk.png`](../evidence/C2/02-purchase-open-desk.png), [`04-purchase-gpt-desk.png`](../evidence/C2/04-purchase-gpt-desk.png), [`p1-filled-web.png`](../evidence/C2/p1-filled-web.png); `lanes\C2\trace.py`, `node lanes\C2\wt.mjs txn/purchase ...`.
 
 **Related rows:** B121, U220, U221.
 
@@ -700,7 +700,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** B205 line shows Oth Wt 0.345, L Type G in the Enter path; Tax 2,028.39 / Total 69,641 visible without scrolling; `PR_DETL.ITM_OTH_WT` = 0.345.
 
-**Evidence:** C2-06; `25-p1-totals-desk.png`, `43-p2-ready-desk.png`, `p1-filled-web.png`, `p1-scroll3-web.png`.
+**Evidence:** C2-06; [`25-p1-totals-desk.png`](../evidence/C2/25-p1-totals-desk.png), [`43-p2-ready-desk.png`](../evidence/C2/43-p2-ready-desk.png), [`p1-filled-web.png`](../evidence/C2/p1-filled-web.png), [`p1-scroll3-web.png`](../evidence/C2/p1-scroll3-web.png).
 
 **Related rows:** B205, U209, U219, U02.
 
@@ -722,7 +722,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** Party `100206` Enter -> focus `TagNo Issue line 1`.
 
-**Evidence:** C2-08; `node lanes\C2\wt.mjs txn/wholesale-sale ...` trace; `wh1-hdr-web.png`, `wh1-saved-web.png`.
+**Evidence:** C2-08; `node lanes\C2\wt.mjs txn/wholesale-sale ...` trace; [`wh1-hdr-web.png`](../evidence/C2/wh1-hdr-web.png), [`wh1-saved-web.png`](../evidence/C2/wh1-saved-web.png).
 
 **Related rows:** U104, B127, U219.
 
@@ -744,7 +744,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** purchase with 2 tag rows: `SELECT count(*) FROM "BAR_DETL" WHERE ... "CO_BOOK"='041' AND "VCH_NO"='<n>'` = 2, MAIN_STOCK 2 rows with the generated tag numbers.
 
-**Evidence:** C2-07; `25-p1-totals-desk.png`, `27-p1-before-save-desk.png`, `p1-filled-web.png`.
+**Evidence:** C2-07; [`25-p1-totals-desk.png`](../evidence/C2/25-p1-totals-desk.png), [`27-p1-before-save-desk.png`](../evidence/C2/27-p1-before-save-desk.png), [`p1-filled-web.png`](../evidence/C2/p1-filled-web.png).
 
 **Related rows:** B06, B39, G01, B07.
 
@@ -766,7 +766,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** `SELECT "NET_AMT","DISC_AMT","TAX_AMT" FROM "TAX_DATA" WHERE ... "CO_BOOK"='SL' AND "VCH_NO"='<n>'` = 64500/500/960 per row; `SELECT "IT_TAX_AMT" FROM "SL_DETL" ...` = 1920.
 
-**Evidence:** C1-01; `s1-ready-desk.png`, `s1-save-dialog-desk.png`, `s1-ready-web.png`, `s1-saved-web.png`; `lanes\C1\dumpd.ps1 026 00001`, `node lanes\C1\dumpw.cjs SL 00001`.
+**Evidence:** C1-01; [`s1-ready-desk.png`](../evidence/C1/s1-ready-desk.png), [`s1-save-dialog-desk.png`](../evidence/C1/s1-save-dialog-desk.png), [`s1-ready-web.png`](../evidence/C1/s1-ready-web.png), [`s1-saved-web.png`](../evidence/C1/s1-saved-web.png); `lanes\C1\dumpd.ps1 026 00001`, `node lanes\C1\dumpw.cjs SL 00001`.
 
 **Related rows:** B206 (purchase twin), B116.
 
@@ -788,7 +788,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** date Enter, 76543 Enter, 92345 Enter: focus Gold, Silver, first Rate10gm cell; RATE_MAST rows as desktop.
 
-**Evidence:** C5-11; `dr-date-enter-desk.png`, `dr-date-enter-web.png`; `lanes/C5/dr1.mjs`.
+**Evidence:** C5-11; [`dr-date-enter-desk.png`](../evidence/C5/dr-date-enter-desk.png), [`dr-date-enter-web.png`](../evidence/C5/dr-date-enter-web.png); `lanes/C5/dr1.mjs`.
 
 **Related rows:** U206.
 
@@ -810,7 +810,7 @@ Full detail behind the Win(2) plan rows on `main` (`orchestration/LITE-FINISH-PL
 
 **Verify:** new company, URD purchase of OG 20 g: `SELECT "AC_CODE","DR_AMT" FROM "AC_DATA" WHERE ... "CO_BOOK"='043'` debits `OLDGOLD`; `SELECT "AC_CODE" FROM "BOOK_DETL" WHERE "CO_BOOK"='043' AND "SR_NO"=1` = OLDGOLD.
 
-**Evidence:** C2-02; `53-urd-ready-desk.png`, `54-urd-save-desk.png`, `p4-saved-web.png`; `lanes\C2\dumpd.ps1 043 00002 AC_DATA,ROJ_MEL_DATA`, `node lanes\C2\dumpw.cjs 043 00001 AC_DATA,ROJ_MEL_DATA`.
+**Evidence:** C2-02; [`53-urd-ready-desk.png`](../evidence/C2/53-urd-ready-desk.png), [`54-urd-save-desk.png`](../evidence/C2/54-urd-save-desk.png), [`p4-saved-web.png`](../evidence/C2/p4-saved-web.png); `lanes\C2\dumpd.ps1 043 00002 AC_DATA,ROJ_MEL_DATA`, `node lanes\C2\dumpw.cjs 043 00001 AC_DATA,ROJ_MEL_DATA`.
 
 **Related rows:** B23, G06.
 

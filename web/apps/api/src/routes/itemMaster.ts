@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
+import { requestedRows } from '../modules/masters/lookup.js';
 import {
   ItemVersionConflictError,
   deleteItem,
@@ -63,14 +64,14 @@ export function registerItemMasterRoutes(
     if (!guard(req, reply, 'view')) return;
     const q = query(req);
     return run(reply, 200, () =>
-      itemProducts(prisma, scope(req), String(q.q ?? ''), Number(q.limit) || 20),
+      itemProducts(prisma, scope(req), String(q.q ?? ''), requestedRows(q)),
     );
   });
   app.get('/masters/item-master/groups', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     const q = query(req);
     return run(reply, 200, () =>
-      itemGroups(prisma, scope(req), String(q.q ?? ''), Number(q.limit) || 20),
+      itemGroups(prisma, scope(req), String(q.q ?? ''), requestedRows(q)),
     );
   });
   app.get('/masters/item-master/:code', auth as any, async (req, reply) => {

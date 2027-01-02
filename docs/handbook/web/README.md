@@ -12,8 +12,9 @@ shared screen components are described in [modules.md](modules.md); coding rules
   receipt and purchase, with balanced ledger, day book, stock, tax and outstanding; trial balance, Rojmel, cash book,
   GSTR-1/2/3B and HSN agree; 239 of 239 routes render
   ([document 11 §1](../../master-parity-plan-2026-09-29/11-audit-implementation-plan-2026-10-01.md)).
-- **Contained** (refused on purpose until safe): `logical-restore`, `production-cutover-load`,
-  `tag-weight-difference` (`web/packages/core/containment.mjs`).
+- **Contained** (refused on purpose until safe): `production-cutover-load`, `tag-weight-difference`
+  (`web/packages/core/containment.mjs`). `logical-restore` was released by B12 (WP-C3): an administrator restores a
+  Data Backup archive ([data-backup.md](data-backup.md#restore-b12)).
 - **Not accepted:** 0/198 menus, 0/83 packages, 0/34 cards. Per-menu status: [menu catalog](../menu-catalog.md).
 
 ## 2. Technology stack

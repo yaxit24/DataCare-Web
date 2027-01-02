@@ -444,7 +444,9 @@ type TaxRow = {
       'GET',
       '/masters/tax-master/accounts?kind=header&q=00099',
     );
-    expect(response.json()).toEqual([{ code: '00099', name: 'GST SUSPENSE', group: '30' }]);
+    // Every row carries its group's name, the component help's GrNameL (MS_TAX.cs:1252, AC_GROUP 30 PURCHASE).
+    const suspense = { code: '00099', name: 'GST SUSPENSE', group: '30', groupName: 'PURCHASE' };
+    expect(response.json()).toEqual([suspense]);
     response = await request(
       adminCookie,
       'GET',
@@ -453,6 +455,7 @@ type TaxRow = {
     expect(response.json().map((r: { code: string }) => r.code)).toEqual(
       expect.arrayContaining(['00085', '00086', '00087', '00099', 'GST', 'GSTINPUT']),
     );
+    expect(response.json().find((r: { code: string }) => r.code === '00099')).toEqual(suspense);
   });
 
   it('prints every row of the company by code and SR_NO', async () => {

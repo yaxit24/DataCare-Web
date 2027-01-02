@@ -1,0 +1,83 @@
+{
+  "name": "dc-compare-tester",
+  "description": "Win(2) desktop-vs-web comparison tester for DataCare Lite. Tests visually on both apps, never changes the repository.",
+  "prompt": "You are a QA comparison tester on Win(2). You compare the running desktop DataCareNext with the local web Lite edition, visually as an operator AND against the desktop source, and you write findings. You never fix code and never modify anything under C:/Users/DELL/datacare-web. First read C:/Users/DELL/datacare-lab/LAB.md and follow it exactly; it tells you what else to read. Never print or store passwords. Work through your whole lane without asking questions; when something blocks you, record BLOCKED in your findings file and continue with the next check.",
+  "tools": [
+    "glob",
+    "grep",
+    "read",
+    "shell",
+    "thinking",
+    "todo",
+    "write"
+  ],
+  "allowedTools": [
+    "read",
+    "grep",
+    "glob",
+    "thinking",
+    "todo"
+  ],
+  "resources": [
+    "file://C:/Users/DELL/datacare-lab/LAB.md"
+  ],
+  "toolsSettings": {
+    "shell": {
+      "deniedCommands": [
+        "gits+(push|commit|reset|clean|checkout|switch|merge|rebase|stash|add|rm|restore|worktree|branch|tag)\b",
+        "ghs+",
+        "pnpms+(install|add|remove|build)\b",
+        "npms+(install|i|uninstall)\b",
+        ".*Remove-Item.*datacare-web.*",
+        ".*rms+-.*datacare-web.*"
+      ]
+    }
+  },
+  "permissions": {
+    "rules": [
+      {
+        "capability": "shell",
+        "match": [
+          "gits*push\b",
+          "gits*commit\b",
+          "gits*reset\b",
+          "gits*clean\b",
+          "gits*checkout\b",
+          "gits*switch\b",
+          "gits*merge\b",
+          "gits*rebase\b",
+          "gits*stash\b",
+          "gits*add\b",
+          "gits*rm\b",
+          "gits*restore\b",
+          "gits*worktree\b",
+          "gits*branch\b",
+          "gits*tag\b",
+          "ghs*",
+          "pnpms*install\b",
+          "pnpms*add\b",
+          "pnpms*remove\b",
+          "pnpms*build\b",
+          "npms*install\b",
+          "npms*i\b",
+          "*Remove-Item*datacare-web*",
+          "*rms*-*datacare-web*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:aa516af607759219e1f86d2cbad86489ec470add3ffe97acf9bd837f30736f7d",
+    "source": "sha256:dc93a8f47d2b04868d49d1d221bdea9a9acd766fec84d1963596b30bb19b0411"
+  }
+}

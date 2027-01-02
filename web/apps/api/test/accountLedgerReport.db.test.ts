@@ -258,7 +258,7 @@ const YEAR = `${startYear}-${startYear + 1}`;
     expect(rows.some((r: any) => r.acCode === 'A300')).toBe(false);
   });
 
-  it('voucher-summary nets a voucher gross Dr/Cr and aggregates its remarks (Scenario D)', async () => {
+  it('voucher-summary nets a voucher gross Dr/Cr and shows its first remark (Scenario D)', async () => {
     const res = await get(
       `/reports/account-ledger?view=voucher-summary&acCode=A400&coYear=${YEAR}`,
     );
@@ -275,8 +275,8 @@ const YEAR = `${startYear}-${startYear + 1}`;
     // running money = 10 - 50 = -40 (signed); the side is Dr. The grid shows the absolute value.
     expect(row.balAmt).toBe(-40);
     expect(row.amtSide).toBe('Dr');
-    expect(row.remark).toContain('first note');
-    expect(row.remark).toContain('second note');
+    // U115: the first remark by SR_NO only, never every remark joined (RP_LEDR.cs:6894, :7178-7181).
+    expect(row.remark).toBe('first note');
     // totals: net closing money = -40 (Dr), gold = +0.1-0.5 = -0.4 (Dr).
     expect(body.totals.amtSide).toBe('Dr');
     expect(body.totals.balAmt).toBe(40);

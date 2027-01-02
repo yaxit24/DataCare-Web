@@ -849,13 +849,17 @@ try {
   await expectFocused(item, 'item');
 
   // G94: an open list closes when focus moves to another control, so it cannot cover later controls or keep
-  // F-keys inert (FormKeys treats an open list as an overlay).
-  await page.keyboard.press('F1');
+  // F-keys inert (FormKeys treats an open list as an overlay). The list that opens on focus is the type-ahead; the F1
+  // help (MS_HELP) is modal and keeps the cursor until a pick or Esc (U125).
+  await tag.focus();
+  await item.focus();
   await page.getByText('Gold Ornament').waitFor();
   await tag.focus();
   await page.getByText('Gold Ornament').waitFor({ state: 'hidden' });
-  // A reply that arrives after the operator has left the field opens nothing.
+  // A reply that arrives after the operator has left the field opens nothing: neither the type-ahead nor the help.
   lookupItemsDelayMs = 700;
+  await item.focus();
+  await tag.focus();
   await item.focus();
   await page.keyboard.press('F1');
   await tag.focus();

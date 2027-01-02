@@ -76,6 +76,8 @@ export async function resolveZoom(
   prisma: any,
   scope: { tenantId: string; coCode: string; lcCode: string },
   input: { book: string; vchNo: string },
+  /** The screens of the report's own desktop dispatch; the Tag Stock / HUID table when omitted. */
+  targets: Readonly<Record<string, ZoomTarget>> = TARGETS,
 ): Promise<ZoomAnswer> {
   const book = String(input.book ?? '').trim();
   const vchNo = String(input.vchNo ?? '').trim();
@@ -97,7 +99,7 @@ export async function resolveZoom(
   const mainBook = String(rows[0]?.main ?? '')
     .trim()
     .toUpperCase();
-  const target = TARGETS[mainBook];
+  const target = targets[mainBook];
   if (!target) throw new ZoomNoTargetError(`no screen opens books of ${mainBook || 'this book'}`);
   if ((mainBook === 'OPSTK' || mainBook === 'TAG OPENING') && vchNo.length === 1)
     throw new ZoomNoTargetError('a one-character opening voucher has no form');
@@ -113,6 +115,8 @@ export function zoomHandler(h: {
   scopeOf: (req: any) => { tenantId: string; coCode: string; lcCode: string };
   mayRead: (req: any, form: string) => Promise<boolean>;
   disableWhenMerged?: boolean;
+  /** The report's own families (Ledger Report); the Tag Stock / HUID table when omitted. */
+  targets?: Readonly<Record<string, ZoomTarget>>;
 }) {
   return async (req: any, reply: any) => {
     const query = (req.query ?? {}) as Record<string, unknown>;
@@ -134,10 +138,15 @@ export function zoomHandler(h: {
     }
     let answer: ZoomAnswer;
     try {
-      answer = await resolveZoom(h.prisma, h.scopeOf(req), {
-        book: String(query.bookCode ?? ''),
-        vchNo: String(query.vchNo ?? ''),
-      });
+      answer = await resolveZoom(
+        h.prisma,
+        h.scopeOf(req),
+        {
+          book: String(query.bookCode ?? ''),
+          vchNo: String(query.vchNo ?? ''),
+        },
+        h.targets,
+      );
     } catch (error) {
       if (error instanceof ZoomNoTargetError)
         return reply.code(404).send({ error: 'no-zoom-target', message: error.message });

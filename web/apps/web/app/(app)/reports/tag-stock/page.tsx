@@ -1,13 +1,19 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyEvent } from 'react';
-import { ApiError, get, getPageContextState } from '../../../../lib/api';
+import { ApiError, get } from '../../../../lib/api';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { isoToDesktop, parseDesktopDate } from './dateText';
 import { TagStockGrid } from './TagStockGrid';
-import { useTagStock } from './useTagStock';
-import { IT_TYPES, type TagStockFilters, type TagStockTab, type TagStockView } from './types';
+import { COUNTER_QUESTION, useTagStock } from './useTagStock';
+import {
+  IT_TYPES,
+  type TagStockCheckKind,
+  type TagStockFilters,
+  type TagStockTab,
+  type TagStockView,
+} from './types';
 import { todayLocal } from '../../../../lib/localDate';
 
 /**
@@ -19,8 +25,18 @@ import { todayLocal } from '../../../../lib/localDate';
  * Keys: Escape closes (RP_TAG.cs:3865), Down/Up on a selector moves to the grid (:3871), Enter in a date moves on
  * after the date mask check (DC_Main.cs:1641), Alt+I/O/M/E/C/X and the first-letter mnemonics run the buttons.
  * Print and Summ open the print window (RP_TAG.cs:8578, :8755); its layout is the web's table, not the Crystal template.
+ * Counter asks "'Yes' Then Counter Wise Summ Report?" and prints the rows grouped by counter and product (:3254-3330).
+ * Checks opens the two data checks of the desktop's difference panel (:2923-2941), Zero Tag Id and Tag Less 2 Time.
  * A double click on a Tag row opens its voucher (RP_TAG.cs:8917); Apr can add the other detail items (:4221).
+ * There is no Location box: the desktop shows it only with MsLcBoxShow (RP_TAG.cs:3311, :3701), which is set for the
+ * multi-location edition E at the head office (MS_OPNCOMP.cs:1417-1428), so Lite reports its own location (U128).
  */
+/** The check boxes of the difference panel (RP_TAG.cs:2827 chkZeroId "Zero Tag Id", :2837 chkDoubelTag "Tag Less 2 Time"). */
+const CHECKS: Array<{ kind: TagStockCheckKind; label: string }> = [
+  { kind: 'zero-tag-id', label: 'Zero Tag Id' },
+  { kind: 'tag-less-twice', label: 'Tag Less 2 Time' },
+];
+
 const MODES: Array<{ tab: TagStockTab; label: string; alt: string }> = [
   { tab: 'stock', label: 'Stock Tag', alt: 's' },
   { tab: 'in', label: 'In Tag', alt: 'i' },
@@ -32,8 +48,10 @@ const MODES: Array<{ tab: TagStockTab; label: string; alt: string }> = [
 export default function TagStockPage() {
   const router = useRouter();
   const t = useTagStock();
-  const { filters, setFilters, report, error, busy } = t;
+  const { filters, setFilters, report, check, error, busy } = t;
   const [selected, setSelected] = useState(0);
+  const [checksOpen, setChecksOpen] = useState(false);
+  const [activeCheck, setActiveCheck] = useState<TagStockCheckKind | ''>('');
   const [sizes, setSizes] = useState<string[]>([]);
   const [focusFrom, setFocusFrom] = useState(0);
   const grid = useRef<HTMLDivElement | null>(null);
@@ -80,14 +98,12 @@ export default function TagStockPage() {
   const exit = () => router.back();
   /**
    * DGV_DoubleClick (RP_TAG.cs:8917-9140): the voucher of the row opens in its own screen. Nothing happens in Tag Summ
-   * (:8920) or when the Location box is not the session location. A target the user may not open answers with the
+   * (:8920). A target the user may not open answers with the
    * desktop text "You Have No Rights..." (:8943).
    */
   const zoom = async (index: number) => {
     const row = rows[index];
     if (!row || summ || report?.view !== 'tag') return;
-    if (filters.lcCode.trim().toUpperCase() !== (getPageContextState().context?.lcCode ?? ''))
-      return;
     // A tag carried from an earlier year: the desktop's copy sits in book 000, which opens nothing (RP_TAG.cs:8924).
     if (row.carried) return;
     const book = String(row.book ?? '');
@@ -110,6 +126,19 @@ export default function TagStockPage() {
       window.confirm('Product Wise Group Report') ? 'summ-product' : 'summ-item',
       filters.search,
     );
+  /** BtnDelete_Click (RP_TAG.cs:3254-3330): Yes prints CntrTagSumRpt, No CntrTagStkRpt. */
+  const counterPrint = () =>
+    void t.exportAs(window.confirm(COUNTER_QUESTION) ? 'counter-summ' : 'counter', filters.search);
+  /** chkZeroId / chkDoubelTag (RP_TAG.cs:10165, :9638): one check at a time; clearing the box shows the report again. */
+  const toggleCheck = (kind: TagStockCheckKind, on: boolean) => {
+    if (on) {
+      setActiveCheck(kind);
+      void t.runCheck(kind);
+    } else {
+      setActiveCheck('');
+      t.clearCheck();
+    }
+  };
 
   /** The date mask: a typed date is checked on Enter; a bad one is refused, reset and kept selected. */
   const dateKey =
@@ -139,6 +168,7 @@ export default function TagStockPage() {
     e: () => void t.exportAs('xlsx', filters.search),
     c: () => {
       t.reset();
+      setActiveCheck('');
       setSelected(0);
       setFocusFrom((n) => n + 1);
     },
@@ -331,6 +361,19 @@ export default function TagStockPage() {
               Summ
             </button>
           )}
+          {!summ && (
+            <button type="button" className="ghost" onClick={counterPrint}>
+              Counter
+            </button>
+          )}
+          <button
+            type="button"
+            className="ghost"
+            aria-expanded={checksOpen}
+            onClick={() => setChecksOpen((open) => !open)}
+          >
+            Checks
+          </button>
           <button type="button" className="ghost" onClick={alt.c}>
             Cancel
           </button>
@@ -338,6 +381,24 @@ export default function TagStockPage() {
             Exit
           </button>
         </div>
+        {checksOpen && (
+          <div
+            className="row"
+            style={{ marginTop: 8, flexWrap: 'wrap', gap: 16 }}
+            data-testid="tag-stock-checks"
+          >
+            {CHECKS.map((c) => (
+              <label key={c.kind}>
+                <input
+                  type="checkbox"
+                  checked={activeCheck === c.kind}
+                  onChange={(e) => toggleCheck(c.kind, e.target.checked)}
+                />{' '}
+                {c.label}
+              </label>
+            ))}
+          </div>
+        )}
         <div className="row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
           <div className="field">
             <label>Group</label>
@@ -365,25 +426,6 @@ export default function TagStockPage() {
                 </option>
               ))}
             </select>,
-          )}
-          {field(
-            'Location',
-            'ts-location',
-            <input
-              id="ts-location"
-              type="text"
-              value={filters.lcCode}
-              onChange={(e) =>
-                setFilters({ lcCode: e.target.value.toUpperCase().replace(/'/g, '') })
-              }
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  t.clearGrid();
-                }
-              }}
-              style={{ width: 60 }}
-            />,
           )}
           <div className="field">
             <label>Book</label>
@@ -418,7 +460,17 @@ export default function TagStockPage() {
           {error}
         </div>
       )}
-      {report && (
+      {check && (
+        <TagStockGrid
+          columns={check.columns}
+          rows={check.rows}
+          selected={selected}
+          onSelect={setSelected}
+          gridRef={grid}
+          testId="tag-stock-check-grid"
+        />
+      )}
+      {report && !check && (
         <TagStockGrid
           columns={report.columns}
           rows={rows}

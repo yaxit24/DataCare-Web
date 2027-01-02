@@ -1,5 +1,6 @@
 import { vbVal } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { lookupRowLimit } from './lookup.js';
 import { insertRowTx } from '../posting/posting.js';
 
 /**
@@ -75,7 +76,12 @@ const text = (value: unknown): string => String(value ?? '').trim();
 const typed = (value: unknown): string => text(value).toUpperCase().replace(/'/g, '');
 
 /** tGrCode_KeyDown: a group found by code, else the groups by name with type, trade type and HSN code. */
-export async function autoItemGroups(prisma: any, scope: AutoItemScope, term: string, limit = 20) {
+export async function autoItemGroups(
+  prisma: any,
+  scope: AutoItemScope,
+  term: string,
+  limit: number | null = 20,
+) {
   const t = text(term);
   const rows: any[] = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
     tx.$queryRawUnsafe(
@@ -87,7 +93,7 @@ export async function autoItemGroups(prisma: any, scope: AutoItemScope, term: st
       t.toUpperCase(),
       `${t}%`,
       `%${t}%`,
-      Math.min(Math.max(Number(limit) || 20, 1), 50),
+      lookupRowLimit(limit),
     ),
   );
   return rows.map((r) => ({

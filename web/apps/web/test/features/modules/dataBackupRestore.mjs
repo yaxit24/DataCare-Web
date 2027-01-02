@@ -1,0 +1,350 @@
+import assert from 'node:assert/strict';
+import { USERS } from '../fixtures/catalogue.mjs';
+import {
+  C,
+  DESKTOP_SCREEN,
+  archivedRows,
+  as,
+  assertRecoveryBoundary,
+  checkFile,
+  companyName,
+  confirmRestore,
+  download,
+  jsonFile,
+  normalize,
+  open,
+  overflowsAcross,
+  resealed,
+  restoreRuns,
+  seedScopeSentinels,
+  select,
+  verifyArchive,
+} from './dataBackupSupport.mjs';
+
+/**
+ * Company → Data Backup, Restore (B12, WP-C3): the browser cases of the Restore Data panel, kept apart from the
+ * Backup cases of dataBackup.mjs, which spreads them into its own list (the refusals where they used to stand, the
+ * journeys at the end).
+ *
+ * The desktop's Restore button is never shown (UT_BKP.cs:859). Its handler answers "You Have No Print Rights....."
+ * (:1258-1261) and "Please Select Path and Try" (:1264-1267), then restores the company database from the chosen file
+ * (:1271). The web restores the downloaded archive for an administrator, behind a file check and a typed confirmation
+ * (docs/handbook/web/desktop-adaptations.md "Data Backup restore"); the cases drive it at 1366x768 through the real
+ * screen.
+ */
+export const restoreRefusalCases = [
+  C(
+    'rollback.restore-refusals-change-nothing',
+    'T14',
+    'refusal',
+    'UT_BKP.cs:1264-1267 answers "Please Select Path and Try" before it restores; web B12: a file that is not a backup, a changed backup (also one sealed again) and a wrong password are each refused and nothing is restored',
+    async (ctx) => {
+      await seedScopeSentinels(ctx);
+      const { page, requests } = await ctx.session();
+      await page.setViewportSize(DESKTOP_SCREEN);
+      await open(page);
+      await select(page);
+      const artifact = await download(page);
+      const before = {
+        name: await companyName(ctx),
+        runs: (await restoreRuns(ctx)).length,
+        archived: await archivedRows(ctx),
+      };
+      const restoreCalls = () =>
+        requests.filter((request) => request.path.startsWith('/api/backup/restore'));
+      // 1. No file chosen: the desktop's text, no request.
+      await page.getByRole('button', { name: 'Check File', exact: true }).click();
+      await page.getByText('Please Select Path and Try', { exact: true }).waitFor();
+      assert.equal(restoreCalls().length, 0);
+      // 2. A file that is not a backup is refused in the browser, before any request.
+      await checkFile(page, {
+        name: 'notes.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('x'),
+      });
+      await page.getByText(/is not a DataCare company backup/).waitFor();
+      assert.equal(restoreCalls().length, 0);
+      // 3. A backup changed after it was made: the server refuses its checksum; no preview, no Restore button.
+      const changed = structuredClone(artifact.document);
+      changed.tables.AC_MAST.rows[0].AC_NAME = 'CHANGED AFTER BACKUP';
+      await checkFile(page, jsonFile('changed.json', changed));
+      await page.getByText(/checksum is invalid/).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Restore…', exact: true }).count(), 0);
+      assert.deepEqual(
+        restoreCalls().map((request) => [request.path, request.status]),
+        [['/api/backup/restore/preview', 400]],
+      );
+      // 3b. The same change with the checksums computed again: the file is consistent in itself (they are plain
+      // SHA-256, not a signature), but this system did not hand it out, so it is refused as well.
+      const forged = resealed(artifact.document, (document) => {
+        document.tables.AC_MAST.rows[0].AC_NAME = 'CHANGED AND SEALED AGAIN';
+      });
+      verifyArchive(forged);
+      await checkFile(page, jsonFile('forged.json', forged));
+      await page.getByText(/not made by Backup Data on this system/).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Restore…', exact: true }).count(), 0);
+      assert.deepEqual(
+        restoreCalls().map((request) => [request.path, request.status]),
+        [
+          ['/api/backup/restore/preview', 400],
+          ['/api/backup/restore/preview', 400],
+        ],
+      );
+      // 4. The right file, the wrong password: the server refuses, the dialog says so, nothing is restored.
+      await checkFile(page, jsonFile('backup.json', artifact.bytes));
+      await page.getByTestId('backup-restore-preview').waitFor();
+      const dialog = await confirmRestore(page, {
+        code: '01',
+        password: 'not-the-password',
+        reason: 'E2E: wrong password must restore nothing',
+      });
+      await dialog.getByRole('button', { name: 'Restore company 01', exact: true }).click();
+      await dialog.getByText('The password is not correct.', { exact: true }).waitFor();
+      assert.deepEqual(restoreCalls().at(-1), {
+        method: 'POST',
+        path: '/api/backup/restore',
+        query: '',
+        status: 403,
+      });
+      // 5. The code of another company, or a short reason, leaves the Restore button disabled.
+      const go = dialog.getByRole('button', { name: 'Restore company 01', exact: true });
+      await dialog.getByLabel('Company code (01)', { exact: true }).fill('02');
+      await dialog.getByLabel('Your password', { exact: true }).fill('anything');
+      await dialog.getByLabel(/^Reason/).fill('E2E: a long enough reason');
+      assert.equal(await go.isDisabled(), true);
+      await dialog.getByLabel('Company code (01)', { exact: true }).fill('01');
+      await dialog.getByLabel(/^Reason/).fill('too short');
+      assert.equal(await go.isDisabled(), true);
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await dialog.waitFor({ state: 'detached' });
+      const after = {
+        name: await companyName(ctx),
+        runs: (await restoreRuns(ctx)).length,
+        archived: await archivedRows(ctx),
+      };
+      assert.deepEqual(after, before);
+      assert.equal(await overflowsAcross(page), false);
+      return {
+        observation:
+          'no file: the desktop text; not a backup: refused in the browser; a changed backup: 400 checksum and no Restore button; a changed backup with its checksums computed again: 400 "not made by Backup Data on this system" and no Restore button; wrong password: 403 and "The password is not correct."; wrong code or short reason keep Restore disabled; company, ledger and archive unchanged',
+        expected: { restoreCalls: ['preview 400', 'preview 400', 'restore 403'], changed: false },
+        database: { before, after },
+      };
+    },
+  ),
+  C(
+    'rights.restore-admin-only',
+    'T14',
+    'refusal',
+    'UT_BKP.cs:1258-1261 answers "You Have No Print Rights....." and restores nothing; the web restore and its file check are administrator-only (B12)',
+    async (ctx) => {
+      const before = { name: await companyName(ctx), runs: (await restoreRuns(ctx)).length };
+      const grants = () =>
+        ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+             VALUES ($1,'01','01',$2,'Company','Data Backup','Y','Y','Y','Y')`,
+          ctx.tenantId,
+          USERS.clerk.user,
+        );
+      const drop = () =>
+        ctx.owner.$executeRawUnsafe(
+          `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "SUB_MENU"='Data Backup' AND "USER_NAME"=$2`,
+          ctx.tenantId,
+          USERS.clerk.user,
+        );
+      await drop();
+      await grants();
+      try {
+        // Every Data Backup right, Print included, and still no Restore: it is for administrators only.
+        const { page } = await ctx.session(as(USERS.clerk.user, 'backup-restore-rights'));
+        await page.setViewportSize(DESKTOP_SCREEN);
+        await open(page);
+        assert.equal(await page.getByRole('heading', { name: 'Restore Data' }).count(), 0);
+        assert.equal(await page.getByLabel('Backup File', { exact: true }).count(), 0);
+        const body = {
+          doc: {},
+          coCode: '01',
+          password: 'x',
+          reason: 'E2E: not an administrator',
+        };
+        const answers = [];
+        for (const path of ['/api/backup/restore/preview', '/api/backup/restore']) {
+          const response = await page.request.post(path, { data: body });
+          assert.equal(response.status(), 403, path);
+          assert.equal((await response.json()).message, 'You Have No Print Rights.....', path);
+          answers.push([path, response.status()]);
+        }
+        const after = { name: await companyName(ctx), runs: (await restoreRuns(ctx)).length };
+        assert.deepEqual(after, before);
+        return {
+          observation:
+            'a user with every Data Backup right sees no Restore Data panel, and both routes answer 403 "You Have No Print Rights....."',
+          expected: { status: 403, message: 'You Have No Print Rights.....' },
+          database: { before, after, answers },
+        };
+      } finally {
+        await drop();
+      }
+    },
+  ),
+];
+
+export const restoreJourneyCases = [
+  C(
+    'journey.restore-panel-states',
+    'T18',
+    'read-only',
+    'UT_BKP.cs:859 keeps Restore hidden and :899-901 keeps Dattach hidden in the ordinary operator screen; web B12: an administrator gets Restore Data, whose Restore button appears only for a checked file',
+    async (ctx) => {
+      const { page, requests } = await ctx.session();
+      await page.setViewportSize(DESKTOP_SCREEN);
+      await open(page);
+      await assertRecoveryBoundary(page);
+      await page.getByRole('heading', { name: 'Restore Data', exact: true }).waitFor();
+      assert.equal(await page.getByLabel('Backup File', { exact: true }).isVisible(), true);
+      assert.equal(
+        await page.getByRole('button', { name: 'Check File', exact: true }).isVisible(),
+        true,
+      );
+      // Both panels fit the desktop reference size without sideways scrolling, and Check File is on screen.
+      assert.equal(await overflowsAcross(page), false);
+      await ctx.shot(page, 'initial');
+      const box = await page.getByRole('button', { name: 'Check File', exact: true }).boundingBox();
+      assert(
+        box &&
+          box.x + box.width <= DESKTOP_SCREEN.width &&
+          box.y + box.height <= DESKTOP_SCREEN.height,
+      );
+      assert.equal(
+        requests.some((request) => request.path.startsWith('/api/backup/restore')),
+        false,
+      );
+      return {
+        observation:
+          'Dattach and the Restore button are absent; Restore Data offers Backup File and Check File, on screen at 1366x768, with no restore request until a file is checked',
+        expected: { restoreVisible: false, checkFileVisible: true },
+      };
+    },
+  ),
+  C(
+    'journey.scratch-zero-diff',
+    'T18',
+    'mutation',
+    'UT_BKP.cs:1253-1273 restores the company database from the chosen file; web B12: the browser artifact is checked, then restored by an administrator, and the company reads back exactly as the artifact',
+    async (ctx) => {
+      await seedScopeSentinels(ctx);
+      const { backupCompany } = await import('../../../../api/dist/modules/ops/backup.js');
+      const { page, requests } = await ctx.session();
+      await page.setViewportSize(DESKTOP_SCREEN);
+      await open(page);
+      await select(page);
+      const artifact = await download(page);
+      const backupRows = artifact.document.tables;
+      // The company changes after the backup was taken: renamed, a stray account, a late login.
+      const name = await companyName(ctx);
+      await ctx.owner.$executeRawUnsafe(
+        `UPDATE "CO_MAST" SET "CO_NAME"='PERTURBED AFTER BACKUP' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        ctx.tenantId,
+      );
+      await ctx.owner.$executeRawUnsafe(
+        `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME") VALUES ($1,'01','01','E2EPERT','STRAY AFTER BACKUP')`,
+        ctx.tenantId,
+      );
+      await ctx.owner.$executeRawUnsafe(
+        `INSERT INTO "LOGIN_MAST"(tenant_id,"CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG","PASSWORD_RESET_REQUIRED")
+           VALUES ($1,'01','E2ELATE','late-user-not-in-the-backup','U','N')`,
+        ctx.tenantId,
+      );
+      const runsBefore = (await restoreRuns(ctx)).length;
+      const archivedBefore = await archivedRows(ctx);
+
+      // Check the file: what it is, and what it would replace.
+      await checkFile(page, jsonFile(artifact.artifact.suggestedFilename(), artifact.bytes));
+      const preview = page.getByTestId('backup-restore-preview');
+      await preview.waitFor();
+      const shown = (await preview.innerText()).replace(/\s+/g, ' ');
+      assert.match(shown, new RegExp(`Backup of company 01 — ${name}, taken `));
+      assert.match(shown, /1 login\(s\) that exist now are not in this backup and will be removed/);
+      assert.match(
+        shown,
+        new RegExp(`AC_MAST ${backupRows.AC_MAST.rowCount + 1} ${backupRows.AC_MAST.rowCount}\\b`),
+      );
+      assert.match(shown, /Passwords and integration keys are not kept in a backup/);
+      assert.equal(
+        await page
+          .getByRole('button', { name: 'Restore…', exact: true })
+          .evaluate((button) => button === document.activeElement),
+        true,
+        'focus moves to Restore once the file is checked',
+      );
+      assert.equal(await overflowsAcross(page), false);
+      await ctx.shot(page, 'preview');
+
+      // Confirm with the company code, the operator's own password and a reason.
+      const dialog = await confirmRestore(page, {
+        code: '01',
+        password: process.env.FEATURE_E2E_PASSWORD,
+        reason: 'E2E: back to the backup taken at the start of the case',
+      });
+      await ctx.shot(page, 'confirm');
+      await dialog.getByRole('button', { name: 'Restore company 01', exact: true }).click();
+      await page.getByText('Restore Process Complete.', { exact: true }).waitFor();
+      await ctx.shot(page, 'complete');
+      const summary = (await page.getByTestId('backup-restore-result').innerText()).replace(
+        /\s+/g,
+        ' ',
+      );
+      assert.match(summary, /Company 01: [\d,]+ rows restored in place of [\d,]+\./);
+
+      // The company reads back exactly as the artifact: the same schema and every table's checksum.
+      const after = await backupCompany(ctx.stack.runtime, ctx.tenantId, '01');
+      assert.deepEqual(normalize(after), normalize(artifact.document));
+      const [back] = await ctx.rows(
+        `SELECT "CO_NAME" name,
+                  (SELECT count(*)::int FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"='E2EPERT') stray,
+                  (SELECT count(*)::int FROM "LOGIN_MAST" WHERE tenant_id=$1 AND "LOGIN_NAME"='E2ELATE') late,
+                  (SELECT count(*)::int FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='02' AND "AC_CODE"='BKSENT') sentinel
+             FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+      );
+      assert.deepEqual(back, { name, stray: 0, late: 0, sentinel: 1 });
+      // Who restored what and why, and the rows it replaced kept in the protected archive.
+      const runs = await restoreRuns(ctx);
+      assert.equal(runs.length, runsBefore + 1);
+      assert.deepEqual(
+        { operator: runs.at(-1).operator, state: runs.at(-1).state, co: runs.at(-1).co_code },
+        { operator: USERS.admin.user, state: 'applied', co: '01' },
+      );
+      assert.match(runs.at(-1).reason, /^E2E: back to the backup/);
+      assert(
+        (await archivedRows(ctx)) > archivedBefore,
+        'the replaced rows were kept in the protected archive',
+      );
+      const [stray] = await ctx.rows(
+        `SELECT count(*)::int n FROM "company_reset_archive"
+            WHERE tenant_id=$1 AND table_name='AC_MAST' AND row_data->>'AC_CODE'='E2EPERT'`,
+      );
+      assert.equal(stray.n, 1, 'the stray account was archived before it was removed');
+      assert.equal(
+        requests.filter(
+          (request) => request.path === '/api/backup/restore' && request.status === 200,
+        ).length,
+        1,
+      );
+
+      // Nobody is locked out: passwords were not in the backup, and the live ones are still the ones in use.
+      const again = await ctx.session(as(USERS.admin.user, 'backup-restore-after-admin'));
+      assert.equal((await again.page.request.get('/api/me')).status(), 200);
+      const clerk = await ctx.session(as(USERS.clerk.user, 'backup-restore-after-clerk'));
+      assert.equal((await clerk.page.request.get('/api/me')).status(), 200);
+      return {
+        observation: `the artifact was checked and restored through the screen (${runs.at(-1).id}); the company reads back with the same schema fingerprint and ${Object.keys(artifact.document.tables).length} identical table checksums, the later changes are gone, the other company is untouched, the run and the replaced rows are recorded, and both users sign in with their own passwords`,
+        expected: { zeroDiff: true, ledgerRows: 1, archived: 'rows', signIn: 'admin and clerk' },
+        database: { before: { name: 'PERTURBED AFTER BACKUP', stray: 1, late: 1 }, after: back },
+        downstream: {
+          run: runs.at(-1),
+          archivedRows: (await archivedRows(ctx)) - archivedBefore,
+        },
+      };
+    },
+  ),
+];

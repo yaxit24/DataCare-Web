@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { ApiError, getDownload } from '../../../lib/api';
+import { BackupRestorePanel } from '../../../components/BackupRestorePanel';
 
 const DESTINATION = 'Browser Save dialog';
 
@@ -78,8 +79,8 @@ export default function BackupPage() {
       <h1>Backup Data</h1>
       <aside className="msg err" aria-label="Backup recovery limitation">
         <strong>Please note:</strong> This file is a copy of your company&apos;s data for
-        safe-keeping. It does not replace the regular backup of the whole system, and it cannot be
-        restored from this screen.
+        safe-keeping. It does not replace the regular backup of the whole system, and it holds no
+        passwords. An administrator can restore it with Restore Data below.
       </aside>
       <div className="panel" aria-busy={busy}>
         <p>The browser Save dialog chooses the download location. No path is sent or stored.</p>
@@ -124,6 +125,7 @@ export default function BackupPage() {
           </p>
         )}
       </div>
+      <BackupRestorePanel />
     </div>
   );
 }

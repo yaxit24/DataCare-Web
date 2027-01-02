@@ -556,10 +556,12 @@ export const tagPrint = {
       'lookup.helps',
       'T04',
       'read-only',
-      "F1 on Vch No lists the book's vouchers (:5318-5326); an unknown Gr Code or Pr Code opens its help (:5499-5574) whose pick fills the code and name; the MS_HELP search box filters the first column; Book's help lists the books with tags (:5439-5482); an unknown tag opens the tag help (:4132)",
+      "F1 on Vch No lists the book's vouchers (:5318-5330, VchNoL 100, VchDateL 120, PartyNameL 300) in the MS_HELP dialog over the form (U125); an unknown Gr Code or Pr Code opens its help (:5499-5574) whose pick fills the code and name; the MS_HELP search box keeps the rows whose current column starts with the text (MS_HELP.cs:1778) and Right clears it, which shows every row again (:2162-2180 with :1354); Book's help lists the books with tags (:5439-5482); an unknown tag opens the tag help (:4132-4188, TagNoL 120, ItNameL 300, ItCodeL 100, DesignNoL 120, GrWtW, NetWtW, MrpR)",
       async (ctx) =>
         withCase(ctx, async () => {
           const { page } = await ctx.session();
+          // The 1366x768 desktop reference: the help is a modal inside the window.
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await label(page, 'Book').fill(BOOK);
           await label(page, 'Book').press('Enter');
@@ -567,10 +569,29 @@ export const tagPrint = {
           await page.keyboard.press('F1');
           const help = page.getByTestId('tag-print-help');
           await help.waitFor();
+          const dialog = page.getByRole('dialog', { name: 'Tag Print help' });
+          assert.equal(await dialog.getAttribute('aria-modal'), 'true');
+          const frame = await dialog.boundingBox();
+          assert.ok(
+            frame.x >= 0 &&
+              frame.y >= 0 &&
+              frame.x + frame.width <= 1366 &&
+              frame.y + frame.height <= 768,
+            `dialog inside the window: ${JSON.stringify(frame)}`,
+          );
+          const headers = async () =>
+            (await dialog.locator('th').allInnerTexts()).map((t) => t.trim());
+          assert.deepEqual(await headers(), ['VchNo', 'VchDate', 'PartyName']);
           const vouchers = await help
             .locator('tr')
             .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
           assert.ok(vouchers.includes(VCH), vouchers.join());
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'detached' });
+          // The F1 button beside Vch No opens the same help (BtnF1_Click :5238-5255).
+          await button(page, 'F1').click();
+          await dialog.waitFor();
+          await waitFocus(page, 'Help search');
           await page.keyboard.press('Escape');
           await label(page, 'Gr Code').fill('zz');
           await label(page, 'Gr Code').press('Enter');
@@ -602,9 +623,79 @@ export const tagPrint = {
             .locator('tr')
             .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
           for (const t of ['TP0001', 'TP0002', 'TP0003']) assert.ok(tags.includes(t), t);
+          assert.deepEqual(await headers(), [
+            'TagNo',
+            'ItName',
+            'ItCode',
+            'DesignNo',
+            'GrWt',
+            'NetWt',
+            'Mrp',
+          ]);
+          await page.keyboard.type('TP0002');
+          await page.waitForFunction(() => {
+            const rows = [...document.querySelectorAll('[data-testid="tag-print-help"] tr')];
+            return rows.length > 0 && rows.every((tr) => tr.dataset.code.startsWith('TP0002'));
+          });
+          const kept = await help.locator('tr').count();
+          assert.ok(kept < tags.length, `the search kept ${kept} of ${tags.length}`);
+          await page.keyboard.press('ArrowRight');
+          assert.equal(await label(page, 'Help search').inputValue(), '', 'Right clears the text');
+          await page.waitForFunction(
+            (n) => document.querySelectorAll('[data-testid="tag-print-help"] tr').length === n,
+            tags.length,
+          );
           return {
-            observation: `vouchers ${vouchers.length}, group E1 and product TP picked, tag help ${tags.length}`,
-            expected: { vouchers: [VCH] },
+            observation: `vouchers ${vouchers.length} in the modal help, group E1 and product TP picked, tag help ${tags.length}; TP0002 kept ${kept} and Right showed all ${tags.length} again`,
+            expected: { vouchers: [VCH], afterRight: tags.length },
+          };
+        }),
+    ),
+    C(
+      'lookup.f1-voucher-clears-the-form',
+      'T04',
+      'read-only',
+      "U125: F1 on Vch No (BtnF1_Click, UT_TAG_PRINT.cs:5238-5269) lists the book's vouchers by number with HelpSelect 0; MS_HELP's Enter takes the current row (CurrentRow.Index, MS_HELP.cs:2203), which HelpSelect does not move (it only selects a cell, :1239-1254, in a cell-select grid, :309), so an immediate Enter takes the first voucher; the pick runs CLEAR_DATA before it sets Vch No (:5256-5263, :5014-5042): the grid and the Gr Code empty, the Book stays (the web's recorded difference), and Enter on Vch No loads the voucher",
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await tag(ctx, 'TP0004', 4, { vch: '88002' });
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await loadVoucher(page, '88002');
+          assert.deepEqual(await gridTags(page), ['TP0004'], 'the second voucher is on the grid');
+          await label(page, 'Gr Code').fill('E1');
+          await label(page, 'Vch No').focus();
+          await page.keyboard.press('F1');
+          const dialog = page.getByRole('dialog', { name: 'Tag Print help' });
+          await dialog.waitFor();
+          const numbers = await page
+            .getByTestId('tag-print-help')
+            .locator('tr')
+            .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
+          assert.deepEqual(numbers, [VCH, '88002'], 'the vouchers by number');
+          await page.keyboard.press('Enter');
+          await dialog.waitFor({ state: 'detached' });
+          await waitFocus(page, 'Vch No');
+          assert.equal(await label(page, 'Vch No').inputValue(), VCH, 'the first row');
+          assert.deepEqual(await gridTags(page), [], 'CLEAR_DATA empties the grid');
+          assert.equal(await label(page, 'Gr Code').inputValue(), '');
+          assert.equal(await label(page, 'Book').inputValue(), BOOK);
+          const [response] = await Promise.all([
+            page.waitForResponse((r) => path(r) === `/api${API}/voucher`),
+            label(page, 'Vch No').press('Enter'),
+          ]);
+          assert.equal(response.status(), 200);
+          await page.waitForFunction(
+            () =>
+              document.querySelectorAll(
+                '[data-testid="tag-print-grid"] tbody tr[data-tag]:not([data-tag=""])',
+              ).length === 3,
+          );
+          assert.deepEqual(await gridTags(page), ['TP0001', 'TP0002', 'TP0003']);
+          return {
+            observation: `F1 listed ${numbers.join(',')}; Enter took ${VCH}, emptied the grid and Gr Code, kept Book ${BOOK}; Enter loaded its three tags`,
+            expected: { picked: VCH, gridAfterPick: [], book: BOOK },
           };
         }),
     ),

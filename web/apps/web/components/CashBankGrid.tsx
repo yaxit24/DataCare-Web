@@ -1,6 +1,6 @@
 'use client';
 import type { KeyboardEventHandler } from 'react';
-import { LookupPicker } from './LookupPicker';
+import { PartyPicker } from './LookupPicker';
 
 /**
  * The TR_CASH grid (MSG, TR_CASH.cs:1729-1830). A cash book shows Sr, AcCode, Ac Name, Amount, Kasar and Remark; a
@@ -75,8 +75,7 @@ export function CashBankGrid({
           {lines.map((l, i) => (
             <tr key={i} onFocusCapture={() => onActiveRow(i)}>
               <td>
-                <LookupPicker
-                  entity="accounts"
+                <PartyPicker
                   value={l.partyAc}
                   onChange={(v) => set(i, 'partyAc', v)}
                   onPick={(r) => {

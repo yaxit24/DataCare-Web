@@ -2,26 +2,27 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PrismaClient } from '../packages/db/dist/index.js';
-import { backupCompany, restoreCompany } from '../apps/api/dist/modules/ops/backup.js';
-import { parityContainmentProblem } from '../packages/core/containment.mjs';
+import { isolatedDatabasePort, isolatedDatabaseProblems } from './lib/isolated-database.mjs';
 
-const containment = parityContainmentProblem('logical-restore');
-if (containment) {
-  process.stdout.write(`${JSON.stringify(containment.body, null, 2)}\n`);
+// B12 (WP-C3): the logical restore is released from the parity containment registry (DISCHARGED `logical-restore`).
+// This drill is the controlled-drill evidence of that release. It deletes and replaces a company, so it asks, before
+// anything else is loaded or connected, the question the database tests ask (scripts/lib/isolated-database.mjs): both
+// URLs on a loopback host and the isolated port (never the application's 5433), the runtime URL logging in as
+// app_user, and the database named by PARITY_TEST_DATABASE, the one scripts/parity-test-env.mjs created.
+const problems = isolatedDatabaseProblems(process.env, { requireDatabaseName: true });
+if (problems.length) {
+  console.error(
+    `RESTORE_DRILL_REFUSED: the restore drill runs only on the isolated test database on 127.0.0.1:${isolatedDatabasePort(process.env)}: ${problems.join('; ')}`,
+  );
   process.exit(1);
 }
+const { PrismaClient } = await import('../packages/db/dist/index.js');
+const { backupCompany, restoreCompany } = await import('../apps/api/dist/modules/ops/backup.js');
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) throw new Error('restore drill requires DATABASE_URL');
 const parsedUrl = new URL(databaseUrl);
-// The isolated database from scripts/parity-test-env.mjs (PARITY_TEST_PORT, default 55433; N49).
-const isolatedPort = process.env.PARITY_TEST_PORT?.trim() || '55433';
-if (parsedUrl.hostname !== '127.0.0.1' || parsedUrl.port !== isolatedPort) {
-  throw new Error(`restore drill is restricted to PostgreSQL 127.0.0.1:${isolatedPort}`);
-}
 
 const source = {
   tenantId: process.env.DR_SOURCE_TENANT ?? 'restore-drill-source',
@@ -45,7 +46,8 @@ async function seedSource() {
     await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id', $1, true)", source.tenantId);
     for (const table of ['AC_MAST', 'YEAR_MAST', 'LOCT_MAST', 'CO_SET', 'CO_MAST']) {
       await tx.$executeRawUnsafe(
-        `DELETE FROM "${table}" WHERE "CO_CODE"::text=$1::text`,
+        `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text`,
+        source.tenantId,
         source.companyCode,
       );
     }
@@ -91,7 +93,8 @@ async function main() {
     await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id', $1, true)", target.tenantId);
     await tx.$executeRawUnsafe(
       `UPDATE "AC_MAST" SET "AC_NAME"='Restore Drill Mutation'
-        WHERE "CO_CODE"::text=$1::text AND "AC_CODE"='DRLCASH'`,
+        WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text AND "AC_CODE"='DRLCASH'`,
+      target.tenantId,
       target.companyCode,
     );
   });

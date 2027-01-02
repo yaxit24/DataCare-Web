@@ -33,6 +33,7 @@ export function VoucherList({
   reloadKey,
   openKey,
   canPrint = true,
+  confirmDelete,
 }: {
   table: string;
   book: string;
@@ -44,6 +45,12 @@ export function VoucherList({
   openKey?: number;
   /** The session's USER_SET print right for this form; the server refuses the print route on its own as well. */
   canPrint?: boolean;
+  /**
+   * Replaces the generic question for a screen that has the desktop's own checks before it (Cash/Bank: the Lock Date and
+   * the delete right, TR_CASH.cs:3207-3215). Resolves true once the operator confirmed, or the text to show instead
+   * ('' when they said no). Without it the list asks its generic question.
+   */
+  confirmDelete?: (row: VoucherIdentity) => Promise<true | string>;
 }) {
   const [rows, setRows] = useState<VRow[]>([]);
   const [open, setOpen] = useState(false);
@@ -101,7 +108,10 @@ export function VoucherList({
   async function remove(row: VoucherIdentity) {
     if (!deleteBase) return;
     const vchNo = row.vchNo;
-    if (!confirm(`Delete voucher #${vchNo}? This reverses its ledger + stock.`)) return;
+    if (confirmDelete) {
+      const answer = await confirmDelete(row);
+      if (answer !== true) return setMsg(answer);
+    } else if (!confirm(`Delete voucher #${vchNo}? This reverses its ledger + stock.`)) return;
     setMsg('');
     try {
       // The recent list is scoped to this configured book; deletion must carry the same identity. Omitting

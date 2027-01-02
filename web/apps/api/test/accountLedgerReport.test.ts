@@ -5,6 +5,7 @@ import {
   summaryIsZero,
   runningBalances,
   ageDebitsFifo,
+  openingRow,
   parseAccountLedgerQuery,
   AccountLedgerValidationError,
 } from '../src/modules/reports/accountLedgerReport.js';
@@ -77,6 +78,59 @@ describe('account ledger — detail running balances (RP_LEDR.cs:6989-7160)', ()
   it('opening-only ledger (no rows) leaves the opening balance as the closing', () => {
     const out = runningBalances({ amount: 100, goldFine: 0, silverFine: 0 }, []);
     expect(out).toEqual([]);
+  });
+});
+
+describe('account ledger — the Op Balance row (RP_LEDR.cs:7023-7083, B111)', () => {
+  // The desktop reads the balance before From as one signed net per column family and splits it into Dr/Cr
+  // magnitudes (:6887, the same Case-When split as the summary). The row exists only when any of the six
+  // magnitudes is non-zero (:7023, Val(DrAmt)+Val(CrAmt)+...+Val(CrSilver) != 0).
+  it('splits a Dr money opening into the Dr column and leaves the metals blank', () => {
+    const row = openingRow({ amount: -40, goldFine: 0, silverFine: 0 });
+    expect(row).toMatchObject({
+      bookName: 'Op Balance',
+      drAmt: 40,
+      crAmt: 0,
+      drGold: 0,
+      crGold: 0,
+      drSilver: 0,
+      crSilver: 0,
+    });
+  });
+
+  it('puts each column family on its own side (money Cr, gold Cr, silver Dr)', () => {
+    const row = openingRow({ amount: 1234, goldFine: 8.37, silverFine: -2.5 });
+    expect(row).toMatchObject({
+      crAmt: 1234,
+      drAmt: 0,
+      crGold: 8.37,
+      drGold: 0,
+      drSilver: 2.5,
+      crSilver: 0,
+    });
+  });
+
+  it('is absent when all three families are zero, even after rounding', () => {
+    expect(openingRow({ amount: 0, goldFine: 0, silverFine: 0 })).toBeNull();
+    expect(openingRow({ amount: 0.004, goldFine: 0.0004, silverFine: -0.0004 })).toBeNull();
+  });
+
+  it('seeds the running balance: the Op Balance row is the first Cr/Dr line (:7023-7083)', () => {
+    const zero = { amount: 0, goldFine: 0, silverFine: 0 };
+    const op = openingRow({ amount: -40, goldFine: 0, silverFine: 0 })!;
+    // Period legs: Cr 10 money; Cr 0.200 gold.
+    const rows = runningBalances(zero, [
+      op,
+      { ...op, drAmt: 0, crAmt: 10, crGold: 0.2, drGold: 0, crSilver: 0, drSilver: 0 },
+    ]);
+    // Op Balance row: Bal = Cr - Dr = 0 - 40 = -40, side Dr.
+    expect(rows[0]!.balAmt).toBe(-40);
+    expect(rows[0]!.amtSide).toBe('Dr');
+    // Next row: Bal = 10 - 40 = -30, side Dr; gold 0.200 Cr.
+    expect(rows[1]!.balAmt).toBe(-30);
+    expect(rows[1]!.amtSide).toBe('Dr');
+    expect(rows[1]!.balGold).toBe(0.2);
+    expect(rows[1]!.goldSide).toBe('Cr');
   });
 });
 

@@ -46,6 +46,8 @@ export interface DetailRow {
   balSilver: number;
   silverSide: 'Cr' | 'Dr' | '';
   remark: string | null;
+  /** The balance-brought-forward row (desktop "Op Balance"): it opens no voucher. */
+  isOpening?: boolean;
 }
 
 export interface AgeingRow {
@@ -89,6 +91,7 @@ export interface AccountLedgerResult {
   closing: MetalTriple;
 }
 
+/** The selectors of RP_LEDR (RP_LEDR.cs:2300-3200). Blank text means "no condition", as on the desktop. */
 export interface LedgerFilters {
   view: AccountLedgerView;
   acCode: string;
@@ -96,4 +99,40 @@ export interface LedgerFilters {
   toDate: string;
   withZero: boolean;
   fineType: FineType;
+  /** "Type": A to E of AC_MAST.AC_TYPE (cboAcType, RP_LEDR.cs:4565-4571). */
+  accountType: string;
+  /** "Ac Group": AC_MAST.AC_GR (tAcGrCode). */
+  accountGroup: string;
+  /** "Khata": AC_MAST.AC_KHATA_NO (tKhataNo). */
+  khataNo: string;
+  /** "Ref by": the referring account code, AC_MAST.AC_REF_CODE (tRefAc). */
+  refAccount: string;
+  city: string;
+  area: string;
+  state: string;
+  /** "Opning Balance": the summary shows the balances before the year opening (chkOpBal). */
+  openingOnly: boolean;
+  /** "Vch Summ": a drill-down from the summary opens the Voucher Summary instead of the Ledger Detail (chkVchSum). */
+  vchSummary: boolean;
+  /** "Gold Col Show": a silver company's drill-downs show the gold columns (chkGoldCol). */
+  goldCol: boolean;
+}
+
+/** `GET /reports/account-ledger/defaults` (RP_LEDR.cs:4546-4596). */
+export interface LedgerDefaults {
+  fromDate: string;
+  toDate: string;
+  metalType: 'G' | 'S';
+  voucherSummary: boolean;
+  cities: string[];
+  areas: string[];
+  states: string[];
+}
+
+/** `GET /reports/account-ledger/zoom`: the screen that opens a row's voucher (RP_LEDR.cs:10624-11119). */
+export interface LedgerZoomTarget {
+  path: string;
+  query: Record<string, string>;
+  coBook: string;
+  vchNo: string;
 }

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { helpHeader, helpSearchMode, searchHelp, vbVal, type HelpColumn } from '../lib/msHelp';
+import {
+  helpColumnStep,
+  helpHeader,
+  helpSearchMode,
+  searchHelp,
+  vbVal,
+  type HelpColumn,
+} from '../lib/msHelp';
 
 /**
  * X06: the desktop help dialog MS_HELP. The search box filters or highlights in the CURRENT column; what it does
@@ -126,5 +133,86 @@ describe('searchHelp, mode A (All Column, MS_HELP.cs:1994-2035 with :1600-1620)'
   });
   it('looks in every column; the loop runs to the end, so the last matching row stays current', () => {
     expect(searchHelp(groups, groupCols, 0, 'CURRENT', 'A')).toEqual({ rows: groups, current: 2 });
+  });
+});
+
+/**
+ * U125: Left and Right in the help grid (MSG_KeyDown, MS_HELP.cs:2162-2180) set `tSearchText.Text = ""` before they move
+ * the search column. A text that changes fires tSearchText_TextChanged (:1354), whose empty-text branch binds the grid to
+ * RsDg again with the first row current (mode S :1844-1851, mode M :1940-1947). The grid used to keep the filtered rows.
+ */
+describe('helpColumnStep: Left and Right clear the text and show every row again', () => {
+  const sundry = searchHelp(groups, groupCols, 1, 'SUNDRY', 'S').rows!;
+  it('mode S: Right after a filter shows every row with the first current, in the next column', () => {
+    expect(sundry).toEqual([groups[1], groups[2]]);
+    expect(
+      helpColumnStep(
+        groups,
+        groupCols,
+        { rows: sundry, current: 1, col: 1, text: 'SUNDRY' },
+        1,
+        'S',
+      ),
+    ).toEqual({ rows: groups, current: 0, col: 2, text: '' });
+  });
+  it('mode S: Left does the same towards the previous column', () => {
+    expect(
+      helpColumnStep(
+        groups,
+        groupCols,
+        { rows: sundry, current: 1, col: 1, text: 'SUNDRY' },
+        -1,
+        'S',
+      ),
+    ).toEqual({ rows: groups, current: 0, col: 0, text: '' });
+  });
+  it('mode M restores the rows too (:1940-1947)', () => {
+    const debtors = searchHelp(groups, groupCols, 1, 'DEBTORS', 'M').rows!;
+    expect(
+      helpColumnStep(
+        groups,
+        groupCols,
+        { rows: debtors, current: 0, col: 1, text: 'DEBTORS' },
+        1,
+        'M',
+      ),
+    ).toEqual({ rows: groups, current: 0, col: 2, text: '' });
+  });
+  it('at the first or the last column the column stays and the text is cleared all the same (:2164, :2172)', () => {
+    expect(
+      helpColumnStep(
+        groups,
+        groupCols,
+        { rows: [groups[0]!], current: 0, col: 0, text: 'A' },
+        -1,
+        'S',
+      ),
+    ).toEqual({ rows: groups, current: 0, col: 0, text: '' });
+    expect(
+      helpColumnStep(
+        groups,
+        groupCols,
+        { rows: [groups[1]!], current: 0, col: 2, text: 'CURRENT L' },
+        1,
+        'S',
+      ),
+    ).toEqual({ rows: groups, current: 0, col: 2, text: '' });
+  });
+  it('with no text nothing changes but the column: TextChanged does not fire, the current row stays', () => {
+    expect(
+      helpColumnStep(groups, groupCols, { rows: groups, current: 2, col: 0, text: '' }, 1, 'S'),
+    ).toEqual({ rows: groups, current: 2, col: 1, text: '' });
+  });
+  it('modes W and A never filter; clearing their text keeps the current row (:1957-1960, :2001-2004)', () => {
+    for (const mode of ['W', 'A'] as const)
+      expect(
+        helpColumnStep(
+          groups,
+          groupCols,
+          { rows: groups, current: 1, col: 1, text: 'SUNDRY' },
+          1,
+          mode,
+        ),
+      ).toEqual({ rows: groups, current: 1, col: 2, text: '' });
   });
 });

@@ -1,15 +1,25 @@
 'use client';
 import { useCallback, useRef, useState } from 'react';
-import { ApiError, get, getDownload, getPageContextState } from '../../../../lib/api';
+import { ApiError, get, getDownload } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
 import { todayLocal } from '../../../../lib/localDate';
 import { isoToDesktop, parseDesktopDate } from './dateText';
-import type { TagStockFilters, TagStockReport, TagStockTab, TagStockView } from './types';
+import type {
+  TagStockCheck,
+  TagStockCheckKind,
+  TagStockFilters,
+  TagStockReport,
+  TagStockTab,
+  TagStockView,
+} from './types';
 
 /** The desktop text when the print right is missing (RP_TAG.cs:3259). */
 export const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
 
-const blankFilters = (lcCode: string): TagStockFilters => {
+/** The Yes/No question before the Counter print: Yes is the summary template (RP_TAG.cs:3266). */
+export const COUNTER_QUESTION = "'Yes' Then Counter Wise Summ Report?";
+
+const blankFilters = (): TagStockFilters => {
   const today = isoToDesktop(todayLocal());
   return {
     rptType: 'tag',
@@ -22,7 +32,6 @@ const blankFilters = (lcCode: string): TagStockFilters => {
     grCode: '',
     tagNo: '',
     size: '',
-    lcCode,
     bookCode: '',
   };
 };
@@ -32,12 +41,16 @@ const blankFilters = (lcCode: string): TagStockFilters => {
  * request answered after a newer one was sent is dropped, so the slow Stock answer never replaces the Out grid.
  */
 export function useTagStock() {
-  const sessionLc = () => getPageContextState().context?.lcCode ?? '';
-  const [filters, setFiltersState] = useState<TagStockFilters>(() => blankFilters(sessionLc()));
+  const [filters, setFiltersState] = useState<TagStockFilters>(blankFilters);
   const [report, setReport] = useState<TagStockReport | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  /** The result of the data check ticked in the difference panel; it shows instead of the report grid. */
+  const [check, setCheck] = useState<TagStockCheck | null>(null);
+  const [checkBusy, setCheckBusy] = useState(false);
   const seq = useRef(0);
+  /** The latest check request: an answer to an older one, or to one cleared since, is dropped like a stale report. */
+  const checkSeq = useRef(0);
   const ran = useRef<string | null>(null);
 
   const setFilters = useCallback(
@@ -63,7 +76,6 @@ export function useTagStock() {
         fromDate: from.iso,
         toDate: to.iso,
         sysDate: todayLocal(),
-        lcCode: filters.lcCode,
       });
       const f = filters;
       const opt: Array<[string, string]> = [
@@ -130,11 +142,19 @@ export function useTagStock() {
     setBusy(false);
   }, []);
 
+  /** A check's answer no longer wanted: the ticked box was cleared, or Cancel was pressed. */
+  const clearCheck = useCallback(() => {
+    checkSeq.current++;
+    setCheckBusy(false);
+    setCheck(null);
+  }, []);
+
   /** Cancel: every selector back to its default and the grid cleared. */
   const reset = useCallback(() => {
-    setFiltersState(blankFilters(sessionLc()));
+    setFiltersState(blankFilters());
+    clearCheck();
     clearGrid();
-  }, [clearGrid]);
+  }, [clearCheck, clearGrid]);
 
   /**
    * Excel and CSV download the file; Print and Summ open the print window. Each first asks for the document, so a user
@@ -143,7 +163,7 @@ export function useTagStock() {
    */
   const exportAs = useCallback(
     async (
-      ext: 'csv' | 'xlsx' | 'print' | 'summ-product' | 'summ-item',
+      ext: 'csv' | 'xlsx' | 'print' | 'summ-product' | 'summ-item' | 'counter' | 'counter-summ',
       search: string,
     ): Promise<void> => {
       if (!ran.current) return;
@@ -172,5 +192,47 @@ export function useTagStock() {
     [],
   );
 
-  return { filters, setFilters, report, error, setError, busy, run, clearGrid, reset, exportAs };
+  /**
+   * Zero Tag Id / Tag Less 2 Time (RP_TAG.cs:10169-10185, :3154-3262): the check lists its own grid, built by the
+   * server; the Product selector narrows the first. Nothing is repaired.
+   */
+  const runCheck = useCallback(
+    async (kind: TagStockCheckKind) => {
+      setError('');
+      const q = new URLSearchParams({ check: kind });
+      if (filters.prCode.trim()) q.set('prCode', filters.prCode.trim());
+      const ticket = ++checkSeq.current;
+      setCheckBusy(true);
+      try {
+        const answer = await get<TagStockCheck>(`/reports/tag-stock/checks?${q.toString()}`);
+        if (ticket !== checkSeq.current) return; // a newer selection or a clear superseded this answer
+        setCheck(answer);
+      } catch (e) {
+        if (ticket !== checkSeq.current) return;
+        setCheck(null);
+        setError(
+          e instanceof ApiError ? (e.body?.message ?? e.body?.error ?? e.message) : 'failed',
+        );
+      } finally {
+        if (ticket === checkSeq.current) setCheckBusy(false);
+      }
+    },
+    [filters.prCode],
+  );
+
+  return {
+    filters,
+    setFilters,
+    report,
+    check,
+    error,
+    setError,
+    busy: busy || checkBusy,
+    run,
+    runCheck,
+    clearCheck,
+    clearGrid,
+    reset,
+    exportAs,
+  };
 }

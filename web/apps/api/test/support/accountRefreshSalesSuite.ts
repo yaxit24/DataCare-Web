@@ -5,10 +5,15 @@ import {
   accountCheck,
   ACCOUNT_REFRESH_VERIFIED,
 } from '../../src/modules/utilities/accountRefresh.js';
-import { applyRepair, previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import {
+  applyAccountRefresh,
+  REFRESH_OPERATOR as OPERATOR,
+  undoAccountRefresh,
+} from './accountRefreshApply.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
-/** Synthetic writer -> stored-row check. No acceptance/replay claim; Apply stays disabled throughout. */
+/** Synthetic writer -> stored-row check. Apply is enabled for sales after the 28 Nov real-year replay (G46). */
 export function salesRefreshSuite(tenant: string) {
   const run = process.env.RUN_DB_INTEGRITY_TESTS === '1';
   (run ? describe : describe.skip)(`Sales account preview ${tenant}`, () => {
@@ -124,6 +129,8 @@ export function salesRefreshSuite(tenant: string) {
       return String(saved.vchNo).padStart(5, '0');
     };
     const check = () => accountCheck(runtime, 'sales', scope, { limit: 100 });
+    const apply = (operation: string, previewHash: string) =>
+      applyAccountRefresh(runtime, owner, scope, operation, previewHash);
     const first = async () =>
       (await check()).vouchers[0] ??
       (await accountCheck(runtime, 'sales', scope, { status: 'match' })).vouchers[0]!;
@@ -194,26 +201,212 @@ export function salesRefreshSuite(tenant: string) {
         expect(await snapshot()).toEqual(before);
       },
     );
-    it('detects a changed amount and refuses apply for this preview-only family', async () => {
+    it('repairs a changed amount through apply, now that sales is verified (G46, D10)', async () => {
+      await save();
+      const postings = () =>
+        query(
+          `SELECT t, r FROM (SELECT 'AC_DATA' t, to_jsonb(a) - 'row_id' r FROM "AC_DATA" a WHERE tenant_id=$1
+             UNION ALL SELECT 'ROJ_MEL_DATA', to_jsonb(m) - 'row_id' FROM "ROJ_MEL_DATA" m WHERE tenant_id=$1
+             UNION ALL SELECT 'TAX_DATA', to_jsonb(x) - 'row_id' FROM "TAX_DATA" x WHERE tenant_id=$1) q
+            ORDER BY t, r::text`,
+        );
+      const writer = await postings();
+      const sources = await snapshot();
+      const damaged = await exec(
+        `UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`,
+      );
+      expect(damaged).toBeGreaterThan(0);
+      expect((await first()).status).toBe('differs');
+      expect(ACCOUNT_REFRESH_VERIFIED.has('sales')).toBe(true);
+      const p = await previewRepair(runtime, 'data-refresh-account-sales', scope, OPERATOR);
+      expect(p.diffs).toEqual([{ table: 'AC_DATA', insert: 0, update: damaged, delete: 0 }]);
+      await apply('data-refresh-account-sales', p.previewHash);
+      expect(await postings()).toEqual(writer);
+      expect(await snapshot()).toEqual(sources);
+      expect((await check()).summary).toMatchObject({ match: 1, differs: 0, total: 1 });
+    });
+    const OP = 'data-refresh-account-sales';
+    const allPostings = () =>
+      query(
+        `SELECT t, r FROM (SELECT 'AC_DATA' t, to_jsonb(a) - 'row_id' r FROM "AC_DATA" a WHERE tenant_id=$1
+           UNION ALL SELECT 'ROJ_MEL_DATA', to_jsonb(m) - 'row_id' FROM "ROJ_MEL_DATA" m WHERE tenant_id=$1
+           UNION ALL SELECT 'TAX_DATA', to_jsonb(x) - 'row_id' FROM "TAX_DATA" x WHERE tenant_id=$1
+           UNION ALL SELECT 'BANK_RECONCILE', to_jsonb(b) - 'row_id' FROM "BANK_RECONCILE" b WHERE tenant_id=$1) q
+          ORDER BY t, r::text`,
+      );
+    const ledger = () =>
+      query(
+        `SELECT "LEDR_KEY" k, btrim("AC_CODE") ac, "DR_AMT"::float dr, "CR_AMT"::float cr, "CLR_DATE"::text clr
+           FROM "AC_DATA" WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`,
+      );
+    /**
+     * The 2024-25 desktop build's leg numbering (saleLedger.ts; replay of 28 Nov: revenue 03, tax 04, bank 09/10):
+     * rename the writer's revenue 08, tax 09 and cheque 15/16 legs, through a marker so no key collides on the way.
+     */
+    const toOlderKeys = async () => {
+      await exec(
+        `UPDATE "AC_DATA" SET "LEDR_KEY"=left("LEDR_KEY",length("LEDR_KEY")-2)||CASE right("LEDR_KEY",2)
+           WHEN '08' THEN '03' WHEN '09' THEN '04' WHEN '15' THEN '09' WHEN '16' THEN '10' ELSE right("LEDR_KEY",2) END||'#'
+          WHERE tenant_id=$1`,
+      );
+      await exec(
+        `UPDATE "AC_DATA" SET "LEDR_KEY"=rtrim("LEDR_KEY",'#') WHERE tenant_id=$1 AND "LEDR_KEY" LIKE '%#'`,
+      );
+    };
+    const clearBankLeg = async (date: string) => {
+      const [leg] = await query(
+        `SELECT "LEDR_KEY" k FROM "AC_DATA" WHERE tenant_id=$1 AND "AC_CODE"='BANKAC' AND "DR_AMT">0`,
+      );
+      await exec(
+        `UPDATE "AC_DATA" SET "CLR_DATE"=$2::date WHERE tenant_id=$1 AND "LEDR_KEY"=$3`,
+        date,
+        leg.k,
+      );
+      await exec(
+        `INSERT INTO "BANK_RECONCILE"(tenant_id,"CO_CODE","LC_CODE","LEDR_KEY","CLR_DATE") VALUES ($1,'01','01',$2,$3::date)`,
+        leg.k,
+        date,
+      );
+      return String(leg.k);
+    };
+    it('re-keys a sale in the older leg layout and keeps its cleared and reconciled bank leg (D10)', async () => {
+      await save({ chequeAmt: 700, bankAc: 'BANKAC', chequeNo: '111' });
+      const writerLedger = await ledger();
+      const writerKeys = writerLedger.map((l) => l.k);
+      const newBankKey = writerLedger.find((l) => l.ac === 'BANKAC' && l.dr > 0)!.k;
+      expect(newBankKey.endsWith('16')).toBe(true);
+      const others = (await allPostings()).filter(
+        (p) => p.t !== 'AC_DATA' && p.t !== 'BANK_RECONCILE',
+      );
+      await toOlderKeys();
+      const cleared = `${y}-07-01`;
+      const oldBankKey = await clearBankLeg(cleared);
+      expect(oldBankKey.endsWith('10')).toBe(true);
+      const v = await first();
+      expect(v.status).toBe('differs');
+      expect(v.warnings ?? []).toEqual([]);
+      const p = await previewRepair(runtime, OP, scope, OPERATOR);
+      await apply(OP, p.previewHash);
+      const after = await ledger();
+      expect(after.map((l) => l.k)).toEqual(writerKeys);
+      expect(after.filter((l) => l.clr).map((l) => [l.k, l.clr])).toEqual([[newBankKey, cleared]]);
+      expect(after.map(({ clr: _c, ...l }) => l)).toEqual(
+        writerLedger.map(({ clr: _c, ...l }) => l),
+      );
+      expect(
+        await query(
+          `SELECT "LEDR_KEY" k, "CLR_DATE"::text d FROM "BANK_RECONCILE" WHERE tenant_id=$1`,
+        ),
+      ).toEqual([{ k: newBankKey, d: cleared }]);
+      expect(
+        (await allPostings()).filter((x) => x.t !== 'AC_DATA' && x.t !== 'BANK_RECONCILE'),
+      ).toEqual(others);
+      // The run record keeps the cleared legs as they were, for an undo.
+      const [run] = await query(
+        `SELECT before_rows FROM "data_repair_run" WHERE tenant_id=$1 AND operation_id=$2 AND state='applied'`,
+        OP,
+      );
+      expect(run.before_rows[0].clearing).toMatchObject([
+        { key: oldBankKey, clr: cleared, reconciled: true },
+      ]);
+      expect((await check()).summary).toMatchObject({ match: 1, differs: 0, total: 1 });
+      // Undo puts the older keys back, with the clearing date and the BANK_RECONCILE row on the old bank leg.
+      const [applied] = await query(
+        `SELECT row_id::text id FROM "data_repair_run" WHERE tenant_id=$1 AND operation_id=$2 AND state='applied'`,
+        OP,
+      );
+      await undoAccountRefresh(runtime, owner, scope, OP, applied.id);
+      expect((await ledger()).filter((l) => l.clr).map((l) => [l.k, l.clr])).toEqual([
+        [oldBankKey, cleared],
+      ]);
+      expect(
+        await query(
+          `SELECT "LEDR_KEY" k, "CLR_DATE"::text d FROM "BANK_RECONCILE" WHERE tenant_id=$1`,
+        ),
+      ).toEqual([{ k: oldBankKey, d: cleared }]);
+    });
+    it('a re-keyed cleared bank leg with no successor is unverified and never repaired', async () => {
+      await save({ chequeAmt: 700, bankAc: 'BANKAC', chequeNo: '111' });
+      await toOlderKeys();
+      const key = await clearBankLeg(`${y}-07-01`);
+      // The bank leg's amount no longer matches any leg the sale posts.
+      await exec(
+        `UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "LEDR_KEY"=$2`,
+        key,
+      );
+      const before = await allPostings();
+      const v = await first();
+      expect(v.status).toBe('unverified');
+      expect(v.reason).toContain('cleared or reconciled bank leg');
+      const p = await previewRepair(runtime, OP, scope, OPERATOR);
+      expect(p.diffs).toEqual([]);
+      await apply(OP, p.previewHash);
+      expect(await allPostings()).toEqual(before);
+    });
+    it('rolls every voucher back when the apply fails on the second voucher', async () => {
+      const v1 = await save();
+      const v2 = await save({ cashAmt: 200 });
+      await exec(`UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
+      // The second voucher's first leg moves to another book: its key stays taken, so re-inserting it fails.
+      const [moved] = await query(
+        `SELECT "LEDR_KEY" k FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2 ORDER BY "LEDR_KEY" LIMIT 1`,
+        v2,
+      );
+      await exec(
+        `UPDATE "AC_DATA" SET "CO_BOOK"='ZZZ' WHERE tenant_id=$1 AND "LEDR_KEY"=$2`,
+        moved.k,
+      );
+      const before = await allPostings();
+      const c = await check();
+      expect(c.vouchers.map((x) => [x.vchNo, x.status])).toEqual([
+        [v1, 'differs'],
+        [v2, 'differs'],
+      ]);
+      const p = await previewRepair(runtime, OP, scope, OPERATOR);
+      await expect(apply(OP, p.previewHash)).rejects.toThrow();
+      expect(await allPostings()).toEqual(before);
+    });
+    it('refuses a stale preview: a voucher changed after the review is not overwritten', async () => {
       await save();
       await exec(`UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
-      expect((await first()).status).toBe('differs');
-      expect(ACCOUNT_REFRESH_VERIFIED.has('sales')).toBe(false);
-      const p = await previewRepair(runtime, 'data-refresh-account-sales', scope, 'test');
-      const before = await query(
-        `SELECT to_jsonb(t) r FROM "AC_DATA" t WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`,
-      );
-      await expect(
-        applyRepair(runtime, 'data-refresh-account-sales', scope, {
-          previewHash: p.previewHash,
-          operator: 'test',
-          confirmation: 'data-refresh-account-sales 01',
-          reason: 'must refuse',
-        } as any),
-      ).rejects.toMatchObject({ code: 'preview-only' });
-      expect(
-        await query(`SELECT to_jsonb(t) r FROM "AC_DATA" t WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`),
-      ).toEqual(before);
+      const p = await previewRepair(runtime, OP, scope, OPERATOR);
+      await exec(`UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
+      const before = await allPostings();
+      await expect(apply(OP, p.previewHash)).rejects.toMatchObject({ code: 'stale-preview' });
+      expect(await allPostings()).toEqual(before);
+    });
+    it('never checks or touches the system books 000 and 888', async () => {
+      for (const code of ['000', '888'])
+        await exec(
+          `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TYPE")
+           VALUES ($1,'01','01',$2::text,$2::text,$2::text,'SALES','O','Y','SL_DATA','T')`,
+          code,
+        );
+      for (const code of ['000', '888']) {
+        await exec(
+          `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE") VALUES ($1,'01','01',$2,$3,'00001',$4::date,'CUST')`,
+          scope.coYear,
+          code,
+          `${y}-06-10`,
+        );
+        await exec(
+          `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","LEDR_KEY","AC_CODE","DR_AMT","CR_AMT") VALUES ($1,'01','01',$2,$3,'00002',$4,'CUST',5,0)`,
+          scope.coYear,
+          code,
+          `0101${scope.coYear}${code}0000201`,
+        );
+      }
+      await save();
+      const before = await allPostings();
+      expect((await check()).summary).toMatchObject({ match: 1, orphan: 0, total: 1 });
+      const p = await previewRepair(runtime, OP, scope, OPERATOR);
+      await apply(OP, p.previewHash);
+      expect(await allPostings()).toEqual(before);
+    });
+    it('treats a NULL RATE_UNFIX as N, as Sales_Ledr sets it first (Ac_Ledr.cs:63)', async () => {
+      await save();
+      await exec(`UPDATE "SL_DATA" SET "RATE_UNFIX"=NULL WHERE tenant_id=$1`);
+      expect((await first()).status).toBe('match');
     });
     const mutations: Array<[string, string, string]> = [
       [
