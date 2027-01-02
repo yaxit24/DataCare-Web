@@ -213,6 +213,8 @@ export const companyOpen = {
     'web/apps/web/test/features/faults.mjs',
     'web/apps/web/app/select/page.tsx',
     'web/apps/web/app/(public)/page.tsx',
+    'web/apps/web/app/(public)/signup/SignUpForm.tsx',
+    'web/apps/web/app/(app)/masters/companies/page.tsx',
     'web/apps/web/lib/contextSelection.ts',
     'web/apps/api/src/modules/auth/sessionContextSelection.ts',
     'web/apps/web/test/features/modules/companyOpen.mjs',
@@ -222,6 +224,34 @@ export const companyOpen = {
     companySettings: 'LAST_DAY_LOCK and LOCK_DATE temporarily changed and restored',
   },
   cases: [
+    C(
+      'open.current-company-from-sign-up-link',
+      'T01',
+      'read-only',
+      'G503 (WALK): the sign-up first step "Add your address" links to /masters/companies?open=current and the screen opens the company that is open, ready for typing; the menu opens on a new company as the desktop does (MS_COMPANY.cs:5627, :6656, :5691-5699)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const [shop] = await ctx.rows(
+          `SELECT "CO_NAME" name FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        await page.goto('/masters/companies?open=current');
+        await page.getByRole('heading', { name: 'Company Master', exact: true }).waitFor();
+        await page.waitForFunction(() => document.querySelector('#company-code')?.value === '01');
+        const shown = await page.getByLabel('Co Name', { exact: true }).inputValue();
+        assert.equal(shown, shop.name);
+        await page.goto('/masters/companies');
+        await page.waitForFunction(() => {
+          const code = document.querySelector('#company-code')?.value ?? '';
+          return /^\d+$/.test(code) && code !== '01';
+        });
+        const menuCode = await page.locator('#company-code').inputValue();
+        assert.equal(await page.getByLabel('Co Name', { exact: true }).inputValue(), '');
+        return {
+          observation: `?open=current shows 01 ${shown}; the menu opens on new ${menuCode}`,
+          expected: { link: '01', menu: 'next free code' },
+        };
+      },
+    ),
     C(
       'entry.lists-choices',
       'T01',

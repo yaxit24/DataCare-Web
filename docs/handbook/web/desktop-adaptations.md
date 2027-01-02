@@ -3542,6 +3542,16 @@ Owner decision, 31 Dec (board #568). Money, stock and postings work as the deskt
 | Code of the next new company                       | Highest CO_MAST code plus one (`MS_COMPANY.cs:5691-5699`); a deleted company's code is free at once                                                                        | The same, counting a deleted company too: D38 keeps its rows 30 days, so its code stays taken until the purge                                                                                                                                                                                                                                                                                                                                 | D38 (soft delete)                                                                                           |
 | Deleting the company that is open                  | Deletes it (`MS_COMPANY.cs:6104-6267`)                                                                                                                                     | Refused: "You cant Delete the company that is open. Open another company first."                                                                                                                                                                                                                                                                                                                                                              | D38: the session would stand on a company that is gone                                                      |
 
+- **The question before a second set of books (WEB-CHANGE, decided by the Mac, 2 Jan 2027; WALK G503).** The desktop's
+  Lite never made a second company: Save refused any code but 01 (`MS_COMPANY.cs:5911-5915`), and the form opens on a new
+  company with the next code (Load ends with `BtnCancel_Click`, `:5627`; `CLEAR_DATA`, `:5691-5699`). Without the refusal
+  an owner who types the shop's address into that form would make a second company. So before a NEW company is saved in a
+  shop that already has one, the screen asks once: "This makes a new company 02 with its own books. Your shop 01 (name)
+  stays as it is. Make the new company?", with the cursor on No. No goes back to the form with everything still typed;
+  Yes saves. The first company and a change to an existing one ask nothing. It is asked on the screen only; the API stays
+  as it is (`web/apps/web/lib/newCompanyQuestion.ts`). The sign-up's first step "Add your address" opens the company
+  that is open (`/masters/companies?open=current`); the menu still opens on a new company, as the desktop does.
+
 Opening the second company is the web's company box at the top and the Select page after sign-in, as for every edition. Each
 company keeps its own users: a user of company 01 opens company 02 only when User Create in company 02 made that user
 (`LOGIN_MAST` per company, `businessScope.ts`); the administrator opens every company. Bills are numbered per company and
