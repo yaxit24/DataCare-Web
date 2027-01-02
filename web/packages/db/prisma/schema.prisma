@@ -138,6 +138,7 @@ model AC_MAST {
   CUST_ID_DATE        DateTime? @db.Date
   AC_WITH_MEMB_COM    String    @default("N") @db.VarChar(1)
   AC_SHARE_HOLDER_COM String    @default("N") @db.VarChar(1)
+  custom              Json      @default("{}")
 
   @@index([tenantId])
   @@map("AC_MAST")
@@ -404,6 +405,7 @@ model APR_DATA {
   ISU_DBCD    String?   @db.VarChar(3)
   USER_UPDATE String?   @db.VarChar(1)
   USER_DELETE String?   @db.VarChar(1)
+  custom      Json      @default("{}")
 
   @@index([tenantId])
   @@map("APR_DATA")
@@ -495,6 +497,7 @@ model APR_DETL {
   ITM_STYLE     String?   @db.VarChar(20)
   ITM_LOT       String?   @db.VarChar(10)
   ISU_LC_CODE   String?   @db.VarChar(2)
+  custom        Json      @default("{}")
 
   @@index([tenantId])
   @@map("APR_DETL")
@@ -624,6 +627,7 @@ model BAR_CAN_DATA {
   DATA_TRFR   String?   @db.VarChar(1)
   USER_UPDATE String?   @db.VarChar(1)
   USER_DELETE String?   @db.VarChar(1)
+  custom      Json      @default("{}")
 
   @@index([tenantId])
   @@map("BAR_CAN_DATA")
@@ -706,6 +710,7 @@ model BAR_CAN_DETL {
   DESIGN_IMG_ID String?   @db.VarChar(50)
   ITM_STYLE     String?   @db.VarChar(20)
   ITM_LOT       String?   @db.VarChar(10)
+  custom        Json      @default("{}")
 
   @@index([tenantId])
   @@map("BAR_CAN_DETL")
@@ -790,6 +795,7 @@ model BAR_DATA {
   USER_UPDATE String?   @db.VarChar(1)
   USER_DELETE String?   @db.VarChar(1)
   LOT_NO      String?   @db.VarChar(15)
+  custom      Json      @default("{}")
 
   @@index([tenantId])
   @@map("BAR_DATA")
@@ -907,6 +913,7 @@ model BAR_DETL {
   MFG_NO          String?   @db.VarChar(255)
   MFG_SRNO        Float?
   EMP_CODE        String?   @db.VarChar(10)
+  custom          Json      @default("{}")
 
   @@index([tenantId])
   @@index([tenantId, CO_CODE, LC_CODE, TAG_NO, VCH_SRNO, IT_CODE], map: "idx_bar_detl_tag_identity")
@@ -1219,6 +1226,7 @@ model CASH_DATA {
   RE_TRFR        String?   @db.VarChar(1)
   BANK_CHARGES   Float?
   MOB_ENTRY_SAVE String?   @db.VarChar(255)
+  custom         Json      @default("{}")
 
   @@index([tenantId])
   @@map("CASH_DATA")
@@ -1305,21 +1313,22 @@ model CONTRA_DATA {
   USER_UPDATE String?   @db.VarChar(1)
   USER_DELETE String?   @db.VarChar(1)
   RE_TRFR     String?   @db.VarChar(1)
+  custom      Json      @default("{}")
 
   @@id([tenantId, CO_CODE, LC_CODE, CO_YEAR, CO_BOOK, VCH_NO, SR_NO])
   @@map("CONTRA_DATA")
 }
 
 model CONV_MAST {
-  tenantId       String   @map("tenant_id") @db.VarChar(24)
-  rowId          BigInt   @id @default(autoincrement()) @map("row_id")
+  tenantId       String  @map("tenant_id") @db.VarChar(24)
+  rowId          BigInt  @id @default(autoincrement()) @map("row_id")
   GOLD_OZ_RATE   Float?
   GOLD_CONV      Float?
   SILVER_CONV    Float?
-  CO_CODE        String?  @db.VarChar(2)
-  CON_CODE       String?  @db.VarChar(255)
-  CON_NAME       String?  @db.VarChar(255)
-  RATE_DATE      String?  @db.VarChar(255)
+  CO_CODE        String? @db.VarChar(2)
+  CON_CODE       String? @db.VarChar(255)
+  CON_NAME       String? @db.VarChar(255)
+  RATE_DATE      String? @db.VarChar(255)
   SILVER_OZ_RATE Float?
   CURRENCY_RATE  Float?
   OUNCES_CONV    Float?
@@ -1327,55 +1336,55 @@ model CONV_MAST {
   GOLD_SL_RATE   Float?
   SILVER_PR_RATE Float?
   SILVER_SL_RATE Float?
-  MAIN_USER      String?  @db.VarChar(15)
+  MAIN_USER      String? @db.VarChar(15)
 
   @@index([tenantId])
   @@map("CONV_MAST")
 }
 
 model CO_MAST {
-  deleted_at DateTime? @db.Timestamptz(6)
-  tenantId       String  @map("tenant_id") @db.VarChar(24)
-  CO_CODE        String  @db.VarChar(2)
-  CO_NAME        String? @db.VarChar(50)
-  LC_CODE        String? @db.VarChar(2)
-  CO_SNAME       String? @db.VarChar(3)
-  CO_ADD1        String? @db.VarChar(50)
-  CO_ADD2        String? @db.VarChar(50)
-  CO_ADD3        String? @db.VarChar(50)
-  CO_COUNTRY     String? @db.VarChar(25)
-  CO_STATE_CODE  String? @db.VarChar(2)
-  CO_STATE       String? @db.VarChar(25)
-  CO_CITY        String? @db.VarChar(25)
-  CO_PIN         String? @db.VarChar(10)
-  CO_PHONE       String? @db.VarChar(15)
-  CO_PHONE2      String? @db.VarChar(15)
-  CO_MOBILE      String? @db.VarChar(15)
-  CO_MOBILE2     String? @db.VarChar(15)
-  CO_MAIL        String? @db.VarChar(50)
-  CO_JUD         String? @db.VarChar(30)
-  CO_LSTNO       String? @db.VarChar(30)
-  CO_CSTNO       String? @db.VarChar(30)
-  CO_GST_NO      String? @db.VarChar(15)
-  CO_PAN_NO      String? @db.VarChar(30)
-  DHIRAN_NO      String? @db.VarChar(30)
-  BANK_NAME      String? @db.VarChar(50)
-  BANK_AREA      String? @db.VarChar(40)
-  BANK_AC_NO     String? @db.VarChar(30)
-  BANK_RTGS_NO   String? @db.VarChar(30)
-  CO_TYPE        String? @db.VarChar(1)
-  ALTER_YEAR     String? @db.VarChar(1)
-  CO_MSG         String? @db.VarChar(100)
-  REP_ADD_TYPE   String? @db.VarChar(1)
-  MAIN_USER      String? @db.VarChar(15)
-  WORK_TYPE      String? @db.VarChar(1)
-  METAL_TYPE     String? @db.VarChar(1)
-  URL_NAME       String? @db.VarChar(150)
-  URL_ID         String? @db.VarChar(50)
-  URL_PWD        String? @db.VarChar(25)
-  HTTP_NAME      String? @db.VarChar(150)
-  MAIL_API       String? @db.VarChar(100)
-  RAZOR_PAY_LIVE String? @db.VarChar(1)
+  deleted_at     DateTime? @db.Timestamptz(6)
+  tenantId       String    @map("tenant_id") @db.VarChar(24)
+  CO_CODE        String    @db.VarChar(2)
+  CO_NAME        String?   @db.VarChar(50)
+  LC_CODE        String?   @db.VarChar(2)
+  CO_SNAME       String?   @db.VarChar(3)
+  CO_ADD1        String?   @db.VarChar(50)
+  CO_ADD2        String?   @db.VarChar(50)
+  CO_ADD3        String?   @db.VarChar(50)
+  CO_COUNTRY     String?   @db.VarChar(25)
+  CO_STATE_CODE  String?   @db.VarChar(2)
+  CO_STATE       String?   @db.VarChar(25)
+  CO_CITY        String?   @db.VarChar(25)
+  CO_PIN         String?   @db.VarChar(10)
+  CO_PHONE       String?   @db.VarChar(15)
+  CO_PHONE2      String?   @db.VarChar(15)
+  CO_MOBILE      String?   @db.VarChar(15)
+  CO_MOBILE2     String?   @db.VarChar(15)
+  CO_MAIL        String?   @db.VarChar(50)
+  CO_JUD         String?   @db.VarChar(30)
+  CO_LSTNO       String?   @db.VarChar(30)
+  CO_CSTNO       String?   @db.VarChar(30)
+  CO_GST_NO      String?   @db.VarChar(15)
+  CO_PAN_NO      String?   @db.VarChar(30)
+  DHIRAN_NO      String?   @db.VarChar(30)
+  BANK_NAME      String?   @db.VarChar(50)
+  BANK_AREA      String?   @db.VarChar(40)
+  BANK_AC_NO     String?   @db.VarChar(30)
+  BANK_RTGS_NO   String?   @db.VarChar(30)
+  CO_TYPE        String?   @db.VarChar(1)
+  ALTER_YEAR     String?   @db.VarChar(1)
+  CO_MSG         String?   @db.VarChar(100)
+  REP_ADD_TYPE   String?   @db.VarChar(1)
+  MAIN_USER      String?   @db.VarChar(15)
+  WORK_TYPE      String?   @db.VarChar(1)
+  METAL_TYPE     String?   @db.VarChar(1)
+  URL_NAME       String?   @db.VarChar(150)
+  URL_ID         String?   @db.VarChar(50)
+  URL_PWD        String?   @db.VarChar(25)
+  HTTP_NAME      String?   @db.VarChar(150)
+  MAIL_API       String?   @db.VarChar(100)
+  RAZOR_PAY_LIVE String?   @db.VarChar(1)
 
   @@id([tenantId, CO_CODE])
   @@map("CO_MAST")
@@ -2972,6 +2981,7 @@ model ITEM_MAST {
   APP_ITEM          String   @default("N") @db.VarChar(1)
   EMP_COM_PRC       Float    @default(0)
   AC_MEMB_COM_PRC   Float    @default(0)
+  custom            Json     @default("{}")
 
   @@id([tenantId, CO_CODE, IT_CODE])
   @@map("ITEM_MAST")
@@ -3796,8 +3806,8 @@ model LOCT_MAST {
 }
 
 model LOGIN_MAST {
-  DATA_TYPE_ALLOW String @default("ABC") @db.VarChar(3)
-  DATA_TYPE_DEFAULT String @default("C") @db.VarChar(1)
+  DATA_TYPE_ALLOW         String    @default("ABC") @db.VarChar(3)
+  DATA_TYPE_DEFAULT       String    @default("C") @db.VarChar(1)
   tenantId                String    @map("tenant_id") @db.VarChar(24)
   rowId                   BigInt    @id @default(autoincrement()) @map("row_id")
   CO_CODE                 String?   @db.VarChar(2)
@@ -3824,7 +3834,7 @@ model LOGIN_MAST {
 }
 
 model AuthSession {
-  dataType String @default("C") @map("data_type") @db.VarChar(1)
+  dataType       String    @default("C") @map("data_type") @db.VarChar(1)
   tenantId       String    @map("tenant_id") @db.VarChar(24)
   sessionId      String    @map("session_id") @db.VarChar(36)
   loginName      String    @map("login_name") @db.VarChar(255)
@@ -4756,6 +4766,7 @@ model PR_DATA {
   FX_RATE          Decimal?  @db.Decimal(18, 2)
   FX_CODE          String?   @db.VarChar(3)
   MTL_RATE         Decimal?  @db.Decimal(18, 2)
+  custom           Json      @default("{}")
 
   @@index([tenantId])
   @@index([tenantId, CO_CODE, VCH_DATE], map: "idx_pr_data_scope")
@@ -4876,6 +4887,7 @@ model PR_DETL {
   MCX_RATE       Decimal?  @db.Decimal(18, 2)
   PRM_AMT        Decimal?  @db.Decimal(18, 2)
   PRM_DISC       Decimal?  @db.Decimal(18, 2)
+  custom         Json      @default("{}")
 
   @@index([tenantId])
   @@map("PR_DETL")
@@ -5034,6 +5046,7 @@ model RATE_CUT_DATA {
   TDS_PRC        Decimal?  @db.Decimal(9, 4)
   SL_TDS_AMT     Decimal?  @db.Decimal(18, 2)
   PR_TDS_AMT     Decimal?  @db.Decimal(18, 2)
+  custom           Json      @default("{}")
 
   @@index([tenantId])
   @@map("RATE_CUT_DATA")
@@ -5135,6 +5148,7 @@ model RATE_CUT_ISU {
   HM_ID         String?   @db.VarChar(10)
   ITM_COLOR     String?   @db.VarChar(15)
   ITM_STYLE     String?   @db.VarChar(20)
+  custom           Json      @default("{}")
 
   @@index([tenantId])
   @@map("RATE_CUT_ISU")
@@ -5345,6 +5359,7 @@ model RATE_CUT_REC {
   FINE_CUT_GWT  Decimal?  @db.Decimal(14, 3)
   FINE_CUT_NWT  Decimal?  @db.Decimal(14, 3)
   FINE_CUT_FINE Decimal?  @db.Decimal(14, 3)
+  custom           Json      @default("{}")
 
   @@index([tenantId])
   @@map("RATE_CUT_REC")
@@ -5792,6 +5807,7 @@ model SL_DATA {
   AC_MEMB_COM_VAL  Float?
   WHOUT_COMM_BILL  String?   @db.VarChar(1)
   RE_TRFR          String?   @db.VarChar(1)
+  custom           Json      @default("{}")
 
   @@index([tenantId])
   @@index([tenantId, CO_CODE, VCH_DATE], map: "idx_sl_data_scope")
@@ -5907,6 +5923,7 @@ model SL_DETL {
   ORD_SRNO        Float?
   IT_LBR_TAX      String?   @db.VarChar(255)
   POINT_VAL       Float?
+  custom          Json      @default("{}")
 
   @@index([tenantId])
   @@map("SL_DETL")
@@ -5992,6 +6009,7 @@ model SL_DETL_RTN {
   DISC_AMT       Decimal?  @db.Decimal(18, 2)
   RTN_IT_TAX_AMT Decimal?  @db.Decimal(18, 2)
   DATA_TYPE      String?   @db.VarChar(1)
+  custom           Json      @default("{}")
 
   @@id([tenantId, CO_CODE, LC_CODE, CO_YEAR, CO_BOOK, VCH_NO, SR_NO])
   @@map("SL_DETL_RTN")
@@ -6160,6 +6178,7 @@ model SL_ORD_DATA {
   RCUT_FINE      Float?
   RCUT_AMT       Float?
   UPI_AMT        Decimal?  @db.Decimal(18, 2)
+  custom         Json      @default("{}")
 
   @@index([tenantId])
   @@map("SL_ORD_DATA")
@@ -6247,6 +6266,7 @@ model SL_ORD_DETL {
   DESIGN_IMG_ID String?   @db.VarChar(50)
   ITM_QTY       Float?
   ITM_LOT       String?   @db.VarChar(10)
+  custom        Json      @default("{}")
 
   @@index([tenantId])
   @@map("SL_ORD_DETL")
@@ -7245,27 +7265,27 @@ model CompanyResetArchive {
 
 /// Append-only repair audit evidence. Partial uniqueness, immutability trigger, comments, and RLS remain migration-owned.
 model DataRepairRun {
-  rowId             BigInt    @id @default(autoincrement()) @map("row_id")
-  tenantId          String    @map("tenant_id") @db.VarChar(24)
-  operationId       String    @map("operation_id") @db.VarChar(64)
-  coCode            String    @map("co_code") @db.VarChar(12)
-  lcCode            String?   @map("lc_code") @db.VarChar(12)
-  coYear            String?   @map("co_year") @db.VarChar(16)
-  state             String    @db.VarChar(16)
-  previewHash       String    @map("preview_hash") @db.VarChar(64)
-  counts            Json      @default("{}")
-  appliedCounts     Json?     @map("applied_counts")
-  samples           Json      @default("[]")
-  operator          String    @db.VarChar(64)
+  rowId             BigInt                @id @default(autoincrement()) @map("row_id")
+  tenantId          String                @map("tenant_id") @db.VarChar(24)
+  operationId       String                @map("operation_id") @db.VarChar(64)
+  coCode            String                @map("co_code") @db.VarChar(12)
+  lcCode            String?               @map("lc_code") @db.VarChar(12)
+  coYear            String?               @map("co_year") @db.VarChar(16)
+  state             String                @db.VarChar(16)
+  previewHash       String                @map("preview_hash") @db.VarChar(64)
+  counts            Json                  @default("{}")
+  appliedCounts     Json?                 @map("applied_counts")
+  samples           Json                  @default("[]")
+  operator          String                @db.VarChar(64)
   reason            String?
   error             String?
-  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  appliedAt         DateTime? @map("applied_at") @db.Timestamptz(6)
-  backupReference   String?   @map("backup_reference") @db.VarChar(64)
-  reauthenticatedAt DateTime? @map("reauthenticated_at") @db.Timestamptz(6)
-  beforeRows        Json?     @map("before_rows")
-  afterMarks        Json?     @map("after_marks")
-  undoesRunId       BigInt?   @map("undoes_run_id")
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  appliedAt         DateTime?             @map("applied_at") @db.Timestamptz(6)
+  backupReference   String?               @map("backup_reference") @db.VarChar(64)
+  reauthenticatedAt DateTime?             @map("reauthenticated_at") @db.Timestamptz(6)
+  beforeRows        Json?                 @map("before_rows")
+  afterMarks        Json?                 @map("after_marks")
+  undoesRunId       BigInt?               @map("undoes_run_id")
   resetArchive      CompanyResetArchive[]
 
   @@index([tenantId, operationId, createdAt(sort: Desc)], map: "data_repair_run_tenant_op_idx")
@@ -7313,9 +7333,56 @@ model CompanyUrdBook {
 }
 
 model TenantFeature {
- tenantId String @map("tenant_id") @db.VarChar(24)
- feature String @db.VarChar(64)
- enabled Boolean @default(true)
- @@id([tenantId, feature])
- @@map("tenant_feature")
+  tenantId String  @map("tenant_id") @db.VarChar(24)
+  feature  String  @db.VarChar(64)
+  enabled  Boolean @default(true)
+
+  @@id([tenantId, feature])
+  @@map("tenant_feature")
+}
+
+/// S9a: what a shop has its own way, one row per difference. RLS and checks are migration-owned.
+model ShopConfig {
+  rowId    BigInt @id @default(autoincrement()) @map("row_id")
+  tenantId String @map("tenant_id") @db.VarChar(24)
+  CO_CODE  String @db.VarChar(2)
+  kind     String @db.VarChar(20)
+  key      String @db.VarChar(120)
+  value    Json
+  version  Int    @default(1)
+
+  @@unique([tenantId, CO_CODE, kind, key], map: "shop_config_key")
+  @@map("shop_config")
+}
+
+/// Append-only history of shop_config; the trigger is migration-owned.
+model ShopConfigLog {
+  rowId     BigInt   @id @default(autoincrement()) @map("row_id")
+  tenantId  String   @map("tenant_id") @db.VarChar(24)
+  coCode    String   @map("co_code") @db.VarChar(2)
+  kind      String   @db.VarChar(20)
+  key       String   @db.VarChar(120)
+  version   Int
+  before    Json?
+  after     Json?
+  changedBy String   @map("changed_by") @db.VarChar(15)
+  changedAt DateTime @default(dbgenerated("clock_timestamp()")) @map("changed_at") @db.Timestamptz(6)
+
+  @@index([tenantId, coCode, kind, key, rowId], map: "shop_config_log_key")
+  @@map("shop_config_log")
+}
+
+/// A shop's print as its differences from the standard. The one-live index is migration-owned; the app may update state only.
+model PrintLayout {
+  rowId       BigInt @id @default(autoincrement()) @map("row_id")
+  tenantId    String @map("tenant_id") @db.VarChar(24)
+  CO_CODE     String @db.VarChar(2)
+  layout      String @db.VarChar(60)
+  version     Int
+  baseVersion String @map("base_version") @db.VarChar(40)
+  patch       Json
+  state       String @default("draft") @db.VarChar(5)
+
+  @@unique([tenantId, CO_CODE, layout, version], map: "print_layout_version_key")
+  @@map("print_layout")
 }

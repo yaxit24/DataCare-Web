@@ -285,12 +285,13 @@ databaseDescribe('WP-02A company logical backup/restore', () => {
     // plan flag adds tenant_feature (operator-provisioned, excluded): 178 tables, 17 tenant-shared. The linked old-gold
     // purchase adds company_urd_book (tenant_id + CO_CODE, company configuration, included): 179 tables, 161 included.
     // The company reset archive (company_reset_archive, co_code not CO_CODE) is tenant-shared and excluded: 180 tables,
-    // 18 tenant-shared.
-    expect(document.manifest.tables).toHaveLength(180);
-    expect(document.manifest.tables.filter((table) => table.included)).toHaveLength(161);
+    // 18 tenant-shared. S9a adds shop_config and print_layout (company) and shop_config_log (co_code: a restore leaves the
+    // history alone, excluded): 183 tables, 163 included, 19 tenant-shared.
+    expect(document.manifest.tables).toHaveLength(183);
+    expect(document.manifest.tables.filter((table) => table.included)).toHaveLength(163);
     expect(
       document.manifest.tables.filter((table) => table.scope === 'tenant-shared'),
-    ).toHaveLength(18);
+    ).toHaveLength(19);
     expect(
       document.manifest.tables.find((table) => table.name === 'company_reset_archive'),
     ).toMatchObject({ scope: 'tenant-shared', included: false });
@@ -298,7 +299,7 @@ databaseDescribe('WP-02A company logical backup/restore', () => {
     expect(document.manifest.tables.every((table) => table.primaryKey.length > 0)).toBe(true);
     expect(document.manifest.fingerprint).toMatch(/^[a-f0-9]{64}$/);
     expect(document.checksum).toMatch(/^[a-f0-9]{64}$/);
-    expect(Object.keys(document.tables)).toHaveLength(161);
+    expect(Object.keys(document.tables)).toHaveLength(163);
     const accountManifest = document.manifest.tables.find((table) => table.name === 'AC_MAST')!;
     const imageManifest = document.manifest.tables.find((table) => table.name === 'ENTITY_IMAGE')!;
     expect(accountManifest).toMatchObject({ rlsEnabled: true, rlsForced: true });

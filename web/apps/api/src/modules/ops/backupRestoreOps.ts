@@ -1,3 +1,4 @@
+import { tableWords } from '../utilities/oldFieldOperation.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { APP_NAME } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
@@ -187,7 +188,7 @@ export const earlierVersionNotice = (
 ): string =>
   emptied.length
     ? `This backup is from an earlier version of ${APP_NAME}. After the restore these will be empty: ${emptied
-        .map((entry) => `${entry.table} (${rowsWord(entry.now)})`)
+        .map((entry) => `${tableWords(entry.table)} (${rowsWord(entry.now)})`)
         .join(', ')}.`
     : `This backup is from an earlier version of ${APP_NAME}. It is restored into this version, and nothing that has rows now is left empty.`;
 

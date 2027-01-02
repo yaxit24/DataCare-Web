@@ -22,6 +22,15 @@ export function purgeDeletedCompanies(prisma: any, tenant: string) {
         tenant,
         company.CO_CODE,
       );
+    // The same for the history of its own settings, which is append-only but for this purge.
+    await tx.$executeRawUnsafe(`SELECT set_config('app.allow_repair_purge','on',true)`);
+    for (const company of due)
+      await tx.$executeRawUnsafe(
+        `DELETE FROM "shop_config_log" WHERE tenant_id=$1 AND "co_code"=$2`,
+        tenant,
+        company.CO_CODE,
+      );
+    await tx.$executeRawUnsafe(`SELECT set_config('app.allow_repair_purge','',true)`);
     for (const company of due)
       for (const { table_name } of tables) {
         const table = String(table_name).replace(/"/g, '""');

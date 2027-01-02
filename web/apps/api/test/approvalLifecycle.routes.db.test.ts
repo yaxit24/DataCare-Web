@@ -96,7 +96,11 @@ function expectEveryStoredColumn(
     expect(actual, `unknown expected column ${key}`).toHaveProperty(key);
   for (const [key, value] of Object.entries(actual))
     expect(value, `stored column ${key}`).toEqual(
-      Object.prototype.hasOwnProperty.call(expected, key) ? expected[key] : null,
+      Object.prototype.hasOwnProperty.call(expected, key)
+        ? expected[key]
+        : key === 'custom' // S9a: no own field of the shop
+          ? {}
+          : null,
     );
 }
 
