@@ -18,7 +18,7 @@ describe('a shop that can only be read (S1)', () => {
     for (const key of [
       'POST /backup/restore',
       'POST /companies/:coCode/reset',
-      'POST /utilities/data-refresh/:id/apply',
+      'POST /utilities/data-import/lite/apply',
       'POST /sales',
     ])
       expect([keys.has(key), shopStateRefusal('read_only', key, true)?.error]).toEqual([

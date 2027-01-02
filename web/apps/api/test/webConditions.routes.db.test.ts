@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
-import { openShop, PASSWORD, type Json, type Shop } from './support/wholeDay.js';
+import { LOGIN, openShop, type Json, type Shop } from './support/wholeDay.js';
 import { DayBooks } from './support/wholeDayBooks.js';
 import {
   addParties,
@@ -662,7 +662,7 @@ interface Menu {
     ).toHaveLength(1);
   });
 
-  it('an account refresh beside a save leaves the postings of the voucher as it was saved', async () => {
+  it('an account repair by the server command beside a save leaves the postings of the voucher as it was saved', async () => {
     const m = MENUS.find((x) => x.menu === 'Contra Entry')!;
     const body = m.body({});
     const no = no5(await shop.ok('POST', m.url, body));
@@ -671,34 +671,41 @@ interface Menu {
         `SELECT "AC_CODE" ac,(coalesce("DR_AMT",0)-coalesce("CR_AMT",0))::float amt FROM "AC_DATA"
           WHERE tenant_id=$1 AND "CO_BOOK"='CON' AND "VCH_NO"='${no}' ORDER BY 1`,
       );
-    const URL = '/utilities/data-refresh/data-refresh-account-contra';
     const backup = randomUUID().replaceAll('-', '').repeat(2);
     await shop.exec(
       `INSERT INTO "company_backup_run"(tenant_id,co_code,checksum,document_version,generated_at,table_count,row_count,operator)
        VALUES ($1,'01','${backup}',1,now(),1,0,'web conditions')`,
     );
+    // The repair is the server command now (owner decision, 2 Jan 2027); it runs beside a save over HTTP.
+    const repair = [
+      'apply',
+      '--area',
+      'data-refresh-account-contra',
+      '--user',
+      LOGIN,
+      '--reason',
+      'web conditions test',
+      '--backup',
+      backup,
+      '--yes',
+    ];
     for (const amount of [111, 222, 333]) {
       await shop.exec(
         `UPDATE "AC_DATA" SET "DR_AMT"=7 WHERE tenant_id=$1 AND "CO_BOOK"='CON' AND "VCH_NO"='${no}' AND "AC_CODE"='BANK'`,
       );
-      const preview = await shop.ok('POST', `${URL}/preview`, {});
       const change = editOf(m, await open(m, no), {
         ...body,
         lines: body.lines.map((l: Json) => ({ ...l, amount })),
       });
-      const [refresh, saved] = await both(
-        shop.call('POST', `${URL}/apply`, {
-          previewHash: preview.previewHash,
-          confirmation: preview.authority?.confirmation,
-          reason: 'web conditions test',
-          operatorPassword: PASSWORD,
-          backupReference: backup,
-        }),
+      const [refresh, saved] = await Promise.all([
+        shop.command(repair).then(
+          () => null,
+          (error) => error,
+        ),
         shop.call('PUT', `${m.url}/${no}?${m.query}`, change, { cookie: second }),
-      );
-      // Either the refresh came first, or it saw the save and asks to review again.
-      if (refresh.status !== 200)
-        expect(JSON.parse(refresh.body), why(refresh)).toMatchObject({ code: 'stale-preview' });
+      ]);
+      // Either the repair came first, or it saw the save and asks to review again.
+      if (refresh) expect(refresh).toMatchObject({ code: 'stale-preview' });
       expect(saved.status, why(saved)).toBe(200);
       expect(await legs()).toEqual([
         { ac: 'BANK', amt: amount },

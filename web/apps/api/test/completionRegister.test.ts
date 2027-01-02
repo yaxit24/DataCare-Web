@@ -158,10 +158,12 @@ describe('completion register: the honesty rules WP-04 committed to', () => {
     expect(String(register.method?.howEachStateWasAssigned ?? '')).toBeDefined();
   });
 
-  it('excludes nothing from scope on the owner’s behalf', () => {
+  it('excludes from scope only what the owner decided, and says so', () => {
     // scope-excluded and dead-in-dataset both require evidence a classifier does not have: an owner decision
-    // and Live24 row counts respectively.
-    expect(items.filter((it) => it.state === 'scope-excluded')).toEqual([]);
+    // and Live24 row counts respectively. The one owner decision: Data Refresh leaves the web (2 Jan 2027).
+    const excluded = items.filter((it) => it.state === 'scope-excluded');
+    expect(excluded.map(label)).toEqual(['Company/Data Refresh']);
+    expect(String(excluded[0]!.note ?? '')).toMatch(/owner decision, 2 Jan 2027/);
     expect(items.filter((it) => it.state === 'dead-in-dataset')).toEqual([]);
   });
 

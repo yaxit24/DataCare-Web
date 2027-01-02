@@ -553,13 +553,13 @@ export async function crawlRoute(page, recorder, entry, { phase, sweep }) {
       const probe = isReport ? 'run-report' : 'submit-empty-form';
       record.probes.push({ probe, effect });
       record.findings.push(...findingsFor(entry.route, phase, effect, { probe }));
-      // A preview or computation (estimate, balance preview, closing preview, data refresh) runs on its defaults;
+      // A preview or computation (estimate, balance preview, closing preview) runs on its defaults;
       // only a request that CREATES something from an empty form is a finding.
       const writes = effect.requests.filter(
         (r) =>
           r.method !== 'GET' &&
           r.status < 300 &&
-          (r.status === 201 || !/\/(preview|estimate|data-refresh)(\/|$)/.test(r.path)),
+          (r.status === 201 || !/\/(preview|estimate)(\/|$)/.test(r.path)),
       );
       if (!isReport && writes.length)
         record.findings.push({

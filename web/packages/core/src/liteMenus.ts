@@ -1,5 +1,5 @@
 /**
- * The Lite navigation (WP-55, D33): exactly the 49 desktop `MENU_DATA` rows with `SM_TYPE` `L` and `SM_VIEW` `Y`,
+ * The Lite navigation (WP-55, D33): the 49 desktop `MENU_DATA` rows with `SM_TYPE` `L` and `SM_VIEW` `Y` but one,
  * under the desktop tab (`BTN_NAME`) and caption (`SM_NAME`) the desktop shows (`MDI_FORM.cs:11249-11322`; the rows
  * are in `docs/handbook/menu-editions.json`). Each row is tab, caption, the web route that serves the menu
  * (`docs/handbook/menu-catalog.jsonl`) and the rights form of that route, so `USER_SET` rows still apply. The web builds its
@@ -8,6 +8,10 @@
  *
  * One line more is not a desktop menu: Company / Settings (O1, owner decision, 31 Dec), which only an administrator sees,
  * because no right in the server's catalogue answers its form.
+ *
+ * One desktop menu is left out: Company / Data Refresh (owner decision, 2 Jan 2027). A complete web app needs it in no
+ * shop: a voucher saves whole or not at all, and the updates mend old rows themselves. Its checks and repairs stay for us
+ * as a command on the server (`web/apps/api/src/data-refresh.ts`); `editionNavLite.test.ts` names it.
  */
 export const LITE_MENUS: ReadonlyArray<
   readonly [tab: string, caption: string, href: string, form: string]
@@ -17,7 +21,6 @@ export const LITE_MENUS: ReadonlyArray<
   ['Company', 'Balance TrFr', '/company/balance-transfer', 'Company/Balance TrFr'],
   ['Company', 'Books', '/masters/books', 'Masters/Books / Series'],
   ['Company', 'User Create', '/admin/users', 'Utilities/Users & Rights'],
-  ['Company', 'Data Refresh', '/utilities/data-refresh', 'Utilities/Data Refresh'],
   ['Company', 'Data Backup', '/backup', 'Utilities/Backup'],
   ['Company', 'Settings', '/company/settings', 'Company/Settings'],
   ['ExtraTran', 'Approval Isu', '/txn/tour', 'Sales/Tour / Approval Sale'],

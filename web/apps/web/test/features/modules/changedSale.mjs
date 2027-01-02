@@ -272,6 +272,8 @@ export const changedSaleCases = (C) => [
       later: async (page) => {
         await newRow(page);
         await fillLine(page, 1, LINE_B);
+        // The line's item is known before the case types another code over it, as it is to the desktop's operator.
+        await answered(page);
       },
     }),
   ),

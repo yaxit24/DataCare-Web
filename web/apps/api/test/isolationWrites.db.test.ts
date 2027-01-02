@@ -4,6 +4,10 @@ import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import {
+  parseDataRefreshArgs,
+  runDataRefreshCommand,
+} from '../src/modules/utilities/dataRefreshCommand.js';
 import { readArchive, uploadFile } from './support/backupArchive.js';
 import {
   type IsolationWorld,
@@ -245,7 +249,7 @@ async function savePicture(shop: Shop, colourOf: 'A' | 'B') {
   });
 }
 
-/** Takes the company backup of A through GET /backup; gives the file and its checksum (the Data Refresh cover). */
+/** Takes the company backup of A through GET /backup; gives the file and its checksum (the repair's cover). */
 async function backupOf(shop: RouteShop): Promise<{ file: Buffer; checksum: string }> {
   const r = await shop.raw('/backup');
   expect(r.status, r.body.slice(0, 300)).toBe(200);
@@ -253,11 +257,12 @@ async function backupOf(shop: RouteShop): Promise<{ file: Buffer; checksum: stri
 }
 
 /**
- * Damages one ledger leg of A's bill 1, then previews every Data Refresh operation of the screen that can apply and
- * applies each one whose preview found something, with the typed confirmation, the reason, the password and the backup.
- * Gives `operation: status` for the report.
+ * Damages one ledger leg of A's bill 1, then checks A with the Data Refresh server command (src/data-refresh.ts; the
+ * screen left the web, owner decision, 2 Jan 2027) and applies each operation whose check found something, with --yes for
+ * the typed confirmation, the reason, the password and the backup. Gives `operation: status` for the report.
  */
 async function dataRefresh(
+  runtime: PrismaClient,
   shop: RouteShop,
   password: string,
   backupReference: string,
@@ -268,29 +273,43 @@ async function dataRefresh(
     YEAR,
   );
   expect(damaged).toBeGreaterThan(0);
-  const { operations } = await shop.ok('GET', '/utilities/data-refresh/operations');
+  const command = async (words: string[]) => {
+    const out: string[] = [];
+    const [first, ...rest] = words;
+    await runDataRefreshCommand(
+      runtime,
+      parseDataRefreshArgs([
+        first!,
+        ...['--tenant', SHOPS.A.tenantId, '--company', '01', '--location', '01', '--year', YEAR],
+        ...rest,
+        '--json',
+      ]),
+      { DATACARE_OPERATOR_PASSWORD: password },
+      (line) => out.push(line),
+    );
+    return JSON.parse(out.at(-1) ?? 'null') as Json;
+  };
   const done: Record<string, string> = {};
-  for (const operation of operations as Json[]) {
-    if (operation.check || !operation.applyAvailable) continue;
-    const preview = await shop.call('POST', `/utilities/data-refresh/${operation.id}/preview`, {});
-    if (preview.status !== 200) {
-      done[operation.id] = `preview ${preview.status}`;
+  for (const finding of (await command(['check'])).findings as Json[]) {
+    if (finding.clean || !finding.applyAvailable) {
+      done[finding.id] = finding.clean ? 'clean' : 'check only';
       continue;
     }
-    const seen = JSON.parse(preview.body) as Json;
-    if (seen.clean || !seen.applyAvailable) {
-      done[operation.id] = seen.clean ? 'clean' : 'preview only';
-      continue;
-    }
-    const applied = await shop.call('POST', `/utilities/data-refresh/${operation.id}/apply`, {
-      previewHash: seen.previewHash,
-      confirmation: seen.requiresConfirmation ?? undefined,
-      reason: 'S3 writes: repair the postings of shop A',
-      operatorPassword: password,
+    done[finding.id] = await command([
+      'apply',
+      '--area',
+      finding.id,
+      '--user',
+      SHOPS.A.login,
+      '--reason',
+      'S3 writes: repair the postings of shop A',
+      '--backup',
       backupReference,
-    });
-    done[operation.id] =
-      `apply ${applied.status}${applied.status === 200 ? '' : ` ${applied.body.slice(0, 120)}`}`;
+      '--yes',
+    ]).then(
+      () => 'applied',
+      (error) => `refused ${error?.code ?? error?.message}`,
+    );
   }
   return done;
 }
@@ -515,11 +534,11 @@ async function restore(
         }),
       );
       log(mode, 'Sale of the new year on the carried order', sale);
-      // Backup, Data Refresh under it, and the restore of the backup.
+      // Backup, the Data Refresh server command under it, and the restore of the backup.
       await shop.openYear(YEAR);
       const backup = await backupOf(shop);
       log(mode, 'Backup of A', { bytes: backup.file.length });
-      report.dataRefreshSaas = await dataRefresh(shop, PASSWORD, backup.checksum);
+      report.dataRefreshSaas = await dataRefresh(runtime, shop, PASSWORD, backup.checksum);
       const restored = await restore(app, shop, backup.file, PASSWORD);
       log(mode, 'Restore of the backup of A', {
         restored: restored.restored,
@@ -596,7 +615,7 @@ async function restore(
       await shop.openYear(YEAR);
       const backup = await backupOf(shop);
       log(mode, 'Backup of A', { bytes: backup.file.length });
-      report.dataRefreshSingle = await dataRefresh(shop, PASSWORD, backup.checksum);
+      report.dataRefreshSingle = await dataRefresh(runtime, shop, PASSWORD, backup.checksum);
       const restored = await restore(app, shop, backup.file, PASSWORD);
       log(mode, 'Restore of the backup of A', {
         restored: restored.restored,
@@ -631,13 +650,13 @@ async function restore(
         );
       }, 900_000);
 
-    it('the data refresh applied at least one repair in each round', () => {
+    it('the Data Refresh server command applied at least one repair in each round', () => {
       for (const mode of MODES) {
         const done = report[mode === 'saas' ? 'dataRefreshSaas' : 'dataRefreshSingle'] as Record<
           string,
           string
         >;
-        expect(Object.values(done ?? {}), JSON.stringify(done)).toContain('apply 200');
+        expect(Object.values(done ?? {}), JSON.stringify(done)).toContain('applied');
       }
     });
   },

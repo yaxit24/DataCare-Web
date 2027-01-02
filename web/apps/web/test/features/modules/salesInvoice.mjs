@@ -32,6 +32,7 @@ import { salesInvoiceOrderAdvanceCases } from './salesInvoiceOrderAdvance.mjs';
 import { salesInvoiceLinkedOldCases } from './salesInvoiceLinkedOld.mjs';
 import { salesInvoicePrintCases } from './salesInvoicePrint.mjs';
 import { salesInvoiceWpT3Cases } from './salesInvoiceWpT3.mjs';
+import { salesSettlementEnterCases } from './salesSettlementEnter.mjs';
 // WP-T3F and U135 (the Party Name box's F1 address help and mobile search, TR_SALE.cs:19484-19580).
 import { salesInvoiceWpT3fCases } from './salesInvoiceWpT3f.mjs';
 import { salesInvoiceWpT3gCases } from './salesInvoiceWpT3g.mjs';
@@ -2604,6 +2605,18 @@ export const salesInvoice = {
       fillLine,
       save,
       cell,
+      field,
+      loadVoucher,
+    }),
+    // G506: Enter on a settlement amount keeps the account it holds (TR_SALE.cs:18384-18423, :18737-18755).
+    ...salesSettlementEnterCases({
+      C,
+      BOOK,
+      LINE_A,
+      openSales,
+      pickParty,
+      fillLine,
+      save,
       field,
       loadVoucher,
     }),

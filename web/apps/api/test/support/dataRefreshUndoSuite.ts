@@ -13,6 +13,10 @@ import {
   registerUndoAdapter,
 } from '../../src/modules/utilities/dataRepair.js';
 import '../../src/modules/utilities/dataRepairOps.js';
+import {
+  parseDataRefreshArgs,
+  runDataRefreshCommand,
+} from '../../src/modules/utilities/dataRefreshCommand.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 import {
   countsOf,
@@ -23,8 +27,9 @@ import {
 } from './tenantSnapshot.js';
 
 /**
- * Data Refresh repairs, their undo and the read-only checks, driven through the real Fastify routes on the isolated
- * database with forced row-level security (WP-D3, G48). Every case compares the WHOLE tenant before and after
+ * Data Refresh repairs, their undo and the read-only checks, driven through the server command that keeps them since the
+ * screen left the web (owner decision, 2 Jan 2027; src/data-refresh.ts, dataRefreshCommand.ts), on the isolated database
+ * with forced row-level security (WP-D3, G48). A voucher is still saved over HTTP, as a shop saves it. Every case compares the WHOLE tenant before and after
  * (`snapshotTenant` / `diffTenant`), so a row written, changed or removed anywhere shows up, and plants sentinel rows in
  * another tenant, company, location and year that must never move.
  *
@@ -48,10 +53,10 @@ const EXPECTED_STATES = ['applied', 'previewed', 'undone'];
 
 type Json = Record<string, any>;
 
-export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string): void {
+export function dataRefreshUndoCommandSuite(tenant: string, sentinelTenant: string): void {
   const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
   (enabled ? describe : describe.skip)(
-    `Data Refresh repair, undo and checks over HTTP (process zone ${process.env.TZ ?? 'default'})`,
+    `Data Refresh repair, undo and checks by the server command (process zone ${process.env.TZ ?? 'default'})`,
     () => {
       let owner: PrismaClient;
       let runtime: PrismaClient;
@@ -68,6 +73,35 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
           headers: { cookie },
           ...(payload === undefined ? {} : { payload: payload as never }),
         });
+      /**
+       * The server command, as `node dist/data-refresh.js <words>` runs it, for this shop and company in the session's
+       * location and year unless the words name others; the password comes from the environment, as on the server.
+       */
+      const cmd = async (words: string[], password: string | undefined = PASSWORD) => {
+        const out: string[] = [];
+        const [command, ...rest] = words;
+        const code = await runDataRefreshCommand(
+          runtime,
+          parseDataRefreshArgs([
+            command!,
+            ...['--tenant', tenant, '--company', CO, '--location', LC, '--year', YEAR],
+            ...rest,
+            '--json',
+          ]),
+          { DATACARE_OPERATOR_PASSWORD: password },
+          (line) => out.push(line),
+        );
+        return { code, json: JSON.parse(out.at(-1) ?? 'null') as Json };
+      };
+      const authority = (reference: string) => [
+        '--user',
+        ADMIN,
+        '--reason',
+        'repair contra postings after a fault',
+        '--backup',
+        reference,
+        '--yes',
+      ];
       const snap = (which = tenant) => snapshotTenant(owner, which);
       /**
        * The platform records every authenticated POST in `audit_log` (who, which route, which status) whether it succeeds
@@ -79,11 +113,6 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
           Object.fromEntries(Object.entries(side).filter(([table]) => table !== 'audit_log'));
         return { added: strip(d.added), removed: strip(d.removed) };
       };
-      // The snapshot returns audit rows in no guaranteed order; the trail is read in request order (audit_log.id).
-      const trail = (d: TenantDiff) =>
-        [...(d.added.audit_log ?? [])]
-          .sort((a, b) => (BigInt(String(a.id)) < BigInt(String(b.id)) ? -1 : 1))
-          .map((row) => `${row.action} ${row.path} ${row.status}`);
       const touched = (d: TenantDiff) =>
         [
           ...new Set([...Object.keys(business(d).added), ...Object.keys(business(d).removed)]),
@@ -180,9 +209,9 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
         return checksum;
       };
       const runsOf = async (state?: string) =>
-        (await call('GET', '/utilities/data-refresh/runs'))
-          .json()
-          .runs.filter((run: Json) => !state || run.state === state) as Json[];
+        ((await cmd(['runs'])).json as unknown as Json[]).filter(
+          (run: Json) => !state || run.state === state,
+        );
 
       /** Rows planted in another company, location, year and tenant that no repair or undo may touch. */
       const sentinelScopes = (columns: string) =>
@@ -252,17 +281,11 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
         const before = await snap();
         const sentinelBefore = await snap(sentinelTenant);
 
-        const preview = await call('POST', `/utilities/data-refresh/${FAMILY}/preview`);
-        expect(preview.statusCode, preview.body).toBe(200);
-        expect(preview.json().clean).toBe(false);
-        const applied = await call('POST', `/utilities/data-refresh/${FAMILY}/apply`, {
-          previewHash: preview.json().previewHash,
-          confirmation: `${FAMILY} ${CO}`,
-          reason: 'repair contra postings after a fault',
-          operatorPassword: PASSWORD,
-          backupReference: reference,
-        });
-        expect(applied.statusCode, applied.body).toBe(200);
+        const check = await cmd(['check', '--area', FAMILY]);
+        expect(check.code).toBe(2);
+        expect(check.json.findings).toMatchObject([{ id: FAMILY, clean: false }]);
+        const applied = await cmd(['apply', '--area', FAMILY, ...authority(reference)]);
+        expect(applied.json).toMatchObject({ operationId: FAMILY, deduplicated: false });
 
         // The apply's write set: the voucher's posting tables and the run ledger, nothing else.
         const afterApply = await snap();
@@ -278,46 +301,31 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
 
         const [run] = await runsOf('applied');
         expect(run).toMatchObject({ operation_id: FAMILY, can_undo: true, was_undone: false });
-        const undone = await call('POST', `/utilities/data-refresh/runs/${run!.run_id}/undo`, {
-          confirmation: `undo ${FAMILY} ${CO}`,
-          reason: 'put the postings back as they were',
-          operatorPassword: PASSWORD,
-          backupReference: reference,
-        });
-        expect(undone.statusCode, undone.body).toBe(200);
-        expect(undone.json()).toMatchObject({ runId: run!.run_id, operationId: FAMILY });
+        const undone = await cmd(['undo', '--run', run!.run_id, ...authority(reference)]);
+        expect(undone.json).toMatchObject({ runId: run!.run_id, operationId: FAMILY });
 
-        // Undo restores every row exactly, row ids included: only the run ledger grew, by the three runs.
+        // Undo restores every row exactly, row ids included: only the run ledger grew, by the check, the apply's own
+        // preview, the apply and the undo.
         const net = business(diffTenant(before, await snap()));
         expect(net.removed).toEqual({});
-        expect(countsOf(net.added)).toEqual({ data_repair_run: 3 });
-        expect(net.added.data_repair_run!.map((row) => row.state).sort()).toEqual(EXPECTED_STATES);
+        expect(countsOf(net.added)).toEqual({ data_repair_run: 4 });
+        expect([...new Set(net.added.data_repair_run!.map((row) => row.state))].sort()).toEqual(
+          EXPECTED_STATES,
+        );
         expect(await snap(sentinelTenant)).toEqual(sentinelBefore);
 
         // The history now says so, and the applied run cannot be undone twice.
         expect((await runsOf('applied'))[0]).toMatchObject({ can_undo: false, was_undone: true });
-        const again = await call('POST', `/utilities/data-refresh/runs/${run!.run_id}/undo`, {
-          confirmation: `undo ${FAMILY} ${CO}`,
-          reason: 'put the postings back as they were',
-          operatorPassword: PASSWORD,
-          backupReference: reference,
-        });
-        expect(again.statusCode, again.body).toBe(409);
-        expect(again.json()).toMatchObject({ error: 'already-undone' });
+        await expect(
+          cmd(['undo', '--run', run!.run_id, ...authority(reference)]),
+        ).rejects.toMatchObject({ code: 'already-undone' });
       });
 
       it('refuses an undo after the voucher was edited, and changes nothing', async () => {
         const vchNo = await saveContra(500);
         await damage(vchNo);
         const reference = await backup();
-        const preview = await call('POST', `/utilities/data-refresh/${FAMILY}/preview`);
-        await call('POST', `/utilities/data-refresh/${FAMILY}/apply`, {
-          previewHash: preview.json().previewHash,
-          confirmation: `${FAMILY} ${CO}`,
-          reason: 'repair contra postings after a fault',
-          operatorPassword: PASSWORD,
-          backupReference: reference,
-        });
+        await cmd(['apply', '--area', FAMILY, ...authority(reference)]);
         await exec(
           `UPDATE "AC_DATA" SET "IT_DESC"='edited' WHERE tenant_id=$1 AND "VCH_NO"=$2 AND "CO_BOOK"='CON'`,
           tenant,
@@ -325,57 +333,64 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
         );
         const [run] = await runsOf('applied');
         const before = await snap();
-        const refused = await call('POST', `/utilities/data-refresh/runs/${run!.run_id}/undo`, {
-          confirmation: `undo ${FAMILY} ${CO}`,
-          reason: 'put the postings back as they were',
-          operatorPassword: PASSWORD,
-          backupReference: reference,
-        });
-        expect(refused.statusCode, refused.body).toBe(409);
-        expect(refused.json()).toMatchObject({ error: 'changed-since' });
-        const net = diffTenant(before, await snap());
-        expect(business(net)).toEqual({ added: {}, removed: {} });
-        expect(trail(net)).toEqual(['POST /utilities/data-refresh/runs/:runId/undo 409']);
+        await expect(
+          cmd(['undo', '--run', run!.run_id, ...authority(reference)]),
+        ).rejects.toMatchObject({ code: 'changed-since' });
+        expect(diffTenant(before, await snap())).toEqual({ added: {}, removed: {} });
       });
 
-      it('asks for the destructive authority over HTTP, in the typed taxonomy', async () => {
+      it('asks the server command for the same destructive authority, in the typed taxonomy', async () => {
         const vchNo = await saveContra(500);
         await damage(vchNo);
         const reference = await backup();
-        const preview = await call('POST', `/utilities/data-refresh/${FAMILY}/preview`);
-        await call('POST', `/utilities/data-refresh/${FAMILY}/apply`, {
-          previewHash: preview.json().previewHash,
-          confirmation: `${FAMILY} ${CO}`,
-          reason: 'repair contra postings after a fault',
-          operatorPassword: PASSWORD,
-          backupReference: reference,
-        });
+        await cmd(['apply', '--area', FAMILY, ...authority(reference)]);
         const [run] = await runsOf('applied');
-        const url = `/utilities/data-refresh/runs/${run!.run_id}/undo`;
-        const full = {
-          confirmation: `undo ${FAMILY} ${CO}`,
-          reason: 'put the postings back as they were',
-          operatorPassword: PASSWORD,
-          backupReference: reference,
-        };
+        const undo = (words: string[], password?: string) =>
+          cmd(['undo', '--run', run!.run_id, '--user', ADMIN, ...words], password);
+        const reason = ['--reason', 'put the postings back as they were'];
         const before = await snap();
-        const refusals: Array<[Json, number, string]> = [
-          [{ ...full, confirmation: 'yes' }, 422, 'confirmation-required'],
-          [{ ...full, reason: 'short' }, 422, 'reason-required'],
-          [{ ...full, operatorPassword: undefined }, 403, 'reauthentication-required'],
-          [{ ...full, operatorPassword: 'wrong-password' }, 403, 'reauthentication-failed'],
-          [{ ...full, backupReference: undefined }, 422, 'backup-reference-required'],
-          [{ ...full, backupReference: 'f'.repeat(64) }, 422, 'backup-reference-unknown'],
+        // --yes stands for the typed confirmation; without it nothing is asked of the database.
+        await expect(undo([...reason, '--backup', reference], PASSWORD)).rejects.toThrow(/--yes/);
+        // Each is asked in its turn: a refusal nobody waits for yet counts as an unhandled error.
+        const refusals: Array<[() => Promise<unknown>, string]> = [
+          [
+            () => undo(['--reason', 'short', '--backup', reference, '--yes'], PASSWORD),
+            'reason-required',
+          ],
+          [
+            () => undo([...reason, '--backup', reference, '--yes'], ''),
+            'reauthentication-required',
+          ],
+          [
+            () => undo([...reason, '--backup', reference, '--yes'], 'wrong-password'),
+            'reauthentication-failed',
+          ],
+          [() => undo([...reason, '--yes'], PASSWORD), 'backup-reference-required'],
+          [
+            () => undo([...reason, '--backup', 'f'.repeat(64), '--yes'], PASSWORD),
+            'backup-reference-unknown',
+          ],
         ];
-        for (const [payload, status, code] of refusals) {
-          const res = await call('POST', url, payload);
-          expect(res.statusCode, `${code}: ${res.body}`).toBe(status);
-          expect(res.json()).toMatchObject({ error: code });
-        }
-        const net = diffTenant(before, await snap());
-        expect(business(net)).toEqual({ added: {}, removed: {} });
-        expect(trail(net)).toEqual(
-          refusals.map(([, status]) => `POST /utilities/data-refresh/runs/:runId/undo ${status}`),
+        for (const [attempt, code] of refusals)
+          await expect(attempt()).rejects.toMatchObject({ code });
+        // An apply asks the same: no password, no backup.
+        await damage(vchNo);
+        await expect(
+          cmd(
+            ['apply', '--area', FAMILY, '--user', ADMIN, ...reason, '--backup', reference, '--yes'],
+            '',
+          ),
+        ).rejects.toMatchObject({ code: 'reauthentication-required' });
+        await expect(
+          cmd(['apply', '--area', FAMILY, '--user', ADMIN, ...reason, '--yes']),
+        ).rejects.toMatchObject({ code: 'backup-reference-required' });
+        const net = business(diffTenant(before, await snap()));
+        // The damage and the refused apply's own preview only: no repair, no undo.
+        expect(
+          Object.keys(net.added).filter((t) => t !== 'AC_DATA' && t !== 'data_repair_run'),
+        ).toEqual([]);
+        expect((net.added.data_repair_run ?? []).map((row) => row.state)).toEqual(
+          Array((net.added.data_repair_run ?? []).length).fill('previewed'),
         );
       });
 
@@ -418,19 +433,16 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
         const sentinelBefore = await snap(sentinelTenant);
         const accountsBefore = await field();
 
-        const preview = await call(
-          'POST',
-          '/utilities/data-refresh/data-refresh-field-update/preview',
-        );
-        expect(preview.statusCode, preview.body).toBe(200);
-        const applied = await call(
-          'POST',
-          '/utilities/data-refresh/data-refresh-field-update/apply',
-          {
-            previewHash: preview.json().previewHash,
-          },
-        );
-        expect(applied.statusCode, applied.body).toBe(200);
+        const applied = await cmd([
+          'apply',
+          '--area',
+          'data-refresh-field-update',
+          '--user',
+          ADMIN,
+          '--reason',
+          'align the main groups',
+        ]);
+        expect(applied.json.applied).toEqual([expect.objectContaining({ table: 'AC_MAST' })]);
         const afterApply = await snap();
         const writeSet = diffTenant(before, afterApply);
         expect(touched(writeSet)).toEqual(['AC_MAST', 'data_repair_run']);
@@ -453,8 +465,15 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
           can_undo: true,
           was_undone: false,
         });
-        const undone = await call('POST', `/utilities/data-refresh/runs/${run!.run_id}/undo`, {});
-        expect(undone.statusCode, undone.body).toBe(200);
+        await cmd([
+          'undo',
+          '--run',
+          run!.run_id,
+          '--user',
+          ADMIN,
+          '--reason',
+          'put the groups back',
+        ]);
         expect(await field()).toEqual(accountsBefore);
         const net = business(diffTenant(before, await snap()));
         expect(net.removed).toEqual({});
@@ -464,13 +483,15 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
 
       it('Field Update: a column changed after the repair stops its undo, and nothing is written', async () => {
         await plantFieldUpdate();
-        const preview = await call(
-          'POST',
-          '/utilities/data-refresh/data-refresh-field-update/preview',
-        );
-        await call('POST', '/utilities/data-refresh/data-refresh-field-update/apply', {
-          previewHash: preview.json().previewHash,
-        });
+        await cmd([
+          'apply',
+          '--area',
+          'data-refresh-field-update',
+          '--user',
+          ADMIN,
+          '--reason',
+          'align the main groups',
+        ]);
         // FU1 was repaired to main group 2; an operator moves it again.
         await exec(
           `UPDATE "AC_MAST" SET "AC_MAIN_GR"='1' WHERE tenant_id=$1 AND "AC_CODE"='FU1' AND "CO_CODE"='01' AND "LC_CODE"='01'`,
@@ -478,10 +499,10 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
         );
         const [run] = await runsOf('applied');
         const before = await snap();
-        const refused = await call('POST', `/utilities/data-refresh/runs/${run!.run_id}/undo`, {});
-        expect(refused.statusCode, refused.body).toBe(409);
-        expect(refused.json()).toMatchObject({ error: 'changed-since' });
-        expect(business(diffTenant(before, await snap()))).toEqual({ added: {}, removed: {} });
+        await expect(
+          cmd(['undo', '--run', run!.run_id, '--user', ADMIN, '--reason', 'put the groups back']),
+        ).rejects.toMatchObject({ code: 'changed-since' });
+        expect(diffTenant(before, await snap())).toEqual({ added: {}, removed: {} });
       });
 
       it('an apply that changes rows but leaves nothing to undo it with is refused and rolled back', async () => {
@@ -584,20 +605,14 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
 
         const before = await snap();
         const sentinelBefore = await snap(sentinelTenant);
-        for (const runId of [otherLocation, otherYear, otherTenant, '999999999']) {
-          const refused = await call('POST', `/utilities/data-refresh/runs/${runId}/undo`, {});
-          expect(refused.statusCode, `${runId}: ${refused.body}`).toBe(404);
-          expect(refused.json()).toMatchObject({ error: 'run-not-found' });
-        }
-        const refusedNet = diffTenant(before, await snap());
-        expect(business(refusedNet)).toEqual({ added: {}, removed: {} });
-        expect(trail(refusedNet)).toEqual(
-          Array(4).fill('POST /utilities/data-refresh/runs/:runId/undo 404'),
-        );
+        const undo = (runId: string) =>
+          cmd(['undo', '--run', runId, '--user', ADMIN, '--reason', 'put the flags back']);
+        for (const runId of [otherLocation, otherYear, otherTenant, '999999999'])
+          await expect(undo(runId), runId).rejects.toMatchObject({ code: 'run-not-found' });
+        expect(diffTenant(before, await snap())).toEqual({ added: {}, removed: {} });
         expect(await snap(sentinelTenant)).toEqual(sentinelBefore);
 
-        const done = await call('POST', `/utilities/data-refresh/runs/${mine}/undo`, {});
-        expect(done.statusCode, done.body).toBe(200);
+        await undo(mine);
         const net = diffTenant(before, await snap());
         expect(touched(net)).toEqual(['APR_DETL', 'BAR_DETL', 'data_repair_run']);
         // Only the session scope's two flags moved back; the other location's and year's rows stayed repaired.
@@ -614,35 +629,42 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
 
       // ---- Checks never write --------------------------------------------------------------------------------------
 
-      it('the Stock and Old Field checks, and the Stock voucher list, write no row at all', async () => {
+      it('the Stock and Old Field checks write no row at all, and are refused an apply', async () => {
         const before = await snap();
         for (const id of ['data-refresh-stock', 'data-refresh-old-field']) {
-          const res = await call('GET', `/utilities/data-refresh/checks/${id}`);
-          expect(res.statusCode, `${id}: ${res.body}`).toBe(200);
-          expect(res.json()).toMatchObject({ operationId: id, applyAvailable: false });
+          const { json } = await cmd(['check', '--area', id]);
+          expect(json.findings).toMatchObject([{ id, applyAvailable: false }]);
         }
-        const list = await call('GET', '/utilities/data-refresh/stock/sales/vouchers?limit=5');
-        expect(list.statusCode, list.body).toBe(200);
-        // A GET is not an audited mutation: not one row of the tenant moved, the request trail included.
+        // A pure check records nothing: not one row of the tenant moved.
         expect(diffTenant(before, await snap())).toEqual({ added: {}, removed: {} });
-        // An apply of a check is refused, as before.
-        const refused = await call('POST', '/utilities/data-refresh/data-refresh-stock/apply', {
-          previewHash: 'x'.repeat(64),
-        });
-        expect(refused.statusCode).toBe(400);
-        expect(business(diffTenant(before, await snap()))).toEqual({ added: {}, removed: {} });
+        await expect(
+          cmd([
+            'apply',
+            '--area',
+            'data-refresh-stock',
+            '--user',
+            ADMIN,
+            '--reason',
+            'x'.repeat(20),
+          ]),
+        ).rejects.toThrow(/check only/);
+        expect(diffTenant(before, await snap())).toEqual({ added: {}, removed: {} });
       });
 
-      it('answers a check that is not one, or a field it does not know, 400 invalid-request', async () => {
-        for (const url of [
-          '/utilities/data-refresh/checks/approval-reconcile',
-          '/utilities/data-refresh/checks/data-refresh-stock?limit=5',
-          '/utilities/data-refresh/checks/nothing',
-        ]) {
-          const res = await call('GET', url);
-          expect(res.statusCode, `${url}: ${res.body}`).toBe(400);
-          expect(res.json()).toMatchObject({ error: 'invalid-request' });
-        }
+      it('refuses an operation that is not one, a flag it does not know and a missing value, writing nothing', async () => {
+        const before = await snap();
+        await expect(cmd(['check', '--area', 'nothing'])).rejects.toMatchObject({
+          code: 'unknown-operation',
+        });
+        expect(() =>
+          parseDataRefreshArgs(['check', '--tenant', tenant, '--company', CO, '--limit', '5']),
+        ).toThrow(/unknown argument --limit/);
+        expect(() => parseDataRefreshArgs(['apply', '--tenant', tenant, '--company', CO])).toThrow(
+          /--area/,
+        );
+        expect(() => parseDataRefreshArgs(['check', '--tenant'])).toThrow(/needs a value/);
+        expect(() => parseDataRefreshArgs(['serve'])).toThrow(/first word/);
+        expect(diffTenant(before, await snap())).toEqual({ added: {}, removed: {} });
       });
 
       // ---- The comparison is not vacuous ----------------------------------------------------------------------------
@@ -652,21 +674,9 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
         await damage(vchNo);
         const reference = await backup();
         const before = await snap();
-        const preview = await call('POST', `/utilities/data-refresh/${FAMILY}/preview`);
-        await call('POST', `/utilities/data-refresh/${FAMILY}/apply`, {
-          previewHash: preview.json().previewHash,
-          confirmation: `${FAMILY} ${CO}`,
-          reason: 'repair contra postings after a fault',
-          operatorPassword: PASSWORD,
-          backupReference: reference,
-        });
+        await cmd(['apply', '--area', FAMILY, ...authority(reference)]);
         const [run] = await runsOf('applied');
-        await call('POST', `/utilities/data-refresh/runs/${run!.run_id}/undo`, {
-          confirmation: `undo ${FAMILY} ${CO}`,
-          reason: 'put the postings back as they were',
-          operatorPassword: PASSWORD,
-          backupReference: reference,
-        });
+        await cmd(['undo', '--run', run!.run_id, ...authority(reference)]);
         const sound: TenantSnapshot = await snap();
         expect(diffTenant(before, sound).removed).toEqual({});
         await exec(
