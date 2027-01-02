@@ -394,6 +394,7 @@ export async function getSalesOrderConfiguration(prisma: any, scope: VoucherScop
       ...(await orderLabourConfigurationTx(tx, scope)),
       ...(await salesOrderFiscalConfigurationTx(tx, scope)),
       itemAmountType: await pricing.salesOrderAmountTypeTx(tx, scope), // N196: the preview's basis
+      ...(await pricing.salesOrderEntryDefaultsTx(tx, scope)), // B210 tax row, U222 LType
     };
   });
 }
@@ -1017,7 +1018,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         // The typed box (TR_SALE_ORD.cs:9115, TR_TOUR_ORD.cs:7286): blank when new, reloaded on edit (:8543).
         BILL_NO: input.billNo ?? lifecycle?.previousHeader?.BILL_NO ?? '',
         AC_CODE: input.acCode,
-        AC_NAME: input.acName ?? null,
+        AC_NAME: await pricing.orderPartyNameTx(tx, input, salesOrderForm && !lifecycle), // B212
         NET_AMT: totals.taxable,
         TAX_PRC: input.taxRatePct,
         TAX_AMT: totals.tax,
