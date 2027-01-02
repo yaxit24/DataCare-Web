@@ -31,6 +31,14 @@ import { CASH_BANK_CARD_UPI, tenantFeatureEnabledTx } from '../rbac/tenantFeatur
 import { tenderThresholdDecision } from './tender.js';
 import { FinanceValidationError, gridIsEmptied, gridLinesToSave } from './gridLines.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
+import {
+  ownLinesAt,
+  storedOwnValuesTx,
+  withOwnValuesTx,
+  writeOwnValuesTx,
+  type StoredOwnValues,
+  type WithOwn,
+} from '../shop/ownValues.js';
 import { cashBankPostInput, type CashGridRow, type CashLayout } from './cashBankLegs.js';
 import { deleteFactsTx } from './cashBankLock.js';
 import { readLegacyPaymentTx } from './cashBankLegacy.js';
@@ -299,6 +307,7 @@ const round2 = (n: number): number => round(n, 2);
  * the desktop writes for an empty one: '' for text, 0 for amounts, the voucher date for the clearing date.
  */
 export interface ReceiptPaymentLine {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   partyAc: string;
   partyName?: string;
   amount: number;
@@ -317,6 +326,7 @@ export interface ReceiptPaymentLine {
   srNo?: number;
 }
 export interface ReceiptPaymentLinesInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   mode?: PayMode; // cash|cheque|card|upi|bank
   bankAc?: string; // cash/bank ledger (defaults to the book's slot 1)
@@ -335,7 +345,9 @@ export interface ReceiptPaymentLinesInput {
   lines: ReceiptPaymentLine[];
 }
 
-interface CashVoucherFields {
+interface CashVoucherFields extends WithOwn {
+  /** The own values of the one line, which the single form has no list for; `own` is the voucher's. */
+  lineOwn?: unknown;
   scope: VoucherScope;
   partyAc: string; // who paid us / who we pay
   partyName?: string;
@@ -372,9 +384,12 @@ export interface FinanceResult {
   emptied?: true;
 }
 
-type FinanceWriteContext = { tx: any; identity: VoucherIdentity; reTrfr?: 'Y' | 'N' };
+type FinanceWriteContext = { tx: any; identity: VoucherIdentity; reTrfr?: 'Y' | 'N' } & {
+  savedOwn?: StoredOwnValues;
+};
 
-interface CashWrite {
+interface CashWrite extends WithOwn {
+  savedOwn?: StoredOwnValues;
   tx: any;
   scope: VoucherScope & { coYear: string; coBook: string };
   direction: CashDirection;
@@ -584,6 +599,8 @@ async function writeCashVoucherTx(w: CashWrite): Promise<FinanceResult & { total
     ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: vchDate }] },
   });
   await postVoucherTx(tx, tenantId, { ...posting, writes });
+  const ownLines = ownLinesAt(rows.map((r, index) => [r.srNo, w.lines[index]!] as const));
+  await writeOwnValuesTx(tx, 'cash', scope, key.VCH_NO, w, ownLines, w.savedOwn);
   return { vchNo: identity.vchNo, total: totalAmt };
 }
 
@@ -629,8 +646,11 @@ async function postCash(
           clrDate: input.clrDate,
           chqPrintName: input.chqPrintName,
           bankName: input.bankName,
+          own: input.lineOwn,
         },
       ],
+      own: input.own,
+      savedOwn: lifecycle?.savedOwn,
       bankAc: input.bankAc,
       kasarAc: input.kasarAc,
       empCode: input.empCode,
@@ -763,6 +783,7 @@ async function postCashLines(
       identity: voucherTime ? { ...created, voucherTime } : created,
       isNew: true,
       lines,
+      own: input.own,
       bankAc: input.bankAc,
       kasarAc: input.kasarAc,
       empCode: input.empCode,
@@ -932,6 +953,7 @@ async function editCash(
         };
       }
     }
+    const savedOwn = await storedOwnValuesTx(tx, 'cash', scope, voucherNo);
     await replaceWriteSetTx(
       tx,
       scope,
@@ -939,7 +961,7 @@ async function editCash(
       identity.hiddenVoucherNo,
       table === 'CASH_DATA' ? CASH_WRITE_TABLES : LEGACY_WRITE_TABLES,
     );
-    return postCash(prisma, direction, merged, { tx, identity, reTrfr });
+    return postCash(prisma, direction, merged, { tx, identity, reTrfr, savedOwn });
   });
 }
 
@@ -1011,6 +1033,7 @@ async function editCashLines(
     const saved = await savedCodesTx(tx, scope, voucherNo, 'AC_CODE', [table]);
     await assertPartiesTx(tx, scope, lines, saved);
     const reTrfr = await cashReTransferredTx(tx, scope, identity.voucherNo);
+    const savedOwn = await storedOwnValuesTx(tx, 'cash', scope, voucherNo);
     await replaceWriteSetTx(
       tx,
       scope,
@@ -1026,6 +1049,8 @@ async function editCashLines(
       identity,
       isNew: false,
       lines,
+      own: input.own,
+      savedOwn,
       bankAc: input.bankAc,
       kasarAc: input.kasarAc,
       empCode: input.empCode,
@@ -1383,7 +1408,7 @@ async function readCash(
     const desktopBank = mainBook === 'BANK REC' || mainBook === 'BANK PAY';
     const cashBook = mainBook === 'CASH REC' || mainBook === 'CASH PAY';
     const bank = desktopBank || (!cashBook && named !== '' && named !== slotOne);
-    return {
+    return withOwnValuesTx(tx, 'cash', scope, voucherNo, {
       voucherNo: text(h.VCH_NO),
       hiddenVoucherNo: text(h.HD_VCH_NO),
       mainUser: text(h.MAIN_USER),
@@ -1420,7 +1445,7 @@ async function readCash(
         versionTables('CASH_DATA'),
         versionKeyOf(scope, voucherNo),
       ),
-    };
+    });
   });
 }
 

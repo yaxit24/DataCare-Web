@@ -44,7 +44,15 @@ import {
   voucherKey,
   type VoucherIdentity,
 } from './lifecycle.js';
-import { CONTRA_MESSAGES, reTransferredTx } from './contra.js';
+import { CONTRA_MESSAGES, pairOwnLines, reTransferredTx } from './contra.js';
+import {
+  ownOfFirstRow,
+  ownOfRow,
+  storedOwnValuesTx,
+  writeOwnValuesTx,
+  type StoredOwnValues,
+  type WithOwn,
+} from '../shop/ownValues.js';
 import { contraGridIsEmptied } from './gridLines.js';
 import { deleteFactsTx } from './cashBankLock.js';
 import { entryVoucherTime } from './contraEntryClock.js';
@@ -97,6 +105,7 @@ async function withDesktopLockText<T>(work: () => Promise<T>): Promise<T> {
 }
 
 export interface FineJvLine {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   crdr: 'DR' | 'CR' | string;
   acCode: string;
   /**
@@ -109,6 +118,7 @@ export interface FineJvLine {
   fine: number;
 }
 export interface FineJvInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   /** The grid, row 1 first. */
   lines: FineJvLine[];
@@ -130,6 +140,7 @@ export interface FineJvResult {
   vchNo: number;
 }
 export interface FineJvGridLine {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   crdr: 'DR' | 'CR';
   acCode: string;
   acName: string;
@@ -138,7 +149,7 @@ export interface FineJvGridLine {
 }
 
 type SourceRow = Record<string, unknown>;
-type Line = {
+type Line = WithOwn & {
   crdr: 'DR' | 'CR';
   acCode: string;
   acName?: string;
@@ -205,6 +216,7 @@ export function fineJvLines(raw: unknown): Line[] {
             ? undefined
             : contraTyped(String(line.itDesc)),
         fine: r3(fine),
+        ...(line?.own === undefined ? {} : { own: line.own }),
       };
     })
     .filter((line) => line.fine !== 0);
@@ -325,6 +337,7 @@ async function resolveGridTx(
       acName: line.acName ?? (prior ? prior.acName : (master ?? '')),
       itDesc: line.itDesc ?? prior?.itDesc ?? '',
       fine: line.fine,
+      ...(line.own === undefined ? {} : { own: line.own }),
     };
   });
   return { grid, masterNames };
@@ -484,6 +497,8 @@ async function writeTx(
     metal: 'G' | 'S';
     empCode: string;
     reTrfr?: 'Y' | 'N';
+    own?: unknown;
+    savedOwn?: StoredOwnValues;
   },
 ): Promise<FineJvResult> {
   const { scope, book, identity, grid, metal, empCode } = ctx;
@@ -553,6 +568,9 @@ async function writeTx(
   await insertHiddenIdentityTx(tx, scope, identity, book.name);
   await postVoucherTx(tx, scope.tenantId, posting);
   await rebuildRemarksTx(tx, scope, identity.voucherNo, book, rows, ctx.masterNames);
+  await writeOwnValuesTx(
+    ...([tx, 'contra', scope, identity.voucherNo, ctx, pairOwnLines(grid), ctx.savedOwn] as const),
+  );
   return { vchNo: identity.vchNo };
 }
 
@@ -571,7 +589,8 @@ export async function postFineJv(p: any, i: FineJvInput): Promise<FineJvResult> 
       const created = await createIdentityTx(tx, i.scope, date, i.mainUser);
       // U216: VCH_TIME is the voucher date with the clock the form opened with, not the clock of the save.
       const identity = voucherTime ? { ...created, voucherTime } : created;
-      return writeTx(tx, { scope: i.scope, book, identity, metal, empCode, ...resolved });
+      const { scope, own } = i;
+      return writeTx(tx, { scope, own, book, identity, metal, empCode, ...resolved });
     }),
   );
 }
@@ -584,7 +603,7 @@ async function sourceRowsTx(
 ): Promise<SourceRow[]> {
   return tx.$queryRawUnsafe(
     `SELECT "SR_NO","VCH_NO","VCH_DATE"::text,"VCH_TIME","HD_VCH_NO","MAIN_USER","CRDR_TYPE","LDR_TYPE",
-            "AC_CODE","AC_NAME","LD_CODE","DR_AMT","CR_AMT","DR_FINE","CR_FINE","IT_TYPE","IT_DESC","EMP_CODE","USER_DELETE",
+            "AC_CODE","AC_NAME","LD_CODE","DR_AMT","CR_AMT","DR_FINE","CR_FINE","IT_TYPE","IT_DESC","EMP_CODE","USER_DELETE","custom",
             to_char("VCH_TIME",'HH24:MI:SS') AS vch_time
        FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
          AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"${lock ? ' FOR UPDATE' : ''}`,
@@ -615,6 +634,8 @@ export function fineJvGridOfRows(rows: SourceRow[], voucherNo: string): FineJvGr
         text(row.AC_NAME),
         side(row),
         text(row.IT_DESC),
+        // Counter rows with different own values are not equal; row 1's stand in the first mirror only (S9a).
+        ldrType === '0' ? ownOfRow(row).own : undefined,
       ]);
       const group = byKey.get(key) ?? { head: row, cr: 0, dr: 0 };
       group.cr += num(row.CR_FINE);
@@ -641,6 +662,7 @@ export function fineJvGridOfRows(rows: SourceRow[], voucherNo: string): FineJvGr
     acName: text(group.head.AC_NAME),
     itDesc: text(group.head.IT_DESC),
     fine: r3(fine),
+    ...ownOfRow(group.head),
   });
   return [
     line(head, crdr === 'DR' ? head.dr - head.cr : head.cr - head.dr),
@@ -692,6 +714,7 @@ export async function getFineJv(p: any, s: VoucherScope, x: number | string) {
       metal: text(header.IT_TYPE).toUpperCase() === 'S' ? 'S' : 'G',
       empCode: text(header.EMP_CODE),
       bookName: book.name,
+      ...ownOfFirstRow(header),
       lines: fineJvGridOfRows(rows, no),
       rowOneFine: fineJvRowOneFine(rows),
       empName: await employeeNameTx(tx, s, text(header.EMP_CODE)),
@@ -740,6 +763,7 @@ export async function editFineJv(p: any, i: FineJvInput, x: number | string) {
       const resolved = await resolveGridTx(tx, i.scope, lines, savedGrid);
       // TR_CONTRA.cs:2454-2457, :2806-2812: a transferred voucher is saved back with RE_TRFR 'Y'.
       const reTrfr = await reTransferredTx(tx, i.scope, voucherNo);
+      const savedOwn = await storedOwnValuesTx(tx, 'contra', i.scope, voucherNo);
       await replaceWriteSetTx(
         tx,
         i.scope,
@@ -754,6 +778,8 @@ export async function editFineJv(p: any, i: FineJvInput, x: number | string) {
         metal,
         empCode,
         reTrfr,
+        own: i.own,
+        savedOwn,
         ...resolved,
       });
     }),

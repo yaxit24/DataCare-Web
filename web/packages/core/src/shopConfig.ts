@@ -158,3 +158,21 @@ export function shopConfigProblem(kind: string, key: string, value: unknown): st
   if (!SHAPES[known].value(value)) return 'This setting is not complete or not valid.';
   return null;
 }
+
+/** The values of a shop's own fields on one party, item, tag, voucher or line, by the name of the field. */
+export type OwnValues = Record<string, string | number>;
+
+/** What is wrong with a value typed into an own field, or null. An empty one is always right. */
+export function ownValueProblem(field: OwnField, value: unknown): string | null {
+  if (value === '' || value === null) return null;
+  const fits = {
+    text: text(200)(value),
+    number: typeof value === 'number' && Number.isFinite(value),
+    date:
+      typeof value === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+      new Date(`${value}T00:00:00Z`).toJSON()?.slice(0, 10) === value,
+    list: field.choices?.includes(value as string) ?? false,
+  }[field.type];
+  return fits ? null : `${field.label} is not valid.`;
+}

@@ -143,9 +143,17 @@ import {
 import type { PurchaseTagRowInput } from './purchaseTagGrid.js';
 import { markTagOrdersTx } from './purchaseTagOrders.js';
 import { deleteVoucherTagSerialsTx, writeBarTagSerialsTx } from '../stock/srnoMastTags.js';
+import {
+  ownOfRow,
+  storedOwnValuesTx,
+  withOwnValuesTx,
+  writeOwnValuesTx,
+  type StoredOwnValues,
+  type WithOwn,
+} from '../shop/ownValues.js';
 export { PurchaseValidationError } from './purchaseValidation.js';
 
-export interface PurchaseLineInput extends HallmarkLineInput {
+export interface PurchaseLineInput extends HallmarkLineInput, WithOwn {
   /** WP-28: the persisted SR_NO this line was reopened from (keeps its unmodelled columns and IT_TYPE). */
   srNo?: number;
   itCode: string;
@@ -255,6 +263,7 @@ export interface PurchaseStoneInput extends StoneSubDetailInput {
 }
 
 export interface PurchaseInput {
+  own?: unknown; // S9a, WithOwn of shop/ownValues.ts
   scope: VoucherScope;
   mainUser?: string; // authenticated user; persisted and preserved by edit
   acCode: string; // supplier account (required)
@@ -380,6 +389,8 @@ interface WritePurchaseContext {
   persistedLines?: Map<number, Record<string, unknown>>;
   /** This voucher's BAR_DETL rows read before the rewrite, by SR_NO (TR_PURC_HM keeps an unchanged tag's STK_DATE). */
   persistedTags?: Map<number, Record<string, unknown>>;
+  /** S9a: the own values of the voucher and of its tags, read before the rewrite. */
+  savedOwn?: { voucher: StoredOwnValues; tags: StoredOwnValues };
 }
 
 function completePurchaseScope(
@@ -1254,6 +1265,9 @@ async function writePurchaseTx(
     await insertRowTx(tx, 'PR_DATA', tenantId, header);
     for (const row of detl) await insertRowTx(tx, 'PR_DETL', tenantId, row);
     for (const row of prIdtl) await insertRowTx(tx, 'PR_IDTL', tenantId, row);
+    await writeOwnValuesTx(
+      ...([tx, 'purchase', input.scope, key.VCH_NO, input, lines, ctx.savedOwn?.voucher] as const),
+    );
     return { vchNo, totals: { ...totals, total: grandTotal } };
   }
 
@@ -1334,6 +1348,21 @@ async function writePurchaseTx(
       ...(posting.writes ?? []),
     ],
   });
+
+  await writeOwnValuesTx(
+    ...([tx, 'purchase', input.scope, key.VCH_NO, input, lines, ctx.savedOwn?.voucher] as const),
+  );
+  await writeOwnValuesTx(
+    ...([
+      tx,
+      'purchaseTags',
+      input.scope,
+      key.VCH_NO,
+      {},
+      tagGrid.own,
+      ctx.savedOwn?.tags,
+    ] as const),
+  );
 
   const tagSerials = isTagBook ? barDetl.filter((r) => !keptTag(r.SR_NO - 1)) : tagGrid.barDetl;
   await writeBarTagSerialsTx(tx, input.scope, tagSerials); // B235: TR_PURC.cs:13052, TR_PURC_HM.cs:8324
@@ -1499,6 +1528,7 @@ export async function editPurchaseQuotation(
     await assertPeriodOpen(tx, scope.tenantId, {
       ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: requestedDate }] },
     });
+    const savedOwn = await savedOwnValuesTx(tx, scope, voucherNo);
     await deleteVoucherWriteSetTx(tx, {
       tables: PURCHASE_QUOTATION_WRITE_TABLES,
       key: { scope, voucherNo },
@@ -1513,6 +1543,7 @@ export async function editPurchaseQuotation(
       persistedHeader: priorHeaderRow,
       editingUser: input.mainUser ?? null,
       quoteMode: true,
+      savedOwn,
     });
   });
 }
@@ -1549,6 +1580,11 @@ export const purchaseVersionTx = (tx: any, scope: VoucherScope, vchNo: string) =
   voucherVersionTx(tx, PURCHASE_WRITE_TABLES, versionKeyOf(scope, vchNo));
 const assertPurchaseVersionTx = (tx: any, scope: VoucherScope, vchNo: string, expected?: string) =>
   assertVoucherVersionTx(tx, PURCHASE_WRITE_TABLES, versionKeyOf(scope, vchNo), expected ?? '');
+
+const savedOwnValuesTx = async (tx: any, scope: VoucherScope, voucherNo: string) => ({
+  voucher: await storedOwnValuesTx(tx, 'purchase', scope, voucherNo),
+  tags: await storedOwnValuesTx(tx, 'purchaseTags', scope, voucherNo),
+});
 
 type CompletePurchaseScope = VoucherScope & { coYear: string; coBook: string };
 const text = (value: unknown): string => String(value ?? '').trim();
@@ -1894,7 +1930,7 @@ export async function getPurchaseTx(
   }
   // B30: a line's stones are keyed by its OLD_SRNO (RowSrNo, TR_PURC.cs:12371, :13222); a line without one by SR_NO.
   const stoneKey = (row: Record<string, unknown>) => num(row.OLD_SRNO) || num(row.SR_NO);
-  return {
+  return withOwnValuesTx(tx, 'purchase', scope, voucherNo, {
     ...purchaseHeaderView(headers[0]!, await hasWebRoundOffLegTx(tx, params)),
     linkedSale: await purchaseSaleLinkStateTx(tx, scope, headers[0]!),
     tagUsedInSale: await purchaseTagUsedInSaleTx(tx, purchaseParams(scope, voucherNo)), // U286
@@ -1902,9 +1938,9 @@ export async function getPurchaseTx(
       details.map((row) => purchaseLineView(row, stonesBySrNo.get(stoneKey(row)) ?? [])),
       (await purchaseMainBookTx(tx, scope)) === 'TAG PURCHASE' ? [] : [details, tags, tagStones],
     ),
-    tags: tags.map(purchaseTagView),
+    tags: tags.map((row) => ({ ...purchaseTagView(row), ...ownOfRow(row) })),
     version: await purchaseVersionTx(tx, scope, voucherNo), // N51: sent back as expectedVersion
-  };
+  });
 }
 
 export interface ConsignmentReceiptFilter {
@@ -2235,6 +2271,7 @@ export async function editPurchaseTx(
     scope.coBook,
     voucherNo,
   );
+  const savedOwn = await savedOwnValuesTx(tx, scope, voucherNo);
   // TR_PURC.cs:12939-12944,13252,13297-13299,13548 replaces the full write set and temp row.
   // Desktop edit never writes DELETE_DATA.
   await deleteVoucherWriteSetTx(tx, {
@@ -2257,6 +2294,7 @@ export async function editPurchaseTx(
     persistedTagSrnos,
     persistedLines: new Map(priorLines.map((row) => [num(row.SR_NO), row])),
     persistedTags: new Map(priorTags.map((row) => [num(row.SR_NO), row])),
+    savedOwn,
   });
   keepReturned(await voucherStockLinesTx(tx, 'purchase', ref));
   if (isConsignmentPurchase) {

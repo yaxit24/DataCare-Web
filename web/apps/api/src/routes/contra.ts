@@ -8,6 +8,7 @@ import {
   postContra,
 } from '../modules/finance/contra.js';
 import { contraF1List } from '../modules/finance/contraList.js';
+import { OWN_VALUES_SCHEMA } from '../modules/shop/ownValues.js';
 import {
   ENTRY_CLOCK_PATTERN,
   entryClock,
@@ -50,6 +51,7 @@ const CONTRA_BODY_SCHEMA = {
           // CONTRA_DATA.IT_DESC is varchar(150).
           itDesc: { type: 'string', maxLength: 150 },
           amount: { type: 'number' },
+          own: OWN_VALUES_SCHEMA,
         },
       },
     },
@@ -60,6 +62,7 @@ const CONTRA_BODY_SCHEMA = {
     // mTime, the clock the form opened with (GET /contra/clock): a create only (U216).
     vchTime: { type: 'string', pattern: ENTRY_CLOCK_PATTERN },
     expectedVersion: { type: 'string', maxLength: 64 },
+    own: OWN_VALUES_SCHEMA,
   },
 } as const;
 
@@ -84,6 +87,7 @@ export function registerContraRoutes(app: FastifyInstance, h: ContraRouteHelpers
       empCode: b.empCode,
       vchTime: b.vchTime,
       expectedVersion: b.expectedVersion,
+      own: b.own,
       mainUser: mainUserOf(req),
     };
   };

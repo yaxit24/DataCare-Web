@@ -3,6 +3,7 @@ import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo } from '../vouchers/numbering.js';
 import { STONE_COLUMNS } from './saleResiduals.js';
+import { ownOfRow } from '../shop/ownValues.js';
 import { SaleValidationError, type SaleInput, type SaleLineInput } from './sales.js';
 
 /**
@@ -253,6 +254,7 @@ export async function saleApprovalImport(
         isuYrcd: text(row.CO_YEAR),
         isuDbcd: text(row.CO_BOOK),
         isuSrno: oldSrNo,
+        ...ownOfRow(row),
         stones: stones
           .filter((stone) => num(stone.SR_NO) === oldSrNo)
           .map((stone) => Object.fromEntries(carried.map((c) => [c, stone[c] ?? null]))),

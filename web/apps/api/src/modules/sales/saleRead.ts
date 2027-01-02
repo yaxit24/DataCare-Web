@@ -1,3 +1,4 @@
+import { withOwnValuesTx } from '../shop/ownValues.js';
 import { round, toIsoDate, type LabourType } from '@datacare/core';
 import { legacyLabourModeFor } from '../shared/labourDesktop.js';
 import { withTxBudget } from '../shared/txBudget.js';
@@ -107,7 +108,7 @@ export async function getSaleTx(
   // wrong one. `labourBasis` below carries the raw code so nothing is lost.
   const labourType = (value: unknown): LabourType | undefined =>
     legacyLabourModeFor(value) as LabourType | undefined;
-  return {
+  return withOwnValuesTx(tx, 'sale', scope, voucherNo, {
     voucherNo: text(h.VCH_NO),
     hiddenVoucherNo: text(h.HD_VCH_NO),
     mainUser: text(h.MAIN_USER),
@@ -286,5 +287,5 @@ export async function getSaleTx(
       amount: num(row.NET_AMT),
     })),
     version: await voucherVersionTx(tx, SALE_WRITE_TABLES, versionKeyOf(scope, voucherNo)),
-  };
+  });
 }
