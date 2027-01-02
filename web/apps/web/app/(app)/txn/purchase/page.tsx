@@ -144,6 +144,8 @@ function PlainPurchasePage() {
   const [empName, setEmpName] = useState('');
   const [vchDesc, setVchDesc] = useState('');
   const [freshKey, setFreshKey] = useState(0);
+  /** U498: counts the bills this form has held: a cleared form and an opened bill are each another one. */
+  const entry = useRef(0);
   const [requestOpen, setRequestOpen] = useState(false);
   // U14 / D33: the date F1 user request only where the edition has User Request (lib/userRequestGate.ts).
   const requestOffered = userRequestOffered(useEditionCode());
@@ -422,6 +424,7 @@ function PlainPurchasePage() {
   }
 
   function newPurchase() {
+    entry.current += 1;
     setTimeout(() => numberRef.current?.focus()); // CLEAR_DATA ends in Vch No (TR_PURC.cs:11727)
     setNumberOpen(false);
     setAccountOffered(false);
@@ -502,13 +505,24 @@ function PlainPurchasePage() {
    * What a picked party brings: its short name as KrCod of the first tag row (TR_PURC.cs:14296-14299), and code 25 when
    * it has TDS, on a new bill of a tax book (:14302-14318).
    */
+  const partyAsked = useRef(0);
   async function takeParty(code: string) {
     if (!code || code === PURCHASE_CASH_PARTY) return;
+    const asked = {
+      bill: entry.current,
+      krCode: tagRows[0]?.krCode,
+      party: (partyAsked.current += 1),
+    };
     const answer = await get<{ party: { acShort: string; withTds: boolean } | null }>(
       `/purchases/item-info?date=${encodeURIComponent(vchDate)}&acCode=${encodeURIComponent(code)}`,
     ).catch(() => null);
+    // U498: another bill or party by now takes nothing of this one, a KrCod typed meanwhile stays.
+    if (asked.bill !== entry.current || asked.party !== partyAsked.current) return;
     const short = answer?.party?.acShort;
-    if (short) setTagRows((rs) => rs.map((r, i) => (i === 0 ? { ...r, krCode: short } : r)));
+    if (short)
+      setTagRows((rs) =>
+        rs.map((r, i) => (i === 0 && r.krCode === asked.krCode ? { ...r, krCode: short } : r)),
+      );
     if (!tdsOn || loadedVchNo || !isTaxBook || ['043', '044'].includes(coBook.trim())) return;
     // B397: the answer came after an await; a book changed or a voucher opened meanwhile takes no TDS of this book.
     const shown = bookTax.shown();
@@ -546,12 +560,14 @@ function PlainPurchasePage() {
     if (!vchNo || !book) return false;
     if (book === coBook && next.isNext(vchNo)) return true; // the book's next number is the new entry (B38)
     if (book !== coBook) setCoBook(book);
+    const asked = (entry.current += 1);
     setBusy(true);
     setErr('');
     try {
       const view = await get<any>(
         `/purchases/${encodeURIComponent(vchNo)}?coBook=${encodeURIComponent(book)}&coYear=${encodeURIComponent(coYear)}&lcCode=${encodeURIComponent(lcCode)}`,
       );
+      if (asked !== entry.current) return false; // U498: cleared, or another bill asked for, meanwhile
       setLoadedVchNo(String(view.voucherNo));
       setLoadedVersion(String(view.version ?? ''));
       setLoadedView(view);
@@ -1014,6 +1030,7 @@ function PlainPurchasePage() {
               }}
             >
               <PurchaseLineGrid
+                entry={entry}
                 lines={lines}
                 setLines={setLines}
                 setLine={setLine}

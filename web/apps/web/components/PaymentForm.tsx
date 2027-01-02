@@ -160,6 +160,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadedVch, setLoadedVch] = useState('');
+  /** U498: counts the vouchers this form has held: a cleared form and an opened voucher are each another one. */
+  const entryNo = useRef(0);
   /**
    * The voucher date box (mVchDate). A new voucher's Clearing Dt cells follow a change of it until the operator types
    * another date over them (CommPassAdd, TR_CASH.cs:1861-1868; mVchDate_KeyDown, :3503-3509; U241). A loaded voucher
@@ -258,6 +260,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
    * carries today in its Clearing Dt cell (CommPassAdd, TR_CASH.cs:1861-1868; U241).
    */
   function clearScreen() {
+    entryNo.current += 1;
     for (const clear of [
       setPartyAc,
       setPartyName,
@@ -296,10 +299,12 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   async function loadVoucher(vchNo: string): Promise<boolean> {
     setErr('');
     setRes(null);
+    const asked = (entryNo.current += 1);
     try {
       const d = await get<any>(
         `${ep}/${encodeURIComponent(vchNo)}?coBook=${encodeURIComponent(coBook)}`,
       );
+      if (asked !== entryNo.current) return false; // U498: cleared, or another voucher asked for, meanwhile
       setLoadedVch(vchNo);
       // TR_CASH DISPLAY_DATA refills the grid from every CASH_DATA row (TR_CASH.cs:2742-2834).
       const rows: any[] = Array.isArray(d.lines) ? d.lines : [];
@@ -331,6 +336,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       numberBox.show(vchNo);
       return true;
     } catch (e) {
+      if (asked !== entryNo.current) return false;
       const said =
         e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed to load';
       // DISPLAY_DATA finds no such voucher: a new entry, cursor in the date (TR_CASH.cs:2838-2843). The save still takes

@@ -58,6 +58,12 @@ test('the item brings its touch and wastage, not over a cell typed since (TR_PUR
   assert.deepEqual([loaded.touch, loaded.westPct, loaded.itDesc], ['91.6', '2', 'Item One']);
   const typed = type(line, [['touch', '75']]);
   assert.equal(applyPurchaseItem(typed, item({ touch: 91.6 }), asked, true, policy).touch, '75');
+  // U498: the lot of the item before goes, one typed while the answer was on its way stays.
+  const lots = { ...asked, lotNo: 'OLD', itmLot: '' };
+  const late = applyPurchaseItem({ ...line, lotNo: 'L77' }, item({}), lots, true, policy);
+  assert.equal(late.lotNo, 'L77');
+  const before = applyPurchaseItem({ ...line, lotNo: 'OLD' }, item({}), lots, true, policy);
+  assert.equal(before.lotNo, '');
 });
 
 test('a per piece item answered after its rate was typed is charged per piece', () => {
