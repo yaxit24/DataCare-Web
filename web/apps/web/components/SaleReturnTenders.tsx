@@ -5,6 +5,7 @@ import type { SaleReturnSettlement } from '@datacare/core';
 import { LookupPicker } from './LookupPicker';
 import { tenderOutstanding, type Tender } from './TenderPanel';
 import { useMasterName } from '../lib/useMasterName';
+import { settlementAmountEnter } from '../lib/saleSettlementEnter';
 
 export interface ReturnTender extends Tender {
   chequeNo?: string;
@@ -20,7 +21,8 @@ const money = (x: number) =>
  * worth more) and Received (the customer pays). BILL_TOTAL fills one column and clears the other (:16381-16429); what is
  * typed goes to that column and the save writes it to the RTN_* or the sale columns (:12623-12809). Cheque with its account and number, Card with its account, Cash, Kasar. Enter on a non-zero cheque or
  * card amount goes to its account and opens the help of the row's groups (02, 22, 03, 23 and 19, 22, 23, :16011-16035);
- * a blank one goes on. Enter in Kasar goes to the employee (:16100-16110). UPI is the web's;
+ * a blank one goes on. G506: an account already there is kept (the help opens only for an empty one, :16151), and after an
+ * account was taken the next Enter on the amount goes on (RowChang, :16039, :16062, :16157, :16213). Enter in Kasar goes to the employee (:16100-16110). UPI is the web's;
  * cash and kasar post to the book's own accounts (BOOK_DETL slots, Ac_Ledr.cs:1369-1384), so no account is asked.
  */
 export function SaleReturnTenders({
@@ -52,6 +54,8 @@ export function SaleReturnTenders({
   const [signal, setSignal] = useState({ bankAc: 0, cardAc: 0 });
   const bank = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
+  /** The desktop's RowChang per row (TR_SALE_RTN.cs:16039, :16062): an account was taken; the next Enter uses it up. */
+  const taken = useRef({ bankAc: false, cardAc: false });
   const names = {
     bankAc: useMasterName('accounts', value.bankAc ?? ''),
     cardAc: useMasterName('accounts', value.cardAc ?? ''),
@@ -69,12 +73,21 @@ export function SaleReturnTenders({
   };
   /** A cheque or card amount asks for its account first; an empty one goes on. */
   const toAccount = (event: KeyboardEvent, key: 'bankAc' | 'cardAc', amount: unknown) => {
-    if (Number(amount || 0) === 0) return toBox(event, key === 'bankAc' ? 'Card Amt' : 'Cash Amt');
     if (event.key !== 'Enter') return;
+    const to = settlementAmountEnter({
+      amount: String(amount ?? ''),
+      taken: taken.current[key],
+      account: value[key] ?? '',
+    });
+    if (to === 'next') {
+      taken.current[key] = false; // :16157, :16213
+      return toBox(event, key === 'bankAc' ? 'Card Amt' : 'Cash Amt');
+    }
     event.preventDefault();
     event.stopPropagation();
     (key === 'bankAc' ? bank : card).current?.querySelector('input')?.focus();
-    setSignal((now) => ({ ...now, [key]: now[key] + 1 }));
+    // Only an empty account opens the help (:16151 "."); one already there is found and kept (:16011-16062).
+    if (to === 'help') setSignal((now) => ({ ...now, [key]: now[key] + 1 }));
   };
   const amount = (
     key: 'chequeAmt' | 'cardAmt' | 'cashAmt' | 'upiAmt' | 'kasar',
@@ -106,6 +119,9 @@ export function SaleReturnTenders({
         ariaLabel={label}
         value={value[key] ?? ''}
         onChange={(code) => set(key, code)}
+        onPick={() => {
+          taken.current[key] = true;
+        }}
         resolveTypedCode
         openHelpSignal={signal[key]}
       />
