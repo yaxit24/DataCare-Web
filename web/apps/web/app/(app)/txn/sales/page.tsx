@@ -119,8 +119,7 @@ import {
   saleFreeNameAccount,
   saleDuplicateTag,
 } from '../../../../lib/saleEntryRules';
-import { saleRefusalBox } from '../../../../lib/saleRefusalFocus';
-import { EMPLOYEE_ROW } from '../../../../lib/saleTotalsWalk';
+import { focusRefusedBox } from './focusRefusedBox';
 import {
   commitSaleLineTotals,
   holdStoredLabour,
@@ -821,16 +820,6 @@ function SalesEntryPage() {
       setResult(null);
     },
   });
-  /** SAL-553: the cursor goes to the box the refusal is about, once the form is open again. */
-  function refusedAt(message: string) {
-    const box = saleRefusalBox(message, lines);
-    if (!box) return;
-    window.requestAnimationFrame(() => {
-      if (box === 'party') partyFieldRef.current?.querySelector('input')?.focus();
-      else if (box === 'employee') focusSaleTotals(EMPLOYEE_ROW);
-      else focusSaleGridCell(box.tag, SALE_GRID_COLUMN.tagNo);
-    });
-  }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const settingsBlock = companySettingsSaveBlock(settingsState);
@@ -1016,7 +1005,7 @@ function SalesEntryPage() {
         e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed';
       setErr(message);
       pan.refused(message);
-      refusedAt(message);
+      focusRefusedBox(message, lines, partyFieldRef);
     } finally {
       setBusy(false);
     }
