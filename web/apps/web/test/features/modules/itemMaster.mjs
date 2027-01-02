@@ -500,7 +500,7 @@ export const itemMaster = {
       'lookup.blank-enter-opens-help',
       'T04',
       'read-only',
-      'B32: tPrCode_KeyDown (:3081-3110) looks the typed code up; a blank code is not found, so MS_HELP opens and the box is filled only from a pick (MS_HELP Enter takes the current row, MS_HELP.cs:2196-2222). The list shown on focus is not that help: a blank Enter used to fill the first product (DM DIAMOND in the 1 Dec business test). At 1366x768 the list is wider than the code box (U28)',
+      'B32, U125: tPrCode_KeyDown (:3081-3110) looks the typed code up; a blank code is not found, so MS_HELP opens (the modal dialog, PrNameL 300 and PrCodeL 100 by name, :3094-3098) and the box is filled only from a pick (MS_HELP Enter takes the current row, MS_HELP.cs:2196-2222), the cursor staying in Pr Code with the code selected (:3101-3108); Enter on the code found goes on (SendKeys {tab}, :3111-3115). The list shown on focus is not that help: a blank Enter used to fill the first product (DM DIAMOND in the 1 Dec business test). At 1366x768 the list is wider than the code box (U28). Gr Code alike (tGrCode_KeyDown :3397-3420, GrNameL, GrCodeL, TypeL, TradTypeL)',
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
@@ -508,18 +508,8 @@ export const itemMaster = {
           await openScreen(page);
           const product = label(page, 'Pr Code');
           const box = product.locator('xpath=..');
-          // The list the box opens on focus.
+          // The list the box opens on focus: a preview, wider than its code box.
           await box.locator('b').first().waitFor();
-          await product.press('Enter');
-          // Still blank, still in the box, the help open (the desktop dialog).
-          await page.waitForFunction(
-            () =>
-              document.activeElement?.getAttribute('aria-label') === 'Pr Code' &&
-              document.querySelector('[aria-label="Pr Code"]')?.parentElement?.dataset
-                .lookupOpen === 'true',
-          );
-          assert.equal(await product.inputValue(), '', 'a blank Enter picks nothing');
-          const first = (await box.locator('b').first().innerText()).trim();
           const widths = await box.evaluate((el) => ({
             box: el.querySelector('input').getBoundingClientRect().width,
             list: el.querySelector('input + div').getBoundingClientRect().width,
@@ -530,26 +520,45 @@ export const itemMaster = {
           assert.ok(widths.list >= 360, `list ${widths.list}px wide`);
           assert.ok(widths.list > widths.box, 'the list is wider than its code box');
           assert.equal(widths.wrapped, false, 'no row wraps');
-          // Enter in the open help takes its current row, as MS_HELP does.
           await product.press('Enter');
+          // A blank code is not found: the help opens over the form and nothing is picked.
+          const help = page.getByRole('dialog', { name: 'Pr Code help' });
+          await help.waitFor();
+          assert.equal(await product.inputValue(), '', 'a blank Enter picks nothing');
+          assert.equal(await help.getAttribute('aria-modal'), 'true');
+          const headers = (await help.locator('th').allInnerTexts()).map((t) => t.trim());
+          assert.deepEqual(headers, ['PrName', 'PrCode']);
+          const first = await help.locator('tbody tr').first().getAttribute('data-code');
+          // Enter in the help takes its current row; the cursor stays in Pr Code.
+          await page.keyboard.press('Enter');
+          await help.waitFor({ state: 'detached' });
+          assert.equal(await product.inputValue(), first);
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Pr Code',
+          );
+          // The code is found now: Enter goes on to Gr Code.
+          await page.keyboard.press('Enter');
           await page.waitForFunction(
             () => document.activeElement?.getAttribute('aria-label') === 'Gr Code',
           );
-          assert.equal(await product.inputValue(), first);
-          // The group box too: a blank Enter opens its help and fills nothing.
+          // The group box too: a blank Enter opens its help and fills nothing; Esc closes it.
           const group = label(page, 'Gr Code');
           await group.press('Enter');
-          await page.waitForFunction(
-            () =>
-              document.querySelector('[aria-label="Gr Code"]')?.parentElement?.dataset
-                .lookupOpen === 'true',
-          );
+          const groupHelp = page.getByRole('dialog', { name: 'Gr Code help' });
+          await groupHelp.waitFor();
           assert.equal(await group.inputValue(), '');
-          assert.equal(await focusedId(page), 'Gr Code');
+          const groupHeaders = (await groupHelp.locator('th').allInnerTexts()).map((t) => t.trim());
+          assert.deepEqual(groupHeaders, ['GrName', 'GrCode', 'Type', 'TradType']);
+          await page.keyboard.press('Escape');
+          await groupHelp.waitFor({ state: 'detached' });
+          assert.equal(await group.inputValue(), '');
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Gr Code',
+          );
           return {
-            observation: `blank Enter kept Pr Code blank and opened the help (${widths.list}px over a ${widths.box}px box); the next Enter picked ${first}`,
+            observation: `the preview list is ${widths.list}px over a ${widths.box}px box; blank Enter kept Pr Code blank and opened the help (${headers.join(',')}); its Enter picked ${first} with the cursor in Pr Code, the next Enter went to Gr Code, whose blank Enter opened its help (${groupHeaders.join(',')})`,
             expected:
-              'no pick on a blank Enter; the help opens; Enter in the help picks its current row',
+              'no pick on a blank Enter; the help opens; Enter in the help picks its current row and the cursor stays in the box',
           };
         }),
     ),

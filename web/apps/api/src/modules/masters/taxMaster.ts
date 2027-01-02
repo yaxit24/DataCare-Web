@@ -1,5 +1,6 @@
 import { vbVal } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { lookupRowLimit } from './lookup.js';
 import { insertRowTx } from '../posting/posting.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { requiredVersion, versionOf } from '../vouchers/version.js';
@@ -330,36 +331,42 @@ export async function deleteTax(
 /**
  * The account helps. The header's Ac Code (tTaxAcCode_KeyDown, MS_TAX.cs:2026-2063) takes a code found in AC_MAST
  * whatever its group, else lists group 12 and account 00013 by name (:2039). A component's Ac Code (TEXT_ENTRY_KeyDown
- * :1248-1268, the list at :1252) takes a code found in AC_MAST, else lists every account by name with its group.
+ * :1248-1268, the list at :1252) takes a code found in AC_MAST, else lists every account by name with its group's name
+ * (GrNameL, `groupName`). A null limit is the F1 help: every row (U125).
  */
 export async function taxAccounts(
   prisma: any,
   scope: TaxScope,
   kind: 'header' | 'component',
   term: string,
-  limit = 20,
-): Promise<Array<{ code: string; name: string; group: string }>> {
+  limit: number | null = 20,
+): Promise<Array<{ code: string; name: string; group: string; groupName: string }>> {
   const typedTerm = text(term);
-  const filter = kind === 'header' ? `AND ("AC_GR"='12' OR "AC_CODE"='00013')` : '';
+  const filter = kind === 'header' ? `AND (a."AC_GR"='12' OR a."AC_CODE"='00013')` : '';
   const rows: any[] = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
     tx.$queryRawUnsafe(
-      `SELECT "AC_CODE","AC_NAME","AC_GR" FROM "AC_MAST"
-        WHERE tenant_id=$1 AND "CO_CODE"=$2
-          AND ("AC_CODE"=$3 OR (("AC_CODE" ILIKE $4 OR "AC_NAME" ILIKE $5) ${filter}))
-        ORDER BY ("AC_CODE"=$3) DESC, "AC_NAME", "AC_CODE"
+      `SELECT a."AC_CODE",a."AC_NAME",a."AC_GR",
+              (SELECT g."AC_GR_NAME" FROM "AC_GROUP" g
+                 WHERE g.tenant_id=a.tenant_id AND g."CO_CODE"=a."CO_CODE" AND g."AC_GR"=a."AC_GR"
+                 ORDER BY g.row_id LIMIT 1) AS "AC_GR_NAME"
+         FROM "AC_MAST" a
+        WHERE a.tenant_id=$1 AND a."CO_CODE"=$2
+          AND (a."AC_CODE"=$3 OR ((a."AC_CODE" ILIKE $4 OR a."AC_NAME" ILIKE $5) ${filter}))
+        ORDER BY (a."AC_CODE"=$3) DESC, a."AC_NAME", a."AC_CODE"
         LIMIT $6`,
       scope.tenantId,
       scope.coCode,
       typedTerm.toUpperCase(),
       `${typedTerm}%`,
       `%${typedTerm}%`,
-      Math.min(Math.max(Number(limit) || 20, 1), 50),
+      lookupRowLimit(limit),
     ),
   );
   return rows.map((row) => ({
     code: text(row.AC_CODE),
     name: text(row.AC_NAME),
     group: text(row.AC_GR),
+    groupName: text(row.AC_GR_NAME),
   }));
 }
 

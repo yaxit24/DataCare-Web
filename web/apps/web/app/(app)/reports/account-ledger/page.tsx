@@ -1,16 +1,20 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type KeyboardEvent as ReactKeyEvent } from 'react';
 import { useEditionCode } from '../../../../components/BusinessScope';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { useAccountLedger, type FinePrintKind } from './useAccountLedger';
 import { AccountLedgerGrid } from './AccountLedgerGrid';
-import type { AccountLedgerView } from './types';
+import type { AccountLedgerView, DetailRow } from './types';
 
 /**
  * Account Ledger report — the desktop RP_LEDR screen (Lite "Ledger Report" menu). A dedicated static route
  * so it takes precedence over the generic `[report]` page, which cannot grow and cannot express RP_LEDR's
  * account summary, voucher/detail drill-down and debit ageing.
+ *
+ * Opens like the desktop (RP_LEDR.cs:4595-4596): From = the year's opening date, To = today. The account selectors
+ * (Type, Ac Group, Khata, Ref by, City, Area, State, Opning Balance, With Zero Balance) narrow the account summary
+ * (AcSumm, :6403-6436); "Vch Summ" picks the drill-down a double click opens (:6724-6736).
  *
  * Keyboard (desktop parity, RP_LEDR.cs:5998-6095): Enter moves through the selectors and runs; F1 opens
  * the account lookup (owned by LookupPicker); Esc leaves a drill-down back to the summary, or the screen.
@@ -23,6 +27,9 @@ const VIEWS: Array<{ value: AccountLedgerView; label: string }> = [
   { value: 'voucher-summary', label: 'Voucher Summary' },
   { value: 'ageing', label: 'Debit Ageing' },
 ];
+
+/** cboAcType items (RP_LEDR.cs:4565-4571): blank, then the account types A to E. */
+const AC_TYPES = ['', 'A', 'B', 'C', 'D', 'E'];
 
 /**
  * Lite and Basic hide the ageing view: the desktop hides Time Wise for MsSoftType L and B
@@ -49,13 +56,24 @@ const money = (n: number): string =>
 const wt = (n: number): string =>
   Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
+/** A balance as the grid reads it: the size with its Cr/Dr label, never a minus sign (RP_LEDR.cs:7038-7042). */
+const side = (n: number): string => (n > 0 ? ' Cr' : n < 0 ? ' Dr' : '');
+const balanceAmt = (n: number): string => `${money(Math.abs(n))}${side(n)}`;
+const balanceWt = (n: number): string => `${wt(Math.abs(n))}${side(n)}`;
+
+const tight = { marginBottom: 4 } as const;
+
 export default function AccountLedgerPage() {
   const router = useRouter();
   const l = useAccountLedger();
-  const { filters, setFilters, result, error, busy, message } = l;
+  const { filters, setFilters, result, error, busy, message, defaults } = l;
   const needsAccount = filters.view === 'detail' || filters.view === 'voucher-summary';
   const views = ageingOffered(useEditionCode()) ? VIEWS : VIEWS.filter((v) => v.value !== 'ageing');
   const drilled = result?.view === 'detail' && !!result.account;
+  const inDrill = result?.view === 'detail' || result?.view === 'voucher-summary';
+  // A silver company shows its gold columns only when "Gold Col Show" is ticked (RP_LEDR.cs:4555-4558, :7005-7022).
+  const silverCompany = defaults?.metalType === 'S';
+  const hideGold = silverCompany && !filters.goldCol;
 
   // Esc (desktop RP_LEDR.cs:5998-6095): from a drill-down return to the account summary; from the summary
   // leave the screen. A document listener so it works regardless of which control holds focus, matching the
@@ -88,12 +106,69 @@ export default function AccountLedgerPage() {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
+  /** DGV_DoubleClick (RP_LEDR.cs:10624-11119): the voucher of the row opens in its own screen. */
+  const zoom = async (row: DetailRow) => {
+    const address = await l.zoomAddress(row);
+    if (address) router.push(address);
+  };
+
+  /** Enter in a text selector re-runs the summary, like the desktop's selector key handlers (:8139-8226, :9277, :9509). */
+  const runOnEnter = (e: ReactKeyEvent<HTMLInputElement | HTMLSelectElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void l.run();
+    }
+  };
+
+  const textSelector = (
+    label: string,
+    id: string,
+    value: string,
+    onChange: (v: string) => void,
+    width: number,
+    list?: string[],
+  ) => (
+    <div className="field" style={{ ...tight, minWidth: width, flex: '0 0 auto' }}>
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        type="text"
+        value={value}
+        list={list ? `${id}-list` : undefined}
+        onChange={(e) => onChange(e.target.value.toUpperCase().replace(/'/g, ''))}
+        onKeyDown={runOnEnter}
+        style={{ width }}
+      />
+      {list && (
+        <datalist id={`${id}-list`}>
+          {list.map((v) => (
+            <option key={v} value={v} />
+          ))}
+        </datalist>
+      )}
+    </div>
+  );
+
+  const check = (label: string, checked: boolean, onChange: (v: boolean) => void, id: string) => (
+    <div className="field" style={{ ...tight, alignSelf: 'end', flex: '0 0 auto', minWidth: 0 }}>
+      <label htmlFor={id} style={{ textTransform: 'none', fontSize: 12, color: 'inherit' }}>
+        <input
+          id={id}
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+        />{' '}
+        {label}
+      </label>
+    </div>
+  );
+
   return (
     <div>
       <h1>Ledger Report</h1>
-      <div className="panel">
-        <div className="row">
-          <div className="field">
+      <div className="panel" style={{ padding: 12, marginBottom: 8 }}>
+        <div className="row" style={{ gap: 8 }}>
+          <div className="field" style={tight}>
             <label htmlFor="al-view">Report</label>
             <select
               id="al-view"
@@ -107,7 +182,7 @@ export default function AccountLedgerPage() {
               ))}
             </select>
           </div>
-          <div className="field" style={{ flex: 2 }}>
+          <div className="field" style={{ ...tight, flex: 2 }}>
             <label>Account{needsAccount ? ' *' : ''}</label>
             <LookupPicker
               entity="accounts"
@@ -118,7 +193,7 @@ export default function AccountLedgerPage() {
               onPick={(r) => setFilters({ acCode: String(r.code) })}
             />
           </div>
-          <div className="field">
+          <div className="field" style={tight}>
             <label htmlFor="al-from">From</label>
             <input
               id="al-from"
@@ -127,7 +202,7 @@ export default function AccountLedgerPage() {
               onChange={(e) => setFilters({ fromDate: e.target.value })}
             />
           </div>
-          <div className="field">
+          <div className="field" style={tight}>
             <label htmlFor="al-to">To</label>
             <input
               id="al-to"
@@ -140,7 +215,7 @@ export default function AccountLedgerPage() {
             />
           </div>
           {filters.view === 'ageing' && (
-            <div className="field">
+            <div className="field" style={tight}>
               <label htmlFor="al-fine">Fine</label>
               <select
                 id="al-fine"
@@ -152,26 +227,127 @@ export default function AccountLedgerPage() {
               </select>
             </div>
           )}
-          {filters.view === 'summary' && (
-            <div className="field" style={{ alignSelf: 'end' }}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={filters.withZero}
-                  onChange={(e) => setFilters({ withZero: e.target.checked })}
-                />{' '}
-                With Zero
-              </label>
-            </div>
-          )}
-          <div className="field" style={{ alignSelf: 'end' }}>
-            <button type="button" className="primary" onClick={() => void l.run()} disabled={busy}>
+          <div className="field" style={{ ...tight, alignSelf: 'end', flex: '0 0 auto' }}>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => void l.run()}
+              disabled={busy || l.defaultsState !== 'ready'}
+            >
               {busy ? 'Running…' : 'Run'}
             </button>
           </div>
+          <div className="field" style={{ ...tight, alignSelf: 'end', flex: '0 0 auto' }}>
+            <button type="button" className="ghost" onClick={l.cancel}>
+              Cancel
+            </button>
+          </div>
+        </div>
+        {filters.view === 'summary' && (
+          <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+            <div className="field" style={{ ...tight, flex: '0 0 auto' }}>
+              <label htmlFor="al-type">Type</label>
+              <select
+                id="al-type"
+                value={filters.accountType}
+                onChange={(e) => setFilters({ accountType: e.target.value })}
+                onKeyDown={runOnEnter}
+              >
+                {AC_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field" style={{ ...tight, flex: '0 0 auto', width: 150 }}>
+              <label>Ac Group</label>
+              <LookupPicker
+                entity="ac-groups"
+                ariaLabel="Ac Group"
+                value={filters.accountGroup}
+                onChange={(v) => setFilters({ accountGroup: v })}
+                onPick={(r) => setFilters({ accountGroup: String(r.code) })}
+                advanceOnPick={false}
+              />
+            </div>
+            {textSelector(
+              'Khata',
+              'al-khata',
+              filters.khataNo,
+              (v) => setFilters({ khataNo: v }),
+              70,
+            )}
+            <div className="field" style={{ ...tight, flex: '0 0 auto', width: 150 }}>
+              <label>Ref by</label>
+              <LookupPicker
+                entity="accounts"
+                ariaLabel="Ref by"
+                value={filters.refAccount}
+                onChange={(v) => setFilters({ refAccount: v })}
+                onPick={(r) => setFilters({ refAccount: String(r.code) })}
+                advanceOnPick={false}
+              />
+            </div>
+            {textSelector(
+              'City',
+              'al-city',
+              filters.city,
+              (v) => setFilters({ city: v }),
+              110,
+              defaults?.cities,
+            )}
+            {textSelector(
+              'Area',
+              'al-area',
+              filters.area,
+              (v) => setFilters({ area: v }),
+              110,
+              defaults?.areas,
+            )}
+            {textSelector(
+              'State',
+              'al-state',
+              filters.state,
+              (v) => setFilters({ state: v }),
+              90,
+              defaults?.states,
+            )}
+          </div>
+        )}
+        <div className="row" style={{ gap: 14 }}>
+          {filters.view === 'summary' &&
+            check(
+              'With Zero Balance',
+              filters.withZero,
+              (v) => setFilters({ withZero: v }),
+              'al-zero',
+            )}
+          {filters.view === 'summary' &&
+            check(
+              'Opning Balance',
+              filters.openingOnly,
+              (v) => setFilters({ openingOnly: v }),
+              'al-opening',
+            )}
+          {filters.view !== 'ageing' &&
+            check(
+              'Vch Summ',
+              filters.vchSummary,
+              (v) => setFilters({ vchSummary: v }),
+              'al-vchsumm',
+            )}
+          {silverCompany &&
+            filters.view !== 'ageing' &&
+            check(
+              'Gold Col Show',
+              filters.goldCol,
+              (v) => setFilters({ goldCol: v }),
+              'al-goldcol',
+            )}
         </div>
         {result && (
-          <div className="row" style={{ marginTop: 8 }}>
+          <div className="row" style={{ marginTop: 4, gap: 8 }}>
             <button type="button" className="ghost" onClick={l.print} disabled={!l.ranQuery}>
               Print
             </button>
@@ -206,6 +382,14 @@ export default function AccountLedgerPage() {
         )}
       </div>
 
+      {l.defaultsState === 'failed' && (
+        <div className="msg err" role="alert" data-testid="ledger-defaults-error">
+          The report defaults could not be loaded, so Run is off until they are.{' '}
+          <button type="button" className="ghost" onClick={l.retryDefaults}>
+            Retry
+          </button>
+        </div>
+      )}
       {error && (
         <div className="msg err" role="alert" data-testid="ledger-error">
           {error}
@@ -218,33 +402,38 @@ export default function AccountLedgerPage() {
       )}
 
       {result && result.account && (
-        <div className="panel">
+        <div className="panel" style={{ padding: 10, marginBottom: 8 }}>
           <strong>{result.account.acName ?? result.account.acCode}</strong>
           {result.account.city ? ` — ${result.account.city}` : ''}
-          <div className="tiles" style={{ marginTop: 8 }}>
-            <div className="tile">
+          <div className="tiles" style={{ marginTop: 6, gap: 8 }}>
+            <div className="tile" style={{ padding: 8 }} data-testid="tile-opening">
               <div className="muted">Opening Amt</div>
-              <div className="big kpi">{money(result.opening.amount)}</div>
+              <div className="big kpi">{balanceAmt(result.opening.amount)}</div>
             </div>
-            <div className="tile">
+            <div className="tile" style={{ padding: 8 }} data-testid="tile-closing">
               <div className="muted">Closing Amt</div>
-              <div className="big kpi">{money(result.closing.amount)}</div>
+              <div className="big kpi">{balanceAmt(result.closing.amount)}</div>
             </div>
-            <div className="tile">
+            <div className="tile" style={{ padding: 8 }} data-testid="tile-gold">
               <div className="muted">Closing Gold</div>
-              <div className="big kpi">{wt(result.closing.goldFine)}</div>
+              <div className="big kpi">{balanceWt(result.closing.goldFine)}</div>
             </div>
-            <div className="tile">
+            <div className="tile" style={{ padding: 8 }} data-testid="tile-silver">
               <div className="muted">Closing Silver</div>
-              <div className="big kpi">{wt(result.closing.silverFine)}</div>
+              <div className="big kpi">{balanceWt(result.closing.silverFine)}</div>
             </div>
           </div>
         </div>
       )}
 
       {result && (
-        <div className="panel" style={{ overflow: 'auto' }}>
-          <AccountLedgerGrid result={result} onOpenAccount={(ac) => void l.openVoucherDetail(ac)} />
+        <div className="panel" style={{ overflow: 'auto', padding: 10 }}>
+          <AccountLedgerGrid
+            result={result}
+            hideGold={inDrill && hideGold}
+            onOpenAccount={(ac) => void l.openVoucherDetail(ac)}
+            onZoom={(row) => void zoom(row)}
+          />
         </div>
       )}
     </div>

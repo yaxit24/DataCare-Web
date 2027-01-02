@@ -24,7 +24,7 @@ source of truth — if they differ, the plan wins.
 
 | ID | Item | Evidence | Size | Lane |
 |---|---|---|---|---|
-|  [ ] G45 | Data Refresh | Account families still missing: Sales Return, Purchase Return, Sales Order + order adjust, Schm/Schm_Adj, Oth_Purc, Labour, Tag_Split, Stk_InOut, OldSale, Approval, Wholesale, Order Cancel (each: shared builder + check + DB suite + replay) | L    | WP-D1, WP-D2 |
+|  [ ] G45 | Data Refresh | Account families still missing: Sales Return, Purchase Return, Sales Order + order adjust, Schm/Schm_Adj, Oth_Purc, Labour, Tag_Split, Stk_InOut, OldSale, Approval, Wholesale, Order Cancel (each: shared builder + check + DB suite + replay) *(WP-D1: Purchase Return and Sales Return check only — preview, no Apply, B42/B43; real year 1 Dec: 0 purchase returns, 1 sales return unverified, 0 differ. The rest are WP-D2 and later.)* | L    | WP-D1, WP-D2 |
 |  [ ] G59 | Replay oracle | Add a Rate Cut request builder to `web/apps/api/integration/replay/` (25 real vouchers are not replayable) and order Sales Order before the sales that adjust them (2 sales refused for a missing order) | M | WP-D2 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.

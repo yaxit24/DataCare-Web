@@ -1,4 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
+import { lookupRowLimit } from './lookup.js';
 import { requiredVersion, versionOf } from '../vouchers/version.js';
 import { DESKTOP_BOOK_TABLES } from '../ops/seedCompany.js';
 import { BOOK_TEMPLATES, DESKTOP_DEFAULT_ACCOUNT_ROLES } from './bookTemplates.js';
@@ -716,28 +717,33 @@ export async function deleteBook(
 
 /**
  * The slot account lookup (MSG_KeyDown, MS_BOOK.cs:2310-2337): a code found in the company's accounts is taken (it is
- * listed first); else the help lists the company's accounts by name, with no class or location filter (:2318).
+ * listed first); else the help lists the company's accounts by name, with no class or location filter, with the group
+ * code and its name (GroupL, GrNameL; :2318). A null limit is the F1 help: every row (U125).
  */
 export async function bookAccounts(
   prisma: any,
   scope: BooksScope,
   term: unknown,
-  limit = 200,
-): Promise<Array<{ code: string; name: string; group: string }>> {
+  limit: number | null = 200,
+): Promise<Array<{ code: string; name: string; group: string; groupName: string }>> {
   const q = text(term);
   const search = (wanted: string): Promise<any[]> => {
     const like = wanted.replace(/[\\%_]/g, (c) => `\\${c}`);
     return withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
       tx.$queryRawUnsafe(
-        `SELECT "AC_CODE","AC_NAME","AC_GR" FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2
-            AND ($3='' OR "AC_CODE"=$3 OR "AC_CODE" ILIKE $4 OR "AC_NAME" ILIKE $5)
-          ORDER BY ("AC_CODE"=$3) DESC,"AC_NAME","AC_CODE" LIMIT $6`,
+        `SELECT a."AC_CODE",a."AC_NAME",a."AC_GR",
+                (SELECT g."AC_GR_NAME" FROM "AC_GROUP" g
+                   WHERE g.tenant_id=a.tenant_id AND g."CO_CODE"=a."CO_CODE" AND g."AC_GR"=a."AC_GR"
+                   ORDER BY g.row_id LIMIT 1) AS "AC_GR_NAME"
+           FROM "AC_MAST" a WHERE a.tenant_id=$1 AND a."CO_CODE"=$2
+            AND ($3='' OR a."AC_CODE"=$3 OR a."AC_CODE" ILIKE $4 OR a."AC_NAME" ILIKE $5)
+          ORDER BY (a."AC_CODE"=$3) DESC,a."AC_NAME",a."AC_CODE" LIMIT $6`,
         scope.tenantId,
         scope.coCode,
         wanted.toUpperCase(),
         `${like}%`,
         `%${like}%`,
-        Math.min(Math.max(Number(limit) || 200, 1), 500),
+        lookupRowLimit(limit, 500, 200),
       ),
     );
   };
@@ -748,6 +754,7 @@ export async function bookAccounts(
     code: text(row.AC_CODE),
     name: text(row.AC_NAME),
     group: text(row.AC_GR),
+    groupName: text(row.AC_GR_NAME),
   }));
 }
 

@@ -107,12 +107,19 @@ describe('WP-01 operator containment', () => {
     expect(form).not.toContain('containment.blocked');
   });
 
-  it('keeps Data Backup operator-only while restore remains absent', () => {
+  it('mounts the released Data Backup restore, with no containment notice, below the Backup panel', () => {
+    // B12 (WP-C3) released logical-restore against its exit gate (containment.mjs). Re-introducing a block fails here.
     const text = source('app/(app)/backup/page.tsx');
     expect(text).toContain('<h1>Backup Data</h1>');
     expect(text).toContain('Please Select Path and Try');
     expect(text).toContain('Backup Process Complete.');
+    expect(text).toContain('<BackupRestorePanel />');
     expect(text).not.toContain('logical-restore');
-    expect(text).not.toMatch(/Restore|Dattach/);
+    expect(text).not.toContain('parityContainment');
+    expect(text).not.toContain('ParityContainmentNotice');
+    expect(text).not.toMatch(/Dattach/);
+    const panel = source('components/BackupRestorePanel.tsx');
+    expect(panel).not.toContain('parityContainment');
+    expect(panel).not.toContain('containment.blocked');
   });
 });

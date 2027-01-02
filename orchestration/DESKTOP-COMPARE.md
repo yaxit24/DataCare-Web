@@ -107,7 +107,8 @@ Driving the apps:
 Claude Code on Win(2) is the **comparison lead**: it sets up the machine, writes the scenario list, launches and
 monitors Kiro testers, checks each reported difference against the desktop source, and files confirmed findings into
 the plan. Kiro sessions do the testing (`kiro-cli chat --no-interactive --trust-all-tools`, one lane each, brief:
-[`compare/TESTER-BRIEF.md`](compare/TESTER-BRIEF.md)). Suggested lanes (the plan's menu groups):
+[`compare/TESTER-BRIEF.md`](compare/TESTER-BRIEF.md)). How the Win(2) lab was built, its tools and pitfalls:
+[`compare/LAB-SETUP-WIN2.md`](compare/LAB-SETUP-WIN2.md). Suggested lanes (the plan's menu groups):
 
 | Lane | Menus |
 |---|---|

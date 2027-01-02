@@ -1,5 +1,6 @@
 import { vbVal } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { lookupRowLimit } from './lookup.js';
 import { insertRowTx } from '../posting/posting.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { requiredVersion, versionOf } from '../vouchers/version.js';
@@ -390,7 +391,7 @@ export async function groupAccounts(
   scope: GroupScope,
   kind: 'sale' | 'purchase',
   term: string,
-  limit = 20,
+  limit: number | null = 20,
 ): Promise<Array<{ code: string; name: string; group: string }>> {
   const typedTerm = text(term);
   const group = kind === 'sale' ? '25' : '30';
@@ -407,7 +408,7 @@ export async function groupAccounts(
       typedTerm.toUpperCase(),
       `${typedTerm}%`,
       `%${typedTerm}%`,
-      Math.min(Math.max(Number(limit) || 20, 1), 50),
+      lookupRowLimit(limit),
       group,
     ),
   );
@@ -423,7 +424,7 @@ export async function groupTradeTypes(
   prisma: any,
   scope: GroupScope,
   term: string,
-  limit = 20,
+  limit: number | null = 20,
 ): Promise<Array<{ code: string; name: string }>> {
   const typedTerm = text(term);
   const rows: any[] = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
@@ -438,7 +439,7 @@ export async function groupTradeTypes(
       typedTerm.toUpperCase(),
       `${typedTerm}%`,
       `%${typedTerm}%`,
-      Math.min(Math.max(Number(limit) || 20, 1), 50),
+      lookupRowLimit(limit),
     ),
   );
   return rows.map((row) => ({ code: text(row.TRAD_TYPE), name: text(row.TRAD_NAME) }));

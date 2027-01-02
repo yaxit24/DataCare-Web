@@ -32,6 +32,25 @@ export function round(value: DecimalJs.Value, dp: number): number {
 }
 
 /**
+ * The exact decimal total of `values`, rounded half-up once to `dp` places: a report footer sums the rows it shows and
+ * rounds that total, never a running binary float (engineering-standards section 4). A missing value counts as zero.
+ * A value that is not a finite decimal is refused, so NaN never reaches a printed total.
+ */
+export function sumRounded(
+  values: Iterable<DecimalJs.Value | null | undefined>,
+  dp: number,
+): number {
+  let total = new DecimalJs(0);
+  for (const value of values) {
+    if (value === null || value === undefined) continue;
+    const decimal = new DecimalJs(value);
+    if (!decimal.isFinite()) throw new Error('A finite decimal is required');
+    total = total.plus(decimal);
+  }
+  return total.toDecimalPlaces(dp, DecimalJs.ROUND_HALF_UP).toNumber();
+}
+
+/**
  * Half-to-even ("banker's") rounding — the .NET `Math.Round(value, dp)` default the desktop relies on.
  * Use wherever a persisted value is produced by a desktop `Math.Round` call.
  */

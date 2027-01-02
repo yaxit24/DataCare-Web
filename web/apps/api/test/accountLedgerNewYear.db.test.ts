@@ -12,7 +12,7 @@
  *   Carried (party) closing: CASHAC 400 Dr, GRPPAR 75 Dr, PARTYP 600 Dr, PARTYQ 250 Cr. Not carried: SALESA, PURCHA, GRPEXP.
  */
 import { PrismaClient, withTenant } from '@datacare/db';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { carryAcBalance } from '../src/modules/ops/balanceTransfer.js';
 import { isPartySql, partyAccountCodesSql } from '../src/modules/shared/partyAccounts.js';
 import { accountLedgerReport } from '../src/modules/reports/accountLedgerReport.js';
@@ -96,16 +96,33 @@ const group = (code: string, main: string | null) =>
   );
 
 const scope = (coYear: string, coCode = CO) => ({ tenantId: TENANT, coCode, lcCode: LC, coYear });
+/**
+ * The Summary reads every leg through today and ignores the From and To boxes (RP_LEDR.cs:6417, :6426: `A.VCH_DATE <=
+ * MsSysDate`), so its report runs with the clock set after the last voucher this file posts (3 May 2027). Only the Date
+ * clock is frozen; the database and driver timers keep running. The figures never depend on the day the suite runs.
+ */
+const AFTER_THE_LAST_VOUCHER = new Date('2029-12-28T05:00:00.000Z');
+async function throughToday<T>(run: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(AFTER_THE_LAST_VOUCHER);
+  try {
+    return await run();
+  } finally {
+    vi.useRealTimers();
+  }
+}
 const carry = (from: string, to: string) =>
   carryAcBalance(runtime, scope(from), { toYear: to, mainUser: 'TESTER' });
 const yearRange = (y: string) => YEAR_DATES.find((d) => d[0] === y)!;
 const summary = async (coYear: string, coCode = CO) => {
   const [, from, to] = yearRange(coYear);
-  const r = await accountLedgerReport(runtime, scope(coYear, coCode), {
-    view: 'summary',
-    fromDate: from,
-    toDate: to,
-  });
+  const r = await throughToday(() =>
+    accountLedgerReport(runtime, scope(coYear, coCode), {
+      view: 'summary',
+      fromDate: from,
+      toDate: to,
+    }),
+  );
   return r.rows
     .map((x: any) => [x.acCode, x.drAmt, x.crAmt])
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])));

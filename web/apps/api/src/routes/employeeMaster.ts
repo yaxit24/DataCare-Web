@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
+import { requestedRows } from '../modules/masters/lookup.js';
 import {
   EmployeeVersionConflictError,
   deleteEmployee,
@@ -65,7 +66,7 @@ export function registerEmployeeMasterRoutes(
     if (!guard(req, reply, 'view')) return;
     const q = (req.query as any) ?? {};
     return run(reply, 200, () =>
-      employeeAccounts(prisma, scope(req), String(q.q ?? ''), Number(q.limit) || 20),
+      employeeAccounts(prisma, scope(req), String(q.q ?? ''), requestedRows(q)),
     );
   });
   app.get('/masters/employee-master/:code', auth as any, async (req, reply) => {

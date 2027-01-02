@@ -32,23 +32,23 @@ Rows = plan IDs filed on `main`.
 | Other | Tag Cancel | C4 | running (Lite) | |
 | Other | Tag Print | C4 | running (Lite) | |
 | Other | Stock Adjust | C4 | running (Lite) | |
-| Other | Order Cancel | C1 | running (Lite) | |
+| Other | Order Cancel | C1 | Lite | B212 (Ac Name), D10 note |
 | Other | Data Import | C6 | — | |
-| Report | Ledger Report | C7 | — | |
-| Report | Stock Report | C7 | — | |
-| Report | Tag Stock | C7 | — | |
-| Report | Sales Report | C7 | — | |
-| Report | Purchase Rpt | C7 | — | |
-| Report | Approval Rpt | C7 | — | |
-| Report | Order Report | C7 | — | |
-| Report | Cash Bank | C7 | — | |
-| Report | Gst Report | C7 | — | |
-| Report | HuId Report | C7 | — | |
+| Report | Ledger Report | C7 | running (Lite) | |
+| Report | Stock Report | C7 | running (Lite) | |
+| Report | Tag Stock | C7 | running (Lite) | |
+| Report | Sales Report | C7 | running (Lite) | |
+| Report | Purchase Rpt | C7 | running (Lite) | |
+| Report | Approval Rpt | C7 | running (Lite) | |
+| Report | Order Report | C7 | running (Lite) | |
+| Report | Cash Bank | C7 | running (Lite) | |
+| Report | Gst Report | C7 | running (Lite) | |
+| Report | HuId Report | C7 | running (Lite) | |
 | Transaction | Purchase | C2 | Pro-2020 | B205–B208, U219, U220, G200 |
 | Transaction | Purchase Rtn | C2 | Pro-2020 (partial) | B206 (return twin) |
-| Transaction | Sales Order | C1 | running (Lite) | |
-| Transaction | Sales | C1 | Pro-2020 (1 bill); running (Lite) | B203, U201, U209, U210, B128 note |
-| Transaction | Sales Return | C1 | running (Lite) | |
+| Transaction | Sales Order | C1 | Lite (advance posting re-check pending: desktop save was blocked by UPI_DATA) | B210, B212, U222 |
+| Transaction | Sales | C1 | Lite screens; saved rows from Pro-2020 (Lite re-save pending) | B203, U201, U209, U210, B213, G201, B128 note |
+| Transaction | Sales Return | C1 | Lite | B211, B214, G201, G202 |
 | Transaction | Wh Sales | C2 | src | U221 |
 | Transaction | Cash Received | C3 | Pro-2020 | U202–U204, U211, U213–U215, U218 |
 | Transaction | Cash Payment | C3 | Pro-2020 | as Cash Received |

@@ -123,3 +123,36 @@ export function searchHelp<T>(
   const first = rows.findIndex((row) => starts(row, column.key));
   return { rows, current: first >= 0 ? first : null };
 }
+
+/** What the help grid shows: its rows, the current row, the search column and the search text. */
+export interface HelpGridState<T> {
+  rows: T[];
+  current: number;
+  col: number;
+  text: string;
+}
+
+/**
+ * Left (`step` -1) or Right (+1) in the help (MSG_KeyDown, MS_HELP.cs:2162-2180): the search text is cleared and the
+ * search column moves one place, staying at the first or the last column. Clearing a text that was not empty fires
+ * tSearchText_TextChanged (:1354), whose empty-text branch binds the grid to RsDg again with the first row current
+ * (S :1844-1851, M :1940-1947; W and A never filter and keep the current row, :1957-1960, :2001-2004), so every row is
+ * shown again. A text that was already empty changes nothing but the column.
+ */
+export function helpColumnStep<T>(
+  all: T[],
+  columns: HelpColumn[],
+  state: HelpGridState<T>,
+  step: -1 | 1,
+  mode: HelpSearchMode,
+): HelpGridState<T> {
+  const col = Math.max(0, Math.min(columns.length - 1, state.col + step));
+  if (state.text === '') return { ...state, col };
+  const cleared = searchHelp(all, columns, col, '', mode);
+  return {
+    rows: cleared.rows ?? state.rows,
+    current: cleared.current ?? state.current,
+    col,
+    text: '',
+  };
+}

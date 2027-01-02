@@ -210,6 +210,8 @@ export default function StockReportPage() {
               label="From"
               coYear={coYear}
               value={filters.fromDate}
+              // RP_STOCK.cs:3717, :4262: the cursor opens in From (U129).
+              autoFocus
               onChange={(iso) => setFilters({ fromDate: iso })}
               onAdvance={() => toDate.current?.focus()}
             />

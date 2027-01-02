@@ -1,6 +1,7 @@
 export {
   PRECISION,
   round,
+  sumRounded,
   roundHalfEven,
   dotNetRoundDouble,
   fineWeight,

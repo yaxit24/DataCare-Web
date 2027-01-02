@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import { switchYear } from '../harness.mjs';
 import {
@@ -54,19 +55,32 @@ async function ledgerDetail(page, code, from, to) {
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   const tile = (caption) => page.locator('.tile', { hasText: caption }).locator('.kpi').first();
   await tile('Opening Amt').waitFor();
+  // A balance reads as a size with its side, "3,499.25 Cr" or "40.00 Dr", never a minus sign (RP_LEDR.cs:7038-7042):
+  // here Cr is positive and Dr negative.
+  const signed = (text) => (/\bDr\s*$/.test(text) ? -num(text) : num(text));
+  // The first row of the grid is the Op Balance row when anything precedes From (RP_LEDR.cs:7023-7083); the entries
+  // of the period are the rows after it.
   const rows = [];
+  let opBalance = null;
   for (const row of await page.locator('table.grid tbody tr').all()) {
     const cells = (await row.locator('td').allInnerTexts()).map((t) => t.trim());
-    if (cells.length >= 9) rows.push(cells);
+    if (cells.length < 9) continue;
+    if (cells[1] === 'Op Balance') opBalance = cells;
+    else rows.push(cells);
   }
   return {
-    opening: num(await tile('Opening Amt').innerText()),
-    closing: num(await tile('Closing Amt').innerText()),
+    opening: signed(await tile('Opening Amt').innerText()),
+    closing: signed(await tile('Closing Amt').innerText()),
+    opBalance,
     rows,
   };
 }
 
-/** Ledger Report (RP_LEDR) summary up to `to`: the accounts listed, as [name, Dr Amt, Cr Amt]. */
+/**
+ * Ledger Report (RP_LEDR) summary: the accounts listed, as [name, Dr Amt, Cr Amt]. The summary reads every leg through
+ * today whatever the From and To boxes hold (RP_LEDR.cs:6417, :6426 `A.VCH_DATE <= MsSysDate`); the helper fills them as
+ * an operator would, and a case that needs a leg in the summary dates it on or before today.
+ */
 async function ledgerSummary(page, from, to) {
   await page.goto('/reports/account-ledger');
   await page.getByRole('heading', { name: 'Ledger Report', exact: true }).waitFor();
@@ -382,6 +396,11 @@ export const nextYearCases = [
           const ledger = await ledgerDetail(page, P1.code, from, addDays(from, 30));
           // 5000.00 − 1200.50 − 300.25 = 3499.25 Cr, once: the carried leg is not added to the closed year's history.
           assert.equal(ledger.opening, 3499.25);
+          // The carried balance is the grid's Op Balance row, once: Cr 3,499.25, Bal 3,499.25 Cr.
+          assert.deepEqual(
+            [ledger.opBalance?.[5], ledger.opBalance?.[7], ledger.opBalance?.[8]],
+            ['3,499.25', '3,499.25', 'Cr'],
+          );
           assert.equal(ledger.rows.length, 0, 'no entry of its own in the Transfer Year yet');
           return {
             observation: `Ledger Report of ${P1.code} from ${from}: opening ${ledger.opening} Cr`,
@@ -479,6 +498,16 @@ export const nextYearCases = [
            VALUES ($1,'01','01',$2,'JV','BTI1',$3::date,$4,1000,0,'A','A','JV','E2E-BTI-1')`,
           current,
           `${current.slice(0, 4)}-06-01`,
+          INCOME.code,
+        );
+        // The summary reads every leg through today (RP_LEDR.cs:6417), and this year closes after today, so a leg dated
+        // later would be left out. Those legs move to today: the carry still counts them, they are before the closing
+        // date (BtmSchm.cs:2786), and the figures below are the same on every day the case runs.
+        await exec(
+          ctx,
+          `UPDATE "AC_DATA" SET "VCH_DATE"=$2::date WHERE tenant_id=$1 AND "AC_CODE" IN ($3,$4) AND "VCH_DATE">$2::date`,
+          businessToday(),
+          P1.code,
           INCOME.code,
         );
         try {

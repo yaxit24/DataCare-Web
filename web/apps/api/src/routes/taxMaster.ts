@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
+import { requestedRows } from '../modules/masters/lookup.js';
 import {
   TaxVersionConflictError,
   deleteTax,
@@ -65,7 +66,7 @@ export function registerTaxMasterRoutes(
     const q = (req.query as any) ?? {};
     const kind = q.kind === 'component' ? 'component' : 'header';
     return run(reply, 200, () =>
-      taxAccounts(prisma, scope(req), kind, String(q.q ?? ''), Number(q.limit) || 20),
+      taxAccounts(prisma, scope(req), kind, String(q.q ?? ''), requestedRows(q)),
     );
   });
   app.get('/masters/tax-master/:code', auth as any, async (req, reply) => {

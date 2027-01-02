@@ -13,14 +13,15 @@ export type LookupEnterAction =
   /** The list is for older text, or not there yet: look the typed code up exactly before picking anything. */
   | 'resolve-typed'
   /**
-   * B32: nothing typed and nothing to pick. Close any list opened on focus and let Enter do what it does in the form;
-   * nothing is picked from a list the operator did not ask for.
+   * B32, B127: nothing typed and nothing to pick. Close any list opened on focus and let Enter move on, as the
+   * desktop's SendKeys {tab} does (UT_TAG_PRINT.cs:5477-5480): the form or the screen moves the cursor, and LookupPicker
+   * moves it itself when neither does. Nothing is picked from a list the operator did not ask for.
    */
   | 'none'
   /**
-   * B32: nothing typed in a mandatory box. A blank code is "not found", so the desktop opens its help
-   * (MS_ITEM.cs:3081-3110): show the list; the next Enter picks the highlighted row as MS_HELP's Enter does
-   * (MS_HELP.cs:2196-2222).
+   * B32, B127: nothing typed in a mandatory box. A blank code is "not found", so the desktop opens its help
+   * (MS_ITEM.cs:3081-3110, TR_PURC.cs:14619-14657): LookupPicker opens the help dialog (HelpDialog, MS_HELP), whose
+   * Enter takes the current row (MS_HELP.cs:2196-2222).
    */
   | 'open-help';
 
@@ -31,10 +32,10 @@ export function lookupEnterAction(state: {
   rowsFor: string | null;
   value: string;
   /**
-   * B32: the operator has the list in hand: opened it with F1, moved in it with the arrows, or opened it with Enter on
-   * a mandatory box. Only then does Enter on a blank code pick from it. LookupPicker, whose list opens on focus, always
-   * says; the report lookup fields open their list only on F1 or an unknown code, so when they do not say, an open
-   * list counts as asked for.
+   * B32: the operator has the list in hand: moved in it with the arrows. Only then does Enter on a blank code pick from
+   * it. LookupPicker, whose list opens on focus, always says (F1 and a blank Enter in a mandatory box open the help
+   * dialog instead, U125); the report lookup fields open their list only on F1 or an unknown code, so when they do not
+   * say, an open list counts as asked for.
    */
   explicit?: boolean;
   /** The box needs a code: a blank Enter opens the help instead of moving on. */
@@ -54,9 +55,19 @@ export function lookupEnterAction(state: {
   return state.required ? 'open-help' : 'none';
 }
 
-/** U113: F1 opens the help only on a box that takes typing; a read-only picker only shows its code. */
-export function lookupF1Opens(state: { readOnly: boolean }): boolean {
-  return !state.readOnly;
+/**
+ * U113: F1 opens the help only on a box that takes typing; a read-only picker only shows its code.
+ * U125: the desktop opens MS_HELP on KeyCode 112, Shift or Alt included; Ctrl+F1 is the shell's Daily Rate (FormKeys.tsx,
+ * the MDI menu shortcut wins over the box) and Cmd+F1 is the Mac's, so neither opens the help.
+ */
+export function lookupF1Opens(state: {
+  readOnly: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
+  shiftKey?: boolean;
+}): boolean {
+  return !state.readOnly && !state.ctrlKey && !state.metaKey;
 }
 
 /** The row whose code is exactly the typed text (case-insensitive, trimmed), as the desktop's `AC_CODE = ` lookup. */
