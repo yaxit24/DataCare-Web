@@ -1,3 +1,4 @@
+import { answered } from '../answered.mjs';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 
@@ -59,6 +60,7 @@ export const setBox =
     // By the keyboard: a box may be drawn anew once it holds a figure of the operator's own.
     await page.keyboard.press('Tab');
     await page.waitForTimeout(150);
+    await answered(page);
   };
 
 /** The day before, in the way the box writes a date. */

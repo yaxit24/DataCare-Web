@@ -77,8 +77,9 @@ const cursorIn = (page) =>
 
 /**
  * Enters one voucher with quick answers and writes the keys down. A part of the entry is either
- * - `{ click, text, key }`: a click on the box, its text instead of what stood there, and the key that leaves it; or
- * - `{ walk, until }`: Enter after Enter from where the cursor is; `walk` names the text of a box at its first visit, and
+ * - `{ click, text, key }`: a click on the box (without `click`, where the cursor is), its text instead of what stood there, and the key that leaves it; or
+ * - `{ walk, until }`: Enter after Enter from where the cursor is; `walk` names the text of a box at its first visit (or `{ keys }` for
+ *   keys by name, as an arrow on a list), and
  *   the walk ends with the cursor in box `until`.
  */
 async function record(page, parts) {
@@ -92,7 +93,7 @@ async function record(page, parts) {
     await quiet();
   };
   for (const part of parts) {
-    if (part.click) {
+    if (!part.walk) {
       await press({ key: 'Enter', ...part });
       continue;
     }
@@ -103,9 +104,9 @@ async function record(page, parts) {
         i < 90,
         `the walk never came to "${part.until}": ${went.slice(-12).join(', ')}, ${at}`,
       );
-      const text = left.get(at) ?? '';
+      const own = left.get(at) ?? '';
       left.delete(at);
-      await press({ text, key: 'Enter' });
+      await press({ ...(typeof own === 'string' ? { text: own } : own), key: 'Enter' });
     }
     assert.equal(left.size, 0, `never came to ${[...left.keys()].join(', ')}: ${went.join(', ')}`);
   }
@@ -130,13 +131,14 @@ const boxNamed = (page, name) =>
     .first();
 
 /** One step of the operator: a click or none, the text, the key. Gives the box it was done in. */
-async function play(page, { click, text, key }, delay) {
+async function play(page, { click, text, keys = [], key }, delay) {
   if (click) {
     await boxNamed(page, click).click({ force: true });
     await page.keyboard.press('ControlOrMeta+a');
   }
   const at = await cursorIn(page);
   if (text) await page.keyboard.type(text, { delay });
+  for (const each of keys) await page.keyboard.press(each, { delay: delay / 2 });
   if (key) await page.keyboard.press(key);
   return at;
 }

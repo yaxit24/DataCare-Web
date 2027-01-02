@@ -1,5 +1,6 @@
 import { keptScreens } from './keptScreens';
 import { pendingLookups } from './pendingLookups';
+import { focusableAt, playKey, playPaste } from './playKey';
 
 /**
  * Keys keep their order on an entry screen (U498).
@@ -17,7 +18,9 @@ import { pendingLookups } from './pendingLookups';
  *   a help or message that opened.
  * - A click goes where it was made. With keys still held it takes its place behind them, as in the message queue; with none
  *   it ends the wait, and the answer fills its own row. Exit, and the buttons of a window, act at once.
- * - The browser's and the shell's chords (Ctrl, Cmd) and the F keys are not held.
+ * - The browser's and the shell's chords (Ctrl, Cmd) and the F keys are not held; a paste is.
+ * - Each key does in its box what the browser does with it (lib/playKey.ts): letters in a text box, the next option of a
+ *   list, Space on a tick box. One that cannot be played ends the wait, and the sign says so: no key is lost in silence.
  *
  * A Save waits too, by mouse as well: it goes out when every look-up of its screen is answered and every held key played.
  * Cancel, Delete, Print or Exit pressed meanwhile takes it back, and so does a help that opened over a code nobody found.
@@ -33,7 +36,10 @@ const WORDS = {
   saving: 'Save waits for the look-up…',
   noAnswer:
     'The server has not answered yet. Keys typed after this box were not taken: type them again. Save waits for the answer.',
+  late: 'The answer is here now. Keys typed while it was awaited were not taken: type them again.',
   refused: 'The look-up failed. Keys typed after this box were not taken.',
+  notPlayed:
+    'A key typed during the look-up does nothing in this box. It and the keys after it were not taken.',
   notSaved: 'A look-up failed, so nothing was saved. Check the figures, then press Save again.',
 };
 
@@ -46,38 +52,12 @@ export interface WaitSign {
   left: number;
 }
 
-/** What the operator did meanwhile: a key, or a click on `press`. */
-type Held = { key: KeyboardEventInit } | { press: HTMLElement };
+/** What the operator did meanwhile: a key, a paste, or a click on `press`. */
+type Held = { key: KeyboardEventInit } | { paste: string } | { press: HTMLElement };
 
-const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Dead', 'Process']);
 const WINDOWS = 'dialog[open], [role="dialog"], [role="alertdialog"]';
-const FOCUSABLE =
-  'input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled]),[tabindex]:not([tabindex="-1"])';
-
-const isField = (at: Element | null): at is HTMLInputElement | HTMLTextAreaElement =>
-  at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement;
-
-/** What the browser itself would do with the key, when no handler of the page took it. */
-function natural(at: HTMLElement, key: KeyboardEventInit): void {
-  if (key.altKey) return;
-  if (key.key === 'Tab') {
-    const all = [...document.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-      (each) => each.tabIndex >= 0 && each.getClientRects().length > 0,
-    );
-    all[all.indexOf(at) + (key.shiftKey ? -1 : 1)]?.focus();
-    return;
-  }
-  if (key.key === 'Enter') {
-    if (at instanceof HTMLButtonElement) at.click();
-    else if (at instanceof HTMLInputElement) at.form?.requestSubmit();
-    return;
-  }
-  if (!isField(at) || at.readOnly || at.disabled) return;
-  // An edit by the browser itself: it replaces the selection, keeps to the MaxLength, tells React and can be undone.
-  if (key.key === 'Backspace') document.execCommand('delete');
-  else if (key.key === 'Delete') document.execCommand('forwardDelete');
-  else if (key.key?.length === 1) document.execCommand('insertText', false, key.key);
-}
+/** The keys that are held; any other (Insert, a lock or a volume key) goes its way. */
+const HELD = /^(.|Enter|Tab|Backspace|Delete|Home|End|PageUp|PageDown|Arrow(Left|Right|Up|Down))$/u;
 
 export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () => void {
   const held: Held[] = [];
@@ -87,6 +67,10 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
   let round = 0;
   let saving = 0;
   let signAt: Element | null = null;
+  /** How often held keys were dropped: a Save that waited for them does not go. */
+  let losses = 0;
+  /** What the sign says now. */
+  let signed = '';
   let signTimer: ReturnType<typeof setTimeout> | undefined;
 
   const entryScreen = (target: EventTarget | null) =>
@@ -105,13 +89,22 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
 
   function sign(text: string, alert = false): void {
     clearTimeout(signTimer);
+    signed = text;
     const box = signAt?.isConnected ? signAt.getBoundingClientRect() : null;
     const left = Math.min(box?.left ?? 8, window.innerWidth - 340);
     showSign({ text, alert, top: (box?.bottom ?? 60) + 2, left: Math.max(left, 8) });
   }
   function signOff(): void {
     clearTimeout(signTimer);
+    signed = '';
     showSign(null);
+  }
+  /** The rest of the held keys is dropped, and the sign at the box says so. */
+  function giveUp(text: string, at: Element | null): void {
+    if (held.length || text === WORDS.notPlayed) losses += 1;
+    endWait();
+    signAt = at;
+    sign(text, true);
   }
   function signSoon(text: string): void {
     clearTimeout(signTimer);
@@ -144,8 +137,15 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
       }
       if (Date.now() - heard < GIVE_UP_MS) return;
       clearInterval(late);
-      endWait();
-      sign(WORDS.noAnswer, true);
+      const lost = held.length > 0;
+      giveUp(WORDS.noAnswer, at);
+      const dropped = round;
+      // The sign does not stay as it is when the answer has come after all.
+      void pendingLookups.settled(keptScreens.owner(), since).then(() => {
+        if (dropped !== round || signed !== WORDS.noAnswer) return;
+        if (lost) sign(WORDS.late, true);
+        else signOff();
+      });
     }, 250);
     await pendingLookups.settled(keptScreens.owner(), since);
     clearInterval(late);
@@ -156,8 +156,8 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
     const stopped = pendingLookups.refused() !== refused && document.activeElement === at;
     if (stopped || pendingLookups.failed() !== failed || windowCount() > windows) {
       const lost = held.length > 0 && windowCount() === windows;
-      endWait();
-      if (lost) sign(WORDS.refused, true);
+      if (lost) giveUp(WORDS.refused, signAt);
+      else endWait();
       return;
     }
     play();
@@ -167,7 +167,7 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
     while (held.length && !waiting) {
       const next = held.shift()!;
       if ('press' in next) {
-        const box = next.press.closest<HTMLElement>(FOCUSABLE);
+        const box = focusableAt(next.press);
         const begun = pendingLookups.begun();
         playing = true;
         try {
@@ -178,20 +178,27 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
         }
         return void wait(begun, next.press);
       }
-      const init = next.key;
       const at = (document.activeElement as HTMLElement | null) ?? document.body;
       const begun = pendingLookups.begun();
+      let taken: boolean;
       playing = true;
       try {
-        const options = { ...init, bubbles: true, cancelable: true };
-        if (at.dispatchEvent(new KeyboardEvent('keydown', options))) natural(at, init);
-        at.dispatchEvent(new KeyboardEvent('keyup', options));
+        if ('paste' in next) taken = playPaste(at, next.paste);
+        else {
+          const options = { ...next.key, bubbles: true, cancelable: true };
+          taken =
+            !at.dispatchEvent(new KeyboardEvent('keydown', options)) ||
+            document.activeElement !== at ||
+            playKey(at, next.key);
+          at.dispatchEvent(new KeyboardEvent('keyup', options));
+        }
       } finally {
         playing = false;
       }
+      if (!taken) return giveUp(WORDS.notPlayed, at);
       // A key that moves the cursor is a turn of its own, as in the message queue: the screen follows before the next one.
-      if (pendingLookups.begun() !== begun || (held.length && init.key?.length !== 1))
-        return void wait(begun, at);
+      const typed = 'paste' in next || next.key.key?.length === 1;
+      if (pendingLookups.begun() !== begun || (held.length && !typed)) return void wait(begun, at);
     }
   }
 
@@ -209,12 +216,16 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
   const onKeyDown = (event: KeyboardEvent) => {
     if (playing) return;
     if (event.key === 'Escape') {
+      // With a message at the box and nothing awaited, Esc takes the message away and no more: it does not leave the form.
       if (waiting) endWait();
+      else if (signed) stop(event);
       signOff();
       return;
     }
-    if (event.isComposing || MODIFIERS.has(event.key)) return;
-    if (event.ctrlKey || event.metaKey || /^F\d+$/.test(event.key)) return;
+    if (event.isComposing || !HELD.test(event.key)) return;
+    // AltGr is Ctrl and Alt at once, and types a letter.
+    const letter = event.getModifierState('AltGraph') && event.key.length === 1;
+    if ((event.ctrlKey || event.metaKey) && !letter) return;
     if (!entryScreen(event.target)) return;
     // Everything is answered and the cursor stands in another box already: the wait has done what it is for.
     const moved = event.target !== signAt && !pendingLookups.pending(keptScreens.owner());
@@ -223,13 +234,20 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
       signOff();
     }
     if (waiting) {
-      const { key, code, location, repeat, shiftKey, altKey } = event;
+      const { key, code, location, repeat, shiftKey } = event;
+      const altKey = event.altKey && !letter;
       held.push({ key: { key, code, location, repeat, shiftKey, altKey } });
       stop(event);
       return;
     }
     if (!saving) signOff();
     if (event.key === 'Enter' || event.key === 'Tab') watch(event.target as Element);
+  };
+  /** A paste keeps its place among the keys: into the box that is being read it would make another code of it. */
+  const onPaste = (event: ClipboardEvent) => {
+    if (!waiting || playing || !entryScreen(event.target)) return;
+    held.push({ paste: event.clipboardData?.getData('text/plain') ?? '' });
+    stop(event);
   };
   const onPress = (event: MouseEvent) => {
     if (!waiting || playing || !entryScreen(event.target) || leaves(event.target)) return;
@@ -252,6 +270,7 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
     const windows = windowCount();
     const withoutFigures = () => pendingLookups.failed() + pendingLookups.refused();
     const before = withoutFigures();
+    const lost = losses;
     const saveSign = setTimeout(() => {
       if (mine !== saveRound) return;
       signAt = button;
@@ -262,6 +281,8 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
     clearTimeout(saveSign);
     if (mine !== saveRound) return;
     takeSaveBack();
+    // The sign at the box says which keys were not taken: the bill is not what the operator typed.
+    if (losses !== lost) return;
     signOff();
     if (keptScreens.owner() !== owner || windowCount() > windows) return;
     if (withoutFigures() !== before) {
@@ -304,6 +325,7 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
   window.addEventListener('click', onClick, true);
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('mousedown', onPress, true);
+  window.addEventListener('paste', onPaste, true);
   return () => {
     endWait();
     takeSaveBack();
@@ -312,5 +334,6 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
     window.removeEventListener('click', onClick, true);
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('mousedown', onPress, true);
+    window.removeEventListener('paste', onPaste, true);
   };
 }

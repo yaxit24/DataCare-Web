@@ -14,6 +14,8 @@ const ONLY_SHOWN = [
   /^\/me$/,
   /^\/party\/[^/]+\/balance$/,
   /^\/sales\/opening-balance$/,
+  // The book's last number: the save itself takes the next one, and a number typed meanwhile stays (lib/voucherNoBox.ts).
+  /^\/vouchers\/neighbour$/,
   /\/list$/,
   /image/i,
 ];

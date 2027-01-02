@@ -697,6 +697,58 @@ export function salesProofCases(h) {
     ),
 
     C(
+      'late-answers.lists-and-ticks',
+      'T03',
+      'mutation',
+      'U498. The held keys do in a list and on a tick box what the browser does with them: LType of the rows by their letters (K, N), the tax by an arrow, Without Comm Bill by Space; the labour, the tax and the flag are saved alike at every delay (TR_SALE.cs:13089-13158, CHK_WHOUT_COMM)',
+      async (ctx) => {
+        const weights = (n) => ({ [`Item line ${n}`]: ITEMS.gold.code, [`Gross line ${n}`]: '10' });
+        const held = await sameWithLateAnswers(ctx, {
+          ...lateSale,
+          parts: [
+            { click: 'Party Code', text: PARTIES.local.code, key: 'Tab' },
+            { click: 'Item line 1', text: ITEMS.gold.code },
+            {
+              walk: {
+                'Gross line 1': '10',
+                'Rate line 1': '6000',
+                'Making/g line 1': '200',
+                'LType line 1': 'K',
+              },
+              until: 'Tag line 2',
+            },
+            {
+              walk: {
+                ...weights(2),
+                'Rate line 2': '6000',
+                'Making/g line 2': '150',
+                'LType line 2': 'N',
+              },
+              until: 'Ght Amt line 2',
+            },
+            { click: 'Item line 2', text: ITEMS.silver.code },
+            { click: 'Memb Ac', key: 'Tab' },
+            { keys: [' '], key: null },
+            { click: 'Item line 1', text: ITEMS.silver.code },
+            { click: 'Discount ₹', key: 'Tab' },
+            { keys: ['ArrowDown'], key: null },
+          ],
+        });
+        const lines = held.rows.SL_DETL.map((row) => JSON.parse(row));
+        assert.deepEqual(lines.map((line) => line.LBR_TYPE).sort(), ['K', 'N']);
+        const bill = JSON.parse(held.rows.SL_DATA[0]);
+        assert.equal(bill.WHOUT_COMM_BILL, 'Y');
+        assert.notEqual(bill.TAX_CODE, '10', `tax ${bill.TAX_CODE}`);
+        return {
+          observation: `LType ${lines.map((l) => `${l.LBR_TYPE} ${l.LBR_AMT}`).join(', ')}; tax ${bill.TAX_CODE}; Without Comm Bill Y, at every delay`,
+          expected: { types: ['K', 'N'], same: held.delays },
+          database: held.rows,
+          downstream: { ledger: held.rows.AC_DATA },
+        };
+      },
+    ),
+
+    C(
       'late-answers.old-gold',
       'T03',
       'mutation',
@@ -763,6 +815,24 @@ export function salesProofCases(h) {
         });
         const type = (keys) => page.keyboard.type(keys, { delay: 30 });
 
+        // No answer: said in words after 5 seconds; when it comes after all, the sign says that.
+        const words = page.getByRole('alert').filter({ hasText: 'has not answered yet' });
+        const first = await hold(page, item);
+        await box(page, 'Item line 1').focus();
+        await type(ITEMS.gold.code);
+        await page.keyboard.press('Enter');
+        await type('LOST');
+        await words.waitFor({ timeout: 9000 });
+        assert.equal(await value(page, 'Print Name'), '');
+        await ctx.shot(page, 'sales-wait-no-answer');
+        await first.stop();
+        await page.getByRole('alert').filter({ hasText: 'The answer is here now' }).waitFor();
+        await becomes(page, () => value(page, 'Print Name'), 'GOLD 22K ORNAMENT');
+        await page.keyboard.press('Escape');
+        assert.equal(await sign.count(), 0);
+        await box(page, 'Item line 1').fill('');
+        await box(page, 'Print Name').fill('');
+
         // "No bill has this number" is an answer, too: the date typed after it goes into the date (TR_SALE.cs:14681-14684).
         let held = await hold(page, (url) => url.pathname === '/api/sales/09876');
         await fillVoucherNo(page, '09876');
@@ -793,6 +863,41 @@ export function salesProofCases(h) {
         await page.keyboard.press('ControlOrMeta+z');
         assert.notEqual(await value(page, 'Print Name'), 'FOR A GIFT', 'the browser undoes it');
 
+        // A paste waits in its place among the keys: the code that is being read stays the code it was.
+        await page.getByPlaceholder('reference').fill('PASTED ');
+        await page.getByPlaceholder('reference').press('ControlOrMeta+a');
+        await page.keyboard.press('ControlOrMeta+x');
+        await box(page, 'Print Name').fill('');
+        await box(page, 'Item line 1').fill('');
+        held = await hold(page, item);
+        await box(page, 'Item line 1').focus();
+        await type(ITEMS.gold.code);
+        await page.keyboard.press('Enter');
+        await sign.waitFor();
+        await page.keyboard.press('ControlOrMeta+v');
+        await type('NAME');
+        assert.equal(await value(page, 'Item line 1'), ITEMS.gold.code, 'the code being read');
+        await held.stop();
+        await becomes(page, () => value(page, 'Print Name'), 'PASTED NAME');
+
+        // A key that does nothing in the box it comes to is not lost in silence, and the Save after it does not go.
+        await box(page, 'Item line 1').fill('');
+        held = await hold(page, item);
+        await box(page, 'Memb Ac').focus();
+        await page.keyboard.press('Tab');
+        await box(page, 'Item line 1').focus();
+        await type(ITEMS.gold.code);
+        await page.keyboard.press('Enter');
+        await sign.waitFor();
+        await page.getByLabel('Without Comm Bill', { exact: true }).focus();
+        await type('7');
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await held.stop();
+        await page.getByRole('alert').filter({ hasText: 'does nothing in this box' }).waitFor();
+        await page.waitForTimeout(600);
+        assert.equal(sent, 0, 'no bill without its keys');
+        await page.keyboard.press('Escape');
+
         // Esc ends the wait: the keys after it are the operator's again.
         await box(page, 'Item line 1').fill('');
         held = await hold(page, item);
@@ -814,9 +919,7 @@ export function salesProofCases(h) {
         await type(ITEMS.gold.code);
         await page.keyboard.press('Enter');
         await type('LOST');
-        const words = page.getByRole('alert').filter({ hasText: 'has not answered yet' });
         await words.waitFor({ timeout: 9000 });
-        await ctx.shot(page, 'sales-wait-no-answer');
         await box(page, 'Rate line 1').fill('6000');
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await page.waitForTimeout(600);
