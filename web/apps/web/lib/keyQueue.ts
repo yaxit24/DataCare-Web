@@ -198,7 +198,7 @@ export function installKeyQueue(showSign: (sign: WaitSign | null) => void): () =
       if (!taken) return giveUp(WORDS.notPlayed, at);
       // A key that moves the cursor is a turn of its own, as in the message queue: the screen follows before the next one.
       const typed = 'paste' in next || next.key.key?.length === 1;
-      if (pendingLookups.begun() !== begun || (held.length && !typed)) return void wait(begun, at);
+      if (pendingLookups.begun() !== begun || !typed) return void wait(begun, at);
     }
   }
 

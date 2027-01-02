@@ -951,6 +951,51 @@ export function salesProofCases(h) {
     ),
 
     C(
+      'late-answers.key-after-the-last-held',
+      'T03',
+      'mutation',
+      'U498, TR_SALE.cs:13104-13112. The Enter after the last held one comes before the screen has moved the cursor: it is the next box that gets it, not the box that is being left (one Enter was lost, and every box after it got the value of the one before)',
+      async (ctx) => {
+        const page = await open(ctx);
+        const held = await hold(page, (url) => url.pathname === '/api/lookup/items');
+        await box(page, 'Item line 1').focus();
+        await page.keyboard.type(ITEMS.gold.code);
+        // The next Enter, in the moment after the held Enter of Gross was played.
+        await page.evaluate(() => {
+          const next = (event) => {
+            if (event.isTrusted || event.key !== 'Enter') return;
+            if (event.target.getAttribute('aria-label') !== 'Gross line 1') return;
+            window.removeEventListener('keyup', next, true);
+            setTimeout(() =>
+              document.activeElement.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+              ),
+            );
+          };
+          window.addEventListener('keyup', next, true);
+        });
+        // Item, Print Name, Design, Size, HuId, Bag Wt and Pcs, then the weight.
+        for (let i = 0; i < 7; i++) {
+          await page.keyboard.press('Enter');
+          await page.waitForTimeout(40);
+        }
+        await page.keyboard.type('10', { delay: 30 });
+        await page.keyboard.press('Enter');
+        await held.stop();
+        const at = () =>
+          page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+        await becomes(page, at, 'Net Wt line 1');
+        assert.equal(await value(page, 'Gross line 1'), '10');
+        return {
+          observation: 'Enter in Gross, Enter in the stone row, the cursor in Net Wt',
+          expected: 'Net Wt line 1',
+          database: {},
+          downstream: {},
+        };
+      },
+    ),
+
+    C(
       'late-answers.number-not-read',
       'T09',
       'mutation',
