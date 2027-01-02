@@ -3,6 +3,7 @@ import { tagStockPrintHtml, tagStockPrintTitle } from '../src/modules/reports/ta
 import {
   applyHuidSearch,
   huidTagTotals,
+  pcsText,
   type HuidTagRow,
 } from '../src/modules/reports/huidTagReport.js';
 import { printResultOf } from '../src/routes/huidReport.js';
@@ -74,7 +75,7 @@ describe('inventory report output contracts', () => {
       huWt4: '0.000',
     });
   });
-  it('TagHuIdRpt.xml:312-380 prints product > group sections by code and tag, each with its weight sums', () => {
+  it('TagHuIdRpt.xml: prints product > group sections with names, the report columns and TOTAL : lines', () => {
     const row = (
       tagNo: string,
       prCode: string,
@@ -83,6 +84,9 @@ describe('inventory report output contracts', () => {
       vchDate = '2026-05-01',
     ) =>
       ({
+        coCode: '01',
+        vchTyp: 'TG',
+        vchNo: '7',
         tagNo,
         prCode,
         grCode,
@@ -90,39 +94,96 @@ describe('inventory report output contracts', () => {
         pcs: '1.000',
         grwt,
         netWt: grwt,
+        huId: `H${tagNo}`,
         huWt: '0.100',
+        huId2: null,
         huWt2: '',
+        huId3: null,
         huWt3: '',
+        huId4: null,
         huWt4: '',
       }) as HuidTagRow;
-    const printed = printResultOf({
-      view: 'stock',
-      from: '2026-04-01',
-      to: '2026-05-31',
-      rows: [
-        row('T3', 'P2', 'G1', '3.000'),
-        row('T2', 'P1', 'G2', '2.000'),
-        row('T9', 'P1', 'G1', '9.000'),
-        row('T1', 'P1', 'G1', '1.000'),
-        // RP_HUID.cs:2219: the print selects VCH_DATE <= To, so a later voucher is not printed.
-        row('T0', 'P1', 'G1', '5.000', '2026-06-01'),
-      ],
-    } as never);
-    expect(Object.keys(printed).filter((k) => k.startsWith('Product'))).toEqual([
-      'Product P1 / Group G1',
-      'Product P1 / Group G2',
-      'Product P1 total',
-      'Product P2 / Group G1',
-      'Product P2 total',
+    const printed = printResultOf(
+      {
+        view: 'stock',
+        from: '2026-04-01',
+        to: '2026-05-31',
+        rows: [
+          row('T3', 'P2', 'G1', '3.000'),
+          row('T2', 'P1', 'G2', '2.000'),
+          row('T9', 'P1', 'G1', '9.000'),
+          row('T1', 'P1', 'G1', '1.000'),
+          // RP_HUID.cs:2219: the print selects VCH_DATE <= To, so a later voucher is not printed.
+          row('T0', 'P1', 'G1', '5.000', '2026-06-01'),
+        ],
+      } as never,
+      {
+        products: new Map([
+          ['P1', 'Gold Ring'],
+          ['P2', 'Chain'],
+        ]),
+        groups: new Map([
+          ['G1', 'Plain'],
+          ['G2', 'Stone'],
+        ]),
+      },
+    );
+    expect(Object.keys(printed)).toEqual([
+      'Gold Ring / Plain',
+      'Gold Ring / Stone',
+      'Gold Ring TOTAL :',
+      'Chain / Plain',
+      'Chain TOTAL :',
+      'TOTAL :',
     ]);
-    const g11 = printed['Product P1 / Group G1'] as Array<Record<string, unknown>>;
-    expect(g11.map((r) => r.tagNo)).toEqual(['T1', 'T9', 'Group total']);
-    expect(g11[2]).toMatchObject({ pcs: '2.000', grwt: '10.000', netWt: '10.000', huWt: '0.200' });
-    expect((printed['Product P1 total'] as Array<Record<string, unknown>>)[0]).toMatchObject({
-      tagNo: 'Product total',
-      pcs: '3.000',
-      grwt: '12.000',
+    const rowsOf = (key: string) => printed[key] as Array<Record<string, unknown>>;
+    const g11 = rowsOf('Gold Ring / Plain');
+    // TagHuIdRpt.xml Section3/Section8: TagNo, Pcs, Gr Wt, Net Wt, HuId, HuWt, HuId2 ... HuWt4 only.
+    expect(Object.keys(g11[0]!)).toEqual([
+      'TagNo',
+      'Pcs',
+      'Gr Wt',
+      'Net Wt',
+      'HuId',
+      'HuWt',
+      'HuId2',
+      'HuWt2',
+      'HuId3',
+      'HuWt3',
+      'HuId4',
+      'HuWt4',
+    ]);
+    expect(g11.map((r) => r.TagNo)).toEqual(['T1', 'T9', '']);
+    // Pcs print whole (RP_HUID.cs:2068-2078 `{0}`), weights keep their three decimals.
+    expect(g11[0]).toMatchObject({ Pcs: '1', 'Gr Wt': '1.000', HuWt: '0.100' });
+    // Section11 group footer carries no caption; its sums are the group's.
+    expect(g11[2]).toMatchObject({
+      _footer: true,
+      Pcs: '2',
+      'Gr Wt': '10.000',
+      'Net Wt': '10.000',
+      HuWt: '0.200',
     });
-    expect(printed.totals).toMatchObject({ qty: 4, pcs: '4.000', grwt: '15.000', huWt: '0.400' });
+    // Section13 product footer: "TOTAL :", Section14 report footer: "TOTAL :".
+    expect(rowsOf('Gold Ring TOTAL :')[0]).toMatchObject({
+      _footer: true,
+      TagNo: 'TOTAL :',
+      Pcs: '3',
+      'Gr Wt': '12.000',
+    });
+    expect(rowsOf('TOTAL :')[0]).toMatchObject({
+      _footer: true,
+      TagNo: 'TOTAL :',
+      Pcs: '4',
+      'Gr Wt': '15.000',
+      HuWt: '0.400',
+    });
+  });
+  it('whole-number Pcs text (RP_HUID.cs:2068-2078 format {0})', () => {
+    expect(pcsText('1.000')).toBe('1');
+    expect(pcsText('3.000')).toBe('3');
+    expect(pcsText('2.500')).toBe('2.5');
+    expect(pcsText('')).toBe('');
+    expect(pcsText(null)).toBe('');
   });
 });

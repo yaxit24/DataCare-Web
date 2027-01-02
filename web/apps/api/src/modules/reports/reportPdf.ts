@@ -54,10 +54,20 @@ function analyzeCols(rows: Record<string, any>[]): {
   return { cols, numeric, sums, summable };
 }
 
-/** A bordered report table: right-aligned numeric columns + a bold TOTALS row for amount-like columns. */
-function tableHtml(rows: Record<string, any>[]): string {
-  if (!rows.length) return '<div class="empty">No records for the selected period.</div>';
-  const { cols, numeric, sums, summable } = analyzeCols(rows);
+/**
+ * A bordered report table: right-aligned numeric columns + a bold TOTALS row for amount-like columns.
+ *
+ * A row carrying `_footer: true` is a section footer a report builder computed itself (a Crystal group or report
+ * footer, e.g. TagHuIdRpt.xml Section11-14): it prints as a totals line, is left out of the column analysis (so it is
+ * never summed into the automatic total) and, when present, replaces the automatic total row. Keys that start with
+ * an underscore are never columns.
+ */
+function tableHtml(allRows: Record<string, any>[]): string {
+  if (!allRows.length) return '<div class="empty">No records for the selected period.</div>';
+  const footers = allRows.filter((r) => r._footer === true);
+  const rows = allRows.filter((r) => r._footer !== true);
+  const { cols: found, numeric, sums, summable } = analyzeCols(rows.length ? rows : allRows);
+  const cols = found.filter((c) => !c.startsWith('_'));
   const head = `<thead><tr>${cols.map((c) => `<th class="${numeric[c] ? 'num' : ''}">${esc(c)}</th>`).join('')}</tr></thead>`;
   const body = `<tbody>${rows
     .map(
@@ -65,8 +75,13 @@ function tableHtml(rows: Record<string, any>[]): string {
         `<tr>${cols.map((c) => `<td class="${numeric[c] ? 'num' : ''}">${esc(r[c])}</td>`).join('')}</tr>`,
     )
     .join('')}`;
-  let totals = '';
-  if (cols.some((c) => summable[c])) {
+  let totals = footers
+    .map(
+      (r) =>
+        `<tr class="totals">${cols.map((c) => `<td class="${numeric[c] ? 'num' : ''}">${esc(r[c])}</td>`).join('')}</tr>`,
+    )
+    .join('');
+  if (!footers.length && cols.some((c) => summable[c])) {
     let labelIdx = cols.findIndex((c) => !summable[c]);
     if (labelIdx === -1) labelIdx = 0;
     const cells = cols.map((c, i) => {
