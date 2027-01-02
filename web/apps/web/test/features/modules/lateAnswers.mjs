@@ -57,23 +57,27 @@ export function watchLookups(page) {
   page.on('request', begin);
   page.on('requestfinished', end);
   page.on('requestfailed', end);
-  return async function quiet() {
-    last = Math.max(last, Date.now() - 150); // the cursor moves a frame after the key
+  /** `still`: how long nothing may have been asked. */
+  return async function quiet(still = 300) {
+    if (still >= 300) last = Math.max(last, Date.now() - 150); // the cursor moves a frame after the key
     for (let i = 0; i < 400; i++) {
-      if (!open.size && Date.now() - last > 300) return;
+      if (!open.size && Date.now() - last > still) return;
       await page.waitForTimeout(50);
     }
     throw new Error(`still open: ${[...open].map((r) => r.url()).join(', ')}`);
   };
 }
 
+/** Boxes that have no name of their own, as `{ name: selector }`. */
+let unnamed = {};
 const cursorIn = (page) =>
-  page.evaluate(() => {
+  page.evaluate((places) => {
     const at = document.activeElement;
     if (!at || at === document.body) return '';
+    for (const [name, place] of Object.entries(places)) if (at.matches(place)) return name;
     const caption = at.closest('.field')?.querySelector('label')?.textContent;
     return at.getAttribute('aria-label') ?? caption ?? at.textContent?.trim() ?? '';
-  });
+  }, unnamed);
 
 /**
  * Enters one voucher with quick answers and writes the keys down. A part of the entry is either
@@ -115,6 +119,8 @@ async function record(page, parts) {
 
 /** A box by its name, or by the caption beside it where it has none of its own; or a button. */
 const boxNamed = (page, name) =>
+  unnamed[name] ? page.locator(unnamed[name]).first() : byName(page, name);
+const byName = (page, name) =>
   page
     .getByLabel(name, { exact: true })
     .or(
@@ -154,9 +160,13 @@ async function blind(page, steps) {
 /**
  * `open(ctx)`: the page with an empty form. `parts`: see `record`. `save(page)`: presses Save without waiting for anything
  * and gives the saved number. `read(ctx, no)`: what the database holds of it, without its number and time.
- * `remove(ctx, page, no)`: deletes it, so the next entry finds the same stock.
+ * `remove(ctx, page, no)`: deletes it, so the next entry finds the same stock. `boxes`: see `unnamed`.
  */
-export async function sameWithLateAnswers(ctx, { open, parts, save, read, remove, delays }) {
+export async function sameWithLateAnswers(
+  ctx,
+  { open, parts, save, read, remove, delays, boxes = {} },
+) {
+  unnamed = boxes;
   let recorded;
   const enter = async (how) => {
     const page = await open(ctx);

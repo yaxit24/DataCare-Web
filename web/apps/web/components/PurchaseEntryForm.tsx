@@ -1,6 +1,6 @@
 'use client';
 
-import type { Dispatch, KeyboardEvent, ReactNode, SetStateAction } from 'react';
+import type { Dispatch, KeyboardEvent, ReactNode, RefObject, SetStateAction } from 'react';
 import { Fragment, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -293,8 +293,11 @@ export function PurchaseLineGrid({
   columns = LITE_SETUP,
   lotLocked = false,
   onStones,
+  entry,
 }: {
   lines: PurchaseLine[];
+  /** Counts the bills the form has held: an answer for another one is dropped (U498). */
+  entry?: RefObject<number>;
   setLines: Dispatch<SetStateAction<PurchaseLine[]>>;
   setLine: (i: number, k: keyof PurchaseLine, v: string) => void;
   pricing: Pricing;
@@ -332,15 +335,25 @@ export function PurchaseLineGrid({
   const totals = purchaseGridTotals(lines.map((line) => line.grid)).sum;
   const netFine = lines.reduce((sum, line) => round(sum + purchaseNetFine(line.grid), 3), 0);
 
+  /** U498: the row of the same bill with the item it was asked for, and nothing typed in the cell since. */
+  const linesNow = useRef(lines);
+  linesNow.current = lines;
+  const still = (i: number, line: PurchaseLine, field: 'rate' | 'lotNo' | 'itmLot') => {
+    const row = linesNow.current[i];
+    return row?.itCode === line.itCode && row[field] === line[field];
+  };
   /** The cursor left ItCode, or a code was picked: the item's defaults and its stock (TR_PURC.cs:6560-6700, :6757-6781). */
   async function takeItem(i: number, code: string) {
     const line = lines[i];
     const itCode = code.trim();
     if (!line || !itCode) return;
-    const asked = { touch: line.touch, west: line.westPct };
+    const asked = {
+      ...{ touch: line.touch, west: line.westPct, lotNo: line.lotNo, itmLot: line.itmLot },
+    };
+    const bill = entry?.current;
     try {
       const { item } = await itemInfo(vchDate, itCode, itemType);
-      if (!item) return;
+      if (!item || bill !== entry?.current) return;
       setStock({ code: item.itCode, gross: item.stockGrossWt, net: item.stockNetWt });
       setLines((ls) =>
         ls.map((l, j) =>
@@ -357,7 +370,8 @@ export function PurchaseLineGrid({
     if (!line?.itCode.trim() || line.grid.rate !== 0) return;
     try {
       const { item } = await itemInfo(vchDate, line.itCode.trim(), itemType);
-      if (item && item.dayRate > 0) setLine(i, 'rate', item.dayRate.toFixed(2));
+      if (still(i, line, 'rate') && item && item.dayRate > 0)
+        setLine(i, 'rate', item.dayRate.toFixed(2));
     } catch {
       setNote('The rate of the day could not be read');
     }
@@ -378,7 +392,7 @@ export function PurchaseLineGrid({
     });
     try {
       const { lotNo } = await get<{ lotNo: string }>(`/purchases/next-lot-no?${query}`);
-      setLine(i, field, lotNo);
+      if (still(i, line, field)) setLine(i, field, lotNo);
     } catch {
       setNote('The next lot number could not be read');
     }

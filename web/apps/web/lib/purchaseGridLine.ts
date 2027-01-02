@@ -243,7 +243,7 @@ export interface PurchaseItemDefaults {
 export function applyPurchaseItem(
   line: PurchaseLine,
   item: PurchaseItemDefaults,
-  asked: { touch: string; west: string },
+  asked: { touch: string; west: string; lotNo?: string; itmLot?: string },
   lastRow: boolean,
   policy: PurchaseLinePolicy,
 ): PurchaseLine {
@@ -258,8 +258,9 @@ export function applyPurchaseItem(
     metal: item.itType === 'S' ? 'S' : item.itType === 'O' ? 'O' : 'G',
     prCode: item.prCode,
     rateType: item.rateType,
-    lotNo: '',
-    itmLot: '',
+    // U498: a lot typed while the answer was on its way is this item's.
+    lotNo: line.lotNo === (asked.lotNo ?? line.lotNo) ? '' : line.lotNo,
+    itmLot: line.itmLot === (asked.itmLot ?? line.itmLot) ? '' : line.itmLot,
   };
   let { grid } = next;
   if (item.touch !== 0 && line.touch === asked.touch) grid = { ...grid, touch: item.touch };

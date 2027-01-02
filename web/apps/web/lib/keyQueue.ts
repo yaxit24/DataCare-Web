@@ -27,7 +27,7 @@ import { focusableAt, playKey, playPaste } from './playKey';
  */
 
 /** The screens where it is on, one after the other as each has been walked with late answers (lateAnswers.mjs). */
-const SCREENS = ['/txn/sales'];
+const SCREENS = ['/txn/sales', '/txn/purchase'];
 const SIGN_AFTER_MS = 300;
 const GIVE_UP_MS = 5000;
 

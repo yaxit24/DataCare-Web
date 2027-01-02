@@ -63,6 +63,7 @@ import {
   saleTagOpensRow,
 } from '../../../../lib/saleLiteMrp';
 import { useNumberAfterSave } from '../../../../lib/useNumberAfterSave';
+import { useKnownBook } from '../../../../lib/useKnownBook';
 import { isMissingVoucher, useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import {
   derivedNetWt,
@@ -118,8 +119,7 @@ import {
   saleFreeNameAccount,
   saleDuplicateTag,
 } from '../../../../lib/saleEntryRules';
-import { saleRefusalBox } from '../../../../lib/saleRefusalFocus';
-import { EMPLOYEE_ROW } from '../../../../lib/saleTotalsWalk';
+import { focusRefusedBox } from './focusRefusedBox';
 import {
   commitSaleLineTotals,
   holdStoredLabour,
@@ -176,6 +176,7 @@ function SalesEntryPage() {
   const router = useRouter();
   const formKeys = desktopGlobalFormKeyActions((href) => router.push(href));
   const [coBook, setCoBook] = useState('');
+  const knownBook = useKnownBook(coBook);
   const [bookTypes, setBookTypes] = useState<Record<string, string>>({}); // BOOK_DATA.BOOK_TYPE by book
   const [itemTypes, setItemTypes] = useState<Record<string, string>>({}); // BOOK_DATA.ITM_TYPE by book
   const [vchDate, setVchDate] = useState(() => todayLocal());
@@ -672,11 +673,13 @@ function SalesEntryPage() {
    * book happens to be selected.
    */
   async function openSale(
-    identity: Pick<VoucherIdentity, 'coBook' | 'coYear' | 'lcCode' | 'vchNo'>,
+    of: Pick<VoucherIdentity, 'coBook' | 'coYear' | 'lcCode' | 'vchNo'>,
     typed = false,
   ): Promise<boolean> {
-    const vchNo = identity.vchNo.trim();
-    if (!vchNo || !identity.coBook) return false;
+    const vchNo = of.vchNo.trim();
+    if (!vchNo) return false;
+    const identity = { ...of, coBook: of.coBook || (await knownBook()) };
+    if (!identity.coBook) return false;
     if (identity.coBook !== coBook) setCoBook(identity.coBook);
     const asked = (entryNo.current += 1);
     setBusy(true);
@@ -817,16 +820,6 @@ function SalesEntryPage() {
       setResult(null);
     },
   });
-  /** SAL-553: the cursor goes to the box the refusal is about, once the form is open again. */
-  function refusedAt(message: string) {
-    const box = saleRefusalBox(message, lines);
-    if (!box) return;
-    window.requestAnimationFrame(() => {
-      if (box === 'party') partyFieldRef.current?.querySelector('input')?.focus();
-      else if (box === 'employee') focusSaleTotals(EMPLOYEE_ROW);
-      else focusSaleGridCell(box.tag, SALE_GRID_COLUMN.tagNo);
-    });
-  }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const settingsBlock = companySettingsSaveBlock(settingsState);
@@ -1012,7 +1005,7 @@ function SalesEntryPage() {
         e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed';
       setErr(message);
       pan.refused(message);
-      refusedAt(message);
+      focusRefusedBox(message, lines, partyFieldRef);
     } finally {
       setBusy(false);
     }

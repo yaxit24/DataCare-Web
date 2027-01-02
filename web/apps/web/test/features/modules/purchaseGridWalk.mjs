@@ -1,3 +1,4 @@
+import { watchLookups } from './lateAnswers.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { purchaseCell } from './gridRows.mjs';
@@ -20,9 +21,11 @@ export function purchaseGridWalkCases(C, s) {
   /** Enter until the cursor is on `last`: the cells it stopped in, the one it left first. */
   const walk = async (page, last, limit = 40) => {
     const seen = [await at(page)];
+    const answered = watchLookups(page);
     while (seen.at(-1) !== last && seen.length < limit) {
       await page.keyboard.press('Enter');
       await page.waitForTimeout(60);
+      await answered(50);
       seen.push(await at(page));
     }
     return seen;
