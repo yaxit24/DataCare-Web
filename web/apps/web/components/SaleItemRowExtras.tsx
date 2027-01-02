@@ -103,10 +103,11 @@ export function useSaleItemRow<L extends RowLine>(
       window.requestAnimationFrame(() => focusSaleStoneCell(at));
     },
     /** CommPassTotal_Idtl (:8610-8640): the stone rows' totals write Ls Wt / Net Wt, KrNwt and Oth Amt. */
-    applyStones(i: number, stones: SaleStone[]) {
+    applyStones(i: number, change: (now: readonly SaleStone[]) => SaleStone[]) {
       setLines((ls) =>
         ls.map((l, j) => {
           if (j !== i) return l;
+          const stones = change(l.stones ?? []);
           let next: L = { ...l, stones, stonesEdited: true };
           const totals = saleStoneTotals(stones, l.grossWt);
           if (totals.lessWt !== undefined) next = editLine(next, 'lessWt', totals.lessWt);
@@ -187,7 +188,7 @@ export function SaleItemRowExtras<L extends RowLine>({
           hidden={hiddenStoneColumns}
           line={at + 1}
           stones={lines[at]?.stones ?? []}
-          onChange={(stones) => row.applyStones(at, stones)}
+          onChange={(change) => row.applyStones(at, change)}
           onExit={() =>
             focusSaleGridCell(at, SALE_GRID_COLUMN.netWt) ||
             focusSaleGridCell(at, SALE_GRID_COLUMN.rate)
