@@ -157,6 +157,7 @@ export function issuedNoRateLines(
     rate: string;
     metalAmount: string;
     mrp: string;
+    extra?: Record<string, unknown>;
     saved?: Record<string, unknown>;
   }>,
 ): NoRateLine[] {
@@ -167,7 +168,8 @@ export function issuedNoRateLines(
       netWt: num(l.netWt),
       rate: num(l.rate),
       metalAmount: num(l.metalAmount),
-      mrp: num(l.mrp),
+      // A tag's MRP the Lite walk moved into LbrAmt (SRT-131) still makes it an Mrp line.
+      mrp: num(l.mrp) || (l.tagNo.trim() && l.extra?.mrpTag === l.tagNo ? 1 : 0),
     };
     const s = l.saved;
     const stored = s && {

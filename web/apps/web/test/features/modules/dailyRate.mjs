@@ -585,7 +585,7 @@ export const dailyRate = {
              SELECT 'feature-e2e','01',$1::text,$2::text,'G',$3::text,'G','N'
               WHERE NOT EXISTS (SELECT 1 FROM "ITEM_MAST" WHERE tenant_id='feature-e2e' AND "CO_CODE"='01' AND "IT_CODE"=$4::text)`,
             code,
-            `G505 ${code}`,
+            `ZZ G505 ${code}`, // after the fixture items in every item help
             group,
             code,
           );

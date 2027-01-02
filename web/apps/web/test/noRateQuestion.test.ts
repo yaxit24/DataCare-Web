@@ -135,4 +135,9 @@ describe('G505 Sales Return items given', () => {
     expect(stored).toMatchObject({ row: 1, unchanged: true });
     expect(edited).toMatchObject({ row: 2, unchanged: false });
   });
+  it('a tag whose MRP the Lite walk moved into LbrAmt is still an Mrp line: no question', () => {
+    const [walked] = issuedNoRateLines([{ ...given, extra: { mrpTag: 'T1' } }]);
+    expect(walked.mrp).toBe(1);
+    expect(noRateCandidates([walked], {})).toEqual([]);
+  });
 });

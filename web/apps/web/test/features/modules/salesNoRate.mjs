@@ -11,7 +11,8 @@ import { deleteSale } from './inventoryFlows.mjs';
  * charged. Save the bill like this?", the cursor on No. No puts the cursor in the row's Rate; Yes saves as today. No
  * question when the day has a rate and the box was emptied on purpose. Keys alone, at 1366x768.
  *
- * Fixture: group DJB and its gold item BNG, made after the day's Daily Rate (no RATE_MAST row for DJB), and one tag of it:
+ * Fixture: group DJB and its gold item BNG (named to sort after the fixture items, so no item help of a later module
+ * lists it first), made after the day's Daily Rate (no RATE_MAST row for DJB), and one tag of it:
  * 10 g net, labour G 100 a gram = 1,000. Each case deletes its bills and puts the rates back.
  *
  * `h` carries the screen helpers of salesInvoice.mjs.
@@ -62,7 +63,7 @@ export function salesNoRateCases(h) {
       ctx,
       `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","RATE_TYPE","PR_CODE",
          "OTH_DETL_POSTING")
-       SELECT $1::text,'01',$2::text,'G505 BANGLE','G',$3::text,'G',$4::text,'N'
+       SELECT $1::text,'01',$2::text,'ZZ G505 BANGLE','G',$3::text,'G',$4::text,'N'
         WHERE NOT EXISTS (SELECT 1 FROM "ITEM_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "IT_CODE"=$2::text)`,
       ITEM,
       GROUP,

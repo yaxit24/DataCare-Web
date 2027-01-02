@@ -9,6 +9,8 @@ export interface Line extends SaleLineTotalsRow {
   itCode: string;
   tagNo: string;
   vchSrno?: number;
+  /** G505: the MRP tag the row was scanned from (lib/saleLiteMrp.ts): an Mrp line though its Mrp cell is blank. */
+  mrpTag?: string;
   savedRow?: boolean; // a reopened bill's row: column 63 is not 'A' (TR_SALE.cs:14388)
   storedRow?: boolean; // the same, until its tag or item is changed: its hidden cells stay (C10)
   labourType?: 'per_gram' | 'per_piece' | 'percentage' | 'fixed';

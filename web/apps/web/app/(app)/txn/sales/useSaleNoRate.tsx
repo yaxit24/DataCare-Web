@@ -15,7 +15,8 @@ const figures = (l: Line) => ({
   netWt: n(l.netWt),
   rate: n(l.rate),
   metalAmount: n(l.metalAmount),
-  mrp: n(l.mrp),
+  // G505: a row an MRP tag prices is an Mrp line, also when the Lite walk moved the MRP into LbrAmt (B157).
+  mrp: n(l.mrp) || (l.mrpTag && l.mrpTag === l.tagNo ? 1 : 0),
 });
 
 /**
