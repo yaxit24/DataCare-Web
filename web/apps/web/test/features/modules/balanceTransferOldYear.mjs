@@ -2,7 +2,6 @@ import { closePrintMenu } from './printMenu.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
-import { switchYear } from '../harness.mjs';
 import { postPayment } from './balanceTransferNextYear.mjs';
 import {
   as,
@@ -127,7 +126,6 @@ export const oldYearCases = [
           await ctx.shot(page, 'carry-again');
 
           // Opening Balance TrFr takes the notice away; the new run brings the new year up to date.
-          await switchYear(page, current);
           saved.push(await postPayment(page, PARTY.code, 50, businessToday()));
           await notice.waitFor();
           await closePrintMenu(page);
@@ -142,6 +140,7 @@ export const oldYearCases = [
             observation: said,
             expected: { closing: 3149.25 },
             database,
+            downstream: { carriedAgain: database },
           };
         } finally {
           await dropPayments(ctx, saved);

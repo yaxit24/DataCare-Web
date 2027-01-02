@@ -1,4 +1,3 @@
-import { withTenant } from '@datacare/db';
 import {
   applyRepair,
   getRepair,
@@ -12,6 +11,7 @@ import './dataRepairOps.js';
 import { dataRefreshOperationIds } from './dataRefreshOps.js';
 import { undoAuthorityFor, undoRun } from './dataRefreshUndo.js';
 import { refreshFindings } from './refreshFindings.js';
+import { withTxBudget } from '../shared/txBudget.js';
 
 /**
  * The server command that keeps the checks and repairs of the desktop's Data Refresh (`MS_UPDATE`) for us, after the
@@ -113,7 +113,7 @@ export function parseDataRefreshArgs(argv: readonly string[]): DataRefreshArgs {
 
 /** The company's only location and its latest year, unless given. */
 export async function dataRefreshScope(prisma: any, args: DataRefreshArgs): Promise<RepairScope> {
-  return withTenant(prisma, args.tenant, async (tx: any) => {
+  return withTxBudget(prisma, args.tenant, 'read', async (tx: any) => {
     const company: unknown[] = await tx.$queryRawUnsafe(
       `SELECT 1 FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
       args.tenant,

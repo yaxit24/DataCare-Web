@@ -9,7 +9,12 @@ import {
   saleEntry,
   YEAR,
 } from './support/wholeDayRetail.js';
-import { DAY2, wholesaleDay } from './support/wholeDayWholesale.js';
+import {
+  DAY2,
+  tagEntryBody,
+  wholesaleDay,
+  wholesaleGoldBody,
+} from './support/wholeDayWholesale.js';
 
 /**
  * Day 3: the year changes. Year Create, every button of Balance TrFr, then the first vouchers of the new year on what the
@@ -392,6 +397,149 @@ const TRADING = new Set(['00003', '00008', 'KASAR', 'OLDGOLD', 'SLVSALE']);
   });
 
   it('at the end of the day nothing of Data Refresh finds anything to put right', async () => {
+    await expectNothingToRefresh(shop, [YEAR, NEXT]);
+  }, 300_000);
+
+  /**
+   * A tag out on approval in the old year, still open when Balance TrFr carried it, closed in the new year, then sold from
+   * stock and that bill deleted: the delete marks the tag out on approval only while an open approval line holds it
+   * (shared/approvalTagFlag.ts), and that looks at no year. The web copies no approval line into the new year; the close
+   * marks the old year's own line (ISU_REC 'Y'), so nothing holds the tag and it stays sellable. Closed by an Approval
+   * Return (DAY1), by a Sales bill from the approval (GEN1, brought back by a Credit Note), and by a Wh Sales bill (GEN9).
+   */
+  it('a tag of an old-year approval closed in the new year stays sellable after a deleted bill', async () => {
+    const SALE = `coBook=SL&coYear=${NEXT}&lcCode=01`;
+    const state = async (tag: string) =>
+      (
+        await shop.rows<{ id: number; apr: string | null; balance: number }>(
+          `SELECT b."VCH_SRNO"::int id, b."APR_ISU" apr,
+                  (SELECT coalesce(sum(CASE WHEN m."ITM_SIGN"='+' THEN 1 ELSE -1 END),0)::int FROM "MAIN_STOCK" m
+                    WHERE m.tenant_id=b.tenant_id AND m."TAG_NO"=b."TAG_NO" AND m."VCH_SRNO"=b."VCH_SRNO") balance
+             FROM "BAR_DETL" b WHERE b.tenant_id=$1 AND b."TAG_NO"=$2 ORDER BY b.row_id DESC LIMIT 1`,
+          tag,
+        )
+      )[0]!;
+    const issueLine = async (vchNo: string, tag: string) =>
+      (
+        await shop.rows<{ rec: string }>(
+          `SELECT "ISU_REC" rec FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_YEAR"='${YEAR}' AND "CO_BOOK"='TUR'
+              AND "VCH_NO"=$2 AND "TAG_NO"=$3`,
+          vchNo,
+          tag,
+        )
+      )[0]?.rec;
+    /** Sold from stock on a bill, the bill deleted: the tag is in stock, not out on approval, and can be sold again. */
+    const sellAndDelete = async (tag: string) => {
+      const { id, balance } = await state(tag);
+      expect(balance, `${tag} is in stock`).toBe(1);
+      const line = {
+        itCode: 'ORG',
+        tagNo: tag,
+        vchSrno: id,
+        pcs: 1,
+        grossWt: 5,
+        netWt: 5,
+        rate: 6700,
+      };
+      const bill = { coBook: 'SL', acCode: 'CUST2', vchDate: DAY3, ...TAX, lines: [line] };
+      const no = String((await shop.ok('POST', '/sales', bill)).vchNo).padStart(5, '0');
+      expect((await state(tag)).balance).toBe(0);
+      expect((await shop.remove(`/sales/${no}`, SALE)).status).toBe(200);
+      const after = await state(tag);
+      expect({ tag, apr: after.apr === 'Y' ? 'Y' : 'not Y', balance: after.balance }).toEqual({
+        tag,
+        apr: 'not Y',
+        balance: 1,
+      });
+      // Sellable again: the sale saves, and its delete gives the tag back once more.
+      const again = String((await shop.ok('POST', '/sales', bill)).vchNo).padStart(5, '0');
+      expect((await shop.remove(`/sales/${again}`, SALE)).status).toBe(200);
+    };
+
+    // An Approval Return in the new year closed the old year's line of DAY1 (above).
+    expect(await issueLine('00002', 'DAY1')).toBe('Y');
+    await sellAndDelete('DAY1');
+
+    // A Sales bill in the new year billed GEN1 from the old approval (above); a Credit Note brings it back.
+    expect(await issueLine('00002', 'GEN1')).toBe('Y');
+    await shop.ok('POST', '/sales-returns', {
+      coBook: '346',
+      acCode: 'CUST1',
+      vchDate: DAY3,
+      origVchNo: '00002',
+      origBook: 'SL',
+      origYear: NEXT,
+      ...TAX,
+      lines: [
+        {
+          itCode: 'ORG',
+          tagNo: 'GEN1',
+          vchSrno: 8,
+          oldSrNo: 1,
+          pcs: 1,
+          grossWt: 5,
+          netWt: 5,
+          touch: 92,
+          fineWt: 4.6,
+          rate: 6700,
+        },
+      ],
+    });
+    await sellAndDelete('GEN1');
+
+    // A Wh Sales bill: a tag issued on approval in the old year after Year Create, billed from it in the new year.
+    await shop.openYear(YEAR);
+    await shop.ok('POST', '/stock/tag-opening', tagEntryBody('GEN9'));
+    const gen9 = (await state('GEN9')).id;
+    const issue = await shop.ok('POST', '/tour/issue', {
+      coBook: 'TUR',
+      vchDate: DAY2,
+      partyAc: 'WHOL1',
+      empCode: '001',
+      lines: [
+        { itCode: 'ORG', tagNo: 'GEN9', vchSrno: gen9, pcs: 1, grossWt: 5, netWt: 5, touch: 92 },
+      ],
+    });
+    const issueNo = String(issue.vchNo ?? issue.voucherNo).padStart(5, '0');
+    await shop.openYear(NEXT);
+    expect((await state('GEN9')).apr).toBe('Y');
+    const wh = await shop.ok(
+      'POST',
+      '/wholesale-sales',
+      wholesaleGoldBody({
+        vchDate: DAY3,
+        lines: [
+          {
+            tagNo: 'GEN9',
+            vchSrno: gen9,
+            isuRef: { yrcd: YEAR, dbcd: 'TUR', no: issueNo, srno: 1 },
+          },
+        ],
+      }),
+    );
+    expect(await issueLine(issueNo, 'GEN9')).toBe('Y');
+    expect((await state('GEN9')).apr).not.toBe('Y');
+    // Lite has no Wh Sales Return, so the tag does not come back to stock from this bill; deleting the bill opens the
+    // approval line again, and the tag is out on approval again, as it was.
+    const whNo = String(wh.vchNo ?? wh.voucherNo).padStart(5, '0');
+    expect(
+      (await shop.remove(`/wholesale-sales/${whNo}`, `coBook=WHS&coYear=${NEXT}&lcCode=01`)).status,
+    ).toBe(200);
+    expect(await issueLine(issueNo, 'GEN9')).toBe('N');
+    expect((await state('GEN9')).apr).toBe('Y');
+    // The Approval Return of that line closes it; the tag is sold from stock and the bill deleted: it stays sellable.
+    await shop.ok('POST', '/tour/return', {
+      coBook: 'TRR',
+      origBook: 'TUR',
+      origYear: YEAR,
+      origVchNo: issueNo,
+      vchDate: DAY3,
+      partyAc: 'WHOL1',
+      empCode: '001',
+      lines: [{ origSrNo: 1, itCode: 'ORG', tagNo: 'GEN9', vchSrno: gen9 }],
+    });
+    await sellAndDelete('GEN9');
+
     await expectNothingToRefresh(shop, [YEAR, NEXT]);
   }, 300_000);
 });

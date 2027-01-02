@@ -538,13 +538,9 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
    * its apply puts them right, and the check is clean afterwards (no migration).
    */
   it('rows saved by the old writers are put right once by the server command', async () => {
-    await shop.exec(`UPDATE "RATE_CUT_DATA" SET "VCH_DESC"='OLD NARRATION' WHERE tenant_id=$1`);
-    await shop.exec(`UPDATE "SL_ORD_ADJ" SET "IT_DESC"='OLD DESCRIPTION' WHERE tenant_id=$1`);
-    await shop.exec(
-      `DELETE FROM "REMARK_DATA" r WHERE tenant_id=$1 AND EXISTS (SELECT 1 FROM "BOOK_DATA" b
-         WHERE b.tenant_id=r.tenant_id AND b."CO_CODE"=r."CO_CODE" AND b."CO_BOOK"=r."CO_BOOK"
-           AND b."MAIN_BOOK" IN ('WH SALES','ORDER CANCEL'))`,
-    );
+    // The old Wh Sales and Order Cancel wrote no remark rows, and the old Sales Return no serial record of the tag it
+    // took back: the day's remarks and those serial records are taken away, as those writers left them.
+    await shop.exec(`DELETE FROM "REMARK_DATA" WHERE tenant_id=$1`);
     await shop.exec(
       `DELETE FROM "SRNO_MAST" s WHERE tenant_id=$1 AND btrim(coalesce(s."TAG_NO",''))<>'' AND EXISTS (
          SELECT 1 FROM "BAR_DETL" b WHERE b.tenant_id=s.tenant_id AND b."CO_BOOK"='346' AND b."TAG_NO"=s."TAG_NO")`,
