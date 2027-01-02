@@ -33,7 +33,7 @@ export function useSaleNoRate() {
     },
     confirm(
       lines: readonly Line[],
-      bill: { vchDate: string; rateUnfix: boolean; bookType?: string; amountType: string },
+      bill: { vchDate: string; rateUnfix: boolean; amountType: string },
     ): Promise<boolean> {
       const rows: NoRateLine[] = lines.map((l, row) => ({
         row,
@@ -41,21 +41,13 @@ export function useSaleNoRate() {
         byPiece: saleRateWithCode(l.rateWith || bill.amountType) === 'P',
         unchanged: !!l.storedRow && opened.current.has(noRateSignature(figures(l))),
       }));
-      const type = String(bill.bookType ?? '')
-        .trim()
-        .toUpperCase();
-      return confirmNoRate(
-        rows,
-        { rateUnfix: bill.rateUnfix, estimate: type !== '' && type !== 'T' },
-        bill.vchDate,
-        {
-          read: (path) => get(path),
-          ask: noFirst.ask,
-          // After the save's busy state ends, so the Rate cell takes the cursor.
-          toRate: (row) =>
-            window.setTimeout(() => focusSaleGridCell(row, SALE_GRID_COLUMN.rate), 0),
-        },
-      );
+      // An Estimate book asks too: it takes the tag out of stock and posts to the party as a tax invoice does.
+      return confirmNoRate(rows, { rateUnfix: bill.rateUnfix }, bill.vchDate, {
+        read: (path) => get(path),
+        ask: noFirst.ask,
+        // After the save's busy state ends, so the Rate cell takes the cursor.
+        toRate: (row) => window.setTimeout(() => focusSaleGridCell(row, SALE_GRID_COLUMN.rate), 0),
+      });
     },
   };
 }

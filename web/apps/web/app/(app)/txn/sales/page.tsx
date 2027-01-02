@@ -817,7 +817,7 @@ function SalesEntryPage() {
     setBusy(true);
     try {
       const amountType = String(companySetting(companySettings, 'SL_AMT_TYPE') ?? '');
-      const bill = { vchDate, rateUnfix: !!headerExtra.rateUnfix, bookType: bookTypes[coBook] };
+      const bill = { vchDate, rateUnfix: !!headerExtra.rateUnfix };
       if (!(await noRate.confirm(lines, { ...bill, amountType }))) return; // No: at the row's Rate
       const oldGold = oldGoldBody(ogRows);
       const linkedBody = linked.body();

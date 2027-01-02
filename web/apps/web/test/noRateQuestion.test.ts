@@ -36,9 +36,20 @@ describe('G505 which lines ask', () => {
     ];
     expect(noRateCandidates(rows, {})).toEqual([]);
   });
-  it('not on a bill whose rate is left open, nor on an Estimate', () => {
+  it('not on a bill whose rate is left open (Rate Unfix)', () => {
     expect(noRateCandidates([line()], { rateUnfix: true })).toEqual([]);
-    expect(noRateCandidates([line()], { estimate: true })).toEqual([]);
+  });
+  it('an Estimate asks too: its book takes the tag out of stock and posts to the party; Yes saves as today', async () => {
+    // A bill of the Estimate book (BOOK_TYPE M) is no different to the rule: the bill facts carry no book.
+    expect(noRateCandidates([line()], { rateUnfix: false })).toHaveLength(1);
+    const ask = vi.fn(async () => true);
+    const saved = await confirmNoRate([line()], { rateUnfix: false }, DATE, {
+      read: async () => ({ items: [item()] }),
+      ask,
+      toRate: vi.fn(),
+    });
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(saved).toBe(true);
   });
   it('gold and silver items whose group has no rate that day; not other metal, a rate type P, or a day with a rate', () => {
     const c = [line({ row: 0 }), line({ row: 1, itCode: 'CHN' })];

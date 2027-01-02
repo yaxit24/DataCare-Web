@@ -8,7 +8,9 @@
  *   rate that day (no RATE_MAST row, or 0; read as the desktop fills the cell: the bill date, else today's rate view);
  * - not when the day has a rate (the operator emptied the box: a making-only bill on purpose), not for an Mrp line or a
  *   line priced by the piece, not for a line with an amount typed, not on a bill whose rate is left open (Rate Unfix),
- *   not on an Estimate, and not for the unchanged line of an old bill opened and saved again.
+ *   and not for the unchanged line of an old bill opened and saved again.
+ * - An Estimate asks too (the Mac, 2 Jan 2027): a Sales book that is not a tax invoice (BOOK_TYPE M) only leaves the GST
+ *   register out; it takes the tag out of stock and posts to the party, so the metal is lost just the same.
  *
  * The cursor starts on No; No puts the cursor in the first such row's Rate with everything kept as typed. Yes saves as
  * today: the print and the postings do not change. The rate table stays as the desktop keeps it.
@@ -31,8 +33,6 @@ export interface NoRateLine {
 export interface NoRateBill {
   /** The bill's rate is left open (Rate Unfix). */
   rateUnfix?: boolean;
-  /** The bill is an Estimate (a Sales book that is not a tax invoice, BOOK_TYPE <> 'T'). */
-  estimate?: boolean;
 }
 
 /** GET /rate?items=...&date=... (apps/api/src/modules/sales/saleDayRates.ts). */
@@ -55,7 +55,7 @@ const code = (value: string) => value.trim().toUpperCase();
 
 /** The lines that may ask, from what the screen alone knows; the item's metal and the day's rate come after. */
 export function noRateCandidates(lines: readonly NoRateLine[], bill: NoRateBill): NoRateLine[] {
-  if (bill.rateUnfix || bill.estimate) return [];
+  if (bill.rateUnfix) return [];
   return lines.filter(
     (l) =>
       !!l.itCode.trim() &&

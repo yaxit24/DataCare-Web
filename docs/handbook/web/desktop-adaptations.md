@@ -4035,13 +4035,15 @@ cursor in the first named row's Rate with everything kept as typed; Yes saves as
 
 No question when the day has a rate and the box was emptied (a making-only bill on purpose), for an Mrp line or one priced by
 the piece (RtWith P, or the item's RATE_TYPE P), for a line with an amount typed, on a bill whose rate is left open (Rate
-Unfix), on an Estimate (a Sales book that is not a tax invoice, `BOOK_TYPE` other than T), and for a row of an old bill opened
-and saved with its item, tag, weight, rate, amount and MRP unchanged.
+Unfix), and for a row of an old bill opened and saved with its item, tag, weight, rate, amount and MRP unchanged. An Estimate
+asks too (the Mac, 2 Jan 2027): a Sales book that is not a tax invoice (the Lite Estimate, `BOOK_TYPE` M,
+`seedLiteSalesBooks.ts`) only leaves the GST register out; it takes the tag out of stock and posts to the party, so the metal
+is lost just the same.
 
 - **Sales Return, items given: the same question.** A tag handed out with neither ITM_RATE nor MRP takes its group's day rate,
   and none leaves ItRate blank (`TR_SALE_RTN.cs:8855-8943`; `saleReturnHelps.ts` `tagDayRateTx`), so the row keeps its weight
   with no metal value as a Sales row does. The return asks the same question at Save; No goes to that row's ItRate. It has no
-  Rate Unfix and no Estimate case.
+  Rate Unfix case.
 - **Sales Order: no question.** The web's order tag scan takes the tag's own rate (`ITM_RATE`, `salesOrderTagScan.ts`) and
   reads no day rate (the desktop fills the order's rate from `RATE_MAST` only under one registration, `TR_SALE_ORD.cs:7630-7670`,
   and F1 in its Rate cell says "Please Insert Rate In Rate Master...and Try...." at `:7374-7394`). An order posts its advance,
