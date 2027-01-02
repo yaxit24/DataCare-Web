@@ -169,7 +169,7 @@ export async function sameWithLateAnswers(ctx, { open, parts, save, read, remove
     try {
       const no = await save(page).catch(async (error) => {
         const shown = await page
-          .locator('.msg.err, [role="alert"], [role="dialog"]')
+          .locator('.msg.err, [role="alert"], [role="dialog"], [role="alertdialog"]')
           .allInnerTexts();
         await ctx.shot(page, `late-answers-${how ?? 'quick'}`.replaceAll(' ', '-'));
         throw new Error(
