@@ -652,6 +652,8 @@ export const dataBackup = {
                 continue;
               names.push(`"${c.name}"`);
               if (own !== undefined) values.push(`'${own}'`);
+              // The one text column that takes only the words of a list (shop_config_kind_known).
+              else if (name === 'shop_config' && c.name === 'kind') values.push(`'message'`);
               else if (/char|text/.test(c.type))
                 values.push(`'${'E'.repeat(Math.min(c.len ?? 3, 3))}'`);
               else if (/int|numeric|double|real|decimal/.test(c.type)) values.push('0');
