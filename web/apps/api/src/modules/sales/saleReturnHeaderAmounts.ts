@@ -49,9 +49,14 @@ export function returnSideAmounts(
 
 /**
  * A stored return header's return-side amounts, for the screen and the print. A voucher saved by the web before B04
- * kept them in the sale columns and left `RTN_*` at 0; the sale column is read when the `RTN_*` one is 0.
+ * kept them in the sale columns and left `RTN_*` at 0; the sale column is read when the `RTN_*` one is 0. An exchange
+ * (G202, items given out on SL_DETL) keeps both sides: its settlement is the side that carries the bill, column 3
+ * (RTN_*) when the shop pays and column 4 (the sale columns) when the customer pays (TR_SALE_RTN.cs:16381-16429).
  */
-export function storedReturnAmounts(h: Record<string, unknown>): {
+export function storedReturnAmounts(
+  h: Record<string, unknown>,
+  exchange = false,
+): {
   net: number;
   total: number;
   cash: number;
@@ -59,7 +64,23 @@ export function storedReturnAmounts(h: Record<string, unknown>): {
   card: number;
   kasar: number;
   outstanding: number;
+  /** G202: 'received' when the customer pays the difference. */
+  side: 'payment' | 'received';
 } {
+  if (exchange) {
+    const received = num(h.RTN_TOT_AMT) === 0 && num(h.TOT_AMT) !== 0;
+    const col = (rtn: string, sale: string): number => num(received ? h[sale] : h[rtn]);
+    return {
+      net: num(h.RTN_NET_AMT),
+      total: col('RTN_TOT_AMT', 'TOT_AMT'),
+      cash: col('RTN_CASH_AMT', 'CASH_AMT'),
+      cheque: col('RTN_CHQ_AMT', 'CHQ_AMT'),
+      card: col('RTN_CARD_AMT', 'CARD_AMT'),
+      kasar: col('RTN_KASAR_AMT', 'KASAR_AMT'),
+      outstanding: col('RTN_BILL_OS', 'BILL_OS'),
+      side: received ? 'received' : 'payment',
+    };
+  }
   const pick = (rtn: string, sale: string): number => {
     const value = num(h[rtn]);
     return value !== 0 ? value : num(h[sale]);
@@ -72,6 +93,7 @@ export function storedReturnAmounts(h: Record<string, unknown>): {
     card: pick('RTN_CARD_AMT', 'CARD_AMT'),
     kasar: pick('RTN_KASAR_AMT', 'KASAR_AMT'),
     outstanding: pick('RTN_BILL_OS', 'BILL_OS'),
+    side: 'payment',
   };
 }
 

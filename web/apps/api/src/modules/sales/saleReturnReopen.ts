@@ -93,9 +93,13 @@ export function savedReturnLine(
 }
 
 /** The header half of the same round trip, named as `POST /sales-returns` takes it. */
-export function savedReturnHeader(h: Record<string, unknown>): Record<string, unknown> {
+export function savedReturnHeader(
+  h: Record<string, unknown>,
+  /** G202: the voucher has items given out (SL_DETL rows). */
+  exchange = false,
+): Record<string, unknown> {
   // B04: the return side lives in RTN_* (TR_SALE_RTN.cs:10128-10138 reloads it from there).
-  const amounts = storedReturnAmounts(h);
+  const amounts = storedReturnAmounts(h, exchange);
   return {
     voucherNo: text(h.VCH_NO),
     hiddenVoucherNo: text(h.HD_VCH_NO),
@@ -118,5 +122,22 @@ export function savedReturnHeader(h: Record<string, unknown>): Record<string, un
     kasar: amounts.kasar,
     bankAc: optionalText(h.BANK_AC),
     totals: { net: amounts.net, tax: num(h.TAX_AMT), total: amounts.total },
+    // G202: which column of the bill-total grid carries the settlement.
+    settlementSide: amounts.side,
+    issuedNet: num(h.NET_AMT),
+  };
+}
+
+/**
+ * G202: an issued line (SL_DETL, ENTRY_TYPE 'C') read back as the input that saved it: the received line's mapping and
+ * the karigar columns the issued grid carries (TR_SALE_RTN.cs:14848-14853).
+ */
+export function savedIssuedLine(row: Record<string, unknown>): SaleLineInput & Record<string, unknown> {
+  return {
+    ...savedReturnLine(row),
+    karigarNetWt: num(row.KR_NET_WT),
+    karigarTouch: num(row.KR_TOUCH),
+    karigarWestPct: num(row.KR_WEST_PRC),
+    karigarFine: num(row.KR_FINE),
   };
 }
