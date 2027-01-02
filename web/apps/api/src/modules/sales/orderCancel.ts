@@ -164,7 +164,50 @@ export const ORDER_CANCEL_WRITE_TABLES = [
   'APR_DETL',
   'BAR_DETL',
   'BAR_IDTL',
+  'REMARK_DATA',
 ] as const;
+
+/**
+ * Vch_Remark of an SL_ORD_ADJ voucher (Ac_Tax.cs:707, the line-table branch): one REMARK_DATA row per line whose IT_DESC
+ * is not blank, SR_NO the line's, AC_NAME from AC_MAST. TR_SL_ORD_ADJ does not call it, so on the desktop only Data
+ * Refresh > Account writes these rows (MS_UPDATE.cs:2354-2379). The web has no Data Refresh (owner decision, 2 Jan 2027),
+ * so the save writes them; an edit or delete removes the old ones with the rest of the write set.
+ */
+async function orderCancelRemarkWritesTx(
+  tx: any,
+  scope: { tenantId: string; coCode: string },
+  key: Record<string, unknown>,
+  voucherDate: unknown,
+  mainBook: string,
+  rows: ReadonlyArray<{ acCode: string; itDesc: string }>,
+): Promise<Array<{ table: string; rows: Record<string, unknown>[] }>> {
+  const described = rows
+    .map((row, i) => ({ srNo: i + 1, acCode: text(row.acCode), remark: text(row.itDesc) }))
+    .filter((row) => row.remark);
+  if (!described.length) return [];
+  const masters: Array<{ code: string; name: string | null }> = await tx.$queryRawUnsafe(
+    `SELECT DISTINCT ON ("AC_CODE") "AC_CODE" AS code, "AC_NAME" AS name FROM "AC_MAST"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE" = ANY($3::text[]) ORDER BY "AC_CODE", row_id`,
+    scope.tenantId,
+    scope.coCode,
+    [...new Set(described.map((row) => row.acCode))],
+  );
+  const names = new Map(masters.map((m) => [text(m.code), m.name]));
+  return [
+    {
+      table: 'REMARK_DATA',
+      rows: described.map((row) => ({
+        ...key,
+        SR_NO: row.srNo,
+        VCH_DATE: voucherDate,
+        AC_CODE: row.acCode,
+        AC_NAME: names.get(row.acCode)?.slice(0, 50) ?? null,
+        MAIN_BOOK: mainBook,
+        VCH_REMARK: row.remark.slice(0, 250),
+      })),
+    },
+  ];
+}
 
 const round2 = (value: number): number => round(value, 2);
 const num = (value: unknown): number => Number(value ?? 0);
@@ -805,6 +848,14 @@ async function writeOrderCancelTx(
         })),
       },
       ...(rojmelRows.length ? [{ table: 'ROJ_MEL_DATA', rows: rojmelRows }] : []),
+      ...(await orderCancelRemarkWritesTx(
+        tx,
+        scope,
+        key,
+        identity.voucherDate,
+        book.mainBook,
+        rows,
+      )),
     ],
   });
   // The tags the orders held come back to stock (TR_SL_ORD_ADJ.cs:3593-3660, Ac_Stock.cs:610).

@@ -1,4 +1,5 @@
 import { round, toIsoDate } from '@datacare/core';
+import { approvalFlagOf } from '../shared/approvalTagFlag.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import type { ResolvedTagIdentity } from '../stock/stock.js';
@@ -176,8 +177,10 @@ export async function consumeWholesaleLinksTx(
 /**
  * Before the lines go, on a delete (`mode` 'delete', TR_WH_SALE.cs:13571-13577, TR_TOUR_SALE.cs:11381-11389) and on the
  * edit that rebuilds them: the order line is undelivered and the source line is open again. Wh Sales marks the
- * voucher's tags out on approval (`APR_ISU = 'Y'`) and, on a delete, with no transfer (`APP_TRFR = 'N'`) — for every tag
- * of the voucher, as the desktop writes it and as the Sales Invoice delete already does (sales.ts, TR_SALE.cs:16326-16330).
+ * voucher's tags out on approval (`APR_ISU`) and, on a delete, with no transfer (`APP_TRFR = 'N'`). The desktop writes
+ * 'Y' on every tag of the voucher, as its Sales Invoice delete does (TR_SALE.cs:16326-16330), and leaves the rest to Data
+ * Refresh's Approval Adj; the web writes what Approval Adj would, 'Y' only for a tag an open approval line holds
+ * (shared/approvalTagFlag.ts; owner decision, 2 Jan 2027).
  * Tour Sales clears the employee-issue line's reference (blank, 0, `ORNA_REC_DATE` its own `VCH_DATE`), puts the tag
  * back with the employee (`EMP_ISU = 'Y'`) and, on a delete, sets `APP_TRFR = 'N'` on every tag. The desktop's edit runs
  * the save statements only (:12935-13345), so an edit leaves `APP_TRFR` alone and an unchanged save changes nothing; a
@@ -232,7 +235,8 @@ export async function releaseWholesaleLinksTx(
       approvalBook,
     );
   await tx.$executeRawUnsafe(
-    `UPDATE "BAR_DETL" b SET "APR_ISU"='Y'${transfer} FROM "RATE_CUT_ISU" r WHERE ${OWN_LINES} AND ${TAG_JOIN}`,
+    // TR_WH_SALE.cs:13571-13577 sets 'Y' on every tag; the web sets what Approval Adj would (approvalTagFlag.ts).
+    `UPDATE "BAR_DETL" b SET "APR_ISU"=${approvalFlagOf('b')}${transfer} FROM "RATE_CUT_ISU" r WHERE ${OWN_LINES} AND ${TAG_JOIN}`,
     ...params,
   );
 }

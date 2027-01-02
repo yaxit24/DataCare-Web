@@ -273,10 +273,11 @@ const cancel = {
 
 export async function addParties(shop: Shop) {
   await shop.exec(
-    `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR")
-     VALUES ($1,'01','01','CUST1','Retail One','L','20'),($1,'01','01','CUST2','Retail Two','L','20'),
-            ($1,'01','01','SUPP1','Supplier One','L','05'),($1,'01','01','WHOL1','Wholesaler','L','20'),
-            ($1,'01','01','CAPTL','Capital','L','01')`,
+    // As the Party screen saves a party: the defaulter box is Y or N, never empty (partyMaster.ts PARTY_FLAGS).
+    `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR","DEFAULTER_AC")
+     VALUES ($1,'01','01','CUST1','Retail One','L','20','N'),($1,'01','01','CUST2','Retail Two','L','20','N'),
+            ($1,'01','01','SUPP1','Supplier One','L','05','N'),($1,'01','01','WHOL1','Wholesaler','L','20','N'),
+            ($1,'01','01','CAPTL','Capital','L','01','N')`,
   );
 }
 
@@ -718,8 +719,8 @@ export function unevenDay(shop: Shop, books: DayBooks): Step[] {
       name: 'Interstate purchase whose total is rounded to the rupee',
       run: async () => {
         await shop.exec(
-          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR")
-           VALUES ($1,'01','01','SUPP2','Supplier Two','I','05')`,
+          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR","DEFAULTER_AC")
+           VALUES ($1,'01','01','SUPP2','Supplier Two','I','05','N')`,
         );
         await shop.ok('POST', '/purchases', {
           coBook: 'PR',

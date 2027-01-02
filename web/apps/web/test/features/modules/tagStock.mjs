@@ -72,6 +72,62 @@ const tagStockCases = [
     ],
   }),
   C(
+    'filter.blank-counter-is-001',
+    'T04',
+    'read-only',
+    'A movement saved with no counter keeps MAIN_STOCK.TBL_CODE blank, as the desktop save does; the desktop Data Refresh writes 001 (MS_UPDATE.cs:3047) and then All and Out filtered on counter 001 list it. The web has no Data Refresh (owner decision, 2 Jan 2027), so the report reads a blank counter as 001',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const tag = `BCNT${Date.now() % 100000}`;
+      const day = businessToday();
+      await ctx.owner.$executeRawUnsafe(
+        `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","STK_DATE","VCH_TYPE",
+           "BOOK_NAME","IT_CODE","TAG_NO","TBL_CODE","ITM_PCS","ITM_GWT","ITM_NWT","VCH_SRNO","EMP_ISU")
+         SELECT $1::text,'01','01',$2::text,'TOP','0000',$3::date,$3::text,'TO','TAG OPENING',"IT_CODE",$4::text,'',1,1,1,
+                990000001,'N' FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY row_id LIMIT 1`,
+        TENANT,
+        YEAR,
+        day,
+        tag,
+      );
+      await ctx.owner.$executeRawUnsafe(
+        `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","STK_DATE","VCH_TYPE",
+           "BOOK_NAME","IT_CODE","TAG_NO","TBL_CODE","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","VCH_SRNO")
+         SELECT tenant_id,"CO_CODE","LC_CODE","CO_YEAR",v.book,'0000',"VCH_DATE","STK_DATE",v.book,v.book,"IT_CODE","TAG_NO",'',v.sign,
+                1,1,1,"VCH_SRNO"
+           FROM "BAR_DETL", (VALUES ('TOP','+'),('SL','-')) v(book,sign) WHERE tenant_id=$1 AND "TAG_NO"=$2`,
+        TENANT,
+        tag,
+      );
+      try {
+        const listed = {};
+        for (const tab of ['all', 'out']) {
+          const response = await page.request.get(
+            `/api/reports/tag-stock?${new URLSearchParams({ tab, tagNo: tag, tblCode: '001', fromDate: day, toDate: day })}`,
+          );
+          assert.equal(response.status(), 200, await response.text());
+          listed[tab] = (await response.json()).rows.length;
+        }
+        assert.deepEqual(listed, { all: 2, out: 1 });
+        return {
+          observation: `tag ${tag} with a blank counter: All ${listed.all}, Out ${listed.out} under counter 001`,
+          expected: { all: 2, out: 1 },
+        };
+      } finally {
+        await ctx.owner.$executeRawUnsafe(
+          `DELETE FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "TAG_NO"=$2`,
+          TENANT,
+          tag,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `DELETE FROM "BAR_DETL" WHERE tenant_id=$1 AND "TAG_NO"=$2`,
+          TENANT,
+          tag,
+        );
+      }
+    },
+  ),
+  C(
     'entry.opens-empty',
     'T01',
     'read-only',

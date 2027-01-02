@@ -8,6 +8,7 @@ import {
   parseDataRefreshArgs,
   runDataRefreshCommand,
 } from '../../src/modules/utilities/dataRefreshCommand.js';
+import { refreshFindings } from '../../src/modules/utilities/refreshFindings.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
 export type Json = Record<string, any>;
@@ -42,6 +43,8 @@ export interface Shop {
    * output, `code` its exit code (2: a check found something).
    */
   command: (words: string[]) => Promise<{ code: number; json: Json }>;
+  /** What Data Refresh would still put right in company 01, location 01 of a year (refreshFindings.ts). */
+  refreshFindings: (year: string) => ReturnType<typeof refreshFindings>;
   close: () => Promise<void>;
 }
 
@@ -145,6 +148,8 @@ export async function openShop(
       );
       return { code, json: JSON.parse(out.at(-1) ?? 'null') as Json };
     },
+    refreshFindings: (year) =>
+      refreshFindings(runtime, { tenantId, coCode: '01', lcCode: '01', coYear: year }),
     openYear: async (year) => {
       shop.year = year;
       cookie = await shop.signIn(LOGIN);
@@ -158,4 +163,18 @@ export async function openShop(
     },
   };
   return shop;
+}
+
+/**
+ * The proof that a day of normal use needs no Data Refresh (owner decision, 2 Jan 2027): at the end of the day nothing of
+ * the former screen finds anything to put right, in each year given (refreshFindings.ts). A finding names a screen to mend.
+ */
+export async function expectNothingToRefresh(shop: Shop, years: string[]): Promise<void> {
+  const found: string[] = [];
+  for (const year of years)
+    for (const finding of await shop.refreshFindings(year))
+      found.push(
+        `${year} ${finding.id}: ${JSON.stringify(finding.diffs)} ${finding.samples.join(' | ')}`,
+      );
+  expect(found).toEqual([]);
 }

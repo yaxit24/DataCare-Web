@@ -610,6 +610,16 @@ export const salesReturn = {
           [stockRow.tag.trim(), stockRow.id, stockRow.sign],
           [expected, line.id, '+'],
         );
+        // The new tag's serial record: TR_SALE_RTN writes none and the desktop's Data Refresh (SrNo Mast Update) adds it;
+        // the web's save writes it (owner decision, 2 Jan 2027).
+        const serial = await ctx.rows(
+          `SELECT trim("VCH_SRNO") v FROM "SRNO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "TAG_NO"=$2`,
+          expected,
+        );
+        assert.deepEqual(
+          serial.map((r) => r.v),
+          [String(line.id)],
+        );
         const report = await page.request.get(
           `/api/reports/tag-stock?${new URLSearchParams({
             view: 'tag',

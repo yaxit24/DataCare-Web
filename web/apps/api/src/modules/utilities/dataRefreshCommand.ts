@@ -11,6 +11,7 @@ import {
 import './dataRepairOps.js';
 import { dataRefreshOperationIds } from './dataRefreshOps.js';
 import { undoAuthorityFor, undoRun } from './dataRefreshUndo.js';
+import { refreshFindings } from './refreshFindings.js';
 
 /**
  * The server command that keeps the checks and repairs of the desktop's Data Refresh (`MS_UPDATE`) for us, after the
@@ -29,8 +30,9 @@ import { undoAuthorityFor, undoRun } from './dataRefreshUndo.js';
  *                                   --reason "<why>" [--backup <checksum>] [--yes]
  *   node dist/data-refresh.js runs  --tenant <t> --company <co>
  *
- * `check` without `--area` previews every operation of the former screen (the six actions, the three steps, the two of
- * Ctrl+O, each Account family and each Stock area) and exits 2 when any of them finds something. `--area` takes any
+ * `check` without `--area` asks what Data Refresh would still put right (refreshFindings.ts: the six actions, the three
+ * steps, the two of Ctrl+O, each Account family and each Stock area, leaving out by name what the web does not need) and
+ * exits 2 when anything is found; the whole-day tests prove it finds nothing after a day of normal use. `--area` takes any
  * registered operation, the advanced Data Repair ones included. The location defaults to the company's only location and
  * the year to its latest.
  */
@@ -158,17 +160,29 @@ export interface CheckFinding {
 
 const OPERATOR = 'server-command';
 
-/** Previews each operation (all of the former screen's, or the one named) and says what each finds. */
+/**
+ * Without an area: what Data Refresh would still put right (refreshFindings.ts, which names what it leaves out and why),
+ * one entry per operation that finds something. With an area: that one operation's preview, found or not.
+ */
 export async function checkDataRefresh(
   prisma: any,
   scope: RepairScope,
   area?: string,
 ): Promise<CheckFinding[]> {
-  const ids = area ? [getRepair(area).id] : dataRefreshOperationIds();
-  const out: CheckFinding[] = [];
-  for (const id of ids) {
-    const preview = await previewRepair(prisma, id, scope, OPERATOR);
-    out.push({
+  if (!area)
+    return (await refreshFindings(prisma, scope, OPERATOR)).map((finding) => ({
+      id: finding.id,
+      title: finding.id.startsWith('stock:') ? 'Stock check' : getRepair(finding.id).title,
+      clean: false,
+      changes: finding.diffs.reduce((n, d) => n + d.insert + d.update + d.delete, 0),
+      diffs: finding.diffs,
+      samples: finding.samples,
+      applyAvailable: !finding.id.startsWith('stock:') && getRepair(finding.id).applyAvailable !== false,
+    }));
+  const id = getRepair(area).id;
+  const preview = await previewRepair(prisma, id, scope, OPERATOR);
+  return [
+    {
       id,
       title: getRepair(id).title,
       clean: preview.clean,
@@ -176,9 +190,8 @@ export async function checkDataRefresh(
       diffs: preview.diffs,
       samples: preview.samples.slice(0, 5),
       applyAvailable: preview.applyAvailable,
-    });
-  }
-  return out;
+    },
+  ];
 }
 
 const describeDiffs = (diffs: RepairPreview['diffs']) =>
@@ -243,7 +256,7 @@ export async function runDataRefreshCommand(
     const findings = await checkDataRefresh(prisma, scope, args.area);
     const found = findings.filter((f) => !f.clean);
     emit({ scope, findings }, [
-      `Data Refresh check, ${where}: ${found.length ? `${found.length} operation(s) found something` : 'nothing found'}`,
+      `Data Refresh check, ${where}: ${found.length ? `${found.length} found something` : 'nothing found'}`,
       ...findings.map(
         (f) =>
           `${f.clean ? 'clean' : 'FOUND'}\t${f.id}\t${f.clean ? '' : describeDiffs(f.diffs)}${f.clean ? '' : `\t${f.samples.join(' | ')}`}`,

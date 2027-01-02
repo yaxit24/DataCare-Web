@@ -55,6 +55,7 @@ import {
 } from '@datacare/core';
 import { PARTY_GST_TYPE_CHANGED, resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { voucherRemarkWritesTx } from '../shared/voucherRemark.js';
+import { approvalFlagOf } from '../shared/approvalTagFlag.js';
 import { yearStockRowsSql } from '../shared/carriedStock.js';
 import { saleDiamondRowsTx } from './saleDiamondRows.js';
 import { resolveSaleCreditNotesTx, savedCreditNoteRowsTx } from './saleCreditNotes.js';
@@ -2261,7 +2262,8 @@ async function releaseSaleReferencesTx(
     ...params,
   );
   await tx.$executeRawUnsafe(
-    `UPDATE "BAR_DETL" b SET "APR_ISU"='Y',"APP_TRFR"='N' FROM "SL_DETL" s
+    // TR_SALE.cs:16326-16330 sets 'Y' on every tag; the web sets what Approval Adj would (approvalTagFlag.ts).
+    `UPDATE "BAR_DETL" b SET "APR_ISU"=${approvalFlagOf('b')},"APP_TRFR"='N' FROM "SL_DETL" s
       WHERE b.tenant_id=$1 AND s.tenant_id=$1 AND s."CO_CODE"=$2 AND s."LC_CODE"=$3
         AND s."CO_YEAR"=$4 AND s."CO_BOOK"=$5 AND s."VCH_NO"=$6
         AND b."CO_CODE"=s."CO_CODE" AND b."LC_CODE"=s."LC_CODE"

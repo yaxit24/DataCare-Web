@@ -207,7 +207,7 @@ const EXPECTED_STEPS = {
   Lite_AcMast: { AC_MAST: 2, AC_MAST_SRNO: 1, CO_SET: 1 },
   Wh_Item: { PRODUCT_MAST: 1, GROUP_MAST: 2, TABLE_MAST: 1, ITEM_MAST: 3 },
   WH_AcOpbl: { OP_DATA: 3, AC_DATA: 5 },
-  Lite_BarData: { BAR_DATA: 2, BAR_DETL: 3, BAR_IDTL: 2, MAIN_STOCK: 3 },
+  Lite_BarData: { BAR_DATA: 2, BAR_DETL: 3, BAR_IDTL: 2, MAIN_STOCK: 3, SRNO_MAST: 3 },
   WH_ItOpbl: { ITM_OPBL: 2, MAIN_STOCK: 2 },
 };
 
@@ -512,6 +512,21 @@ export const dataImport = {
             `SELECT "VCH_NO","TAG_NO","VCH_SRNO","CO_BOOK","VCH_TYPE","BOOK_NAME","ITM_OTH_WT"::float oth,"DESIGN_NO","KR_FINE"::float kf,"TAG_TYPE",to_char("VCH_DATE",'YYYY-MM-DD') d
                FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 ORDER BY "VCH_SRNO"`,
             CO,
+          );
+          // Each tag's serial record, which on the desktop only Data Refresh's SrNo Mast Update adds (owner decision,
+          // 2 Jan 2027: the import writes it).
+          const serials = await ctx.rows(
+            `SELECT "TAG_NO" t,"VCH_SRNO" v FROM "SRNO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2
+                AND btrim(coalesce("TAG_NO",''))<>'' ORDER BY "TAG_NO"`,
+            CO,
+          );
+          assert.deepEqual(
+            serials.map((r) => [r.t, r.v]),
+            [
+              ['C1', '1000011'],
+              ['R1', '1000021'],
+              ['R2', '1000022'],
+            ],
           );
           const tagDay = new Date(`${y.opDate}T00:00:00Z`);
           tagDay.setUTCDate(tagDay.getUTCDate() - 1);
