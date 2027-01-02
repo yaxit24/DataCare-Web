@@ -533,7 +533,11 @@ export async function billApprovalInSales(page, issue, { rate = '6123.45' } = {}
 
 /** Delete a sale through the Sales Invoice screen (TR_SALE.cs:16300-16330 reverses the approval closure). */
 export async function deleteSaleInScreen(page, vchNo) {
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  // The bill may have been saved past this screen, whose next number is then still this one: Cancel reads it again.
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/api/vouchers/neighbour')),
+    page.getByRole('button', { name: 'Cancel', exact: true }).click(),
+  ]);
   await fillVoucherNo(page, vchNo);
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page
