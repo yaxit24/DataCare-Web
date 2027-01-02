@@ -1,5 +1,5 @@
 'use client';
-import { APP_NAME } from '@datacare/core';
+import { APP_NAME, isBackupOnly } from '@datacare/core';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { get, post, ApiError } from '../lib/api';
 import * as uploads from '../lib/backupUpload';
@@ -180,8 +180,8 @@ export function BackupRestorePanel() {
   const restoreButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     let active = true;
-    void get<{ isAdmin: boolean }>('/me')
-      .then((me) => active && setAdmin(Boolean(me.isAdmin)))
+    void get<{ isAdmin: boolean; shopState?: string }>('/me')
+      .then((me) => active && setAdmin(me.isAdmin && !isBackupOnly(me.shopState)))
       .catch(() => active && setAdmin(false));
     return () => {
       active = false;

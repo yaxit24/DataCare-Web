@@ -94,13 +94,16 @@ export function rowMismatches(actual: Row, wanted: Row, tenantId: string): strin
   const problems: string[] = [];
   if (actual.tenant_id !== tenantId) problems.push(`tenant_id is ${String(actual.tenant_id)}`);
   for (const [column, value] of Object.entries(wanted)) {
-    if (!same(actual[column], value))
+    if (column !== 'custom' && !same(actual[column], value))
       problems.push(
         `${column} is ${JSON.stringify(actual[column])}, expected ${value === ANY ? 'a value' : JSON.stringify(value)}`,
       );
   }
+  // S9a: the shop's own fields, none of which these masters fill.
+  if ('custom' in actual && JSON.stringify(actual.custom) !== '{}')
+    problems.push(`custom is ${JSON.stringify(actual.custom)}, expected {}`);
   for (const column of Object.keys(actual))
-    if (!(column in wanted) && !WEB_COLUMNS.has(column))
+    if (!(column in wanted) && column !== 'custom' && !WEB_COLUMNS.has(column))
       problems.push(
         `${column} is ${JSON.stringify(actual[column])}, which no desktop column accounts for`,
       );

@@ -35,6 +35,9 @@ const PUBLIC = new Set([
   // hook fails closed on any unmapped route, so without this entry the API cannot boot outside production.
   'GET /',
   'POST /auth/login',
+  // A new shop (APP_MODE=saas): nobody is signed in yet. The routes count and refuse themselves (routes/signUp.ts).
+  'GET /signup',
+  'POST /signup',
   // Refresh/logout stay callable after an access token expires; their handlers rotate/revoke the session.
   'POST /auth/refresh',
   'POST /auth/logout',

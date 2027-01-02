@@ -47,6 +47,9 @@ services:
       # single: one shop (APP_TENANT_ID), signing in with its company code. saas: many shops, found by the username.
       # The web service below must have the same value.
       APP_MODE: ${APP_MODE:-single}
+      SIGNUP_MODE: ${SIGNUP_MODE:-closed}
+      SIGNUP_MAX_PER_ADDRESS: ${SIGNUP_MAX_PER_ADDRESS:-10}
+      SIGNUP_MAX_PER_DAY: ${SIGNUP_MAX_PER_DAY:-200}
       APP_TENANT_ID: ${APP_TENANT_ID:-default}
       DEMO_TENANT: ${DEMO_TENANT:-default}
       SEED_DEMO: ${SEED_DEMO:-0}
@@ -97,6 +100,10 @@ services:
       # Runtime copy (safety net); the effective value is the build-time one above.
       API_ORIGIN: http://api:4000
       APP_MODE: ${APP_MODE:-single}
+      SIGNUP_MODE: ${SIGNUP_MODE:-closed}
+      # The web takes the caller's address from its connection. Empty by default; with a TLS proxy in front, set it to
+      # that proxy's address so the web takes the caller's address from the proxy's X-Forwarded-For (DEPLOY.md §8).
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     depends_on:
       api:
         condition: service_healthy

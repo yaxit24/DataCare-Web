@@ -101,9 +101,36 @@ Fastify is used directly rather than NestJS (`project-memory/decisions/ADR-0003-
   year open as last used.
 - **Schema `platform`** (migration `20270101190000_platform_sign_in`) holds the service's own tables: the shops, their
   sign-in names, our console's users and an append-only history. `app_user` sees none of them and may only call
-  `find_login`, `this_shop`, `this_shop_logins` and `take_turn`; `platform_user` sees them and no shop's books. A
+  the functions that `web/packages/db/setup_roles.sql` names; `platform_user` sees them and no shop's books. A
   trigger on `LOGIN_MAST` keeps `platform.login` in the same transaction as every writer of users, a restore included.
   Without a row in `platform.shop` all of it does nothing. It is no part of a shop's backup, nor of its schema stamp.
+- **One person, several companies (saas).** A user name is one person. A password, a reset and a pause are written to every
+  company the name stands in (`web/apps/api/src/modules/rbac/person.ts`); user type and rights stay with the company.
+  Whoever gives a reset or a pause must be an administrator in each of those companies, otherwise it is refused and the
+  message names the company. One's own password needs no administrator. With one shop per deployment a password stays with
+  its company, as on the desktop.
+- **The wait after wrong passwords (saas)** falls on who typed them. A browser that signed in with a name before keeps a
+  cookie with a random number, of which `platform.browser` holds the SHA-256, and has its own count; all other browsers
+  share the count on `LOGIN_MAST`. A pause keeps both out. One address may try 60 sign-ins a minute. In memory, the API
+  also counts per address and user name (10 a minute) and per user name (30 wrong passwords in 15 minutes, then a wait);
+  a browser known for the name passes the second (`web/apps/api/src/modules/auth/loginNameBrake.ts`). With one shop
+  the account is shop, company and name, and an address that signed in to it passes instead.
+- **The sign-up (saas)**, `/signup`. `SIGNUP_MODE` is `closed` (the default), `invite` or `open`. One transaction makes the
+  shop, active at once and without an end date, its first company and year with the books, taxes and masters of every new
+  company, and the administrator (`web/apps/api/src/modules/platform/signUp.ts`); a refusal leaves nothing behind.
+  `SIGNUP_MAX_PER_ADDRESS` and `SIGNUP_MAX_PER_DAY` limit the new shops of a day; of an address only a keyed hash is
+  kept, for one day. An invitation is good for one shop, is not counted, and the database keeps only its SHA-256.
+- **A shop in which less is open (saas).** `platform.shop.status`, looked at on every request
+  (`web/apps/api/src/modules/platform/shopState.ts`): `read_only` reads, prints and backs up and saves nothing.
+  `suspended` and `closed` let only an administrator in, and only to take the backup; who is signed in meets it at the
+  next request. One line over every screen says so. A state never deletes anything; `active` opens the shop again.
+- **A difference between shops is a row, never a shop named in the code** (`shopNameInCode.test.ts` checks it). `shop_config`
+  holds one row per difference; its kinds and the form of each are in `web/packages/core/src/shopConfig.ts`, and only
+  `web/apps/api/src/modules/shop/shopConfig.ts` reads and writes it. No row means the standard program.
+  `shop_config_log` says who changed what; taking a change back is a change of its own. `print_layout` holds a shop's print as
+  its differences from the standard; the app may change only the state of a version. The column `custom` on party, item, tag and
+  on head and line of the vouchers is for the shop's own fields. Settings and prints go into the backup and stay at a Company
+  Reset; the history is not part of a backup, and a restore leaves it alone.
 - **What a shop has** is said in one place, `web/apps/api/src/modules/platform/shopConfig.ts`, read with the session on
   every request. Never write `if this shop`: a difference between shops is a row that one place reads. A feature
   without a row is what `TENANT_FEATURE_DEFAULTS` says (`web/apps/api/src/modules/rbac/tenantFeatures.ts`).

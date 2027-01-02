@@ -27,6 +27,9 @@ SELECT format(
 SELECT format('GRANT CONNECT ON DATABASE %I TO app_user', current_database()) \gexec
 GRANT USAGE ON SCHEMA public TO app_user;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_user;
+-- A print layout that was live is never changed; only its state is (S9a).
+REVOKE UPDATE ON public.print_layout FROM app_user;
+GRANT UPDATE ("state") ON public.print_layout TO app_user;
 REVOKE UPDATE, DELETE, TRUNCATE ON TABLE "audit_log" FROM app_user;
 GRANT SELECT, INSERT ON TABLE "audit_log" TO app_user;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_user;
@@ -37,13 +40,15 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO app_user;
 
--- The schema of the service (APP_MODE=saas): app_user calls four functions there and sees no table.
+-- The schema of the service (APP_MODE=saas): app_user calls the functions named here and sees no table.
 REVOKE ALL ON ALL TABLES IN SCHEMA platform FROM app_user;
 GRANT USAGE ON SCHEMA platform TO app_user;
 GRANT EXECUTE ON FUNCTION platform.find_login(text), platform.this_shop(), platform.this_shop_logins(),
-  platform.take_turn(text) TO app_user;
+  platform.take_turn(text), platform.known_browser(text, text), platform.browser_signed_in(text, text),
+  platform.browser_failed(text, text, integer, integer, integer),
+  platform.sign_up_shop(text, text, text, text, text, integer, integer, text) TO app_user;
 
--- platform_user: our own console and the sign-up. It sees the shops and the sign-in names, and no table of a shop's books.
+-- platform_user: our own console. The sign-up is app_user's, because one transaction makes the shop and its books. It sees the shops and the sign-in names, and no table of a shop's books.
 -- It can sign in only once it is given a password: -v platform_password=...
 \if :{?platform_password}
 \else
@@ -63,8 +68,8 @@ SELECT format('ALTER ROLE platform_user WITH LOGIN PASSWORD %L', :'platform_pass
  WHERE :'platform_password' <> '' \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO platform_user', current_database()) \gexec
 GRANT USAGE ON SCHEMA platform TO platform_user;
-GRANT SELECT, INSERT, UPDATE ON platform.shop, platform.contact, platform.operator, platform.operator_session
-  TO platform_user;
+GRANT SELECT, INSERT, UPDATE ON platform.shop, platform.contact, platform.operator, platform.operator_session,
+  platform.invite TO platform_user;
 GRANT SELECT ON platform.login TO platform_user;
 GRANT SELECT, INSERT ON platform.event TO platform_user;
 GRANT EXECUTE ON FUNCTION platform.free_login(text) TO platform_user;

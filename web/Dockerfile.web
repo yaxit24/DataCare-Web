@@ -9,7 +9,7 @@
 # as a harmless safety net.
 #
 #   build context: the `web/` repo root (pnpm workspace)
-#   exposed port : 4001  (package.json "start" = `next start -p 4001`)
+#   exposed port : 4001  (package.json "start" = `node server.mjs -p 4001`)
 ###############################################################################
 
 # ---- Stage 1: build the web app ----------------------------------------------
@@ -51,7 +51,7 @@ WORKDIR /repo/apps/web
 EXPOSE 4001
 USER node
 
-# Equivalent to the package "start" script: `next start -p 4001`. Invoking the
-# local next binary directly avoids needing pnpm/corepack (and any network) at
-# runtime.
-CMD ["node_modules/.bin/next", "start", "-p", "4001"]
+# The package "start" script: `next start` behind server.mjs, which sets the
+# caller's address from the connection (TRUSTED_PROXIES names the proxies whose
+# X-Forwarded-For it takes). Plain node: no pnpm/corepack (or network) at runtime.
+CMD ["node", "server.mjs", "-p", "4001"]

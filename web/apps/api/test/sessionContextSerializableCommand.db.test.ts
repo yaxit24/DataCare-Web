@@ -444,6 +444,7 @@ db('Serializable Return command schedules on isolated PostgreSQL', () => {
                   coCode: '01',
                   loginName: 'operator',
                   newPassword: 'Read-Reset!2026',
+                  actor: 'ADMIN',
                 });
         operationPromise = settled(operation);
         await waitForGate(waitForLock(actorName), operationPromise);

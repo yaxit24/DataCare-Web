@@ -53,6 +53,8 @@ export interface RestoreCompanyResult {
   archived: number;
   /** Restored rows that got their live password hash or integration key back (see `restoreSecretPlan`). */
   keptSecrets: number;
+  /** Users whose name another shop of the service had: what they type at the sign-in from now on (APP_MODE=saas). */
+  newSignInNames: Array<{ loginName: string; signInName: string }>;
   /** B12: the tenant configuration of the archive, loaded only into tables that are empty. */
   tenantConfig: TenantConfigLoad;
   /** S7: how a file of an earlier schema was bridged (`backupSchemaBridge.ts`); null for a file of the live schema. */
@@ -234,6 +236,15 @@ const loadTenantConfigIntoEmptyTables = async (
   return result;
 };
 
+const signInNames = async (tx: Tx): Promise<Map<string, string>> =>
+  new Map(
+    (
+      await tx.$queryRawUnsafe<Array<{ login_name: string; login: string }>>(
+        `SELECT login_name,login FROM platform.this_shop_logins()`,
+      )
+    ).map((row) => [row.login_name, row.login]),
+  );
+
 /**
  * The restore inside a transaction its caller opened (`restoreCompany`, or the guarded restore of
  * `backupRestoreOps.ts`, which writes its ledger row in the same transaction).
@@ -280,6 +291,7 @@ export async function restoreCompanyTx(
   await tx.$executeRawUnsafe(`SET CONSTRAINTS "login_mast_platform_login" DEFERRED`);
   await tx.$executeRawUnsafe(`SELECT set_config('app.login_clash', 'rename', true)`);
 
+  const namesBefore = await signInNames(tx);
   const liveSecrets = await readLiveSecrets(tx, restoreSecretPlan(manifest.tables), target);
   const pendingChanges = await readPendingPasswordChanges(tx, target);
   const deleted: Record<string, number> = {};
@@ -343,6 +355,13 @@ export async function restoreCompanyTx(
   const tenantConfig = await loadTenantConfigIntoEmptyTables(tx, source.envelope, target);
   // S7: a data-only migration made since the file puts its rows back, after the file's rows were proved.
   for (const topUp of plan?.topUps ?? []) await topUp.run(tx, target);
+  await tx.$executeRawUnsafe(`SET CONSTRAINTS "login_mast_platform_login" IMMEDIATE`);
+  const newSignInNames = [...(await signInNames(tx))]
+    .filter(
+      ([loginName, signInName]) =>
+        !namesBefore.has(loginName) && signInName !== loginName.toLowerCase(),
+    )
+    .map(([loginName, signInName]) => ({ loginName, signInName }));
   return {
     mode: 'replace' as const,
     tenant: target.tenantId,
@@ -355,6 +374,7 @@ export async function restoreCompanyTx(
     tableChecksums,
     archived,
     keptSecrets,
+    newSignInNames,
     tenantConfig,
     bridge: plan && {
       from: plan.from,
