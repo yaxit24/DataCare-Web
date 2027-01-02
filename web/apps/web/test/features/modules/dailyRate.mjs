@@ -589,25 +589,32 @@ export const dailyRate = {
             group,
             code,
           );
-        const page = await open(ctx, date);
-        await priceDay(page);
-        const response = await save(page);
-        assert.equal(response.status(), 201, await response.text());
-        const rows = await savedRows(ctx, date);
-        const r22 = Number(rows.find((r) => r.gr === 'R22')?.rate);
-        const answer = await page.evaluate(
-          async (url) => (await fetch(url, { credentials: 'include' })).json(),
-          `/api/rate?items=G5R22,G5NEW&date=${date}`,
-        );
-        const rateOf = (code) => answer.items.find((i) => i.itCode === code)?.rate;
-        assert.equal(rateOf('G5R22'), r22, "the saved day's R22 rate");
-        assert.equal(rateOf('G5NEW'), 0, 'a group the day does not price');
-        return {
-          observation: JSON.stringify(answer.items),
-          expected: { G5R22: r22, G5NEW: 0 },
-          database: { rows },
-          downstream: { answer: answer.items },
-        };
+        try {
+          const page = await open(ctx, date);
+          await priceDay(page);
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const rows = await savedRows(ctx, date);
+          const r22 = Number(rows.find((r) => r.gr === 'R22')?.rate);
+          const answer = await page.evaluate(
+            async (url) => (await fetch(url, { credentials: 'include' })).json(),
+            `/api/rate?items=G5R22,G5NEW&date=${date}`,
+          );
+          const rateOf = (code) => answer.items.find((i) => i.itCode === code)?.rate;
+          assert.equal(rateOf('G5R22'), r22, "the saved day's R22 rate");
+          assert.equal(rateOf('G5NEW'), 0, 'a group the day does not price');
+          return {
+            observation: JSON.stringify(answer.items),
+            expected: { G5R22: r22, G5NEW: 0 },
+            database: { rows },
+            downstream: { answer: answer.items },
+          };
+        } finally {
+          // The items leave with the case: later modules list every item in their helps and grids.
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "ITEM_MAST" WHERE tenant_id='feature-e2e' AND "CO_CODE"='01' AND "IT_CODE" IN ('G5R22','G5NEW')`,
+          );
+        }
       },
     ),
     C(

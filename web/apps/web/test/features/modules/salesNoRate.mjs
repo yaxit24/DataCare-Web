@@ -113,8 +113,26 @@ export function salesNoRateCases(h) {
     );
     return tag;
   }
-  const unseedRate = (ctx) =>
-    exec(ctx, `DELETE FROM "RATE_MAST" WHERE tenant_id=$1 AND "SR_NO"=9505`);
+  /** The day's rate, and the fixture item, group and tags: later modules list every item and tag. */
+  const unseedRate = async (ctx) => {
+    await exec(ctx, `DELETE FROM "RATE_MAST" WHERE tenant_id=$1 AND "SR_NO"=9505`);
+    for (const table of ['MAIN_STOCK', 'BAR_DETL'])
+      await exec(
+        ctx,
+        `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+        ITEM,
+      );
+    await exec(
+      ctx,
+      `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+      ITEM,
+    );
+    await exec(
+      ctx,
+      `DELETE FROM "GROUP_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "GR_CODE"=$2`,
+      GROUP,
+    );
+  };
 
   const open = async (ctx) => {
     const { page } = await ctx.session();

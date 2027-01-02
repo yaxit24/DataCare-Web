@@ -4033,8 +4033,9 @@ amount and its group has no rate that day (no row, or 0; read the desktop's way:
 Several rows make one question that names them (rows of one group share a clause). The cursor starts on No; No puts the
 cursor in the first named row's Rate with everything kept as typed; Yes saves as before, with the same print and postings.
 
-No question when the day has a rate and the box was emptied (a making-only bill on purpose), for an Mrp line or one priced by
-the piece (RtWith P, or the item's RATE_TYPE P), for a line with an amount typed, on a bill whose rate is left open (Rate
+No question when the day has a rate and the box was emptied (a making-only bill on purpose), for an Mrp line (also a row
+whose tag's MRP the Lite walk moved into LbrAmt and whose Mrp cell it blanked, B157, `TR_SALE.cs:8963-8979`; the row keeps
+the MRP tag it was scanned from, `mrpTag`), for one priced by the piece (RtWith P, or the item's RATE_TYPE P), for a line with an amount typed, on a bill whose rate is left open (Rate
 Unfix), and for a row of an old bill opened and saved with its item, tag, weight, rate, amount and MRP unchanged. An Estimate
 asks too (the Mac, 2 Jan 2027): a Sales book that is not a tax invoice (the Lite Estimate, `BOOK_TYPE` M,
 `seedLiteSalesBooks.ts`) only leaves the GST register out; it takes the tag out of stock and posts to the party, so the metal
