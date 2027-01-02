@@ -36,7 +36,7 @@ operation of the former screen and exits 2 when one finds something. DEPLOY.md s
 | Book Types (Account's step) | BOOK_DATA / BOOK_DETL.DATA_TYPE | The Books master and the seeds write A. |
 | Remarks (Account's step) | REMARK_DATA | Every Lite writer writes it; Wh Sales and Order Cancel, which leave it to Data Refresh on the desktop, write it since 2 Jan 2027 (desktop-adaptations.md, "Screens that leave nothing for Data Refresh"). |
 | SrNo Mast Update (Ctrl+O) | SRNO_MAST rows of tags | Purchase, Tag Opening and Sales Return write them; Data Import does since 2 Jan 2027. |
-| A Stock Set (Ctrl+O) | BAR_DETL.DATA_TYPE of tags in stock | The posting layer stamps the book's data type on every tag row (`posting/dataType.ts`). |
+| A Stock Set (Ctrl+O) | BAR_DETL.DATA_TYPE of tags in stock | The posting layer stamps the book's data type on every tag row (`web/apps/api/src/modules/posting/dataType.ts`). |
 
 The proof runs in CI: at the end of the whole day (`wholeDay1Retail`, `wholeDay2Corrections`, `wholeDay3NewYear`, both
 years) every check of the command finds nothing (`expectNothingToRefresh`); a finding names a screen to mend. Rows saved
